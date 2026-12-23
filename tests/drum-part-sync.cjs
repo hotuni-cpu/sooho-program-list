@@ -18,6 +18,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    if(p==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
    if(u.hostname==='test.invalid' && /^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))return r.fulfill({path:root+p});
    return r.fulfill({status:404,headers});});
+ // 이 시험은 AI 검토 길을 본다. 평소에는 꺼져 있고 「AI 추천」 단추를 누른 동안만 켜진다.
+ await page.addInitScript(()=>{new MutationObserver(()=>{const c=document.getElementById('astraSyncOn');if(c&&!c.dataset.t){c.dataset.t=1;c.checked=true;}}).observe(document,{childList:true,subtree:true});});
  await page.addInitScript(()=>{Object.assign(localStorage,{'gpv.myInst':'드럼','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':'pc'})});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.T?.S.api,{},{timeout:15000});
@@ -302,7 +304,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    return {local,status,same,visible,changed,back,cleared:btn.hidden,once:req===T.request,ids:audit.map(r=>r[0])};
  });
  console.log('Held',held);
- assert.match(held.local,/기기 분석/);assert.match(held.status,/기존 싱크 유지/);
+ assert.match(held.local,/싱크 맞추기$/);assert.match(held.status,/기존 싱크 유지/);
  assert(held.ids.includes(-1)&&held.ids.includes(2));
  assert(held.same&&held.visible&&held.changed&&held.back&&held.cleared&&held.once);
  const front=await page.evaluate(async()=>{

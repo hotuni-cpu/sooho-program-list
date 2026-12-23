@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 21:16">
+  <meta name="sooho-upgrade" content="2026-12-23 21:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2564,7 +2564,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=9159d7a0c66e"></script>
-<script src="drum-score.js?v=82a1f4df8fe6"></script>
+<script src="drum-score.js?v=2692fe1194df"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script>
@@ -20061,7 +20061,7 @@ const GPV_BOOST = (() => {
       clearTimeout(AUX.alogT); AUX.alogT = setTimeout(() => { try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('auxLog/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName || '', ua: navigator.userAgent.slice(0, 120), rows: L }))); } catch (e) { /* 무시 */ } }, 1500);
     } catch (e) { /* 무시 */ }
   }
-  function auxSave(here) {   /* here: 곡을 열 때 저절로 하는 저장 — 이 기기에만, 공유 악보에는 다시 올리지 않는다 (2026-12-19 21:17 수호: 「뭘올리는데 파일여는데 3분이야」) */ try { syncOkCheck(); syncOkRefresh(); } catch (e) { /* 무시 */ } try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
+  function auxSave(here) { try { syncNote(); } catch (e) { console.warn('직전 싱크', e); }   /* here: 곡을 열 때 저절로 하는 저장 — 이 기기에만, 공유 악보에는 다시 올리지 않는다 (2026-12-19 21:17 수호: 「뭘올리는데 파일여는데 3분이야」) */ try { syncOkCheck(); syncOkRefresh(); } catch (e) { /* 무시 */ } try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
       LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() })
         .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } if (!here) try { shAutoSoon(); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
@@ -22032,7 +22032,7 @@ const GPV_BOOST = (() => {
     if(T.notes.length<4){toast('비교할 드럼 타격이 부족합니다. 기존 싱크를 유지합니다.');return null;}
     const main=stem||original;
     const useAI=location.origin==='https://hotuni-cpu.github.io'&&/Windows NT/i.test(navigator.userAgent)&&
-      AUX.pad?.querySelector('#astraSyncOn')?.checked!==false;
+      !!AUX.pad?.querySelector('#astraSyncOn')?.checked;
     const dialog=document.createElement('dialog'),abort=new AbortController();
     dialog.style.cssText='width:min(420px,85vw);padding:20px;border-radius:14px;border:1px solid #a5c79b;color:#213925;background:white';
     dialog.innerHTML='<b>드럼 싱크 자동 검수</b><p role="status"></p><button type="button" style="padding:10px 24px;border:1px solid #c75041;background:#fff2ef;color:#982012;border-radius:9px">중지</button> <small>중지하면 기존 싱크를 유지합니다.</small>';
@@ -22045,21 +22045,22 @@ const GPV_BOOST = (() => {
       const done=()=>{clearTimeout(timer);abort.signal.removeEventListener('abort',done);resolve();};
       const timer=setTimeout(done,ms);abort.signal.addEventListener('abort',done,{once:true});
     });
-    let firstPass=0,report=null;
+    let firstPass=0,report=null,asked=0,kept=null;
     try{
       while(alive()){
         if(!report){
           report=await SoohoDrums.verifySync(main.mono,main.sr,T,{
             alive,firstPass,other:stem?original:null,
             progress:(round,best)=>{
-              label.textContent=(firstPass+round)+'차 · '+(stem?'분리 드럼과 원곡 교차 비교':'원곡 주파수 대역 변경')+
+              label.textContent=(firstPass+round)+'차 / 많아야 '+(firstPass+10)+'차 · '+(stem?'분리 드럼과 원곡 교차 비교':'원곡 주파수 대역 변경')+
                 (best?.failed.length?' · 다시 확인할 마디 '+best.failed.slice(0,12).join(', '):' · 전체 타격 시각 확인 중');
             }
           });
-          if(!alive()||!report?.ok)return null;
-          firstPass+=report.round;
+          if(!alive())return null;
+          if(!report?.ok)return kept||{ok:false,weak:true};
+          firstPass+=report.round;kept={...report,round:firstPass};
         }
-        if(!useAI)return report;
+        if(!useAI||asked>=2)return kept;
         try{
           label.textContent='PC 아스트라 검수 준비 중 · 구독 사용 · 마디별 측정 수치만 전송';
           const request=(body,path='sync',session='connect')=>astraSyncPost(path,body,session,path==='sync'?275000:35000,abort.signal);
@@ -22080,14 +22081,15 @@ const GPV_BOOST = (() => {
               result.retry.some(v=>!result.checked.includes(v)))throw Error('AI 마디 검수 누락');
             retry.push(...result.retry);
           }
-          if(!retry.length)return {...report,round:firstPass,ai:true};
+          asked++;kept={...report,round:firstPass,ai:true,doubts:retry};
+          if(!retry.length||asked>=2)return kept;
           label.textContent='AI 보류 · '+retry.slice(0,12).join(', ')+'마디 · 분석 조건 변경 후 자동 재검사';
           report=null;
           await pause(2000);
         }catch(e){
           if(!alive())return null;
-          label.textContent='AI 검수 대기 · '+String(e.message).slice(0,90)+' · 30초 후 자동 재연결';
-          await pause(30000);
+          toast('AI에 연결하지 못해 프로그램이 찾은 싱크를 추천해요 · '+String(e.message).slice(0,80),6000);
+          return kept;
         }
       }
     }finally{
@@ -22125,9 +22127,10 @@ const GPV_BOOST = (() => {
       if(S.playing)togglePlay();
       const buf=await auxDecode(audio);
       const report=await verifyConnectedDrum(T,{mono:auxMonoOf(buf),sr:buf.sampleRate},current);
-      if(!current()||!report?.ok)return;
-      const part={name:tr.name,pts:report.pts};
-      const message=(report.ai?'AI ':'')+'드럼 싱크 '+report.round+'차 · 연주 '+report.active+'마디 통과 · 무타격 '+(T.barSec.length-report.active)+'마디 · 첫 마디 '+report.pts[0].toFixed(3)+'초';
+      if(!current())return;
+      if(!report?.ok){if(report?.weak){syncReviewStatus('드럼 타격과 음원이 뚜렷이 맞지 않음 · 기존 싱크 유지');toast('프로그램이 드럼 싱크를 자신 있게 찾지 못해 그대로 두었어요. 「🤖 AI 추천」을 눌러 보세요.',6000);}return;}
+      const part={name:tr.name,pts:report.pts},doubts=report.doubts||[];
+      const message=(report.ai?'AI ':'')+'드럼 싱크 추천 · 연주 '+report.active+'마디 중 '+(report.active-doubts.length)+'마디 확인'+(doubts.length?' · 들어 볼 마디 '+doubts.slice(0,12).join(', '):'')+' · 무타격 '+(T.barSec.length-report.active)+'마디 · 첫 마디 '+report.pts[0].toFixed(3)+'초';
       applyPartChanges([[index,part]],message);
       syncReviewStatus(message);
     }catch(error){
@@ -22160,17 +22163,20 @@ const GPV_BOOST = (() => {
     const check=p.querySelector('#astraSyncOn');
     check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io';
     const use=!check.disabled&&check.checked;
-    go.textContent='🎯 '+label+' 싱크 맞추기 · '+(use?'아스트라':'기기 분석');
+    go.textContent='🎯 '+label+' 싱크 맞추기';
+    const ai=p.querySelector('[data-a="syncai"]');
+    if(ai){ai.disabled=check.disabled;ai.title=check.disabled?'악기를 하나 고르고 음원을 맞춘 뒤, PC 웹 버전에서 쓸 수 있어요.':'프로그램 추천이 안 맞을 때만 누르세요. PC 아스트라가 시작점과 마디를 검토해 추천해요. 구독 사용량을 쓰고 분석 숫자만 보냅니다.';}
+    syncNote();
     if(row.dataset.scope!==String(i)){
       row.dataset.scope=String(i);
-      syncReviewStatus(i<0?'모든 악기 · 기기 분석':use?'아스트라 검토 전':'기기 분석');
+      syncReviewStatus(i<0?'모든 악기 · 기기 분석':'기기 분석');
     }
     refreshRepair();
     row.querySelector('span').textContent=i<0?'악기별로 싱크를 추천합니다. 분석되지 않은 악기는 그대로 유지됩니다.':
       map?syncPartName(i)+' 전용 싱크 · 1마디 '+map.part.pts[0].toFixed(2)+'초'+(startMenuValid()&&startMenu.b?' · 첫 연주 '+(startMenu.b+1)+'마디 '+startMenu.time.toFixed(2)+'초':''):label+' 맞춥니다. 다른 파트는 그대로 유지됩니다.';
     reset.hidden=!map;reset.textContent=syncPartName(i)+' 공통 싱크로 복원';
     const undo=p.querySelector('[data-a="syncundo"]');
-    if(undo)undo.title=label+' · 완료한 싱크만 이전 순서로 되돌립니다.';
+    if(undo)undo.title=label+' · 「싱크 완료」를 눌러 둔 싱크로만 순서대로 되돌립니다.';
     const ok=p.querySelector('[data-a="syncok"]');
     if(ok)ok.textContent='✅ '+syncPartName(i)+' 싱크 완료';
     syncOkLabel();
@@ -22402,8 +22408,8 @@ const GPV_BOOST = (() => {
           }
           busy(null);
           const report=await verifyConnectedDrum(T,full,current);
-          if(!current()||!report?.ok)return;
-          result=verifiedDrumTimeline(report,T);
+          if(!current()||!report)return;
+          if(report.ok)result=verifiedDrumTimeline(report,T);
         }else try{
           if(AUX.stem && engine)try{
             const mono=await engine.stemMono(AUX.stem.key,which);
@@ -22775,8 +22781,8 @@ const GPV_BOOST = (() => {
     syncPreviewId++;
     if(S.pendingSeek?.done){S.pendingSeek.play=false;S.apOk=0;}
     if(!range && !allPartsOn() && AUX.sync && !AUX.busy && await placeSelectedPart())return;
-    // 파트가 여럿이면 어느 파트의 악보도 기준으로 삼지 않고 음원에서 구한 공통 마디 시각에 맞춘다.
-    if(!range && AUX.sync && !AUX.busy && S.score.tracks.filter(hasPartNotes).length>1){
+    // 파트가 여럿이면 어느 파트의 악보도 기준으로 삼지 않고 음원에서 구한 공통 마디 시각에 맞춘다. AI 추천은 이것이 안 맞았을 때 고른 악기만 본다.
+    if(!range && !AUX.pad?.querySelector('#astraSyncOn')?.checked && AUX.sync && !AUX.busy && S.score.tracks.filter(hasPartNotes).length>1){
       const score=S.score,audio=AUX.bytes,base=AUX.sync,scope=syncScopeIndex(),current=()=>score===S.score&&audio===AUX.bytes&&base===AUX.sync&&scope===syncScopeIndex();
       if(S.playing)togglePlay();
       AUX.busy=true;
@@ -23196,6 +23202,49 @@ const GPV_BOOST = (() => {
     auxSave();recBarHide();drumSyncPanel();
     toast(syncPartName(i)+' 싱크를 완료했어요. 다른 악기의 기록은 그대로예요.');
   }
+  /* 직전 싱크 (2026-12-23 수호: 「씽크되돌리기도 2개로 만들어 그냥 직전씽크로 되돌리기와 직전 완료된씽크로 되돌리기 따로 버튼 만들어줘''」).
+     싱크가 바뀌어 저장될 때마다 바로 전 것을 곡·음원별로 여섯 개까지 이 기기에 둔다. 잇달아 미는 ◀▶ 는 한 번으로 센다. */
+  let syncPrev={key:'',sig:'',sync:null,at:0,back:false};
+  const syncPrevKey=()=>'gpv.syncPrev.'+recHash(songKey(S.fileName||'')+'|'+(AUX.name||''));
+  function syncPrevList(k){try{const a=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(a)?a:[];}catch(_){return [];}}
+  function syncNote(){
+    if(!AUX.sync||!S.score||S.isSample)return;
+    const key=syncPrevKey(),sig=S.score.masterBars.length+'/'+S.score.tracks.length+repairSignature(AUX.sync);
+    if(syncPrev.key===key&&syncPrev.sig===sig)return;
+    const now=Date.now(),old=syncPrev;
+    if(old.key===key&&old.sync&&!old.back){
+      if(now-old.at>1500)try{
+        localStorage.setItem(key,JSON.stringify([{n:old.n,tracks:old.tracks,at:now,sync:old.sync},...syncPrevList(key)].slice(0,6)));
+        // 다른 곡 것은 최근 열두 곡만 남긴다
+        const all=JSON.parse(localStorage.getItem('gpv.syncPrevSongs')||'[]').filter(x=>x!==key);all.unshift(key);
+        for(const x of all.splice(12))localStorage.removeItem(x);
+        localStorage.setItem('gpv.syncPrevSongs',JSON.stringify(all));
+      }catch(e){console.warn('직전 싱크 기억',e);}
+    }
+    syncPrev={key,sig,sync:JSON.parse(JSON.stringify(AUX.sync)),n:S.score.masterBars.length,tracks:S.score.tracks.length,at:now,back:false};
+  }
+  function syncPrevBack(){
+    if(!S.score||!AUX.bytes||!AUX.sync||AUX.busy||REC.busy)return;
+    syncNote();
+    const key=syncPrevKey(),rows=syncPrevList(key),now=repairSignature(AUX.sync);
+    const k=rows.findIndex(r=>r?.sync&&r.n===S.score.masterBars.length&&r.tracks===S.score.tracks.length&&repairSignature(r.sync)!==now);
+    if(k<0){toast('되돌릴 직전 싱크가 없어요. 지금 싱크를 유지합니다.');return;}
+    if(S.playing)togglePlay();
+    const row=rows[k];
+    try{localStorage.setItem(key,JSON.stringify(rows.slice(k+1)));}catch(_){/* 무시 */}
+    syncPrev.back=true;
+    useCommon(row.sync,null,'↩ 직전 싱크로 되돌렸어요.');
+    syncNote();syncPrev.back=false;
+    syncReviewStatus('직전 싱크로 되돌림');syncDoneGo();
+  }
+  // AI 추천은 누를 때만 한 번 부른다. 평소의 싱크 맞추기는 프로그램만 쓴다.
+  async function syncAskAI(){
+    const c=AUX.pad?.querySelector('#astraSyncOn');
+    if(!c||c.disabled||AUX.busy||REC.busy)return;
+    c.checked=true;
+    try{await (drumSelected()&&AUX.sync?recheckDrumSync():syncGo());}
+    finally{c.checked=false;drumSyncPanel();}
+  }
   async function syncUndo(){
     if(!S.score||!AUX.bytes||!AUX.sync||AUX.busy||REC.busy)return;
     const score=S.score,audio=AUX.bytes,y=AUX.sync,i=syncScopeIndex(),sig=completedSignature(y,i);
@@ -23500,11 +23549,11 @@ const GPV_BOOST = (() => {
   }
   async function stemLook(applySaved) {
     if (!STEM() || !AUX.name || !AUX.bytes) return;
-    const name = AUX.name; let meta = null;
-    let fe = ''; try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; fe = String(e && e.message || e).slice(0, 120); }
-    if (!meta && AUX.name === name) { try { meta = await stemSame(AUX.bytes, name); } catch (e) { meta = null; fe = fe || String(e && e.message || e).slice(0, 120); } }
-    stemLogAdd({ ev: meta ? '저장에서 찾음' : '저장에 없음', name, size: AUX.bytes.length, want: AUX.stemKey || '', got: meta ? meta.key : '', err: fe });
-    if (AUX.name !== name) return;
+    const name = AUX.name, bytes = AUX.bytes; let meta = null;
+    let fe = ''; try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: bytes.length }); } catch (e) { meta = null; fe = String(e && e.message || e).slice(0, 120); }
+    if (!meta && AUX.name === name && AUX.bytes === bytes) { try { meta = await stemSame(bytes, name); } catch (e) { meta = null; fe = fe || String(e && e.message || e).slice(0, 120); } }
+    stemLogAdd({ ev: meta ? '저장에서 찾음' : '저장에 없음', name, size: bytes.length, want: AUX.stemKey || '', got: meta ? meta.key : '', err: fe });
+    if (AUX.name !== name || AUX.bytes !== bytes) return;   // 찾는 동안 다른 악보·소리로 바뀜
     AUX.stem = meta || null;
     if (meta) { AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key);
       { const sk = meta.key; afterPlay(() => { if (AUX.stem && AUX.stem.key === sk) soundStemsUpload(sk); }, 8000); }   // 이 기기에 나눠 둔 것이 서버에 없으면 올려 둠(다른 기기는 받기만) (2026-12-10 08:27 수호)
@@ -26812,12 +26861,14 @@ const GPV_BOOST = (() => {
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span>' +
         '<div id="astraSyncStatus" role="status" style="min-height:22px;line-height:22px;white-space:normal;color:#0756b5">검토 전</div>' +
-        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 시작점·마디 검토 (악기 선택 시 · PC 구독 사용 · 분석 숫자만 전송)</label>' +
+        '<input type="checkbox" id="astraSyncOn" hidden>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
-        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
-        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button><button type="button" data-a="drum-audit" hidden style="flex:1 1 200px;min-height:44px;background:#def7b2">🥁 드럼 싱크 반복 재검사</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
+        '<button type="button" data-a="syncai" style="flex:1;min-height:44px">🤖 AI 추천 (안 맞을 때만)</button></div>' +
+        '<div class="r act"><button type="button" data-a="syncprev" style="flex:1;min-height:44px" title="완료했는지와 상관없이 바로 전에 쓰던 싱크로 한 단계씩 돌아가요.">↩ 직전 싱크로 되돌리기</button>' +
+        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="「싱크 완료」를 눌러 둔 싱크로만 순서대로 돌아가요.">✅ 직전 완료 싱크로 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
+        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button><button type="button" data-a="drum-audit" hidden style="flex:1 1 200px;min-height:44px;background:#def7b2">🥁 드럼 싱크 재검사</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
         '<small>마디 순서를 유지하고 각 박을 최대 0.08초만 조정해요.</small>' +
         '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
@@ -26887,6 +26938,8 @@ const GPV_BOOST = (() => {
         if(a==='guitar-audit'){guitarAudit();return;}
         if(a==='drum-audit'){recheckDrumSync();return;}
         if(a==='micro-sync'||a==='micro-back'){microSync(a==='micro-back');return;}
+        if (a === 'syncprev') { syncPrevBack(); return; }
+        if (a === 'syncai') { syncAskAI(); return; }
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'repair-run') { syncGo(+b.dataset.range); return; }
         if(a?.startsWith('front-')){moveFront(a);return;}

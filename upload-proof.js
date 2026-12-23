@@ -732,8 +732,49 @@ function partRun(part,mode,count,current,unit='마디'){
 }
 // Store the last interrupted guitar review on this browser only. Never sync source pages.
 const reminderKey=app=>'sooho.guitar.pending.v1.'+app;
+// Keep synchronous progress reads while serializing overflow writes in IndexedDB.
+const overflow=new Map(),writes=new Map(),loadedApps=new Set();
+const progressStorageKey='sooho.guitar.progress.v1';
+async function loadOverflow(app){
+  const keys=[reminderKey(app),silenceKey(app),progressStorageKey];
+  if(app==='viewer')keys.push(reminderKey(originalSlot));
+  await Promise.all(keys.map(async key=>{
+    if(overflow.has(key))return;
+    try{
+      const row=await reviewStore(key,'get');
+      if(row&&!overflow.has(key))overflow.set(key,row.text);
+    }catch(_){} // Existing localStorage records still work without IndexedDB.
+  }));
+  loadedApps.add(app);
+}
+function readReviewValue(key){
+  return overflow.has(key)?overflow.get(key):localStorage.getItem(key);
+}
+async function writeReviewValue(key,text){
+  if(!overflow.has(key)){
+    try{
+      if(text===null)localStorage.removeItem(key);
+      else localStorage.setItem(key,text);
+      return;
+    }catch(e){if(e.name!=='QuotaExceededError')throw e;}
+  }
+  const previous=overflow.get(key);
+  overflow.set(key,text);
+  const task=(writes.get(key)||Promise.resolve()).catch(()=>{}).then(()=>reviewStore(key,'put',{text}));
+  writes.set(key,task);
+  try{
+    await task;
+    localStorage.removeItem(key);
+  }catch(e){
+    if(writes.get(key)===task){
+      if(previous===undefined)overflow.delete(key);
+      else overflow.set(key,previous);
+    }
+    throw e;
+  }finally{if(writes.get(key)===task)writes.delete(key);}
+}
 function pendingReview(app){
-  try{return JSON.parse(localStorage.getItem(reminderKey(app))||'null');}catch(_){return null;}
+  try{return JSON.parse(readReviewValue(reminderKey(app))||'null');}catch(_){return null;}
 }
 function reviewStore(app,op,value){
   return new Promise((resolve,reject)=>{
@@ -805,6 +846,7 @@ async function readOriginal(id){
   return row.files.map(({data,name,type,lastModified})=>new File([data],name,{type,lastModified}));
 }
 async function keepOriginal(files,part){
+  await loadOverflow('viewer');
   const id=crypto.randomUUID(),items=[];
   for(const f of files){
     if(!f.size||!f.arrayBuffer)throw Error('원본 파일을 읽을 수 없습니다.');
@@ -815,7 +857,7 @@ async function keepOriginal(files,part){
   const saved=await readOriginal(id);
   if(!saved||saved.length!==items.length||saved.some((f,i)=>f.size!==items[i].data.byteLength))throw Error('원본 저장 확인 실패');
   const meta={app:'viewer',id,originalId:id,draft:true,title:items[0].name,part,at:Date.now(),files:items.length};
-  localStorage.setItem(reminderKey(originalSlot),JSON.stringify(meta));
+  await writeReviewValue(reminderKey(originalSlot),JSON.stringify(meta));
   reviewHooks.get('viewer')?.();
   return id;
 }
@@ -832,7 +874,7 @@ function reminder(app){
   const meta=pendingReview(app);
   if(meta?.app===app)return meta;
   try{
-    const old=JSON.parse(localStorage.getItem('sooho.guitar.progress.v1')||'[]');
+    const old=JSON.parse(readReviewValue(progressStorageKey)||'[]');
     if(old.some(([,v])=>v?.n===1))return {app,id:'legacy',legacy:true};
   }catch(_){}
   return null;
@@ -840,7 +882,7 @@ function reminder(app){
 function reviewButton(app,load,finish,pick){
   let btn=document.getElementById('guitarResumeButton');
   const meta=reminder(app);
-  if(!meta||localStorage.getItem(silenceKey(app))===meta.id){btn?.remove();return;}
+  if(!meta||readReviewValue(silenceKey(app))===meta.id){btn?.remove();return;}
   if(!btn){
     btn=document.createElement('button');btn.type='button';btn.id='guitarResumeButton';
     btn.style.cssText='position:fixed;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:10010;background:#e0f7b0;color:#1c4327;border:1px solid #91bd55;border-radius:22px;padding:10px 15px;box-shadow:0 3px 13px #1738292b;font:600 14px system-ui;cursor:pointer;width:auto;height:auto';
@@ -902,7 +944,7 @@ async function markFinished(meta,out){
   if(!job||job.id!==meta.id)return;
   job.result=out;delete job.lastValidGP;delete job.triedAudit;delete job.unchanged;delete job.wholeCandidate;delete job.wholeDraft;delete job.wholeFix;delete job.wholeBase;delete job.wholeAudit;delete job.step;
   await reviewStore(meta.app,'put',job);
-  if(pendingReview(meta.app)?.id===meta.id)localStorage.setItem(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
+  if(pendingReview(meta.app)?.id===meta.id)await writeReviewValue(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
 }
 function saveGuitarDraft(bytes,title,part){
   const link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
@@ -911,11 +953,12 @@ function saveGuitarDraft(bytes,title,part){
 }
 const reloadKey=app=>'sooho.guitar.reload.'+app;
 async function offerReview(app,load,finish,pick,manual=false){
+  if(!loadedApps.has(app))await loadOverflow(app);
   reviewHooks.set(app,()=>reviewButton(app,load,finish,pick));
   const meta=reminder(app);
   if(!meta||document.querySelector('dialog.gpBrief[open],dialog.guitarContinue[open],dialog.guitarRecover[open]'))return;
   reviewButton(app,load,finish,pick);
-  if(localStorage.getItem(silenceKey(app))===meta.id)return;
+  if(readReviewValue(silenceKey(app))===meta.id)return;
   // Older builds left a completed correction queue at the retry prompt.
   if(!manual&&!meta.continuous&&!meta.done&&!meta.draftReady&&meta.ready&&meta.mode==='smart'&&meta.first===meta.count&&meta.final<meta.count){
     try{
@@ -927,7 +970,7 @@ async function offerReview(app,load,finish,pick,manual=false){
          job.wholeFix.issues.every(([id])=>unresolved.has(id-1))&&
          job.wholeAudit?.length===meta.count&&Array.from({length:meta.count},(_,i)=>i).every(i=>unresolved.has(i)===!job.wholeAudit[i])){
         meta.draftReady=[...unresolved].sort((a,b)=>a-b).map(i=>i+1).join(', ');
-        localStorage.setItem(reminderKey(app),JSON.stringify(meta));
+        await writeReviewValue(reminderKey(app),JSON.stringify(meta));
         reviewButton(app,load,finish,pick);
       }
     }catch(_){}
@@ -950,7 +993,7 @@ async function offerReview(app,load,finish,pick,manual=false){
   try{
     const reply=auto?'resume':await reviewQuestion(meta.draftReady?'저장한 GP 초안과 미해결 마디':meta.done?'완료한 검수 결과를 여시겠습니까?':'중지한 검수를 계속하시겠습니까?',lines,[
       ['later','나중에'],['no','아니요'],...(meta.direct&&meta.ready&&!meta.done?[['takeDraft','AI 없이 GP 초안 저장']]:[]),['resume',meta.done?'GP 저장':meta.draftReady?'미해결 마디만 다시 시도':'계속하기',true]]);
-    if(reply==='no'){localStorage.setItem(silenceKey(app),meta.id);return;}
+    if(reply==='no'){await writeReviewValue(silenceKey(app),meta.id);return;}
     if(reply==='takeDraft'){
       const job=await reviewStore(app,'get');
       const gp=job?.id===meta.id&&((meta.draftReady&&job.reviewDraft)||job.wholeCandidate||job.wholeFix?.reference||job.lastValidGP);
@@ -988,7 +1031,7 @@ async function offerReview(app,load,finish,pick,manual=false){
               restored={...result,bytes,part:meta.part};
               await saveReview({...restored,extra:job.extra},next,{target:job.target,numberedLayout:true});
               Object.assign(meta,next);delete meta.draftReady;
-              localStorage.setItem(reminderKey(app),JSON.stringify(meta));
+              await writeReviewValue(reminderKey(app),JSON.stringify(meta));
               job=await reviewStore(app,'get');
             }
           }
@@ -1508,7 +1551,7 @@ async function verify(source){
       }).join('\n');
   }
   if(guitar)showLearning();
-  const progressKey='sooho.guitar.progress.v1',base=new Map(),restored=new Set();
+  const progressKey=progressStorageKey,base=new Map(),restored=new Set();
   let step=0,readBars=0;   // 화면에 보일 단계(1 읽기 · 2 만들기 · 3 견주기 · 4 고치기)와 AI 가 읽은 마디 수
   let initialized=false,saveError=false,restarts=0,phase='1차 검사',lastError='';
   let contextReady=false,resumedFirst=0;
@@ -1524,7 +1567,7 @@ async function verify(source){
     checkpoint(i,0,0,row(load(bytes).tracks[0].staves[0].bars[i]));
   }
   function checkpoints(){
-    const records=JSON.parse(localStorage.getItem(progressKey)||'[]');
+    const records=JSON.parse(readReviewValue(progressKey)||'[]');
     return new Map(records);
   }
   function checkpoint(i,n,method,draft){
@@ -1533,7 +1576,7 @@ async function verify(source){
       const records=checkpoints(),key=base.get(i);
       records.delete(key);
       if(n||changed.has(i))records.set(key,{n,method,hash:pendingHashes.get(i),patch:changed.has(i)?draft:null});
-      localStorage.setItem(progressKey,JSON.stringify([...records].slice(-2400)));
+      writeReviewValue(progressKey,JSON.stringify([...records].slice(-2400))).catch(()=>{saveError=true;});
     }catch(_){saveError=true;}
   }
   async function restore(st,proof){
@@ -1558,7 +1601,7 @@ async function verify(source){
       valid.push([i,rec]);
     }
     if(!alive())return;
-    if(!resume.checked)try{localStorage.setItem(progressKey,JSON.stringify([...records]));}catch(_){saveError=true;}
+    if(!resume.checked)try{writeReviewValue(progressKey,JSON.stringify([...records])).catch(()=>{saveError=true;});}catch(_){saveError=true;}
     if(valid.some(([,r])=>r.patch)){
       const out=new a.exporter.Gp7Exporter().export(trial,new a.Settings());
       if(!equal(load(out).tracks[0].staves[0].bars.map(row),expected))return;
@@ -1631,7 +1674,7 @@ async function verify(source){
       const remaining=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i)&&(first===count||!matches.has(i)));
       Object.assign(pending,{at:Date.now(),first,final:passed.size,
         remaining:remaining.length?remaining.slice(0,6).map(i=>i+1).join(', ')+(remaining.length>6?' 외 '+(remaining.length-6)+'마디':'마디'):''});
-      localStorage.setItem(reminderKey(pending.app),JSON.stringify(pending));
+      return writeReviewValue(reminderKey(pending.app),JSON.stringify(pending)).catch(()=>{saveError=true;});
     }catch(_){saveError=true;}
   }
   function updateProgress(){
@@ -2743,6 +2786,7 @@ async function verify(source){
     start.disabled=true;
     if(!count){status('원본 마디가 없습니다. 적용 보류','wait');return;}
     if(panel&&source.app&&!pending){
+      await loadOverflow(source.app);
       pending={id:run,app:source.app,title:String(source.jobTitle||tab.title||'제목 없는 악보').slice(0,180),
         part,direct,mode,count,first:0,final:0,at:Date.now(),ready:false,originalId:source.originalId};
       status('이어서 검사할 악보를 이 브라우저에 저장합니다.','connect');
@@ -2751,8 +2795,8 @@ async function verify(source){
         pending.ready=true;
       }catch(_){panel.log(pending.originalId?'검수 화면 저장 실패 · 원본 파일에서 복원합니다.':'재개용 원본 저장 실패 · 다음에 같은 원본을 다시 선택해 주세요.');}
       try{
-        localStorage.setItem(reminderKey(source.app),JSON.stringify(pending));
-        if(pending.originalId&&pendingReview(originalSlot)?.id===pending.originalId)localStorage.removeItem(reminderKey(originalSlot));
+        await writeReviewValue(reminderKey(source.app),JSON.stringify(pending));
+        if(pending.originalId&&pendingReview(originalSlot)?.id===pending.originalId)await writeReviewValue(reminderKey(originalSlot),null);
         if(pending.ready)panel.log('검수 화면 저장 완료'+(pending.originalId?' · 원본 파일 보관 중':''));
       }catch(_){saveError=true;}
       if(!alive())return;

@@ -35,6 +35,13 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
     assert(await row('bass').locator('.si .pm-plus').isVisible());
     assert(await row('bass').locator('.si .pm-btn:not(.pm-plus)').isVisible());
   }else assert(box.slider>=60);
+  // 전체 볼륨: 음원과 악보 악기가 따로 움직이고, 소리·악기 창의 값과 같다
+  const all=(k,v)=>p.locator('#auxStem input['+k+']').evaluate((r,v)=>{r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}));},String(v)),vol=()=>p.evaluate(()=>[T.S.vol.audio,T.S.vol.synth,...[...document.querySelectorAll('#auxStem .sall .v')].map(x=>x.textContent)]);
+  const v0=await st();await all('data-all',30);await all('data-allsyn',140);assert.deepEqual(await vol(),[.3,1.4,'30%','140%']);assert.deepEqual(await st(),v0);
+  await all('data-allsyn',90);assert.deepEqual(await vol(),[.3,.9,'30%','90%']);await p.evaluate(()=>{const r=document.getElementById('rngSynth');r.value=70;r.dispatchEvent(new Event('input'));});assert.deepEqual(await vol(),[.3,.7,'30%','70%']);
+  await p.locator('#auxStem .sall .si .pm-plus').click();assert.deepEqual(await vol(),[.3,.75,'30%','75%']);
+  assert.equal(await p.locator('#auxStem .sall').evaluate(x=>Math.round(x.querySelector('.si').getBoundingClientRect().left-x.parentNode.querySelector('.shead .si').getBoundingClientRect().left)),0);
+  if(process.env.PIC)await p.locator('#auxPad').screenshot({path:process.env.PIC+'-'+name+'.png'});
   // 악기별 소리는 음원 연결 창 맨 위
   assert.ok(await p.evaluate(()=>{const b=document.querySelector('#auxPad .drawer-body'),x=document.getElementById('auxStem').getBoundingClientRect();b.scrollTop=0;return !document.getElementById('auxStem').hidden&&[...b.children].filter(c=>c.id!=='auxStem'&&c.offsetHeight).every(c=>c.getBoundingClientRect().top>=x.bottom);}),'맨 위');
   const upload=p.locator('#auxStem [data-a="stem-upload"]');

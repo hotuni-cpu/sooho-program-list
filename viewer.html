@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 06:53">
+  <meta name="sooho-upgrade" content="2026-12-24 07:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -24191,6 +24191,7 @@ const GPV_BOOST = (() => {
     return '<span class="si"><input type="range" min="0" max="200" step="5" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + q.v + '%</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 음소거" aria-pressed="' + q.off + '"' + (q.off ? ' class="on"' : '') + '>' + (q.off ? '켜기' : '끄기') + '</button></span>';
   }
   function stemInstSync() {
+    { const a = document.querySelector('#auxStem input[data-allsyn]'); if (a && el.rngSynth) { if (a.value !== el.rngSynth.value) a.value = el.rngSynth.value; a.closest('.si').querySelector('.v').textContent = el.rngSynth.value + '%'; } }
     document.querySelectorAll('#auxStem input[data-i]').forEach(r => { const q = stemInstState(r.dataset.i), c = r.closest('.si'), b = c.querySelector('[data-a^="inst-"]'); if (document.activeElement !== r) r.value = String(q.v); c.querySelector('.v').textContent = q.v + '%';
       b.textContent = q.off ? '켜기' : '끄기'; b.classList.toggle('on', q.off); b.setAttribute('aria-pressed', String(q.off)); });
   }
@@ -24249,9 +24250,10 @@ const GPV_BOOST = (() => {
       // 보이는 순서: 보컬·기타·베이스·건반·그 외·드럼 (2026-12-05 수호). 엔진(stems.js SOURCES)의 저장 순서는 그대로
       const STEM_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
       /* 보컬 위에 굵은 빨간 「전체 볼륨」, 나머지 악기 줄은 검은색 (2026-12-06 수호: 「보컬 위에 굵게 전체볼륨 빨간색, 나머지는 검은색으로」) — 소리 창의 음원 크기(rngAudio)와 같은 값 */
-      { const av = el.rngAudio ? Math.round(+el.rngAudio.value) : 100;
-        h += '<div class="r sr audio-only"><span class="t" style="font-weight:900;color:#d81e1e">전체 볼륨</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + av + '" data-all="1" aria-label="전체 볼륨" style="accent-color:#d81e1e"><span class="v" style="min-width:48px;font-weight:900;color:#d81e1e">' + av + '%</span></span></div>'; }
+      /* 전체 볼륨을 음원 전체와 악보 악기 전체로 나눔 — 각 칸 바로 아래 줄 (2026-12-24 07:00 수호: 「전체볼륨 음원따로 악기따로 2개로 나눠줘」). 악기 쪽은 소리 창의 「악기 전체」(rngSynth)와 같은 값 */
       h += '<div class="r sr shead"><span class="t">악기</span><span class="sa">음원</span><span class="si">악보 악기</span></div>';
+      { const cell = (cls, key, r, lab) => { const v = r ? Math.round(+r.value) : 100; return '<span class="' + cls + '"><input type="range" min="0" max="200" step="5" value="' + v + '" ' + key + '="1" aria-label="' + lab + '" style="accent-color:#d81e1e"><span class="v">' + v + '%</span><i class="sp" aria-hidden="true"></i></span>'; };
+        h += '<div class="r sr sall"><span class="t">전체</span>' + cell('sa', 'data-all', el.rngAudio, '음원 전체 볼륨') + cell('si', 'data-allsyn', el.rngSynth, '악보 악기 전체 볼륨') + '</div>'; }
       STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !(eff[n]>0);
         h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + v + '%</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 음소거" aria-pressed="' + off + '"' + (off ? ' class="on"' : '') + '>' + (off ? '켜기' : '끄기') + '</button></span>' + stemInstHtml(n, esc(E.SHORT[n])) + '</div>'; });
       const missing=guitarMissing();
@@ -25057,7 +25059,7 @@ const GPV_BOOST = (() => {
     if (a === 'restem') { syncSelectedParts(); return; }
     if (!AUX.stem || !AUX.mix) return;
     if (a.indexOf('inst-') === 0) { stemInstMute(a.slice(5)); return; }
-    if (a === 'ps-reset') { AUX.mix = E.presetMix('all'); try { if (el.rngAudio && +el.rngAudio.value !== 100) { el.rngAudio.value = 100; el.rngAudio.dispatchEvent(new Event('input')); el.rngAudio.dispatchEvent(new Event('change')); } } catch (e) { console.warn(e); } }
+    if (a === 'ps-reset') { AUX.mix = E.presetMix('all'); try { for (const r of [el.rngAudio, el.rngSynth]) if (r && +r.value !== 100) { r.value = 100; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); } } catch (e) { console.warn(e); } }
     else if (a.indexOf('ps-') === 0) { AUX.mix = E.presetMix(a.slice(3)); if (a === 'ps-nobass') rmSet('bass'); else if (a === 'ps-novocal') rmSet('vocals'); }
     else if (a.indexOf('mute-') === 0) {
       const n=a.slice(5),enable=!(E.effGains(AUX.mix)[n]>0);
@@ -27257,6 +27259,8 @@ const GPV_BOOST = (() => {
         #auxPad .sr .si { color:#08655f; border-left:1px solid #afcbd2; padding-left:4px; }
         #auxPad .sr .si.none { justify-content:center; color:#546879; font-size:12px; }
         #auxPad .shead { font-weight:800; }
+        #auxPad .sr.sall :is(.t,.sa,.si) { font-weight:900; color:#d81e1e; }
+        #auxPad .sall .sp { width:48px; flex:none; }
         #auxPad .shead .sa, #auxPad .shead .si { justify-content:center; padding-block:5px; }
         #auxPad .shead .sa { background:#dae9fe; }
         #auxPad .shead .si { background:#cdeee9; }
@@ -27395,7 +27399,9 @@ const GPV_BOOST = (() => {
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstVol(r.dataset.i, +r.value); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstChanged(stemInstState(r.dataset.i), +r.value > 0); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });
-      const allVol = (e, ev) => { const r = e.target.closest ? e.target.closest('input[data-all]') : null; if (!r || !el.rngAudio) return; el.rngAudio.value = r.value; const v = r.closest('.r').querySelector('.v'); if (v) v.textContent = r.value + '%'; el.rngAudio.dispatchEvent(new Event(ev)); };
+      const allVol = (e, ev) => { const r = e.target.closest ? e.target.closest('input[data-all],input[data-allsyn]') : null; if (!r) return; const syn = r.matches('[data-allsyn]'), to = syn ? el.rngSynth : el.rngAudio; if (!to) return;
+        to.value = r.value; const v = r.closest('.sa,.si').querySelector('.v'); if (v) v.textContent = r.value + '%'; to.dispatchEvent(new Event(ev));
+        if (syn && ev === 'change' && +r.value > 0 && routeOff('synth')) setSoundKeep('mix'); };   // 음원만 듣는 중이면 악기 소리도 같이 나게(줄마다의 악기 볼륨과 같음)
       p.addEventListener('input', e => allVol(e, 'input')); p.addEventListener('change', e => allVol(e, 'change'));
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-grp]') : null; if (!r || !AUX.stem || !AUX.mix) return; const d = +r.value - (+r.dataset.last || 0); r.dataset.last = r.value; const v0 = r.closest('.r').querySelector('.v'); if (v0) v0.textContent = r.value + '%'; if (!d) return;
         STEM().SOURCES.forEach(n => { const nv = Math.max(0, Math.min(200, Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100) + d)); AUX.mix.g[n] = nv / 100; const q = p.querySelector('input[data-s="' + n + '"]'); if (q) { q.value = String(nv); const v = q.closest('.r').querySelector('.v'); if (v) v.textContent = nv + '%'; } });
@@ -30116,7 +30122,7 @@ const GPV_BOOST = (() => {
     el.rngAudio.addEventListener('input', () => {
       readMaster('audio');
       el.outAudio.textContent = el.rngAudio.value + '%';
-      try { const a = document.querySelector('#auxPad input[data-all]'); if (a && a.value !== el.rngAudio.value) { a.value = el.rngAudio.value; const v = a.closest('.r').querySelector('.v'); if (v) v.textContent = a.value + '%'; } } catch (e) { /* 무시 */ }
+      try { const a = document.querySelector('#auxPad input[data-all]'); if (a && a.value !== el.rngAudio.value) { a.value = el.rngAudio.value; const v = a.closest('.sa').querySelector('.v'); if (v) v.textContent = a.value + '%'; } } catch (e) { /* 무시 */ }
       PIN.au?.setVolume?.(S.vol.audio);
       LIVE.au?.setVolume?.(S.vol.audio);
       if ((S.sound === 'audio' || S.sound === 'mix') && S.api) {

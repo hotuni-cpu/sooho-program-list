@@ -13,7 +13,7 @@ const pad={querySelector:s=>s==='#frontSync input'?{addEventListener:noop}:s==='
 let css;
 const document={
   createElement:n=>n==='aside'?pad:{}, head:{appendChild:s=>{css=s.textContent;}},
-  body:{appendChild:noop}, addEventListener:noop, querySelectorAll:()=>[],
+  body:{appendChild:noop}, addEventListener:noop, querySelector:()=>null,querySelectorAll:()=>[],
   getElementById:id=>id==='auxStem'?box:null
 };
 const window={};
@@ -79,7 +79,7 @@ mute('inst-bass'); checkBass(true,true);
 mute('mute-bass'); checkBass(false,true);
 mute('inst-bass'); checkBass(false,false);
 mute('inst-guitar'); assert(!AUX.mix.m.guitar); assert(S.tracks[1].mute);
-assert.match(box.innerHTML,/data-all="1"/);
+assert.match(box.innerHTML,/data-all="1"/);assert.match(box.innerHTML,/data-allsyn="1"/);
 assert.match(box.innerHTML,/data-grp="1"/);
 console.log('PASS six rows, both controls, four independent mute combinations, volumes and redraw');
 

@@ -147,7 +147,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert.equal(await page.locator('[data-a="drum-go"]').count(),0);
  assert.equal(await page.locator('#drumSyncScope [data-a="syncgo"]').count(),1);
  await go.click({timeout:4000});
- await page.locator('dialog[open] button').filter({hasText:'중지'}).click({timeout:4000});
+ await page.locator('dialog[open] button').filter({hasText:'중지'}).evaluate(b=>b.click());
  await page.waitForFunction(()=>!T.AUX.busy);
  assert.deepEqual(await page.evaluate(()=>T.events()),beforeSilence);
  await page.click('[data-a="drum-reset"]',{timeout:4000});

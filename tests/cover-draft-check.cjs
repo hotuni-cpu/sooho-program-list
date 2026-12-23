@@ -78,9 +78,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.equal(await f.evaluate(()=>__cap7.drumGP.verification.partReady),false);
   await f.locator('#coverApply').click();
   await f.locator('dialog.gpBrief[open] button[data-mode=smart]').click();
+  await f.locator('#workTray').waitFor({timeout:30000});await f.locator('#workTray').click();
   await f.locator('dialog.gpBrief[open] .work').waitFor({timeout:30000});
   assert.deepEqual(await p.evaluate(()=>testCover.S.score.tracks.map(t=>t.name)),['Bass']);
-  await f.getByRole('button',{name:'중지'}).click();
+  await f.locator('dialog.gpBrief[open] .top button').first().click();
   // 대조가 끝난 경우를 모의해 같은 전달 경로의 정상 동작도 검증한다.
   await f.evaluate(()=>{
     const D=SoohoDrums,inspect=D.inspectDraft,fetch0=window.fetch;

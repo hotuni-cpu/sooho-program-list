@@ -25,8 +25,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
    window.fetch=async(url,opt)=>{
      if(String(url).includes('/r2/music-score/')){puts.push(decodeURIComponent(String(url).split('/').pop()));return new Response('{}');}
      if(!String(url).startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
-     const b=JSON.parse(opt.body),reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3',...(mode==='old'?{}:{wholeParts:['bass','vocal','keys']})};
+     const b=JSON.parse(opt.body),reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3',...(mode==='old'?{}:{wholeParts:['bass','vocal','keys'],wholePages:true})};
      if(b.whole){
+       if(b.whole==='pages'){for(const i of b.images)if(!i.startsWith('data:image/jpeg'))throw Error('쪽 그림');reply.tempo=96;reply.meters=[[1,4,4]];reply.systems=null;reply.bars=Array.from({length:17},(_,j)=>j===4?(bass?':4 1.9':':4 zz'):j===6?'?':right);}
        calls.push([b.whole,b.images.length,b.part,b.strings||0]);sent.push({...b,images:b.images.map(()=>0)});
        if(b.whole==='write'){reply.bars=b.images.map((_,j)=>mode==='once'&&j===4?(bass?':4 1.9':':4 zz'):right);if(b.refine)reply.reasons=b.images.map(()=>'다름');}
        else if(b.whole==='check'){reply.checked=b.images.map((_,j)=>j+1);seen.c=(seen.c||0)+1;reply.issues=seen.c===1?[[3,'fret']]:[];}
@@ -41,7 +42,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    if(mode==='old'){await wait(()=>dlg().querySelector('.newHelper'));const text=dlg().querySelector('.current').textContent,again=!dlg().querySelector('.retry').hidden;dlg().querySelector('button').click();return {text,again,out:await run};}
    if(mode==='fast'){const use=await wait(()=>{const b=dlg()?.querySelector('.applyDraft');return b&&!b.hidden&&b.offsetParent&&b;});if(use){use.click();(await wait(()=>document.querySelector('[data-action=useDraft]'))).click();}}
    const out=await Promise.race([run,new Promise(r=>setTimeout(()=>r(null),50000))]);
-   if(!out)return {fail:dlg()?.innerText.slice(0,900),calls};
+   if(!out)return {fail:dlg()?.querySelector('.current')?.textContent+'|'+dlg()?.querySelector('.log,ol,ul')?.textContent,calls};
    await wait(()=>document.querySelector('dialog.guitarContinue[open]'),mode==='once'?200:20);
    const staff=load(out);
    // 같은 원본·방식을 다시 부탁하면 AI 를 부르지 않고 저장한 것을 그대로 돌려준다. 끄면 새로 만든다.
@@ -55,10 +56,10 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const redo=calls.length>asked;calls.length=asked;dlg()?.querySelector('.top button').click();await third;
    const saved=(await UploadProof.keep.list()).find(r=>r.mode===mode&&r.part===part&&r.bytes);
    return {said:saved?.proof?.answers?.length,kept,same,extra,redo,shown,head,calls,puts,sent,ask:askText,
-     tuning:staff.stringTuning.tunings,bars:staff.bars.map(b=>b.voices[0].beats.map(x=>(x.notes.length?x.notes.map(n=>n.realValue).join('+'):'r')+(x.lyrics?.[0]||'')).join(' '))};
+     tuning:staff.stringTuning.tunings,tempo:L.loadScoreFromBytes(out,cfg).tempo,bars:staff.bars.map(b=>b.voices[0].beats.map(x=>(x.notes.length?x.notes.map(n=>n.realValue).join('+'):'r')+(x.lyrics?.[0]||'')).join(' '))};
   },{part,mode});
-  if(r.fail!==undefined){console.log(part,mode,'멈춤',r);throw Error('멈춤');}
-  if(mode==='old'){assert.match(r.text,/옛 판/);assert.equal(r.again,true);assert.ok(!r.out);console.log(part,'옛 도우미 안내 통과');await page.close();continue;}
+  if(r.fail!==undefined){console.log(part,mode,'멈춤',r.fail,r.calls);throw Error('멈춤');}
+  if(mode==='old'){assert.match(r.text,/옛 판|새 PC 도우미/);assert.equal(r.again,true);assert.ok(!r.out);console.log(part,'옛 도우미 안내 통과');await page.close();continue;}
   assert.deepEqual([r.kept,r.same,r.extra,r.redo],[1,true,0,true],part+' '+mode+' 다시 부탁');
   assert.ok(r.said>=14,part+' '+mode+' AI 답 원본 보관 '+r.said);
   bodies.push(...r.sent.filter(b=>b.whole!=='meter'));
@@ -66,6 +67,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
   console.log(part,mode,JSON.stringify(r.calls),r.bars.slice(0,6).join(' | '),'\n   ',r.ask.replace(/\n+/g,' / ').slice(0,200));
   assert.deepEqual(r.shown,['fast','smart','step','once'],'네 가지가 모두 보인다');assert.match(r.head,new RegExp(part));
   assert.ok(r.calls.filter(c=>c[0]!=='meter').every(c=>c[2]===kind&&(kind!=='bass'||c[3]===4)));
+  if(mode==='once'){
+    assert.equal(r.calls.length,1);assert.deepEqual([r.calls[0][0],r.calls[0][1]],['pages',1]);assert.equal(r.tempo,96);assert.equal(r.bars.length,17,'마디 수는 AI가 센 대로');
+    const pure=part==='베이스'?'31 31 38 40':'60 62 66 r';r.bars.forEach((t,i)=>assert.equal(t,i===4||i===6?'r r r r':pure,(i+1)+'마디'));
+    assert.match(r.ask,/비워 둔 마디 · 5, 7/);assert.match(r.ask,/GP 파일 받기/);assert.deepEqual(r.tuning,part==='베이스'?[43,38,33,28]:[]);assert.deepEqual(errors,[]);await page.close();continue;
+  }
   assert.deepEqual(r.tuning,part==='베이스'?[43,38,33,28]:[]);assert.equal(r.bars.length,15);
   r.bars.forEach((t,i)=>{if(i===1)return;assert.equal(t.replace(/38 38$/,m=>m),mode==='once'&&i===4?was:want,(i+1)+'마디');});
   if(mode==='once'){assert.equal(r.calls.length,1);assert.equal(r.puts.length,2);assert.match(r.ask,/대로 둔 마디 · 5마디/);}

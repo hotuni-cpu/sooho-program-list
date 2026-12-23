@@ -5,8 +5,8 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
   try{for(const [w,h] of [[1250,820],[390,800]]){
     const p=await viewerPage(b),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.setViewportSize({width:w,height:h});await p.waitForTimeout(700);
     await p.evaluate(()=>{
-      const f0=window.fetch;window.hold=true;window.fetch=async(u,o)=>{if(!String(u).startsWith('http://127.0.0.1:47863/'))return f0(u,o);const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true};
-        if(!body.bars)return Response.json(ok);while(hold)await new Promise(r=>setTimeout(r,50));
+      const f0=window.fetch;window.hold=true;window.fetch=async(u,o)=>{if(!String(u).startsWith('http://127.0.0.1:47863/'))return f0(u,o);const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true,wholePages:true};
+        if(!body.bars&&!body.whole)return Response.json(ok);while(hold)await new Promise(r=>setTimeout(r,50));if(body.whole)return Response.json({...ok,tempo:null,meters:[],systems:null,bars:Array(4).fill('1:36+49')});
         return Response.json({...ok,bars:body.bars.map(({bar})=>({bar,sure:true,edits:[{slot:1,ids:[36,49]}]}))});};
       window.keepOff=setInterval(()=>{if(window.UploadProof?.keep){UploadProof.keep.get=UploadProof.keep.cloud=async()=>null;clearInterval(keepOff);}},5);ProofLearning.pair=async()=>({ok:true});
     });
@@ -33,7 +33,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     // 작업 중에도 연주할 수 있고, 다 되어도 연주를 끊지 않는다
     await p.evaluate(()=>{viewerTest.S.playing=true;hold=false;});await p.waitForTimeout(1500);assert.equal(await p.evaluate(()=>added),0,'연주 중에는 붙이지 않는다');
     await p.evaluate(()=>{viewerTest.S.playing=false;});await p.waitForFunction(()=>added===1);await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>!!document.querySelector('#workTray')),false,'끝나면 단추도 없어진다');
-    await p.locator('.drumOnce button').click();
+    await p.locator('.drumOnce button').first().click();
     // 중지, 오류
     await p.evaluate(()=>{hold=true;});await start();await p.locator('dialog.gpBrief[open] [data-mode=once]').click();await p.locator('#workTray.run').waitFor();await p.waitForTimeout(600);await p.locator('#workTray').click();await p.locator('dialog.gpBrief[open] .top button').first().click();await p.evaluate(()=>job);
     assert.equal(await p.evaluate(()=>!!document.querySelector('#workTray')||!!document.querySelector('dialog[open]')),false);

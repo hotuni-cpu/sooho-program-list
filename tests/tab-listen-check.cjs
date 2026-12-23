@@ -117,6 +117,7 @@ async function earlyPlay(p){
    const z=await p.evaluate(()=>window.GPV_ZOOMFIX||1);
    if(phone)await p.touchscreen.tap(q.x*z,q.y*z);else await p.mouse.click(q.x,q.y);
    await p.waitForTimeout(270);
+   if(!phone&&!(await info()).on){assert.equal(await p.locator('#notePick').isVisible(),true);await p.evaluate(()=>{marks.length=0});await p.keyboard.press('Escape');await p.waitForTimeout(270);}   // 누르면 고르기만, Esc 로 수정 모드 (2026-12-24)
    const selected=await info();
    assert.equal(selected.at,'0.0.'+bi+'.0.0.3',JSON.stringify(selected));
    const cursor=p.locator('#neCur');

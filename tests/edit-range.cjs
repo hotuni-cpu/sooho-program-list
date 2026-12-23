@@ -62,7 +62,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#neMulti i').count(),0);
   await drag(true);
-  await page.keyboard.press('Control+Delete');await wait(4);
+  await page.keyboard.press('Control+Delete');await page.locator('#viewAsk').getByRole('button',{name:/^예/}).click();await wait(4);
   assert.deepEqual(await state(),cut);
   await page.waitForFunction(()=>viewerTest.AUX.sync?.pts?.length===5);
   const pos=await page.evaluate(()=>viewerTest.syncFirstPosition());

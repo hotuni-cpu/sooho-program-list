@@ -502,7 +502,9 @@ function choosePart(part,words={}){
   return new Promise(resolve=>{
     const d=document.createElement('dialog');guitarPanel(d,part,0);
     d.querySelector('.part').textContent=part;const again=d.querySelector('.resume input');
-    d.querySelector('.choose section').hidden=true;for(const x of d.querySelectorAll('.choose details'))x.hidden=true;
+    const box=d.querySelector('.choose section');box.hidden=!words.device;
+    if(words.device){for(const x of box.querySelectorAll('b,p,.deviceInfo'))x.hidden=true;box.querySelector('.device').onclick=()=>d.close('device');}
+    for(const x of d.querySelectorAll('.choose details'))x.hidden=true;
     for(const b of d.querySelectorAll('[data-mode]')){if(words[b.dataset.mode])b.querySelector('.sub').textContent=words[b.dataset.mode];b.onclick=()=>{keep.fresh=!again.checked;d.close(b.dataset.mode);};}
     d.querySelector('.top button').onclick=()=>d.close('');
     d.onkeydown=e=>e.stopPropagation();d.onclose=()=>{d.remove();resolve(d.returnValue);};
@@ -960,13 +962,15 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null,as
   });
   // 두 악보에서 온 마디는 번호(id)가 겹친다. GP 는 번호로 내용을 찾으므로 겹치면 다른 마디의 음표가 들어간다. 모두 새로 매긴다.
   let voiceId=0,beatId=0,noteId=0;
-  staff.bars.forEach((b,i)=>{
-    b.id=i;
+  // 건반처럼 두 단인 악보는 아랫단까지 이어서 매긴다.
+  let barId=0;
+  for(const row of base.tracks[0].staves)for(const b of row.bars){
+    b.id=barId++;
     b.voices.forEach((v,k)=>{
       v.index=k;v.bar=b;v.id=voiceId++;
       for(const x of v.beats){x.id=beatId++;for(const n of x.notes)n.id=noteId++;}
     });
-  });
+  }
   const heard=b=>events(b).filter((v,k)=>!k||v.some(x=>x[7].length));
   const bytes=new a.exporter.Gp7Exporter().export(base,cfg);
   const reopened=loader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars;
@@ -2424,8 +2428,8 @@ async function verify(source){
       status(note||'AI 재검사 생략 · 원본 대조 전 · 기기 판독과 음표 차이 '+draftDiff+'마디','draft');
       const box=d.querySelector('.draftActions'),save=box.querySelector('.draftSave'),go=box.querySelector('.continueSmart');
       const use=box.querySelector('.applyDraft');
-      use.hidden=!!note||mode!=='fast'||source.app!=='viewer';
-      use.textContent=source.resuming?'초안으로 계속하기':'초안을 파트에 적용';
+      use.hidden=!!note||mode!=='fast'||source.app!=='viewer'&&(source.app!=='capture7'||!!source.resuming);
+      use.textContent=source.resuming?'초안으로 계속하기':source.app==='capture7'?'이 초안으로 GP 완성':'초안을 파트에 적용';
       use.onclick=async()=>{
         if(use.hidden||box.hidden||!alive()||mode!=='fast')return;
         const choice=await reviewQuestion('검수 전 GP 초안을 사용할까요?',[

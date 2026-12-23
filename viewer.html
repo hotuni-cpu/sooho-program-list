@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 16:34">
+  <meta name="sooho-upgrade" content="2026-12-23 18:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14753,7 +14753,7 @@ const GPV_BOOST = (() => {
       try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, 0); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
       /* 소리 싱크: 마디마다의 시각으로 바꿔 새 마디 수의 열쇠로 넘긴다 */
       if (SY && own) {
-        const sync = grow ? S.extendPartGrid(SY, n) : SY;
+        const sync = grow ? keepCompletion(SY, S.extendPartGrid(SY, n)) : SY;
         await LAST.putKey(auxKey(name, { masterBars: { length: m }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() });
       } else if (SY) { try { const T = auxScoreTimes(S.score), t = []; for (let i = 0; i <= n; i++) t.push(auxBarAt(SY, T, i)); const len = kind === 'ins' ? t[bi + 1] - t[bi] : t[be2 + 1] - t[bi];
           const pts = kind === 'ins' ? t.slice(0, bi + 1).concat(t.slice(bi).map(x => x + len)) : t.slice(0, bi + 1).concat(t.slice(be2 + 2).map(x => x - len));
@@ -22063,7 +22063,10 @@ const GPV_BOOST = (() => {
   async function syncSelectedParts(reset=false,play=true,placed=false){
     if(!AUX.sync || !AUX.bytes || !S.score || AUX.busy || REC.busy)return;
     const score=S.score,scope=syncScopeIndex(),audio=AUX.bytes,base=AUX.sync,signature=syncSigOf(base);
-    const indices=scope<0?score.tracks.map((_,i)=>i).filter(i=>hasPartNotes(score.tracks[i])):[scope];
+    // 모든 파트를 맞출 때도 이미 완료한 파트는 건드리지 않는다. (2026-12-23 수호: 「완료했던 악보는 변경하지 않게」)
+    const playable=scope<0?score.tracks.map((_,i)=>i).filter(i=>hasPartNotes(score.tracks[i])):[scope];
+    const locked=scope<0?playable.filter(i=>partCompleted(base,i)):[], indices=playable.filter(i=>!locked.includes(i));
+    if(!reset && locked.length && !indices.length){toast('모든 파트의 싱크를 이미 완료했어요. 바꾸려면 악기를 하나 골라 맞춰 주세요.');return;}
     if(scope>=0 && (!score.tracks[scope] || el.paper.classList.contains('no-part'))){toast('선택한 악기의 악보가 없어요.');return;}
     const current=()=>score===S.score && syncScopeIndex()===scope && audio===AUX.bytes && base===AUX.sync && signature===syncSigOf(base);
     if(S.playing)togglePlay();
@@ -22110,7 +22113,7 @@ const GPV_BOOST = (() => {
         changes.push([i,part]);
       }
       if(!changes.length){toast('음과 박자를 확인하지 못해 기존 싱크를 유지합니다.');return;}
-      applyPartChanges(changes,'추천 싱크 적용 · '+changes.map(([i])=>syncPartName(i)).join(', ')+(skipped.length?' · 기존 싱크 유지 '+skipped.join(', '):'')+' · 확인 후 싱크 완료를 눌러 주세요.');
+      applyPartChanges(changes,'추천 싱크 적용 · '+changes.map(([i])=>syncPartName(i)).join(', ')+(skipped.length||locked.length?' · 기존 싱크 유지 '+locked.map(syncPartName).concat(skipped).join(', '):'')+' · 확인 후 싱크 완료를 눌러 주세요.');
       if(full)setStartOptions(full.env);
       else if(score===S.score && audio===AUX.bytes && scope===syncScopeIndex()){
         const saved=AUX.sync;
@@ -22825,6 +22828,18 @@ const GPV_BOOST = (() => {
     const common=[syncSigOf(y),y.bars,y.beats,y.shifts,y.headCut,y.secs,y.keepScore,y.tempoFit];
     const part=y.drumParts?.[i];
     return recHash(JSON.stringify(i<0?[common,y.drumParts]:part?(part.grid?[part.name,part.pts,part.grid]:[part.name,part.pts]):common));
+  }
+  // 이 파트를 사용자가 「싱크 완료」했고 그 뒤로 시각이 바뀌지 않았는지
+  function partCompleted(y,i){return !!y?.partDone?.[i] && y.partDone[i]===completedSignature(y,i);}
+  // 끝에 마디가 늘어나도 이미 완료한 파트의 완료 표시는 잃지 않는다. (drop: 새로 바뀐 파트)
+  function keepCompletion(old,next,drop){
+    if(!old?.partDone)return next;
+    const done={};
+    for(const k of Object.keys(old.partDone)){
+      if(+k===drop)continue;
+      done[k]=partCompleted(old,+k)?completedSignature(next,+k):old.partDone[k];
+    }
+    return {...next,partDone:done};
   }
   function scopeCompleted(){
     const y=AUX.sync,i=syncScopeIndex();
@@ -32954,6 +32969,13 @@ const GPV_BOOST = (() => {
       if(PART.busy||!tr||!name||!score.tracks.some((t,k)=>k!==i&&hasPartNotes(t)))return false;
       const plan=await partPlan(score,i);
       if(!plan||S.score!==score)return false;
+      // 완료한 파트의 악보는 묻지 않고 옮기지 않는다.
+      if(partCompleted(AUX.sync,i)){
+        busy(null);
+        const choice=await viewAsk('「'+syncPartName(i)+'」은 싱크를 완료한 악보예요.\n마디 자리가 음원과 달라 보여요. 어떻게 할까요?',[
+          {label:'그대로 두기',value:'keep'},{label:'마디를 음원에 맞춰 옮기기',value:'move'}]);
+        if(choice!=='move'||S.score!==score)return true;
+      }
       try{if(NE.pending)neRender();neSave(null,true);}catch(_){}
       const one=AT.importer.ScoreLoader.loadScoreFromBytes(gpExportBytes(true).bytes,S.api.settings), keep=one.tracks[i];
       one.backingTrack=undefined;one.tracks.length=0;keep.index=0;one.tracks.push(keep);
@@ -33398,6 +33420,10 @@ const GPV_BOOST = (() => {
           const later=neTpGet(scoreAtStart,0).tp.filter(([pos])=>pos>0);
           neTpSet(base,0,{tp:[[0,newBpm],...later],t0:newBpm});
         }
+        // 다른 파트의 음과 길이. 새 파트를 넣은 뒤에도 마디 하나까지 같아야 한다.
+        const others=(sc,from)=>sc.tracks.map((t,k)=>k===rep||k>=tracks0?null:t.staves.map(st=>st.bars.slice(from,from+n).map(b=>b.voices.map(v=>v.beats.filter(x=>x.notes.length).map(x=>
+          [x.duration,x.dots,...x.notes.map(q=>q.string+'/'+q.fret+'/'+q.percussionArticulation).sort()].join())).filter(v=>v.length).join('|'))));
+        const keepOthers=JSON.stringify(others(base,0));
         const blank = (ref) => { const b = new AT.model.Bar(); if (ref) { b.clef = ref.clef; b.clefOttava = ref.clefOttava; if ('keySignature' in ref) { b.keySignature = ref.keySignature; b.keySignatureType = ref.keySignatureType; } }
           const nv = Math.max(1, (ref && ref.voices.length) || 1); for (let vi = 0; vi < nv; vi++) { const v = new AT.model.Voice(); b.addVoice(v); const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = vi > 0; v.addBeat(r); } return b; };   // 목소리 수는 다른 마디와 같게(다르면 파일을 다시 읽을 때 멈춤), 첫 목소리에 온쉼표
         const relay = (st, list) => { st.bars = []; list.forEach(b => { b.previousBar = null; b.nextBar = null; st.addBar(b); }); };
@@ -33439,6 +33465,7 @@ const GPV_BOOST = (() => {
         { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요');
           if(newBpm && chk.tempo!==newBpm)throw Error('변경한 빠르기를 저장하지 못해 기존 악보를 유지했어요.');
           checkStoredPart(chk.tracks[rep>=0?rep:tw-1]);
+          if(JSON.stringify(others(chk,H).slice(0,tracks0))!==keepOthers)throw Error('먼저 넣은 파트의 악보가 달라져 기존 악보를 유지했어요.');
         }
         /* 올린 파트만 든 파일(공유에 「곡이름(내 악기).gp」로 올릴 것): 합친 악보에서 그 트랙만 남김 — 마디 수·빠르기는 합친 악보와 같다 */
         let partOnly = null; if (!vocal) { try { const one = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), keepT = one.tracks[rep >= 0 ? rep : one.tracks.length - 1]; one.backingTrack=undefined; one.tracks.length = 0; keepT.index = 0; one.tracks.push(keepT);
@@ -33500,6 +33527,7 @@ const GPV_BOOST = (() => {
               if (pts.length !== N + 1 || !pts.every((v, i) => i === 0 || v > pts[i - 1] + 0.05)) { const len0 = P1[1] - P1[0], len1 = P1[n] - P1[n - 1]; pts = []; for (let k = H; k > 0; k--) pts.push(P1[0] - k * len0); P1.forEach(v => pts.push(v)); for (let k = 1; k <= Tl; k++) pts.push(P1[n] + k * len1); log.even = 1; }   // 늘린 마디 시각이 뒤죽박죽이면 옆 마디 길이로 고르게
               sync = Object.assign({}, sync, { pts: pts.map(x => Math.round(x * 1000) / 1000), off: Math.round(pts[0] * 1000) / 1000, nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'okSig', 'rec', 'conf', 'keepHead', 'headCut', 'skipHead'].forEach(k => { delete sync[k]; });
               if (Array.isArray(sync.secs) && sync.secs.length) sync.secs = [Object.assign({}, sync.secs[0], { a: 0, b: N - 1, all: true })]; }
+            sync=keepCompletion(AUX.sync,sync,placed);
             const audio={name:AUX.name,type:AUX.type,fromVideo:!!AUX.fromVideo,bytes:AUX.bytes,stemKey:AUX.stemKey||'',sync:AUX.sync};
             partAudio.set(rollbackFile,{key:kOld,audio});
             transfer={key:kNew,audio:{...audio,sync}};

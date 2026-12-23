@@ -37,7 +37,23 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
     await step(()=>{const {S}=viewerTest;window.r=S.partRealign;
       const sc=S.score,tr=sc.tracks[0];localStorage.setItem('gpv.myInst','베이스');viewerTest.el.selTrack.value='0';viewerTest.el.selTrack.dispatchEvent(new Event('change'));viewerTest.neMode(true);viewerTest.neSelectAt(tr.staves[0].bars[9].voices[0].beats[0],3,'tab');viewerTest.neBarStruct('ins');});
     await page.waitForFunction(()=>!viewerTest.NEB.busy);
-    await step(()=>{viewerTest.S.partRealign(0);});await check('밀린 베이스만 제자리로');
+    // 싱크를 완료한 베이스는 묻고, 「그대로 두기」면 한 마디도 옮기지 않는다.
+    const mark=i=>page.evaluate(i=>{const {AUX,completedSignature}=viewerTest;AUX.sync={...AUX.sync,partDone:{...AUX.sync.partDone,[i]:completedSignature(AUX.sync,i)}};},i);
+    await mark(0);
+    {const before=await state();await page.evaluate(()=>{window.kept=viewerTest.S.partRealign(0);});
+      await page.click('#viewAsk button:has-text("그대로 두기")');assert.equal(await page.evaluate(()=>kept),true);assert.deepEqual(await state(),before);console.log('완료한 베이스: 그대로 두기 OK');}
+    await step(()=>{viewerTest.S.partRealign(0);const t=setInterval(()=>{const b=[...document.querySelectorAll('#viewAsk button')].find(b=>b.textContent.includes('옮기기'));if(b){clearInterval(t);b.click();}},50);});
+    await check('밀린 베이스만 제자리로');
+    assert.equal(await page.evaluate(()=>viewerTest.partCompleted(viewerTest.AUX.sync,0)),false);
     assert.equal(await page.evaluate(()=>viewerTest.S.partRealign(0)),false);
+    // 완료한 베이스에 더 긴 기타를 넣어도 악보·시각·완료 표시가 그대로다.
+    await mark(0);await add([...guitar,null,null,guitar[0],guitar[1]]);
+    {const s=await state();assert.ok(s.t[1].length>N);assert.deepEqual(s.t[0].slice(0,N),bass);assert.deepEqual(s.pts.slice(0,N+1),pts);
+      assert.equal(await page.evaluate(()=>viewerTest.partCompleted(viewerTest.AUX.sync,0)),true);console.log('완료한 베이스 + 더 긴 기타 OK');}
+    // 모든 파트를 맞춰도 완료한 베이스는 건너뛴다.
+    {const old=await page.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');return JSON.stringify([viewerTest.AUX.sync.pts,viewerTest.AUX.sync.drumParts?.[0]||null]);});
+      await page.evaluate(()=>viewerTest.syncSelectedParts(false,false));
+      assert.equal(await page.evaluate(()=>JSON.stringify([viewerTest.AUX.sync.pts,viewerTest.AUX.sync.drumParts?.[0]||null])),old);
+      assert.equal(await page.evaluate(()=>viewerTest.partCompleted(viewerTest.AUX.sync,0)),true);console.log('모든 파트 싱크: 완료한 베이스 그대로 OK');}
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

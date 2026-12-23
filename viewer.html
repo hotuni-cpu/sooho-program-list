@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 05:12">
+  <meta name="sooho-upgrade" content="2026-12-24 05:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3555,7 +3555,11 @@ const GPV_BOOST = (() => {
       // 실제 그리는 악보에 적용해야 첫 화면과 한 줄 화면이 같다.
       if (score && allPartsOn()) profApply(view || score);
       window.SoohoDrums?.notation?.(view || score,AT);
-      if(!view) return renderBase.call(this,score,indices,hints);
+      if(!view) {
+        const row=editLyricRow(score);
+        if(!row)return renderBase.call(this,score,indices,hints);
+        return renderBase.call(this,Object.create(score,{tracks:{value:[...score.tracks,row]}}),[score.tracks.length,...(indices||score.tracks.map((_,i)=>i))]);
+      }
       const changed=[];
       try {
         const ix=orderedPartIndices(view);
@@ -6154,6 +6158,24 @@ const GPV_BOOST = (() => {
       if(sheet){sheet.lyricOnly=true;S.partSheet=sheet;}
     }catch(e){console.warn('보컬 가사 줄',e);}
   }
+  /* 수정 모드의 한 줄 악보에서도 가사는 맨 위 노래 자막 자리에 한 번만 (2026-12-24 05:14 수호: 「가사가 전부 나온다 한줄모드에서는 가장 위 파트위에 가사가 나오게 해줘」).
+     고치는 악보는 원본 그대로 그리고, 그리는 순간에만 가사 줄 하나를 맨 위에 더한다. 저장·재생·편집하는 악보에는 넣지 않는다 */
+  const editLyricOn = score => !!score && score===S.score && NE.on && allPartsOn() && hzWant() && lyricOn() && score.tracks.length>1 && !!S.makeLyricSheet && !score.tracks.some(t=>Math.floor(partRank(t))===0);
+  let editRow=null;
+  function editLyricRow(score) {
+    if(!editLyricOn(score) || !(score.__lySource>=0 || score.__wordClock?.n))return null;
+    const sig=JSON.stringify([score.masterBars.map(m=>[m.timeSignatureNumerator,m.timeSignatureDenominator,m.keySignature,m.__narration,(m.tempoAutomations||[]).map(a=>[a.ratioPosition,a.value])]),
+      score.tracks.map(t=>t.staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(x=>x.__ly?[x.__ly,x.__lyA,x.__lyX,x.playbackStart]:0))))]);
+    if(editRow?.score===score && editRow.sig===sig && editRow.clock===score.__wordClock)return editRow.track;   // 음만 고쳤으면 다시 만들지 않는다
+    let track=null;
+    try {
+      const sheet=S.makeLyricSheet(score);
+      track=sheet && melodyStaff(sheet.score);
+      if(track){track.index=score.tracks.length;for(const st of track.staves){st.showTablature=false;st.showStandardNotation=true;}lyricRows.add(track);}
+    } catch(e) { console.warn('수정 모드 가사 줄',e); }
+    editRow={score,sig,clock:score.__wordClock,track};
+    return track;
+  }
   function partSheet(score) {
     return score && S.partSheet?.owner===score && allPartsOn() && !NE.on ? S.partSheet.score : null;
   }
@@ -7865,7 +7887,7 @@ const GPV_BOOST = (() => {
     try {
       const on = true, showLy0 = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
       // 전체 보기에서는 보컬과 일렉기타에 가사를 표시한다. 원래 가사는 __ly에 보존한다.
-      let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0); } catch (e) { /* 무시 */ }
+      let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0) || !keepLyric && editLyricOn(score); } catch (e) { /* 무시 */ }
       const lyricStaff = lyOnly ? melodyStaff(score) : null;
       score.tracks.forEach(t => {
         const showLy = showLy0 && (!lyOnly || t === lyricStaff);
@@ -14169,6 +14191,7 @@ const GPV_BOOST = (() => {
         list.forEach((bb, k) => {
           const staffOf=b=>b.bar?.staff || b.beats?.[0]?.beat?.voice.bar.staff;
           const staff=staffOf(bb);
+          if(staff && staff.track===editRow?.track)return;   // 맨 위 가사 줄은 고르는 악보가 아니다
           // 같은 악기의 오선·TAB 쌍만 묶는다. 맨 위의 단독 TAB도 숫자이다.
           const paired=staff && list.slice(k+1).some(b=>staffOf(b)===staff);
           const kind=paired || !staff?.tuning?.length || staff.isPercussion || staff.showTablature===false ? 'score' : 'tab';
@@ -14256,6 +14279,9 @@ const GPV_BOOST = (() => {
       else if (bo.beat.notes && bo.beat.notes.length) str = bo.beat.notes[0].string;
       return { beat: bo.beat, str, kind: B.kind };
     }
+    // 여러 악기를 함께 볼 때 가사는 보컬 줄에만 있다. 다른 악기 줄 사이의 빈 곳을 눌러도 가사 창을 열지 않는다 (2026-12-24 05:12). 적힌 가사 글자를 누르는 것은 neLyricAt 이 맡는다
+    if (!below && editRow?.track && S.systems[0]?.staffs[0]?.lyricsOnly) { const top = Math.min(...NE.barsB.map(b => b.y + neDy(b))), b = NE.barsB.find(b => x >= b.x && x <= b.x + b.w); if (b && y < top && y > S.systems[0].y - 6 && y < S.systems[0].y + S.systems[0].staffs[1].y - (NE.gap || 10) * 3) return { lyric: b.bi }; }   // 맨 위 가사 줄
+    if (below && below.B.staff && Math.floor(partRank(below.B.staff.track)) !== 0 && NE.barsB.some(b => b.staff && b.staff.track !== below.B.staff.track)) return null;
     if (below) { const B = below.B, sy = B.sys ? B.sys.y + neDy(B) + B.sys.h : below.by + B.h + 90; if (y <= sy + 40) return { lyric: B.bi }; }   // 가사 줄 아래쪽까지 조금 넉넉히 (가사를 눌렀는데 수정 모드가 끝나지 않게)
     return null;
   }
@@ -14394,11 +14420,12 @@ const GPV_BOOST = (() => {
     const range = NE.barRange;
     NE.pad.classList.toggle('ne-bars', !!range);
     const del = NE.pad.querySelector('[data-a="bardel"]');
-    del.textContent = range ? '전체 파트 ' + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
+    const only = range?.track != null ? S.score?.tracks[range.track] : null, onlyName = only ? only.name || '이 파트' : '';
+    del.textContent = range ? (only ? onlyName + ' ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
     if (range && NE.on && S.mode !== 'doc') {
       const after = range.hi + 2;
       document.getElementById('neInfo').textContent = (range.hi - range.lo + 1) + '개 마디 선택 · ' +
-        (after <= S.score.masterBars.length ? '삭제하면 ' + after + '마디가 ' + (range.lo + 1) + '마디가 됩니다.' : '전체 파트에 적용됩니다.');
+        (only ? '삭제하면 ' + onlyName + ' 악보만 앞으로 당겨지고 다른 파트는 그대로예요.' : after <= S.score.masterBars.length ? '삭제하면 ' + after + '마디가 ' + (range.lo + 1) + '마디가 됩니다.' : '전체 파트에 적용됩니다.');
       NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true); return;
     }
     const pad = NE.pad, cur = NE.cur, bt = neSync(), n = NE.sel;
@@ -14480,9 +14507,9 @@ const GPV_BOOST = (() => {
     if (box.parentNode !== el.at) el.at.appendChild(box);
     box.textContent = '';
     if (NE.barRange) {
-      const {lo, hi} = NE.barRange;
+      const {lo, hi, track} = NE.barRange;
       for (const b of NE.barsB) {
-        if (b.bi < lo || b.bi > hi) continue;
+        if (b.bi < lo || b.bi > hi || track != null && b.staff?.track !== S.score.tracks[track]) continue;
         const mark = document.createElement('i');
         mark.dataset.bar = b.bi;
         Object.assign(mark.style, {left:b.x+'px',top:(b.y+neDy(b)-5)+'px',width:b.w+'px',height:(b.h+10)+'px',background:'rgba(28,111,236,.15)',border:'2px solid #216ce5'});
@@ -14515,6 +14542,16 @@ const GPV_BOOST = (() => {
       lyClose(); closePanels();
       NE.barRange={lo,hi}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
       neShow(); neMultiDraw(); return;
+    }
+    /* 한 파트의 쉬는 마디만 감싼 네모도 마디째 고른다 (2026-12-24 05:12 수호: 「이렇게 아래 4마디가 선택이 안되 자꾸 수정메뉴창이 나타나」) — 그 파트만. 음이 있는 마디가 섞이면 전처럼 음을 고른다 */
+    if (hits.length && hits.every(b => b.staff.bars[b.bi] && !b.staff.bars[b.bi].voices.some(v => v.beats.some(x => x.notes.length)))) {
+      const st=hits[0].staff, ids=[...new Set(hits.map(b=>b.bi))].sort((a,b)=>a-b), lo=ids[0], hi=ids[ids.length-1], first=st.bars[lo].voices[0].beats[0];
+      if (hi-lo+1===ids.length && S.score.tracks.length>1 && first) {
+        neMultiClear(); lyClose(); closePanels();
+        if (!neTarget(first)) return;
+        NE.barRange={lo,hi,track:neTrack()}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
+        neShow(); neMultiDraw(); return;
+      }
     }
     if (NE.barRange) { neMultiClear(); NE.at=null; neShow(); }
     (NE.boxes || []).forEach(b => { if (inR(sc.r.left + (b.x + b.w / 2) * sc.k, sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k)) notes.add(b.note); });
@@ -14981,16 +15018,16 @@ const GPV_BOOST = (() => {
     if (kind !== 'del' && !at?.quiet) S.tailOpen = S.fileName;   // 일부러 끼운 빈 마디는 감추지 않는다
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     /* 여러 마디를 골라(범위 선택) 한 번에 지우기 (2026-12-06 수호: 「왜 여러 마디를 선택해서 한 번에 안 지워지지?」) — 고른 음표들이 걸친 첫 마디부터 끝 마디까지 */
-    const whole = kind === 'del' && !at && NE.on && NE.barRange;
-    let ra = whole ? whole.lo : -1, rb = whole ? whole.hi : -1;
-    if (!whole && kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
+    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && range.track != null, whole = !part && range;   // part = 한 파트의 마디만
+    let ra = range ? range.lo : -1, rb = range ? range.hi : -1;
+    if (!range && kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
     if (!at && !NE.at && ra < 0) { toast('먼저 고칠 마디의 음표를 눌러 주세요.'); return; }
     const focus = { track: at ? at.track : neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab", quiet: !!at?.quiet };
     const bi = lead || at ? 0 : ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
     if (kind === 'del' && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
     const sounds = b => !!b?.voices.some(v => v.beats.some(x => x.notes.length));
-    const K = push || 1, own = !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
+    const K = push || 1, own = part || !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
     if (own) {
@@ -15215,6 +15252,8 @@ const GPV_BOOST = (() => {
     if (hit.parentNode !== el.at) el.at.appendChild(hit);
     let top = Infinity; (NE.barsB || []).forEach(B => { if (B.bi === 0) top = Math.min(top, B.y + neDy(B)); });
     if (!isFinite(top)) { (NE.barsB || []).forEach(B => { top = Math.min(top, B.y + neDy(B)); }); }
+    if (S.systems[0]?.staffs[0]?.lyricsOnly && S.hz) top = S.systems[0].y + 26;   // 맨 위 가사 줄을 가리지 않는다
+    if (top < 54 && S.systems[0]?.staffs[0]?.lyricsOnly && S.hz) { hit.hidden = true; return; }
     const h = clamp((isFinite(top) ? top : 60) - 34, 28, 150);
     hit.style.left = '14%'; hit.style.width = '72%'; hit.style.top = '2px'; hit.style.height = h + 'px'; hit.hidden = false;
   }
@@ -15530,7 +15569,7 @@ const GPV_BOOST = (() => {
     const k = e.key;
     if (NE.barRange) {
       if (k === 'Escape') neSelect(null);
-      else if (k === 'Delete' || k === 'Backspace') toast('선택한 마디는 전체 파트 삭제 버튼이나 Ctrl+Delete로 지워 주세요.');
+      else if (k === 'Delete' || k === 'Backspace') toast('선택한 마디는 삭제 버튼이나 Ctrl+Delete로 지워 주세요.');
       else if (k === 'Enter' && e.target?.closest?.('#nePad button')) return false;
       else if (k === 'Tab') return false;
       e.preventDefault(); return true;

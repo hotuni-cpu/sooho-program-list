@@ -6,13 +6,15 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     const p=await viewerPage(b),errors=[];p.on('pageerror',e=>errors.push(e.message));
     const run=async(plan)=>{
       await p.evaluate(plan=>{
-        const {AT,S}=viewerTest;window.__added=null;window.sent=[];window.pairs=[];window.plan=plan;
+        const {AT,S}=viewerTest;window.__added=null;window.sent=[];window.checks=[];window.tries={};window.pairs=[];window.plan=plan;
         ProofLearning.pair=async(t,files,gp)=>{pairs.push([t,files.map(f=>[f.name,f.size]),gp.byteLength]);return {ok:true};};
         window.fetch0??=window.fetch;
         window.fetch=async(u,o)=>{
           if(!String(u).startsWith('http://127.0.0.1:47863/'))return fetch0(u,o);
           const ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true},body=JSON.parse(o.body);
           if(!body.bars)return Response.json(ok);
+          if(body.paired){checks.push(body.bars.length);if(body.bars.length>8)return Response.json({ok:false,error:'마디 수 오류'});
+            return Response.json({...ok,bars:body.bars.map(({bar})=>{const n=tries[bar]=(tries[bar]||0)+1,bad=bar===20||bar===7&&n<2;return {bar,same:!bad,sure:!bad,reason:bad?'다름':'',edits:[]};})});}
           // 실제 도우미의 입력 규칙
           if(body.bars.length>64||body.images.length!==Math.ceil(body.bars.length/8)||!body.images.every(x=>x.startsWith('data:image/jpeg;base64,')&&x.length<1400000))return Response.json({ok:false,error:'마디 수 오류'});
           sent.push({n:body.bars.length,first:body.bars[0].bar,empty:body.bars.every(r=>r.slots.every(s=>!s.length)),paired:!!body.paired});
@@ -33,12 +35,21 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
             return true;}});
         })().catch(e=>{window.__err=e.message;});
       },plan);
-      const once=p.locator('button[data-mode=once]');await once.waitFor({timeout:20000});   // 읽기 전에 먼저 묻는다
+      const once=p.locator('dialog.gpBrief[open] button[data-mode='+(plan.mode||'once')+']');await once.waitFor({timeout:20000});await p.waitForFunction(n=>document.querySelectorAll('dialog.gpBrief button[data-mode]').length>=4,0);   // 읽기 전에 먼저 묻는다
       if(process.env.SHOT&&!plan.fail)await p.screenshot({path:process.env.SHOT});
-      await p.evaluate(()=>{window.heads=[];new MutationObserver(()=>document.querySelectorAll('dialog').forEach(d=>{const t=d.innerText;if(/재검사/.test(t))heads.push(t.slice(0,80));})).observe(document.body,{childList:true,subtree:true,characterData:true});window.t0=performance.now();});
+      await p.evaluate(()=>{window.heads=[];new MutationObserver(()=>document.querySelectorAll('dialog').forEach(d=>{const t=d.innerText;if(/자동 재검사/.test(t))heads.push(t.slice(0,80));})).observe(document.body,{childList:true,subtree:true,characterData:true});window.t0=performance.now();});
       await once.click();
+      if(plan.mode){
+        if(plan.mode==='step'){await p.waitForFunction(()=>checks.length>2,null,{timeout:60000});console.log('진행 창',await p.evaluate(()=>[document.querySelectorAll('.gpBrief .map span').length,document.querySelectorAll('.gpBrief .map .ok').length,document.querySelector('.gpBrief .overall').innerText,document.querySelector('.gpBrief .title').textContent]));
+          if(process.env.SHOT)await p.screenshot({path:process.env.SHOT.replace('.png','_run.png')});}
+        // 끝나면 마디마다 넘겨 보는 확인 창
+        const yes=p.getByRole('button',{name:'검수한 드럼 파트 적용'});await yes.waitFor({timeout:120000});
+        await p.getByRole('button',{name:'다음 ▶'}).first().click();
+        if(process.env.SHOT)await p.screenshot({path:process.env.SHOT.replace('.png','_'+plan.mode+'.png')});
+        await yes.click();
+      }
       await p.waitForSelector('.drumOnce',{timeout:60000});
-      return p.evaluate(()=>({sent,pairs,added:__added,err:window.__err,note:document.querySelector('.drumOnce').innerText,heads,ms:Math.round(performance.now()-t0)}));
+      return p.evaluate(()=>({checks,sent,pairs,added:__added,err:window.__err,note:document.querySelector('.drumOnce').innerText,heads,ms:Math.round(performance.now()-t0)}));
     };
     let r=await run({});
     console.log(r.sent,r.pairs,r.added.bars.length,r.added.tempo,'\n'+r.note);
@@ -52,7 +63,14 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     await p.locator('.drumOnce button').click();
     // 두 번째 요청이 끊기면 받은 64마디는 다시 보내지 않고 나머지만 작게 나눈다
     r=await run({fail:true});assert.deepEqual(r.sent.map(s=>[s.n,s.first]),[[64,1],[45,65],[32,65],[13,97]]);assert.equal(r.added.bars.length,109);
+    await p.locator('.drumOnce button').click();
+    r=await run({mode:'fast'});console.log('빠른',r.sent,r.note);
+    assert.deepEqual(r.sent.map(s=>s.empty),[false,false],'빠른 제작은 프로그램 초안을 같이 보낸다');assert.equal(r.added.bars.length,109);assert.equal(r.added.pending,false);assert.equal(r.pairs.length,0);assert.deepEqual(r.heads,[]);
+    await p.locator('.drumOnce button').click();
+    r=await run({mode:'step'});console.log('단계',r.sent.slice(0,4),r.checks.slice(0,6),r.note,r.ms+'ms');
+    assert.ok(r.sent.every(s=>s.n<=12&&s.empty));assert.equal(r.sent[0].first,1);assert.equal(r.added.bars.length,109);
+    assert.match(r.note,/일치한 마디 108 \/ 109/);assert.match(r.note,/다르다고 본 마디 · 20\n?/);
     assert.deepEqual(errors,[]);
-    console.log('PASS 드럼 AI 한 번에 모드');
+    console.log('PASS 드럼 네 가지 방식');
   }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

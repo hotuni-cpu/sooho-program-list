@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 05:02">
+  <meta name="sooho-upgrade" content="2026-12-24 05:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14558,11 +14558,32 @@ const GPV_BOOST = (() => {
     if (skip) toast('음 ' + skip + '개는 그 줄로 옮길 수 없어 그대로 두었어요.');
   }
   // 범위: 고른 음 모두 지우기(박은 남아 쉼표가 됨) — 🗑 삭제·Delete 키. 되돌리기 한 번에
+  // 음을 지워 마디 전체가 비면 박자표 길이의 온쉼표 하나로 바꾼다.
+  function neWholeRest(bi) {
+    const bar = neStaffOf(S.score).bars[bi], v = bar.voices[0], beats = v.beats;
+    if (!beats.length || bar.voices.some(w => w.beats.some(b => b.notes.length))) return false;
+    // 뒤쪽 박에 붙은 가사, 코드, 빠르기 등은 원래 위치를 보존한다.
+    if (beats.slice(1).some(b => ("__ly" in b ? b.__ly : b.lyrics)?.some(Boolean) || b.text || b.chordId || b.automations?.length)) return false;
+    const b = beats[0];
+    if (beats.length === 1 && b.isFullBarRest && !b.isEmpty && !b.dots) return false;
+    const last = beats[beats.length - 1];
+    b.nextBeat = last.nextBeat;
+    if (b.nextBeat) b.nextBeat.previousBeat = b;
+    beats.length = 1;
+    b.duration = AT.model.Duration.Whole; b.isEmpty = false; b.dots = 0;
+    b.tupletNumerator = b.tupletDenominator = -1; b.tupletGroup = null; b.graceType = 0;
+    if (NE.at?.bi === bi) { NE.at.bx = 0; NE.sel = null; NE.typed = ''; }
+    return true;
+  }
   function neDeleteMulti() {
     const byBar = new Map(); (NE.multi || new Set()).forEach(n => { if (!n || !n.beat || !n.beat.voice) return; const bi = n.beat.voice.bar.index; if (!byBar.has(bi)) byBar.set(bi, []); byBar.get(bi).push(n); });
+    for (const b of NE.multiBeats || []) {
+      const bar = b.voice.bar;
+      if (!byBar.has(bar.index) && bar.voices.every(w => w.beats.every(x => !x.notes.length))) byBar.set(bar.index, []);
+    }
     if (!byBar.size) { neMultiClear(); neShow(); toast('고른 음이 없어요.'); return; }
     const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1);
-    for (const bi of Array.from(byBar.keys()).sort((a, b) => a - b)) { if (!neEdit(bi, () => { byBar.get(bi).forEach(n => { const bt = n.beat; if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; }); }, grp)) break; }
+    for (const bi of Array.from(byBar.keys()).sort((a, b) => a - b)) { if (!neEdit(bi, () => { byBar.get(bi).forEach(n => { const bt = n.beat; if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; }); return neWholeRest(bi) || byBar.get(bi).length > 0; }, grp)) break; }
     neMultiClear(); neShow();
   }
   // 고른 박 모두 길이 한 단계(d = 1 짧게, −1 길게)
@@ -14801,8 +14822,8 @@ const GPV_BOOST = (() => {
   }
   function neDot() { const bt = neCurBeat(); if (!bt) return; neEdit(NE.at.bi, () => { bt.dots = bt.dots ? 0 : 1; }); }
   function neRest() {
-    const bt = neCurBeat(); if (!bt) return; if (bt.isRest && !bt.isEmpty) { neShow(); return; }
-    neEdit(NE.at.bi, () => { bt.notes.slice().forEach(n => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); }); bt.isEmpty = false; bt.text = bt.text || null; });
+    const bt = neCurBeat(); if (!bt) return; if (bt.isRest && !bt.isEmpty) { neEdit(NE.at.bi, () => neWholeRest(NE.at.bi)); neShow(); return; }
+    neEdit(NE.at.bi, () => { bt.notes.slice().forEach(n => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); }); bt.isEmpty = false; bt.text = bt.text || null; neWholeRest(NE.at.bi); });
   }
   // 붙임줄(앞 음에 이어지는 음) 켜고 끄기. 음이 없는 자리면 같은 줄의 앞 음과 같은 프렛으로 이어지는 음을 넣는다
   /* 겹친 음도 잇기 — 악보 전체 (2026-12-06 수호: 「마지막처럼 다 고쳐달라는 얘기야, 일관성 있게 … 나는 일관성 있게 치는 게 좋아서 그래」).
@@ -15106,13 +15127,13 @@ const GPV_BOOST = (() => {
   function neDelete() {
     if (neMultiOn()) { neDeleteMulti(); return; }
     const bt = neCurBeat(); if (!bt) return; const n = NE.sel, v = bt.voice, a = NE.at;
-    if (n) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; }); return; }
+    if (n) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; neWholeRest(a.bi); }); return; }
     if (!bt.isRest) {   // 그 줄에 음이 없으면 같은 박에서 가장 가까운 줄의 음을 지운다 (X 처럼 작은 표시를 정확히 못 눌렀을 때)
       const near = bt.notes.slice().sort((p, q) => Math.abs(p.string - a.str) - Math.abs(q.string - a.str))[0];
-      if (near) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(near); bt.removeNote(near); bt.isEmpty = false; }); return; }
+      if (near) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(near); bt.removeNote(near); bt.isEmpty = false; neWholeRest(a.bi); }); return; }
     }
     if (v.beats.length <= 1) { toast('마디에 박이 하나뿐이라 지울 수 없어요.'); return; }
-    neEdit(a.bi, () => { v.beats.splice(bt.index, 1); NE.at = { bi: a.bi, bx: Math.min(bt.index, v.beats.length - 1), str: a.str }; });
+    neEdit(a.bi, () => { if (neWholeRest(a.bi)) return; v.beats.splice(bt.index, 1); NE.at = { bi: a.bi, bx: Math.min(bt.index, v.beats.length - 1), str: a.str }; });
   }
   /* 줄↑·줄↓ (2026-12-01 수호: 「X 를 클릭한 상태에서 윗줄로 이동이 안 되네」): 음을 고른 채 누르면 그 음을 옆 줄로 옮긴다.
      숫자는 같은 음높이가 되게 프렛을 바꾸고(낼 수 없으면 알림), X 는 X 그대로 옮긴다. 음이 없는 자리면 커서만 옮긴다. */

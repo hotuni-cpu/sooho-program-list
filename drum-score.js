@@ -474,6 +474,21 @@ function printedTempo(st,bounds){
   }
   return choices.size===1 ? choices.values().next().value : 0;
 }
+// 확인 창에서 숫자와 견줄 수 있게 빠르기 표시(음표 = 숫자) 자리를 원본 그대로 오린다. 숫자를 못 찾으면 찾아본 자리 전체를 보여 준다.
+function tempoPicture(frame,st,b){
+  if(typeof document==='undefined'||!st)return '';
+  const g=st.gap,h=b?.h;
+  let x0=h?b.x-5*h:st.left-4*g,x1=h?b.x+b.w+1.2*h:st.left+26*g,y0=h?b.y-1.2*h:st.top-11*g,y1=h?b.y+2.2*h:st.top-.6*g;
+  x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(frame.w,Math.ceil(x1));y1=Math.min(frame.h,Math.ceil(y1));
+  const w=x1-x0,H=y1-y0;
+  if(w<8||H<6)return '';
+  const c=document.createElement('canvas');c.width=w;c.height=H;
+  const ctx=c.getContext('2d'),im=ctx.createImageData(w,H);
+  for(let y=0;y<H;y++){const k=((y0+y)*frame.w+x0)*4;im.data.set(frame.data.subarray(k,k+w*4),y*w*4);}
+  ctx.putImageData(im,0,0);
+  const url=c.toDataURL('image/png');c.width=c.height=1;
+  return url;
+}
 // 스캔한 첫 장의 맨 위 보표를 기준으로 찾는다. 기본값이나 영상 속도는 반환하지 않는다.
 function sheetTempo(canvas){
   const E=root.ScoreV3;
@@ -713,7 +728,11 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
       rows[0].bars=edges;
     }
   }
-  if(!checking&&rows.length&&!m.bars.length&&!m.printedBpm)m.printedBpm=printedTempo(staves[0]);
+  if(!checking&&rows.length&&!m.bars.length&&m.tempoImage===undefined){
+    const spot={},value=printedTempo(staves[0],spot);
+    if(!m.printedBpm)m.printedBpm=value;
+    m.tempoImage=tempoPicture(frame,staves[0],value===m.printedBpm?spot:null);
+  }
   if(m.printedBpm)m.bpm=m.printedBpm;
   if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
@@ -1708,6 +1727,12 @@ async function review(m,options={}){
   const img=document.createElement('img');
   img.alt='현재 마디 원본';img.style.cssText='display:block;max-width:100%;height:clamp(65px,14dvh,126px);object-fit:contain;margin:6px auto';
   d.querySelector('div').before(img);
+  if(m.tempoImage){
+    const shot=document.createElement('img');
+    shot.className='tempoShot';shot.alt='악보에 적힌 빠르기';shot.title='악보에서 캡처한 빠르기 부분';shot.src=m.tempoImage;
+    shot.style.cssText='height:44px;max-width:min(300px,45%);object-fit:contain;vertical-align:middle;margin-left:10px;border:1px solid #bed2e4;border-radius:6px;background:white';
+    d.querySelector('label').nextSibling.after(shot);
+  }
   const [bpm,fine]=d.querySelectorAll('input'),[prev,next,no,yes]=d.querySelectorAll('button'),grid=d.querySelector('div');
   bpm.value=m.bpm;
   for(const b of [prev,next,no,yes])b.style.cssText+=';padding:8px;border:1px solid #93acc8;border-radius:8px;cursor:pointer';

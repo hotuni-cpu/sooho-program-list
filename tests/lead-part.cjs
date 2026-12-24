@@ -4,7 +4,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
-    const page=await viewerPage(browser);page.setDefaultTimeout(25000);
+    const page=await viewerPage(browser,false,p=>p.addInitScript(()=>localStorage.setItem('gpv.speedCal','1')));page.setDefaultTimeout(25000);   // 앞에 둔 빈 시간의 소리 견본을 그대로 견주려고 배수 1로
     page.on('pageerror',e=>console.error('page',e.message));
     let seed=7;const rnd=n=>(seed=(seed*1103515245+12345)%2147483648)%n;
     const N=28,row=(lo,rest)=>Array.from({length:N},(_,i)=>rest(i)?null:Array.from({length:4},()=>lo+rnd(12)));

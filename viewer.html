@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 22:57">
+  <meta name="sooho-upgrade" content="2026-12-25 00:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2928,6 +2928,29 @@ const GPV_BOOST = (() => {
   /* 절대 속도 보정(사용자 요구: 「절대속도를 2% 빠르게」): 화면에 보이는 빠르기(BPM·배속)는 그대로 두고, 실제로 흐르는 시간(재생·커서·메트로놈·마디 따라가기)만 이 비율만큼 빠르게 한다.
      값을 바꾸려면 브라우저 저장소 gpv.speedCal 에 숫자(예: 1.02)를 넣는다. 0.9~1.1 밖의 값은 무시. */
   const SPEED_CAL = (() => { try { const v = parseFloat(localStorage.getItem('gpv.speedCal')); if (v >= 0.9 && v <= 1.1) return v; } catch (e) { /* 무시 */ } return 1.02; })();
+  /* 재생기는 늘 1배, 2% 빠르기는 소리 파일 안에 (2026-12-24 23:46 수호: 「절대속도는 1로 하고 느려지지 않게 하는 방향으로 하자」).
+     1.02배로 틀면 브라우저가 음높이를 지키느라 음원과 악기 소리를 저마다 다르게 0.02초까지 밀고 당겨 킥이 두 번 들렸다(12-24 녹음해서 잼).
+     → 음원(auxWarpBytes)과 악기 소리(renderSynth)를 만들 때 SPEED_CAL 배 빠르게 만들고, 그 파일을 튼 재생기는 자리·길이·빠르기를 원래 시각으로 환산해 알린다.
+     그래서 커서·싱크·합주·녹음의 셈은 그대로다. el.__k = 파일이 빠른 배수(1이면 보통 파일) */
+  const FASTWAV = new WeakSet();
+  function fastEl(el, k) {
+    if (!el) return el; el.__k = k || 1; if (el.__fast) return el; el.__fast = true;
+    const P = HTMLMediaElement.prototype, of = n => Object.getOwnPropertyDescriptor(P, n), T = of('currentTime'), R = of('playbackRate'), D = of('duration');
+    Object.defineProperty(el, 'currentTime', { configurable: true, get() { return T.get.call(el) * el.__k; }, set(v) { T.set.call(el, v / el.__k); } });
+    Object.defineProperty(el, 'playbackRate', { configurable: true, get() { return R.get.call(el) * el.__k; }, set(v) { const r = v / el.__k; R.set.call(el, Math.abs(r - 1) < 1e-6 ? 1 : r); } });
+    Object.defineProperty(el, 'duration', { configurable: true, get() { return D.get.call(el) * el.__k; } });
+    return el;
+  }
+  const trueRate = el => (el.playbackRate || 1) / (el.__k || 1);   // 재생기가 실제로 도는 빠르기
+  // alphaTab 의 음원 재생기: 파일을 넣을 때 빠르게 만든 파일인지 적어 둔다
+  function fastBacking(api) {
+    const uf = api.uiFacade, make = uf && uf.createBackingTrackPlayer; if (!make) return;
+    uf.createBackingTrackPlayer = function () {
+      const p = make.apply(this, arguments), out = p && p.output, load = out && out.loadBackingTrack; if (!load) return p;
+      out.loadBackingTrack = function (bt) { const el = this.audioElement, r = el.playbackRate; fastEl(el, FASTWAV.has(bt.rawAudioFile) ? SPEED_CAL : 1); load.call(this, bt); el.playbackRate = r; };
+      return p;
+    };
+  }
   function spd() { return ((typeof S !== 'undefined' && S && S.speed) || 1) * SPEED_CAL; }
   const S = {
     mode: 'score',
@@ -3543,7 +3566,7 @@ const GPV_BOOST = (() => {
     settings.core.fontDirectory = CDN + 'font/';
     settings.core.smuflFontSources = new Map([[AT.FontFileFormat.Woff2, window.ASSETS.bravura]]);
 
-    const api = new AT.AlphaTabApi(el.at, settings);
+    const api = new AT.AlphaTabApi(el.at, settings); fastBacking(api);
     S.api = api;
     // 합친 보표는 보기 전용. 재생, 편집, GP 내보내기와 공유 저장에는 열었던 악보만 남긴다.
     const renderer=api.renderer, renderBase=renderer.renderScore;
@@ -18635,7 +18658,7 @@ const GPV_BOOST = (() => {
     auxTempoFit(score, sync);   // 빠르기를 먼저 (구간 빠르기를 넣으면 악보 시각이 바뀜)
     const T = auxScoreTimes(score), pts = [], src = AUX.mixBytes || AUX.bytes;
     // 「적용 안 함」 구간이 있으면 늘이고 줄인 음원과 그 자리로 (아직 없으면 만들기 시작하고 그동안은 원래대로)
-    const plan = src && auxWarpNeeded(sync) ? auxWarpPlan(score, sync) : null, warped = !!(plan && WARP.bytes && WARP.sig === plan.sig && WARP.src === src);
+    const plan = src && (auxWarpNeeded(sync) || SPEED_CAL !== 1) ? auxWarpPlan(score, sync) : null, warped = !!(plan && WARP.bytes && WARP.sig === plan.sig && WARP.src === src);
     if (plan && !warped) auxWarpBuild(plan, src);
     const at = i => warped ? plan.outT[i] : auxBarAt(sync, T, i);
     const heard = !warped && skipsOf(sync).length ? (t, before) => skipFull(sync, t, before) : t => t;   // 건너뛴 소리를 만드는 동안은 원래 음원의 자리로
@@ -19026,6 +19049,11 @@ const GPV_BOOST = (() => {
       return o; });
   }
   function auxWarpPlan(score, sync) {
+    const p = auxWarpPlanAt(score, sync);
+    if (SPEED_CAL !== 1) { p.cal = SPEED_CAL; p.plain = p.plain || !p.rate && !p.wp.some(Boolean); p.sig = JSON.stringify(['x' + SPEED_CAL, p.plain && !p.pad && !p.skips ? 'plain' : p.sig]); }   // 늘일 마디가 없는 곡은 싱크를 고쳐도 같은 파일을 쓴다
+    return p;
+  }
+  function auxWarpPlanAt(score, sync) {
     const p = auxWarpPlan0(score, sync), pad = auxLead(sync), skips = skipsOf(sync);
     if (skips.length) Object.assign(p, { skips, plain: !p.rate && !p.wp.some(Boolean), sig: JSON.stringify(['skip', skips, p.sig]) });
     if (!pad) return p;
@@ -19113,9 +19141,12 @@ const GPV_BOOST = (() => {
     /* 앞에 둘 빈 시간: 늘이고 줄이기는 음원이 있는 0초부터만 하고, 그 앞은 소리 없이 채운다. 늘일 것이 없으면 원래 소리를 그대로 옮긴다 */
     let quiet = plan.pad || 0;
     const from0 = (A, B) => { if (!plan.pad) return [A, B]; quiet = Math.max(0, stpMapK(0, A, B)[0]); const a = [0], b = [0]; A.forEach((t, i) => { if (t > 0.03 && B[i] - quiet > b[b.length - 1] + 0.005) { a.push(t); b.push(B[i] - quiet); } }); return [a, b]; };
-    let out = plan.plain ? chs : plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await stretch(chs, ...from0(plan.inK || plan.inT, plan.outK || plan.outT));
-    if (plan.rate && plan.midT) { await calm(); await new Promise(r => setTimeout(r, 0)); out = await stretch(out, ...from0(plan.midK || plan.midT, plan.outK || plan.outT)); }
-    if (plan.pad) { const k = Math.round(quiet * buf.sampleRate); out = out.map(c => { const o = new Float32Array(c.length + k); o.set(c, k); return o; }); }
+    /* 2% 빠르기도 이 한 번에 같이 넣는다: 늘이기 지도를 소리의 처음과 끝까지 잇고 결과 시각을 배수로 나눈다 */
+    const cal = plan.cal || 1, fast = (c, A, B) => { if (cal === 1) return [A, B]; const a = A.slice(), b = B.slice(), K = a.length - 1, tail = c[0].length / buf.sampleRate - a[K], h = Math.min(a[0], b[0]);
+      if (h > 0.02) { a.unshift(a[0] - h); b.unshift(b[0] - h); } if (tail > 0.02) { a.push(a[a.length - 1] + tail); b.push(b[b.length - 1] + tail); } return [a, b.map(v => v / cal)]; };
+    let out = plan.plain ? (cal === 1 ? chs : await stretch(chs, [0, chs[0].length / buf.sampleRate], [0, chs[0].length / buf.sampleRate / cal])) : plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await stretch(chs, ...fast(chs, ...from0(plan.inK || plan.inT, plan.outK || plan.outT)));
+    if (plan.rate && plan.midT) { await calm(); await new Promise(r => setTimeout(r, 0)); out = await stretch(out, ...fast(out, ...from0(plan.midK || plan.midT, plan.outK || plan.outT))); }
+    if (plan.pad) { const k = Math.round(quiet / cal * buf.sampleRate); out = out.map(c => { const o = new Float32Array(c.length + k); o.set(c, k); return o; }); }
     await calm();
     return auxWav({ sampleRate: buf.sampleRate, length: out[0].length, numberOfChannels: out.length, getChannelData: c => out[c] });
   }
@@ -19170,10 +19201,10 @@ const GPV_BOOST = (() => {
   async function auxWarpGet(src, plan, onP) {
     const full = 'warp1|' + SNDC.fp(src) + '|' + plan.sig;
     const had = await SNDC.get('warp', full); if (had && had.length) { JANK.mark('악보대로 음원을 이 기기 저장에서 씀'); return had; }
-    const sv = await warpFromServer(src, plan); if (sv) { SNDC.put('warp', full, sv); return sv; }
+    const sv = plan.plain ? null : await warpFromServer(src, plan); if (sv) { SNDC.put('warp', full, sv); return sv; }
     const t0 = performance.now(), bytes = await auxWarpBytes(src, plan, onP);
     JANK.mark('악보대로 음원 새로 만듦 ' + Math.round(performance.now() - t0) + 'ms');
-    SNDC.put('warp', full, bytes); warpToServer(src, plan, bytes);
+    SNDC.put('warp', full, bytes); if (!plan.plain) warpToServer(src, plan, bytes);
     return bytes;
   }
   // 늘이고 줄인 음원을 만든 뒤 다시 싱크를 넣는다 (만드는 동안은 원래 음원과 원래 자리로)
@@ -19186,6 +19217,7 @@ const GPV_BOOST = (() => {
       try {
         const bytes = await auxWarpGet(src, plan, f => prepProg('warp', f));
         if (WARP.busy !== key) return;
+        if (plan.cal) FASTWAV.add(bytes);
         WARP.sig = plan.sig; WARP.src = src; WARP.bytes = bytes;
         /* 재생(카운트) 중에 다 만들어지면 지금 바꿔 끼우지 않고 멈춘 뒤에 넣는다 (2026-12-12 수호: 「플레이 하다 멈추는 문제」).
            끊김 기록(Radiohead - Creep, 12-10·12-12)마다 「악보대로 음원 새로 만듦」 → 「악보 다시 그리기(음원)」(재생 중) → 바로 「재생 멈춤」이었다 —
@@ -28810,7 +28842,7 @@ const GPV_BOOST = (() => {
     try { URL.revokeObjectURL(u); } catch (e) { /* 무시 */ }
   }
   const SYN = { el: null, url: '', key: '', off: true, ae: null, nx: null, fadeT: 0,
-    mk() { const el = new Audio(); el.preload = 'auto'; try { el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true; } catch (e) { /* 무시 */ } return el; },
+    mk() { const el = new Audio(); el.preload = 'auto'; try { el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true; } catch (e) { /* 무시 */ } return fastEl(el, SPEED_CAL); },
     load(bytes, key) { try { const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })); if (S.synFullLast) synMemPut(S.synFullLast, url); this.loadUrl(url, key); } catch (e) { console.warn('악기 소리 재생기', e); } },
     cancelNext() {
       const n = this.nx; if (!n) return;
@@ -28886,7 +28918,7 @@ const GPV_BOOST = (() => {
          (12-23 19:04 수호: 「곡이 끝나고 앞으로 돌아가서 혼자 1마디를 반복 소리내고 있어」 — 음원만 멈춘 상태로 재현) */
       const now = performance.now();
       /* 음높이 유지는 빠르기를 바꾼 연습 때만 켠다. 켠 채 빠르기를 조금씩 바꾸면 알리는 자리는 맞는데 진짜 소리는 0.015~0.025초씩 밀린다(12-24 녹음해서 잼). 1배에서는 끄고 0.5%만 움직이므로 음이 달라지지 않는다 */
-      { const keep = Math.abs((ae.playbackRate || 1) - 1) > 0.001; if (el.__keep !== keep) { el.__keep = keep; try { el.preservesPitch = keep; el.mozPreservesPitch = keep; el.webkitPreservesPitch = keep; } catch (e) { /* 무시 */ } } }
+      { const keep = Math.abs((ae.playbackRate || 1) / (el.__k || 1) - 1) > 0.001 || Math.abs(trueRate(ae) - 1) > 0.001; if (el.__keep !== keep) { el.__keep = keep; try { el.preservesPitch = keep; el.mozPreservesPitch = keep; el.webkitPreservesPitch = keep; } catch (e) { /* 무시 */ } } }
       if (this.mainEl !== ae || Math.abs(ae.currentTime - this.mainAt) > .005) { this.mainEl = ae; this.mainAt = ae.currentTime; this.mainT = now; }
       else if (now - this.mainT > 350) { if (!el.paused) el.pause(); this.okN = 0; return; }
       const r = ae.playbackRate || 1; let d = 0; try { d = el.currentTime - ae.currentTime; } catch (e) { d = 0; }
@@ -28964,9 +28996,10 @@ const GPV_BOOST = (() => {
       // no sync points: alphaTab plays the audio 1:1 with the score time
       model = { points: [], tickToAudio: t => Core.tickToSynthMs(tmap, t), kAtTick: () => 1 };
     }
+    if (SPEED_CAL !== 1) { const m = model; model = { ...m, tickToAudio: t => m.tickToAudio(t) / SPEED_CAL, kAtTick: t => m.kAtTick(t) * SPEED_CAL }; }   // 2% 빠르기를 악기 소리 안에 (위 fastEl)
     // 2) MIDI where the tempo follows the audio track (temporary tempo swap)
     let out = base;
-    if (model.points.length) {
+    if (model.points.length || SPEED_CAL !== 1) {
       const plan = Core.buildExportTempoPlan(es, model, tmap);
       const saved = score.masterBars.map(mb => mb.tempoAutomations);
       try {
@@ -28982,16 +29015,16 @@ const GPV_BOOST = (() => {
     /* ② 이 기기에 저장해 둔 악기 소리(16비트, 넘치지 않게 ¼로 줄여 저장): 미디·카포·소리 크기·악기·EQ/FX·베이스 소리 묶음·길이가 모두 같으면 다시 만들지 않는다 (2026-12-09) */
     const tpKey = (() => { const m = new Map(out.g.transpositionPitches); score.tracks.forEach((t, i) => { const c = soundTp(i); if (c) m.set('c' + i, c); }); return JSON.stringify(Array.from(m.entries())); })();
     { const a = stpAe(); if (a && a.src && a.readyState < 1) await new Promise(ok => { const f = () => { clearTimeout(t); a.removeEventListener('loadedmetadata', f); ok(); }, t = setTimeout(f, 3000); a.addEventListener('loadedmetadata', f); }); if (!alive()) return false; }   // 길이를 알기 전에 만들면 다음에 열 때 열쇠가 달라져 또 만든다
-    const aLen = (() => { try { const d = stpAe() && stpAe().duration; return isFinite(d) && d > 0 ? Math.round(d * SR) : 0; } catch (e) { return 0; } })();   // 음원을 디코딩하지 않고 길이만
+    const aLen = (() => { try { const d = stpAe() && stpAe().duration; return isFinite(d) && d > 0 ? Math.round(d / SPEED_CAL * SR) : 0; } catch (e) { return 0; } })();   // 음원을 디코딩하지 않고 길이만
     let n0 = aLen; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n0 = Math.max(n0, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
     let synFull = ''; const rb0 = await realBass();   // 베이스 소리를 읽는 빠르기에 따라 열쇠가 달라지지 않게 (만들 때도 늘 이것을 기다려 씀)
     const guests = guestsOn(), sheet = partSheet(S.score);
-    const addGuests = async (L, R) => !guests.length || renderGuests(guests, sheet, model, model.points.length ? Core.buildExportTempoPlan(es, model, tmap) : null, L, R, alive);
+    const addGuests = async (L, R) => !guests.length || renderGuests(guests, sheet, model, model.points.length || SPEED_CAL !== 1 ? Core.buildExportTempoPlan(es, model, tmap) : null, L, R, alive);
     const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
       const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
       if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
     try { const mh = await shHash(midiSig(out.midi));
-      synFull = ['syn1', mh, tpKey, synthKeyNow(true), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
+      synFull = ['syn1', SPEED_CAL, mh, tpKey, synthKeyNow(true), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
       if (!alive()) return false;
       const memFull = guests.length ? synFull + '|' + synthKeyNow() : synFull;
       S.synFullLast = memFull; { const mu = SYNMEM.get(memFull); if (mu && alive()) { SYNMEM.delete(memFull); SYNMEM.set(memFull, mu); S.synMemUrl = mu; JANK.mark('악기 소리를 이 화면에 들고 있던 것으로 바로 씀'); return true; } }   // 둘 다 계산해 둔 것(악보대로·음원대로)
@@ -29120,7 +29153,7 @@ const GPV_BOOST = (() => {
     S.score.backingTrack.rawAudioFile = bytes;
     const B = document.createElement('audio'); B.style.display = 'none'; B.preload = 'auto'; document.body.appendChild(B);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
-    S.swapNext = B; B.src = url; B.volume = 0; B.playbackRate = A.playbackRate; try { B.preservesPitch = A.preservesPitch; } catch (e) { /* 무시 */ }
+    S.swapNext = B; fastEl(B, FASTWAV.has(bytes) ? SPEED_CAL : 1); B.src = url; B.volume = 0; B.playbackRate = A.playbackRate; try { B.preservesPitch = A.preservesPitch; } catch (e) { /* 무시 */ }
     try { if (A.sinkId && B.setSinkId) B.setSinkId(A.sinkId).catch(() => {}); } catch (e) { /* 무시 */ }
     const drop = () => { if (S.swapNext === B) S.swapNext = null; try { B.pause(); B.remove(); URL.revokeObjectURL(url); } catch (e) { /* 무시 */ } try { if (out.audioElement === A) A.volume = swapVolume(); } catch (e) { /* 무시 */ } if (S.swapBusy === tok) S.swapBusy = 0; };
     const stale = () => tok !== S.swapTok || out.audioElement !== A;

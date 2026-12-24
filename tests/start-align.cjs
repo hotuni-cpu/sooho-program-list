@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');const {chromium}=require('playwright');
 const file=process.argv[2]||path.join(__dirname,'../viewer.html');
 const src=fs.readFileSync(file,'utf8'),a=src.indexOf('  const SYN = { el: null'),b=src.indexOf('  window.__gpvSynMute');
+const f0=src.indexOf('  const FASTWAV'),f1=src.indexOf('  // alphaTab 의 음원 재생기: 파일을 넣을 때');
 (async()=>{
  const browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--no-sandbox']});
  try{
@@ -9,6 +10,7 @@ const src=fs.readFileSync(file,'utf8'),a=src.indexOf('  const SYN = { el: null')
   await page.setContent('<script>'+`
   const GPV_BOOST={level:'',outGain:()=>1},S={sound:'mix',vol:{synth:1,audio:1}},LOG=[],JANK={mark:(e,o)=>LOG.push([e,o])};
   let AE=new Audio();const stpAe=()=>AE,synRevoke=()=>{},synMemPut=()=>{};
+  const SPEED_CAL=1;${src.slice(f0,f1)}
   ${src.slice(a,b)}
   function wav(sec){const sr=8000,n=sec*sr,v=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
    w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);

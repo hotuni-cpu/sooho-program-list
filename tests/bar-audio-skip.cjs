@@ -31,10 +31,10 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   const heard=()=>page.evaluate(async()=>{
    const {S,AUX}=viewerTest,raw=S.score.backingTrack.rawAudioFile,c=new AudioContext(),b=await c.decodeAudioData(raw.slice().buffer);c.close();const d=b.getChannelData(0),sr=b.sampleRate;
    const pts=S.score.exportFlatSyncPoints().filter(p=>p.barPosition===0||p.barPosition===1).map(p=>p.millisecondOffset/1000);
-   const f=(a,z)=>{let n=0,p=0;const A=Math.round((a+.2*(z-a))*sr),Z=Math.round((a+.8*(z-a))*sr);for(let i=A;i<Z;i++){if(p<=0&&d[i]>0)n++;p=d[i];}return Math.round((n/((Z-A)/sr)-200)/40);};
-   return {bars:pts.slice(0,-1).map((t,i)=>f(t,pts[i+1])),len:+pts.at(-1).toFixed(2),dur:+b.duration.toFixed(2),same:AUX.bytes.length===src0.length&&AUX.bytes.every((x,i)=>x===src0[i]),skips:AUX.sync.skips||null,n:AUX.sync.pts.length-1,first:pts[0]};
+   const f=(a,z)=>{let n=0,p=0;a/=1.02;z/=1.02;const A=Math.round((a+.2*(z-a))*sr),Z=Math.round((a+.8*(z-a))*sr);for(let i=A;i<Z;i++){if(p<=0&&d[i]>0)n++;p=d[i];}return Math.round((n/((Z-A)/sr)-200)/40);};
+   return {bars:pts.slice(0,-1).map((t,i)=>f(t,pts[i+1])),len:+pts.at(-1).toFixed(2),dur:+(b.duration*1.02).toFixed(1),same:AUX.bytes.length===src0.length&&AUX.bytes.every((x,i)=>x===src0[i]),skips:AUX.sync.skips||null,n:AUX.sync.pts.length-1,first:pts[0]};
   });
-  const soundReady=n=>page.waitForFunction(n=>viewerTest.AUX.sync?.pts?.length===n+1&&viewerTest.S.score.backingTrack?.rawAudioFile?.length&&(!viewerTest.AUX.sync.skips||viewerTest.S.score.backingTrack.rawAudioFile!==viewerTest.AUX.bytes),n);
+  const soundReady=n=>page.waitForFunction(n=>viewerTest.AUX.sync?.pts?.length===n+1&&viewerTest.S.score.backingTrack?.rawAudioFile?.length&&viewerTest.S.score.backingTrack.rawAudioFile!==viewerTest.AUX.bytes,n);
   const seq=(...skip)=>Array.from({length:N},(_,i)=>i).filter(i=>!skip.includes(i));
   // 닫기 = 아무것도 안 바뀜
   await pick(4,5);await del();await ask.waitFor();assert.match(await ask.innerText(),/5~6마디[\s\S]*음원도 같이 건너뛸까요/);

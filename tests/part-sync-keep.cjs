@@ -63,7 +63,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
     await open(bass,bass.map(v=>v+5));await attach({i:0});await pick(1,4);const c=await state();await act('ins');b=await state();
     assert.equal(b.n,13);assert.deepEqual(b.tracks[0],[...bass,null]);assert.deepEqual(b.tracks[1],[6,7,8,9,null,...bass.slice(4).map(v=>v+5)]);
     assert.deepEqual(b.sync.pts.slice(0,13),c.sync.pts);assert.equal(b.sync.pts.length,14);assert.equal(b.sync.nudge,.05);
-    assert.deepEqual(b.sync.drumParts[0].pts.slice(0,13),c.sync.drumParts[0].pts);assert.equal(b.sync.drumParts[0].pts.length,14);
+    assert.equal(b.sync.drumParts,undefined);
     console.log('끝 마디 늘리기: 앞 시각 그대로');
     // 4. 빠르기가 다르고 더 긴 기타를 추가
     for(const own of [false,true]){
@@ -76,7 +76,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       });
       await page.waitForFunction(o=>viewerTest.S.score&&viewerTest.S.score!==o&&viewerTest.S.score.tracks.length===2,old);await idle();await page.waitForTimeout(2500);b=await state();
       assert.equal(b.n,15);assert.deepEqual(b.tracks[0].slice(0,12),bass);assert.deepEqual(b.sync.pts.slice(0,13),d.sync.pts);assert.equal(b.sync.pts.length,16);assert.equal(b.sync.nudge,.05);
-      if(own){assert.deepEqual(b.sync.drumParts[0].pts.slice(0,13),d.sync.drumParts[0].pts);assert.equal(b.sync.drumParts[0].pts.length,16);}
+      assert.equal(b.sync.drumParts,undefined);
     }
     console.log('더 긴 기타 추가: 먼저 맞춘 시각 그대로');
   }finally{await browser.close();}

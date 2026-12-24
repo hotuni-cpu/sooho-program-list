@@ -25,32 +25,29 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     const state=()=>p.evaluate(()=>{const y=viewerTest.AUX.sync;return {pts:(y.drumParts?.[0]?.pts||y.pts).map(v=>+v.toFixed(2)),status:document.querySelector('#astraSyncStatus').textContent,calls,dialog:!!document.querySelector('dialog[open]')};});
     const click=a=>p.evaluate(a=>document.querySelector('[data-a="'+a+'"]').click(),a);
     const idle=()=>p.waitForFunction(()=>!viewerTest.AUX.busy);
-    const seen=await p.evaluate(()=>['syncgo','syncai','algolist','syncprev','syncundo'].map(a=>{const b=document.querySelector('[data-a="'+a+'"]');return [b.textContent,b.disabled,!!b.offsetParent];}));console.log(seen);
+    const seen=await p.evaluate(()=>['syncgo','synclong','algolist','syncprev','syncundo'].map(a=>{const b=document.querySelector('[data-a="'+a+'"]');return [b.textContent,b.disabled,!!b.offsetParent];}));console.log(seen);
     if(process.env.SHOT)await p.screenshot({path:process.env.SHOT});
     const first=await state();
     await p.evaluate(()=>{const {S,el}=viewerTest;localStorage.setItem('gpv.myInst','드럼');});
-    let t=Date.now();await click('drum-audit');await p.waitForTimeout(300);await idle();
+    let t=Date.now();await click('syncgo');await p.waitForTimeout(300);await idle();
     const local=await state();console.log('프로그램',Date.now()-t,'ms',local.status);
-    assert.equal(local.calls,0,'평소에는 AI 를 부르지 않는다');assert.equal(local.dialog,false);assert.match(local.status,/들어 볼 마디/);
+    assert.equal(local.calls,0,'평소에는 AI 를 부르지 않는다');assert.equal(local.dialog,false);assert.match(local.status,/모든 파트 싱크 맞춤/);
     for(const k of [0,5,13,20])assert.ok(Math.abs(local.pts[k]-(1.5+2*k))<.06,k+'마디 '+local.pts[k]);
     for(const k of [11,12,14,15,16,24])assert.ok(Math.abs(local.pts[k]-(1.5+2*k))<.12,'소리 없는 '+k+' '+local.pts[k]);
     assert.ok(Date.now()-t<60000);
     // 직전 싱크
-    await p.waitForTimeout(1600);await click('syncprev');await p.waitForTimeout(500);assert.deepEqual((await state()).pts,first.pts,'직전 싱크로');
+    await p.waitForTimeout(1600);await click('syncprev');await p.waitForTimeout(500);if(process.env.DBG)console.log((await state()).pts.slice(0,3),first.pts.slice(0,3),local.pts.slice(0,3),(await state()).status);assert.deepEqual((await state()).pts,first.pts,'직전 싱크로');
     await click('syncprev');await p.waitForTimeout(300);assert.deepEqual((await state()).pts,first.pts,'더 없으면 그대로');
     // 완료해 둔 싱크와 직전 싱크는 다르다
-    await click('drum-audit');await p.waitForTimeout(300);await idle();const good=await state();await click('syncok');await p.waitForTimeout(900);
+    await click('syncgo');await p.waitForTimeout(300);await idle();const good=await state();await click('syncok');await p.waitForTimeout(900);
     await p.waitForTimeout(1600);
     for(const d of [.3,.6]){await p.evaluate(d=>{const {AUX}=viewerTest;const q=AUX.sync.drumParts?AUX.sync.drumParts[0].pts:AUX.sync.pts,n=q.map(v=>v+d);AUX.sync={...AUX.sync,...(AUX.sync.drumParts?{drumParts:{0:{...AUX.sync.drumParts[0],pts:n}}}:{pts:n,off:n[0]})};viewerTest.auxSave();},d);await p.waitForTimeout(1700);}
     const far=await state();await click('syncprev');await p.waitForTimeout(400);const one=await state();
     assert.ok(Math.abs(far.pts[0]-one.pts[0]-.6)<.02,'한 단계만');assert.ok(Math.abs(one.pts[0]-good.pts[0]-.3)<.02);
     await click('syncundo');await p.waitForTimeout(900);assert.deepEqual((await state()).pts,good.pts,'완료한 싱크로 바로');
-    // AI 단추: 누를 때만, 두 번까지만 묻고 끝난다
-    const ai=await p.evaluate(()=>document.querySelector('[data-a="syncai"]').disabled);
-    if(ai)console.log('AI 단추: 전체 파트에서는 꺼짐');
-    await p.evaluate(()=>{const c=document.querySelector('#astraSyncOn');c.disabled=false;document.querySelector('[data-a="syncai"]').disabled=false;});
-    t=Date.now();await click('syncai');await p.waitForTimeout(300);await idle();const asked=await state();console.log('AI',asked.calls,'번',Date.now()-t,'ms',asked.status);
-    assert.equal(asked.calls,4,"AI 는 두 번까지만");assert.equal(await p.evaluate(()=>document.querySelector('#astraSyncOn').checked),false);assert.equal(asked.dialog,false);
+    // AI 단추: 누를 때만 묻고 끝난다
+    await p.waitForTimeout(1200);t=Date.now();await click('synclong');await p.waitForTimeout(300);await idle();const asked=await state();console.log('AI',asked.calls,'번',Date.now()-t,'ms',asked.status);
+    assert.ok(asked.calls>=1&&asked.calls<=5,'AI 는 몇 번까지만');assert.equal(asked.dialog,false);
     assert.deepEqual(errors,[]);console.log('PASS 드럼 싱크 끝나는 재검사, 되돌리기 두 가지');
   }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

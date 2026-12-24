@@ -65,5 +65,32 @@ async function call(path,opts={}){
   if(got)used=got;
   return answer(200,j);
 }
-root.SoohoAstra={fetch:call,good:m=>!!aiOf(m),name:m=>NAMES[aiOf(m)]||'AI',pick,used:()=>used,names:NAMES,away:()=>site()&&away()};
+/* PC 도우미 저절로 켜기 (2026-12-24 19:46 수호: 「도우미를 메인목록에서 켜면 좋을것 같애」「실행버튼이 안돼 자동으로 실행되게 해줘」)
+   목록 아이콘과 같이 켜지는 기본 도우미(pchelper.js, 47321)가 이 PC의 SoohoAstra.exe 를 직접 켠다. 브라우저의 「앱을 열까요」 허락이 필요 없다.
+   답: on(켜짐) · no-helper(기본 도우미에 닿지 않음) · missing(설치된 실행 파일 없음) · failed(켰지만 응답 없음) */
+const OPEN='sooho-astra://start';
+const pc=()=>site()&&/Windows NT/i.test(navigator.userAgent)&&!/SoohoApp\//.test(navigator.userAgent);
+const mine=()=>{try{return localStorage.getItem('sooho.astraPC.v1')==='1'||!!localStorage.getItem('sooho.pcToken');}catch(_){return false;}};
+async function ready(){
+  if(!pc())return false;
+  try{const r=await fetch(LOCAL+'ready',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(1800)});return r.ok&&(await r.text())==='ready';}
+  catch(_){return false;}
+}
+async function boot(tries){
+  if(await ready())return 'on';
+  let d=null;
+  for(let i=0;;i++){d=await root.SoohoPC?.desktop();if(d||i>=tries)break;await wait(1000);}
+  if(!d)return 'no-helper';
+  let code;
+  try{
+    const home=await d.os.homedir();
+    code=await new Promise((ok,no)=>{const p=d.childProcess.spawn(home+'\\AppData\\Local\\Sooho\\Astra\\SoohoAstra.exe',['--open',OPEN]);p.on('exit',ok);p.on('error',no);});
+  }catch(e){return e?.status===404?'missing':await ready()?'on':'failed';}
+  for(let i=0;i<(code===0?3:10);i++){if(await ready())return 'on';await wait(1000);}   // 느린 PC는 실행기가 먼저 끝나고 뒤늦게 켜진다
+  return 'failed';
+}
+let booting=null;
+// wait: 화면을 막 열어 기본 도우미도 켜지는 중이면 조금 기다린다
+const start=(opts={})=>booting||(booting=(pc()?boot(opts.wait?10:0):Promise.resolve('no-helper')).finally(()=>{booting=null;}));
+root.SoohoAstra={ready,start,open:OPEN,pc,mine,fetch:call,good:m=>!!aiOf(m),name:m=>NAMES[aiOf(m)]||'AI',pick,used:()=>used,names:NAMES,away:()=>site()&&away()};
 })(window);

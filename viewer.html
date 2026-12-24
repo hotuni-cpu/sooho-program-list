@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 07:56">
+  <meta name="sooho-upgrade" content="2026-12-24 19:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2558,7 +2558,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 })();</script>
 <script src="chatnote.js?v=5"></script>
 <script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=4"></script><script src="proof-learning.js?v=20261223a"></script>
-<script src="r2db.js?v=9"></script><script src="pchelper.js?v=4"></script>
+<script src="r2db.js?v=9"></script><script src="pchelper.js?v=5"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
@@ -2566,7 +2566,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=9159d7a0c66e"></script>
-<script src="astra-link.js?v=10106045f4e1"></script>
+<script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=8e5eb39dafd4"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
@@ -22821,27 +22821,28 @@ const GPV_BOOST = (() => {
   const astraPC=(()=>{
     const supported=location.origin==='https://hotuni-cpu.github.io'&&/Windows NT/i.test(navigator.userAgent);
     const pref='sooho.astraPC.v1';
-    let notice,checking,waiting=false,ignored=false,last=0;
+    let notice,checking,waiting=false,ignored=false,last=0,tried=false;
+    const why={'no-helper':'기본 PC 도우미에 연결되지 않아 저절로 켜지 못했어요.',missing:'이 PC에서 아스트라 도우미 실행 파일을 찾지 못했어요.',failed:'도우미를 켰지만 응답이 없어요.'};
     function remember(){try{localStorage.setItem(pref,'1');}catch(_){}}
-    async function ready(){
-      try{
-        const r=await fetch('http://127.0.0.1:47863/ready',{credentials:'omit',redirect:'error',
-          cache:'no-store',signal:AbortSignal.timeout(1800)});
-        return r.ok&&(await r.text())==='ready';
-      }catch(_){return false;}
-    }
+    const ready=()=>SoohoAstra.ready();
     function show(message){
       if(!notice){
         notice=document.createElement('aside');
         notice.id='astraPcNotice';notice.setAttribute('aria-label','아스트라 PC 도우미');
         notice.style.cssText='position:fixed;bottom:20px;right:16px;z-index:2147483646;max-width:min(350px,90vw);border:1px solid #b3c6db;border-radius:12px;background:white;color:#193650;box-shadow:0 6px 24px #1233;padding:16px;font:14px/1.55 system-ui';
-        notice.innerHTML='<strong>아스트라 PC 도우미</strong><div role="status" style="margin:6px 0 12px"></div><a href="sooho-astra://start" style="display:inline-block;background:#1556b0;color:white;padding:8px 14px;border-radius:8px;text-decoration:none">도우미 실행</a> <button type="button">나중에</button>';
+        notice.innerHTML='<strong>아스트라 PC 도우미</strong><div role="status" style="margin:6px 0 12px"></div><a data-astra-start href="sooho-astra://start" style="display:inline-block;background:#1556b0;color:white;padding:8px 14px;border-radius:8px;text-decoration:none">도우미 실행</a> <button type="button">나중에</button>';
         notice.querySelector('button').onclick=()=>{ignored=true;notice.hidden=true;};
         notice.querySelector('a').onclick=async e=>{
-          if(waiting){e.preventDefault();return;}
+          e.preventDefault();
+          if(waiting)return;
           waiting=true;remember();
-          show('브라우저가 물으면 열기를 눌러 주세요. 실행을 확인하고 있어요.');
           try{
+            const got=await SoohoAstra.start();
+            if(got!=='on'){
+              if(got!=='no-helper'){show(why[got]);return;}
+              location.href=SoohoAstra.open;   // 기본 도우미가 없을 때만 브라우저에게 부탁한다
+              show('브라우저가 물으면 열기를 눌러 주세요.');
+            }
             for(let i=0;i<12;i++){
               await new Promise(resolve=>setTimeout(resolve,950));
               if(ignored)return;
@@ -22862,11 +22863,13 @@ const GPV_BOOST = (() => {
       if(!supported||waiting||checking||(!force&&(ignored||Date.now()-last<3000)))return;
       if(force)ignored=false;
       last=Date.now();
-      checking=ready();
-      const ok=await checking;checking=null;
+      // 꺼져 있으면 묻지 않고 켠다. 켜지 못했을 때만 까닭을 알린다 (2026-12-24 19:46 수호)
+      const auto=force||!tried;tried=true;
+      checking=auto?SoohoAstra.start({wait:true}):ready().then(v=>v?'on':'');
+      const got=await checking,ok=got==='on';checking=null;
       if(waiting||ignored)return;
       if(ok){remember();if(notice)notice.hidden=true;}
-      else show('도우미가 꺼져 있거나 연결되지 않았어요. 이 PC에서 실행할까요?');
+      else if(got)show(why[got]);
     }
     if(supported){
       setTimeout(async()=>{

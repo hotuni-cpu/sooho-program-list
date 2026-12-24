@@ -37,7 +37,7 @@ Windows에서 Python 3.10 이상과 Codex 데스크톱 앱을 준비하고 Codex
 
 Windows에서 pc-helper 폴더의 install-astra.ps1을 실행하면 현재 계정에 sooho-astra://start 링크와 Chrome 기본 메시지 호스트를 등록합니다. 소스 폴더는 같은 위치에 두세요. 위치가 바뀌면 설치 스크립트를 다시 실행합니다. 시작프로그램과 예약 작업은 만들지 않습니다.
 
-- 악보 화면은 https://hotuni-cpu.github.io/sooho-program-list/viewer.html?astra=1 로 한 번 열면 이 브라우저에 확인 설정을 기억합니다. 관리자 기기와 음원 연결 메뉴에서도 확인합니다. 로컬 네트워크 권한을 허용하세요. 실행 중이면 안내가 뜨지 않습니다. 연결이 안 되면 도우미 실행을 누르고 앱 열기를 허용합니다. 상태 확인용 /ready는 Codex를 호출하지 않습니다.
+- 악보 화면은 https://hotuni-cpu.github.io/sooho-program-list/viewer.html?astra=1 로 한 번 열면 이 브라우저에 확인 설정을 기억합니다. 관리자 기기와 음원 연결 메뉴에서도 확인합니다. 로컬 네트워크 권한을 허용하세요. 기본 PC 도우미(sooho-helper.py)가 켜져 있으면 메인 목록이나 악보 화면을 열 때 저절로 실행합니다. 실행 중이면 안내가 뜨지 않습니다. 연결이 안 되면 도우미 실행을 누르고 앱 열기를 허용합니다. 상태 확인용 /ready는 Codex를 호출하지 않습니다.
 - Chrome에서 chrome://extensions 를 열고 개발자 모드 → 압축해제된 확장 프로그램을 로드합니다 → pc-helper/chatgpt-extension 폴더를 선택합니다. ChatGPT 웹사이트가 로드되면 확장 프로그램은 PC에 start 한 단어만 보냅니다. 대화 본문을 읽는 콘텐츠 스크립트는 없습니다. 도우미 실행에 실패하면 아이콘에 !가 표시됩니다. 확장 아이콘을 눌러 재시도할 수 있습니다.
 - ChatGPT 데스크톱 앱은 이 확장 프로그램과 별개입니다. Chrome 확장 관리 화면에서 끄면 사이트 접속 시 실행이 중단됩니다. 이미 실행된 도우미는 로그아웃할 때까지 대기할 수 있습니다.
 

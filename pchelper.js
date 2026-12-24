@@ -87,7 +87,8 @@
     alive().then(function (on) {
       if (on) return; launch();
       setTimeout(function () { alive().then(function (on2) { if (on2) { helloAt = 0; return; }
-        var once = function () { document.removeEventListener('pointerdown', once, true); alive().then(function (on3) { if (!on3) launch(); }); };
+        var once = function (e) { if (e.target && e.target.closest && e.target.closest('[data-astra-start]')) return;   // 두 도우미를 한 누름에 부르면 앞의 것이 취소된다
+          document.removeEventListener('pointerdown', once, true); alive().then(function (on3) { if (!on3) launch(); }); };
         document.addEventListener('pointerdown', once, true); }); }, 4000);
     });
   }

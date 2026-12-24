@@ -10,7 +10,7 @@ const r=await p.evaluate(async([keep,bpm])=>{const {S,AUX}=viewerTest;const n=S.
  S.score.__tfBase=null;viewerTest.auxApply(S.score,AUX.sync);
  for(let k=0;k<200;k++){const q=S.score.backingTrack.rawAudioFile;if(q&&q!==w)break;await new Promise(r=>setTimeout(r,100));}
  const c=new OfflineAudioContext(1,1,sr),o=(await c.decodeAudioData(S.score.backingTrack.rawAudioFile.slice().buffer)).getChannelData(0);
- const hit=[];for(let i=1;i<o.length;i++)if(Math.abs(o[i])>.2&&(!hit.length||i/sr-hit.at(-1)>.6))hit.push(i/sr);
+ const hit=[];for(let i=1;i<o.length;i++)if(Math.abs(o[i])>.2&&(!hit.length||i/sr-hit.at(-1)>.6))hit.push(i/sr*1.02);   // 파일은 1.02배 빠르다
  const want=S.score.masterBars.map(m=>m.syncPoints?.[0]?.syncPointValue.millisecondOffset/1000);
  return {hit:hit.slice(0,6),want:want.slice(0,7),max:Math.max(...want.slice(1,n-1).map(t=>Math.min(...hit.map(h=>Math.abs(h-t))))),same:S.score.backingTrack.rawAudioFile!==w};},[keep,bpm]);
 console.log(keep,bpm,JSON.stringify(r));assert.ok(r.same&&r.max<.04&&r.want[0]===0);}

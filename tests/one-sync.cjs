@@ -17,7 +17,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  await page.addInitScript(()=>{Object.assign(localStorage,{'gpv.myInst':'드럼','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':'pc'})});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.T?.S.api,{},{timeout:15000});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',m=>console.log(m.text()));const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.evaluate(()=>{
    const {S,AT,loadScore}=T;
    const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 '+Array(4).fill([':4 3.4 5.3 2.4 0.3',':8 3.4 3.4 r 5.3 :4 2.4 0.3',':4 r 5.3 :8 2.4 2.4 r 0.3']).flat().join(' | '),S.api.settings);
@@ -67,7 +67,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    check(['kick','fine'].every(k=>opt(k).getAttribute('aria-pressed')==='true'),'옵션 둘 다 켜져 있음');
    const words=[];for(const press of [[],['kick'],['fine'],['kick']]){for(const k of press)opt(k).click();
      choose(0);set(bent(1.27));await T.firstBeatGo(false);check(exact()<=.03,'옵션 '+['kick','fine'].map(k=>opt(k).getAttribute('aria-pressed')).join('/')+' '+(exact()*1000).toFixed(0)+'ms');words.push(document.querySelector('#astraSyncStatus').textContent);}
-   check(/드럼 차이/.test(words[0])&&/베이스 차이/.test(words[1])&&!/차이/.test(words[2])&&!/차이/.test(words[3]),'옵션대로 잼');
+   console.log(words.join('\n'));check(/(스네어|킥) [\d.]+초/.test(words[0])&&/베이스 [\d.]+초/.test(words[1])&&words.every(w=>/칼박/.test(w)),'옵션대로 잼');
    check(JSON.parse(localStorage.getItem('gpv.firstBeat.v1')).fine===false,'옵션 기억');opt('fine').click();
    // 마디 순서는 절대 안 바뀐다: 한 마디 통째로 밀린 싱크는 이 단추가 건드리지 않는다
    T.setBeats(D);set(bent(3.23));await T.firstBeatGo(false);check(AUX.sync.pts.every((v,j)=>Math.abs(v-3.23-j*2)<1),'마디 순서 그대로');

@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,Core,auxApply,syncUndo,syncPrevBack,confirmScope,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
+    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,firstBeatGo,setBeats(o){dbGet=async()=>o;},Core,auxApply,syncUndo,syncPrevBack,confirmScope,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
  await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
@@ -53,21 +53,39 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const plain=make(1.23,{ok:5,drumParts:{1:{name:'드럼',pts:at(2)}}});T.cleanCommonSync(plain);check(plain.pts[0]===1.23&&T.syncIsOk(plain),'완료한 공통 싱크 유지');
    // 되돌리기 두 가지
    set(make(1.6));await T.syncUndo();check(near(1.23)&&T.scopeCompleted(),'직전 완료 싱크로');
-   // AI 오래 검사: 가짜 구독 AI
-   const calls=[];window.SoohoAstra={...SoohoAstra,good:()=>true,name:()=>'아스트라 6.3',fetch:async(p,o)=>{const b=JSON.parse(o.body);calls.push([p,b]);
-     return new Response(JSON.stringify(p==='status'?{ok:true,model:'m',sync:true,session:'s'}:{ok:true,model:'m',accept:b.rows.map((_,k)=>k+1),cause:'mixed'}));}};
-   choose(0);const bent=make(1.23);for(const k of [5,6])bent.pts[k]+=.21;set(bent);await T.syncLongGo();
-   check(near(1.23)&&calls[0][0]==='status','AI 검사 뒤 모두 맞음');
-   // 연결 안 되면 기기 안에서만
-   window.SoohoAstra.fetch=async()=>{throw Error('off')};set(make(1.4));await T.syncLongGo();
-   check(near(1.23)&&/연결하지 못함/.test(document.querySelector('#astraSyncStatus').textContent),'AI 없이도 맞춤');
-   // 중지
-   set(make(1.4));const p=T.syncLongGo();for(let k=0;k<400&&!/중지/.test(document.querySelector('[data-a="synclong"]').textContent);k++)await new Promise(r=>setTimeout(r,10));
-   check(/중지/.test(document.querySelector('[data-a="synclong"]').textContent),'중지 단추');T.syncLongGo();await p;check(AUX.sync.pts[0]===1.4&&!AUX.busy,'중지하면 그대로');
+   // 첫 박 단추: 마디 안에서만. 음원의 진짜 첫 박은 1.23+2j
+   const beats=Array.from({length:n*4+4},(_,k)=>1.23+k*.5),D={v:2,beats,downs:beats.filter((_,k)=>k%4===0)},exact=()=>Math.max(...AUX.sync.pts.map((v,j)=>Math.abs(v-1.23-j*2)));
+   const bent=(o,f)=>{const y=make(o);y.pts=y.pts.map((v,j)=>+(v+(f?f(j):0)).toFixed(3));y.off=y.pts[0];return y;};
+   for(const [db,name] of [[D,'첫 박 찾음'],[null,'첫 박 모델 없음']]){T.setBeats(db);
+     for(const [i,who] of [[0,'베이스'],[1,'드럼']])for(const [f,what] of [[null,'0.04초 늦음'],[j=>j>=5&&j<9?.5:-.02,'네 마디만 한 박 밀림'],[j=>((j*7)%5-2)*.03,'마디마다 들쭉날쭉']]){
+       choose(i);set(bent(f?1.23:1.27,f));await T.firstBeatGo(false);
+       check(exact()<=(db?.012:.03),name+' · '+who+' · '+what+' → 가장 큰 차이 '+(exact()*1000).toFixed(0)+'ms');
+     }
+   }
+   // 옵션 둘: 켜고 끄기, 기억, 네 가지 모두 첫 박을 맞춤
+   T.setBeats(D);const opt=k=>document.querySelector('[data-a="beat-'+k+'"]');auxPanel(true);
+   check(['kick','fine'].every(k=>opt(k).getAttribute('aria-pressed')==='true'),'옵션 둘 다 켜져 있음');
+   const words=[];for(const press of [[],['kick'],['fine'],['kick']]){for(const k of press)opt(k).click();
+     choose(0);set(bent(1.27));await T.firstBeatGo(false);check(exact()<=.03,'옵션 '+['kick','fine'].map(k=>opt(k).getAttribute('aria-pressed')).join('/')+' '+(exact()*1000).toFixed(0)+'ms');words.push(document.querySelector('#astraSyncStatus').textContent);}
+   check(/킥 차이/.test(words[0])&&/베이스 차이/.test(words[1])&&!/차이/.test(words[2])&&!/차이/.test(words[3]),'옵션대로 잼');
+   check(JSON.parse(localStorage.getItem('gpv.firstBeat.v1')).fine===false,'옵션 기억');opt('fine').click();
+   // 마디 순서는 절대 안 바뀐다: 한 마디 통째로 밀린 싱크는 이 단추가 건드리지 않는다
+   T.setBeats(D);set(bent(3.23));await T.firstBeatGo(false);check(AUX.sync.pts.every((v,j)=>Math.abs(v-3.23-j*2)<1),'마디 순서 그대로');
+   // AI: 가짜 구독 AI가 받아들임 / 거절 / 끊김 / 중지
+   const calls=[];const fake=accept=>{window.SoohoAstra={...SoohoAstra,good:()=>true,name:()=>'아스트라 6.3',fetch:async(p,o)=>{const b=JSON.parse(o.body);calls.push([p,b]);
+     return new Response(JSON.stringify(p==='status'?{ok:true,model:'m',sync:true,session:'s'}:{ok:true,model:'m',accept:accept?b.rows.map((_,k)=>k+1):[],cause:'mixed'}));}};};
+   choose(0);for(const ok of [true,false]){fake(ok);calls.length=0;set(bent(1.23,j=>j>=5&&j<9?.5:.03));await T.syncLongGo();
+     check(exact()<=.012&&calls[0][0]==='status'&&calls.length>=2&&calls.length<=5,'AI '+(ok?'받아들임':'거절해도 나빠지지 않게')+' '+(exact()*1000).toFixed(0)+'ms');
+     for(const [p,b] of calls.slice(1))check(b.rows.every(r=>r.length===7&&r.every(Number.isInteger)&&r[0]<=r[1]&&Math.abs(r[2])<=1000&&r[2]&&r[3]>=0&&r[3]<r[4]&&r[4]<=1000&&r[5]>=2&&r[6]>=1),'도우미가 받는 모양');}
+   window.SoohoAstra.fetch=async()=>{throw Error('off')};set(bent(1.27));await T.syncLongGo();
+   check(exact()<=.012&&/연결하지 못함/.test(document.querySelector('#astraSyncStatus').textContent),'AI 없이도 맞춤');
+   set(bent(1.27));const p=T.syncLongGo();for(let k=0;k<400&&!/중지/.test(document.querySelector('[data-a="synclong"]').textContent);k++)await new Promise(r=>setTimeout(r,10));
+   check(/중지/.test(document.querySelector('[data-a="synclong"]').textContent),'중지 단추');T.syncLongGo();await p;check(AUX.sync.pts[0]===1.27&&!AUX.busy,'중지하면 그대로');
+   set(bent(1.27));await T.firstBeatGo(false);
    const names=[...document.querySelectorAll('#drumSyncScope button')].filter(b=>!b.hidden).map(b=>b.textContent.trim());
    return {log,names,status:document.querySelector('#astraSyncStatus').textContent};
  });
- console.log(out.log.join('\n'));console.log(out.names.join(' | '));
+ console.log(out.log.join('\n'));console.log(out.names.join(' | '));console.log(out.status);
  assert(!out.names.some(t=>/미세 싱크|재검사|AI 추천/.test(t)));assert.deepEqual(errors,[]);
  await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel.png'});
  console.log('PASS one sync');

@@ -27,13 +27,13 @@ const src=fs.readFileSync(file,'utf8'),a=src.indexOf('  const SYN = { el: null')
     const out=[];
     for(const at of [20,41,8]){
       AE.pause();await new Promise(r=>setTimeout(r,300));
-      AE.currentTime=at;await AE.play();const t0=performance.now();let bad=0,first=0,worst=0;
-      while(performance.now()-t0<4500){
+      AE.currentTime=at;await AE.play();const t0=performance.now();let bad=0,first=0,worst=0;const end=[];
+      while(performance.now()-t0<9000){
         await new Promise(r=>setTimeout(r,20));
         const v=SYN.el.volume,d=Math.abs(SYN.el.currentTime-AE.currentTime);
-        if(!SYN.el.paused&&!SYN.el.muted&&v>.05){if(!first)first=performance.now()-t0;if(d>.04){bad+=20;worst=Math.max(worst,d);}}
+        if(!SYN.el.paused&&!SYN.el.muted&&v>.05){if(!first)first=performance.now()-t0;if(d>.04){bad+=20;worst=Math.max(worst,d);}if(performance.now()-t0>6000)end.push(d);}
       }
-      out.push({at,first:Math.round(first),bad,worst:Math.round(worst*1000),seeks:LOG.filter(x=>x[0].includes('자리 맞춤')).length});LOG.length=0;
+      out.push({at,first:Math.round(first),late:Math.round(end.sort((a,b)=>a-b)[end.length>>1]*1000),bad,worst:Math.round(worst*1000),seeks:LOG.filter(x=>x[0].includes('자리 맞춤')).length});LOG.length=0;
     }
     return out;
   }
@@ -42,7 +42,7 @@ const src=fs.readFileSync(file,'utf8'),a=src.indexOf('  const SYN = { el: null')
   const old=/처음 3초/.test(src)?null:1;
   for(const ms of [0,180]){
     const rows=await page.evaluate(ms=>run(ms,1),ms);console.log('늦음 '+ms+'ms',JSON.stringify(rows));
-    if(!old)for(const r of rows){assert(r.worst<=80&&r.bad<=700,'어긋난 채 들림');assert(r.first&&r.first<2600,'너무 늦게 남');}
+    if(!old)for(const r of rows){assert(r.late<=12&&r.worst<=80&&r.bad<=700,'어긋난 채 들림');assert(r.first&&r.first<2600,'너무 늦게 남');}
   }
   if(!old){const r=await page.evaluate(()=>run(0,0));console.log('음원 끔',JSON.stringify(r));assert(r.every(x=>x.first<700),'음원이 꺼져 있으면 바로');}
   console.log('PASS start align');

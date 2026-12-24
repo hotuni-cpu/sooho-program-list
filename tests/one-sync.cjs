@@ -87,7 +87,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  });
  console.log(out.log.join('\n'));console.log(out.names.join(' | '));console.log(out.status);
  assert(!out.names.some(t=>/미세 싱크|재검사|AI 추천/.test(t)));assert.deepEqual(errors,[]);
- await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel.png'});
+ // 전체 싱크 단추와 첫 박 단추는 서로 다른 칸에 있고 이름으로 구분된다 (2026-12-24 22:54 수호)
+ const box=await page.evaluate(()=>Object.fromEntries(['syncgo','algolist','front-prev','firstbeat','synclong','beat-kick','beat-fine'].map(a=>{const x=document.querySelector('#auxPad [data-a="'+a+'"]');return [a,x.closest('.sync-box').className+'|'+x.textContent];})));
+ for(const a of ['syncgo','algolist','front-prev'])assert.match(box[a],/sync-box whole/);
+ for(const a of ['firstbeat','synclong','beat-kick','beat-fine'])assert.match(box[a],/sync-box first/);
+ assert.match(box.syncgo,/전체 싱크/);for(const a of ['firstbeat','synclong'])assert.match(box[a],/첫 박/);
+ await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel.png'});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel-phone.png'});
  console.log('PASS one sync');
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

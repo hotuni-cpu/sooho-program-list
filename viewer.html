@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 22:43">
+  <meta name="sooho-upgrade" content="2026-12-24 22:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18460,7 +18460,7 @@ const GPV_BOOST = (() => {
   function barGapCount() { const B = AUX.bmRes; if (!B || !S.score || B.file !== S.fileName || B.n !== S.score.masterBars.length) return 0; const mp = B.R.map; let j0 = -1, j1 = -1, k = 0; for (let q = 0; q < mp.length; q++) if (mp[q] >= 0) { if (j0 < 0) j0 = mp[q]; j1 = mp[q]; k++; } return j0 < 0 ? 0 : (j1 - j0 + 1) - k; }
   function barGapLabel() { try { syncOkLabel(); } catch (e) { /* 무시 */ } const b = document.getElementById('auxGapBtn'); if (!b) return; const g = barGapCount(); b.textContent = '🎼 음원에만 있는 마디를 악보에 그려 넣기' + (g ? ' (' + g + '마디)' : ''); b.style.opacity = g ? '1' : '.5'; }
   async function barGapFill() {
-    const g = barGapCount(); if (!g) { toast('🎼 지금 싱크에서는 음원에만 있는 마디를 찾지 못했어요. (「🎯 싱크 맞추기」를 먼저 해 주세요)', 6000); return; }
+    const g = barGapCount(); if (!g) { toast('🎼 지금 싱크에서는 음원에만 있는 마디를 찾지 못했어요. (「🎼 전체 싱크 맞추기」를 먼저 해 주세요)', 6000); return; }
     const B = AUX.bmRes, R = B.R, n = B.n, NONE = n, mp = R.map; let j0 = -1, j1 = -1; for (let q = 0; q < n; q++) if (mp[q] >= 0) { if (j0 < 0) j0 = mp[q]; j1 = mp[q]; }
     const m = j1 - j0 + 1, map = new Array(m).fill(NONE), sims = new Array(m).fill(0); for (let q = 0; q < n; q++) if (mp[q] >= 0) { map[mp[q] - j0] = q; sims[mp[q] - j0] = Math.max(0.6, R.sims[q] || 0); }   // 원래 있던 마디는 초록으로 하지 않음(닮음 0.55 아래면 초록이 됨)
     S.fitPlan = { t0: R.AB[j0], Lb: R.per, kMin: 0, m, n, map, segs: [], which: '', same: false, head: '', file: S.fileName, sims, quiet: new Array(m).fill(false), beats: B.beats };
@@ -21992,7 +21992,7 @@ const GPV_BOOST = (() => {
   function syncLearnRow() { const sy = AUX.sync, n = S.score ? S.score.masterBars.length : 0; return { title: recTitle(), audio: AUX.name || '', n, pts: (sy.pts || []).map(v => Math.round(v * 100) / 100), bpm: sy.bpm, method: sy.method || '', dbFit: sy.dbFit || 0, barMatch: !!sy.barMatch, bm: AUX.bmLast || null, stem: AUX.stem ? AUX.stem.key : '', redo: AUX.goN || 0, algo: sy.algo || '' }; }
   function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = scopeCompleted()&&!(pendingRepair?.sync===AUX.sync&&pendingRepair.scope===repairScope()&&!pendingRepair.confirmed); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
-    if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎯 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
+    if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎼 전체 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
     if(repairOffer)syncReviewStatus(repairOffer.applied?'아스트라 수정안 선택':'기존 싱크 선택');
     repairOffer=null;refreshRepair();
     recordRepair(true);
@@ -22542,7 +22542,7 @@ const GPV_BOOST = (() => {
     for(const a of ['syncgo','firstbeat'])p.querySelector('[data-a="'+a+'"]').disabled=off;
     for(const [k,on] of Object.entries(beatOpt())){const b=p.querySelector('[data-a="beat-'+k+'"]');b.setAttribute('aria-pressed',String(on));b.style.background=on?'#1557b0':'';b.style.color=on?'white':'';b.style.fontWeight=on?'700':'';}
     const ai=p.querySelector('[data-a="synclong"]');
-    ai.disabled=off;ai.textContent=syncLong?'■ AI 싱크 검사 중지':'🤖 AI로 오랜 시간 싱크 검사';
+    ai.disabled=off;ai.textContent=syncLong?'■ AI 첫 박 검사 중지':'🤖 AI로 오랜 시간 첫 박 검사';
     showStartOptions();syncNote();refreshRepair();
     row.querySelector('span').textContent='싱크는 곡에 하나예요. 어느 악기로 맞춰도 모든 악기가 같이 맞아요.';
     syncOkLabel();
@@ -22944,7 +22944,7 @@ const GPV_BOOST = (() => {
     }
     const score=S.score,audio=AUX.bytes,base=AUX.sync,sig=repairSignature(base),t0=Date.now();
     const alive=()=>score===S.score&&audio===AUX.bytes&&base===AUX.sync&&sig===repairSignature(base);
-    const what='싱크 맞추는 중… ',total=6;
+    const what='전체 싱크 맞추는 중… ',total=6;
     const note=(k,m)=>busy(what+Math.min(k,m||total)+' / '+(m?Math.max(m,total):total));
     AUX.busy=true;
     let changed=false;
@@ -27317,7 +27317,7 @@ const GPV_BOOST = (() => {
           #auxPad .sr .si.none { font-size:11px; }
         }
         ` +
-        '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad #drumSyncScope .r.act{margin:5px 0}#auxPad #drumSyncScope .r.act button{white-space:normal;height:auto;min-height:44px;word-break:keep-all}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
+        '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad #drumSyncScope .r.act{margin:5px 0}#auxPad #drumSyncScope .r.act button{white-space:normal;height:auto;min-height:44px;word-break:keep-all}#auxPad .sync-box{display:block;background:#fff;border:1px solid #c5d0de;border-left:6px solid #8a97a8;border-radius:10px;padding:8px;margin:8px 0}#auxPad .sync-box.whole{background:#e6f0ff;border-color:#9dbdea;border-left-color:#1557b0}#auxPad .sync-box.first{background:#eefadb;border-color:#b3d67f;border-left-color:#4f8a10}#auxPad .sync-h{display:block;font-size:16px;color:#111}#auxPad .sync-d{display:block;margin:2px 0 6px;font-size:13px;line-height:1.4;color:#26313f;word-break:keep-all}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
       document.head.appendChild(st);
       /* 악보 조절 창과 같은 모양·방식 (2026-12-05 수호: 「악보 조절 창의 메뉴 인터페이스를 따라 한다(모양, 방식)」) —
          오른쪽 전체 높이 서랍, 「제목 + 닫기」 머리줄, 아래만 스크롤, 오른쪽으로 밀면 닫힘, 휴대폰은 화면 전체 */
@@ -27330,20 +27330,23 @@ const GPV_BOOST = (() => {
         '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span>' +
         '<div id="astraSyncStatus" role="status" style="min-height:22px;line-height:22px;white-space:normal;color:#0756b5">검토 전</div>' +
         '<input type="checkbox" id="astraSyncOn" hidden>' +
-        /* 초록 단추 둘 = 마디 안에서 첫 박 맞추기 (2026-12-24 20:01 「프로그램이 씽크 맞추기와 ai로 오랜시간 씽크검사로 바꿔줘」, 21:02 「마디안에서 씽크를 맞추는 버튼이야 · 첫박을 맞추는 기능이지」). 곡 전체 마디 자리는 🎯 싱크 맞추기 */
-        '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="곡 전체에서 마디 자리를 찾아 맞춰요. 지금보다 잘 맞을 때만 바꿔요.">🎯 싱크 맞추기</button>' +
-        '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
-        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button></div>' +
-        '<div class="r act"><button type="button" data-a="syncprev" style="flex:1;min-height:44px" title="완료했는지와 상관없이 바로 전에 쓰던 싱크로 한 단계씩 돌아가요.">↩ 직전 싱크로 되돌리기</button>' +
-        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="「싱크 완료」를 눌러 둔 싱크로만 순서대로 돌아가요.">✅ 직전 완료 싱크로 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
-        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="firstbeat" style="flex:1 1 220px;min-height:48px;background:#e1f5c6;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 마디마다 첫 박을 음원의 첫 박에 맞춰요.">🎯 프로그램이 싱크 맞추기</button><button type="button" data-a="synclong" style="flex:1 1 220px;min-height:48px;background:#def7b2;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 첫 박을 여러 방법으로 다시 찾아요. PC 도우미가 켜져 있으면 구독 AI가 옮긴 마디를 검토해요. 구독 사용량을 쓰고 분석 숫자만 보냅니다.">🤖 AI로 오랜 시간 싱크 검사</button><button type="button" data-a="beat-kick" style="flex:1 1 120px;min-height:48px" title="첫 박을 킥이 때리는 순간에 맞춰요. 끄면 지금 보는 악기의 음으로 맞춰요. 어느 쪽이든 모든 악기가 같이 움직여요.">🥁 킥 기준</button><button type="button" data-a="beat-fine" style="flex:1 1 120px;min-height:48px" title="마지막에 소리가 솟는 순간을 0.001초 단위로 재서 한 번 더 맞춰요.">🔬 0.001초 정밀</button><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button></div>' +
-        '<small>마디 순서는 그대로 두고, 마디 안에서 첫 박을 음원에 맞춰요. 모든 악기가 같이 맞아요.</small>' +
-        '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
+        /* 하는 일이 다른 단추를 칸으로 나눔 (2026-12-24 22:54 수호: 「첫 박자를 맞추는 건지 아니면 전체 싱크를 맞추는 건지 … 명확하게 구분해서 버튼을 만들어줘」).
+           파란 칸 = 전체 싱크(마디 자리를 옮김, syncGo) · 초록 칸 = 마디 안 첫 박만(마디 자리 그대로, firstBeatGo) · 흰 칸 = 저장·되돌리기 */
+        '<section class="sync-box whole"><b class="sync-h">① 전체 싱크</b><small class="sync-d">악보와 음원이 <b>다른 마디</b>를 연주할 때 눌러요. 곡 전체에서 마디 자리를 다시 찾아요.</small>' +
+        '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="곡 전체에서 마디 자리를 찾아 맞춰요. 지금보다 잘 맞을 때만 바꿔요.">🎼 전체 싱크 맞추기</button></div>' +
+        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 전체 싱크 방법 고르기</button></div><div id="auxAlgoList" hidden></div></section>' +
+        '<section class="sync-box first"><b class="sync-h">② 마디 안 첫 박</b><small class="sync-d"><b>마디는 맞는데</b> 첫 박이 조금 빠르거나 늦을 때 눌러요. 마디 순서는 그대로 두고 첫 박만 맞춰요.</small>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="firstbeat" style="flex:1 1 220px;min-height:48px;background:#e1f5c6;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 마디마다 첫 박을 음원의 첫 박에 맞춰요.">🎯 첫 박만 맞추기</button><button type="button" data-a="synclong" style="flex:1 1 220px;min-height:48px;background:#def7b2;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 첫 박을 여러 방법으로 다시 찾아요. PC 도우미가 켜져 있으면 구독 AI가 옮긴 마디를 검토해요. 구독 사용량을 쓰고 분석 숫자만 보냅니다.">🤖 AI로 오랜 시간 첫 박 검사</button><button type="button" data-a="beat-kick" style="flex:1 1 120px;min-height:48px" title="첫 박을 킥이 때리는 순간에 맞춰요. 끄면 지금 보는 악기의 음으로 맞춰요. 어느 쪽이든 모든 악기가 같이 움직여요.">🥁 킥 기준</button><button type="button" data-a="beat-fine" style="flex:1 1 120px;min-height:48px" title="마지막에 소리가 솟는 순간을 0.001초 단위로 재서 한 번 더 맞춰요.">🔬 0.001초 정밀</button></div></section>' +
+        '<section class="sync-box"><b class="sync-h">저장 · 되돌리기</b><small class="sync-d">①이나 ②를 누른 뒤 마음에 안 들면 직전 싱크로 되돌려요.</small>' +
+        '<div class="r act"><button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
+        '<div class="r act"><button type="button" data-a="syncprev" style="flex:1;min-height:44px" title="완료했는지와 상관없이 바로 전에 쓰던 싱크로 한 단계씩 돌아가요.">↩ 직전 싱크로 되돌리기</button><button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="「싱크 완료」를 눌러 둔 싱크로만 순서대로 돌아가요.">✅ 직전 완료 싱크로 되돌리기</button></div><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button></section>' +
+        '<section class="sync-box whole"><b class="sync-h">① 전체 싱크 · 손으로 옮기기</b><small class="sync-d">한 마디씩 통째로 밀렸을 때 써요.</small>' +
+        '<div id="frontSync" style="margin:0 0 8px"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px"><label>첫 가사 <input id="frontSeconds" type="number" min="0" step="0.01" placeholder="자동" style="width:6em;min-height:36px;text-align:center"> 초</label><button type="button" data-a="front-vocal">첫 보컬 → 2마디</button></div>' +
         '<small>앞은 음원에서 더 이르게, 뒤는 더 늦게 옮겨요. 옮기면 뒷마디를 자동으로 맞춰 재생해요.</small></div>' +
         '<button type="button" data-a="repair-toggle" hidden style="margin:4px 0;color:#0756b5;font-weight:bold"></button>' +
-        '<button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
+        '<button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></section></div>' +
         '<div id="auxSyncTop" hidden style="display:none">싱크</div>' +
         /* 가사 단추는 메인(「소리 연결」 다음)에만 — 음원 창 것은 뺌 (23:03 수호: 「삭제」) */
         /* 싱크에 관한 것은 한데 묶는다 (2026-12-08 수호: 「씽크 부분은 같이 묶어야겠어」): 추천·완료 → 찍기·미세조정·다시 세기 → 손으로 옮기기 → 다시 연결·다시 맞추기. 빠르기는 그 아래 따로 */

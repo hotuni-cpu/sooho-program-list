@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 21:41">
+  <meta name="sooho-upgrade" content="2026-12-24 22:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -22819,7 +22819,7 @@ const GPV_BOOST = (() => {
   async function syncJudge(alive){
     const score=S.score,engine=STEM(),buf=await auxDecode(AUX.bytes);
     if(!alive())return null;
-    const full=auxEnvelope(buf).env,parts=[],envs={};
+    const full=auxEnvelope(buf).env,parts=[],envs={},monos={};
     if(score.__tfBase)auxTempoFit(score,null);
     for(const [i,tr] of score.tracks.entries()){
       if(!hasPartNotes(tr))continue;
@@ -22829,7 +22829,7 @@ const GPV_BOOST = (() => {
         envs[which]=null;
         if(AUX.stem&&engine&&which!=='other')try{
           const mono=await syncStem(engine,AUX.stem.key,which);
-          if(mono?.length){const e=auxEnvelope({length:mono.length,sampleRate:engine.SR,numberOfChannels:1,getChannelData:()=>mono}).env;if(e.some(v=>v>0))envs[which]=e;}
+          if(mono?.length){const e=auxEnvelope({length:mono.length,sampleRate:engine.SR,numberOfChannels:1,getChannelData:()=>mono}).env;if(e.some(v=>v>0)){envs[which]=e;if(which==='drums')monos[which]={x:mono,sr:engine.SR};}}
         }catch(_){}
         if(!alive())return null;
         await new Promise(r=>setTimeout(r,0));
@@ -22840,7 +22840,13 @@ const GPV_BOOST = (() => {
       peaks.sort((a,b)=>b-a);
       const top=peaks.slice(0,Math.max(8,T.onsets.length)),ref=top.reduce((a,v)=>a+v,0)/(top.length||1);
       if(!(ref>0))continue;
-      parts.push({i,name:syncPartName(i),which,T,env,ref,edges:T.bars.concat(T.end),own:!!envs[which]});
+      const part={i,name:syncPartName(i),which,T,env,ref,edges:T.bars.concat(T.end),own:!!envs[which]};
+      if(which==='drums'&&T.drum){
+        const m=monos.drums||(monos.drums={x:auxMonoOf(buf),sr:buf.sampleRate});m.bands||(m.bands=await drumBands(m.x,m.sr));
+        if(!alive())return null;
+        part.mono=m;part.bands=m.bands;part.layers=drumLayers(m.bands,T,T.bars.length);
+      }
+      parts.push(part);
     }
     if(!parts.length)return null;
     const T0=parts[0].T,n=T0.bars.length,X=await syncEdgeData();
@@ -22957,12 +22963,15 @@ const GPV_BOOST = (() => {
       }
       {const r=syncUseRows(J,best.y,syncFixRows(J,best.y,range===4000?1000:range||300));if(r.used)take({y:r.y,q:r.q,label:best.label+' · 구간 '+r.used+'곳'});}
       if(!alive())return;
+      // 드럼 악보가 있으면 마지막에 드럼 박자에 바싹 붙인다
+      const drum=drumFit(J,best.y);let drumQ=drum?.moved?J.rate(drum.y):null;
+      if(drumQ&&drumQ.score>=best.q.score-1)best={...best,y:drum.y,q:drumQ};else if(drum)drum.moved=0;
       changed=best.y!==base;
       const pct=q=>Math.round(q.score)+'점';
       const message=(changed?'모든 파트 싱크 맞춤 · '+(pct(q0)===pct(best.q)?pct(q0)+' · 더 가깝게':pct(q0)+' → '+pct(best.q)):'지금 싱크가 가장 잘 맞아 그대로 두었어요 · '+pct(q0))+
-        ' · '+best.q.parts.map(p=>p.name+' '+p.score).join(' · ');
+        ' · '+best.q.parts.map(p=>p.name+' '+p.score).join(' · ')+drumWord(drum);
       if(changed){
-        const y={...best.y,nudge:0,shifts:[]};delete y.bars;delete y.ok;delete y.okSig;delete y.keep;
+        const y={...best.y,nudge:0,shifts:[]};if(drum?.moved)Object.assign(y,{refined:1,meas:1,meas2:1});delete y.bars;delete y.ok;delete y.okSig;delete y.keep;
         if(y.pts?.length!==J.n+1){y.pts=J.points(best.y);y.off=y.pts[0];}
         if(!y.db){const T=J.parts[0].T;y.scoreBpm=base.scoreBpm||y.scoreBpm;y.bpm=Math.round(y.scoreBpm*T.endSec/(y.pts[J.n]-y.pts[0])*100)/100;}
         syncNote();syncPrev.at=0;   // 금방 끝나도 바로 전 싱크로 되돌릴 수 있게
@@ -22977,6 +22986,85 @@ const GPV_BOOST = (() => {
     }
     if(score===S.score&&audio===AUX.bytes)syncDoneGo();
   }
+  /* 드럼 무늬 맞대기 (2026-12-24 22:21 수호: 「음원씽크 맞출때 최대한 악기 드럼 박자와 맞도록 씽크 찾는법 연구해」)
+     킥은 낮은 소리, 스네어는 가운데 소리, 하이햇은 높은 소리에 따로 맞대고, 앞뒤 박의 드럼 무늬를 함께 보며 박마다 시각을 정한다(타격 하나만 보면 옆 소리에 붙는다).
+     고른 자리는 실제로 때리는 순간(0.001초)으로 한 번 더 맞춘다. 재는 것은 드럼이지만 고치는 것은 곡의 싱크 하나라 모든 악기가 같이 움직인다.
+     사람이 드럼 시각을 적은 실제 녹음 23곡(MDB Drums)으로 견줘 정한 값이다. 바꿀 때는 ai-journal 2026-12-24 22:21 의 방법으로 다시 잰다. */
+  async function drumBands(x,sr){  // 0.0025초마다 낮은·가운데·높은 소리의 커짐
+    const H=sr*.0025,F=Math.floor(x.length/H),E=[0,1,2].map(()=>new Float32Array(F));
+    const lp=f=>1-Math.exp(-2*Math.PI*f/sr),a=lp(130),b=lp(180),c=lp(2200),d=lp(6500);
+    let l1=0,l2=0,m0=0,m1=0,h1=0,h2=0,i=0;
+    for(let f=0;f<F;f++){if(f%8000===7999)await new Promise(r=>setTimeout(r,0));const z=Math.floor((f+1)*H);let L=0,M=0,T=0,n=0;
+      for(;i<z;i++,n++){const v=x[i];l1+=a*(v-l1);l2+=a*(l1-l2);m0+=b*(v-m0);m1+=c*(v-m0-m1);h1+=d*(v-h1);const h=v-h1;h2+=d*(h-h2);const t=h-h2;L+=l2*l2;M+=m1*m1;T+=t*t;}
+      E[0][f]=L/n;E[1][f]=M/n;E[2][f]=T/n;}
+    return E.map((e,q)=>{const s=e.slice().sort(),top=s[Math.floor(F*.99)]||1,fl=top*1e-3,w=q?3:5,o=new Float32Array(F);for(let f=0;f<F;f++)e[f]=Math.log(fl+e[f]);
+      const S=new Float64Array(F+1);for(let f=0;f<F;f++)S[f+1]=S[f]+e[f];
+      for(let f=w;f<F-w;f++){const r=(S[f+w]-S[f]-S[f]+S[f-w])/w;o[f]=r>0?r:0;}
+      return o;});
+  }
+  const drumKind=p=>p===35||p===36?0:p===37||p===38||p===39||p===40?1:p===41||p===43||p===45||p===47||p===48||p===50?1:2;
+  function drumFollow(O,notes,grid,opt){ // notes [{b(격자 위 자리),q,w}], grid 시각 → 고친 시각
+    const n=grid.length,step=.0025,W=Math.round(opt.room/step),R=2*W+1,at=b=>{const i=Math.max(0,Math.min(n-2,Math.floor(b)));return grid[i]+(b-i)*(grid[i+1]-grid[i]);};
+    const cost=Array.from({length:n},()=>new Float32Array(R)),ref=[0,1,2].map(q=>{const a=[];for(const v of notes)if(v.q===q){const f=Math.round(at(v.b)/step);let m=0;for(let k=-W;k<=W;k++)if(O[q][f+k]>m)m=O[q][f+k];if(m>0)a.push(m);}a.sort((x,y)=>x-y);return a[a.length>>1]||0;});
+    for(const v of notes){if(!ref[v.q])continue;const f=Math.round(at(v.b)/step),o=O[v.q],i=Math.floor(v.b+1e-6),r=v.b-i;
+      for(const [j,s] of [[i,1-r],[i+1,r]]){if(s<=.01||j<0||j>=n)continue;const c=cost[j],w=s*v.w;for(let k=0;k<R;k++){const u=o[f+k-W]/ref[v.q];if(u>0)c[k]+=w*Math.min(1.3,u);}}}
+    // 앞뒤 박 밀림이 부드럽게
+    const lam=opt.lam,B=Math.min(R,Math.round(opt.jump/step)),pen=Float64Array.from({length:B+1},(_,k)=>lam*Math.min((k*step/.01)**2,opt.cap));let S=Float64Array.from(cost[0]);const back=[];
+    for(let j=1;j<n;j++){const N=new Float64Array(R),K=new Int16Array(R);for(let k=0;k<R;k++){let m=-Infinity,g=k;for(let u=Math.max(0,k-B);u<=Math.min(R-1,k+B);u++){const v=S[u]-pen[Math.abs(u-k)];if(v>m){m=v;g=u;}}N[k]=m+cost[j][k];K[k]=g;}S=N;back.push(K);}
+    let k=0;for(let u=1;u<R;u++)if(S[u]>S[k]||S[u]===S[k]&&Math.abs(u-W)<Math.abs(k-W))k=u;const D=new Array(n);for(let j=n-1;j>=0;j--){D[j]=(k-W)*step;if(j)k=back[j-1][k];}
+    return grid.map((t,j)=>t+D[j]);
+  }
+  // 0.001초로: 킥·스네어·하이햇이 실제로 때리는 순간
+  function drumStrike(x,sr,t,win){const ms=sr/1000,W=win,N=W*2+16,o=t*sr-(W+6)*ms,e=drumStrike.e??=new Float64Array(200);if(o<0||o+N*ms>=x.length)return null;
+    for(let k=0;k<N;k++){let a=0,c=0;for(let q=Math.floor(o+k*ms),z=Math.floor(o+(k+1)*ms);q<z;q++){a+=x[q]<0?-x[q]:x[q];c++;}e[k]=a/(c||1);}
+    let top=0,at=0;for(let k=6;k<N-6;k++){let r=0;for(let i=0;i<5;i++)r+=e[k+i]-e[k-1-i];r*=1-.4*Math.abs(k-W-6)/W;if(r>top){top=r;at=k;}}
+    if(!top)return null;let low=0;for(let k=Math.max(0,at-10);k<at-3;k++)low+=e[k];low/=Math.max(1,Math.min(at,10)-3);let high=0;for(let k=at;k<Math.min(N,at+8);k++)if(e[k]>high)high=e[k];
+    if(high<low*1.8)return null;let k=Math.min(N-1,at+4);while(k>Math.max(0,at-6)&&e[k-1]>low+(high-low)*.25)k--;return {d:(k-W-6)/1000,w:Math.min(1,(high/low-1.5)/3)};}
+  function wmed(a){if(!a.length)return null;a.sort((x,y)=>x[0]-y[0]);let s=0;for(const v of a)s+=v[1];let c=0;for(const v of a){c+=v[1];if(c>=s/2)return v[0];}}
+  function drumFine(x,sr,notes,grid,opt){const n=grid.length,at=b=>{const i=Math.max(0,Math.min(n-2,Math.floor(b)));return grid[i]+(b-i)*(grid[i+1]-grid[i]);};
+    const L=[];for(const v of notes){const h=drumStrike(x,sr,at(v.b),opt.win);if(h)L.push([v.b,h.d,h.w*v.w]);}
+    const out=[];let a=0;for(let j=0;j<n;j++){while(a<L.length&&L[a][0]<j-opt.span)a++;const g=[];for(let i=a;i<L.length&&L[i][0]<=j+opt.span;i++){const r=1-Math.abs(L[i][0]-j)/(opt.span+.01);if(L[i][2]*r>0)g.push([L[i][1],L[i][2]*r]);}
+      const m=wmed(g),s=g.reduce((q,v)=>q+v[1],0);out.push(m==null?null:m*Math.min(1,s/opt.need));}
+    return grid.map((t,j)=>t+(out[j]??0));}
+  // 드럼 파트를 킥·스네어·하이햇 셋으로 나눠 저마다 제 소리에만 맞댄다(0.01초 칸). 킥이 스네어 자리에 놓이면 점수가 나지 않는다
+  function drumLayers(O,T,n){
+    const sec=T.barSec.concat(T.endSec),out=[0,1,2].map(q=>({q,w:q===2?.5:1,rows:Array.from({length:n},()=>[]),size:0}));let b=0;
+    for(const v of T.notes.slice().sort((x,y)=>x.t-y.t)){while(b<n-1&&v.t>=sec[b+1]-1e-6)b++;const q=drumKind(v.p),f=Math.max(0,(v.t-sec[b])/(sec[b+1]-sec[b])),row=out[q].rows[b];if(row.length&&f-row.at(-1)<.004)continue;row.push(f);out[q].size++;}
+    return out.filter(l=>{
+      if(l.size<4)return false;
+      const o=O[l.q],N=Math.floor(o.length/4),e=new Float32Array(N),env=new Float32Array(N),top=[];
+      for(let f=0;f<N;f++)e[f]=Math.max(o[f*4],o[f*4+1],o[f*4+2],o[f*4+3]);
+      for(let f=2;f<N-2;f++){env[f]=Math.max(e[f],e[f-1]*.8,e[f+1]*.8,e[f-2]*.5,e[f+2]*.5);if(e[f]>0&&e[f]>=e[f-1]&&e[f]>e[f+1])top.push(e[f]);}
+      top.sort((x,y)=>y-x);const m=top.slice(0,Math.max(8,l.size));l.env=env;l.ref=m.reduce((x,v)=>x+v,0)/(m.length||1);return l.ref>0;
+    });
+  }
+  const DRUM_FIT={room:.07,lam:.03,jump:.03,cap:6,win:22,span:1,need:2};
+  function drumFit(J,y){
+    const p=J.parts.find(p=>p.layers?.length&&p.mono),n=J.n,skip=Math.max(0,y.skipHead||0);if(!p)return null;
+    const P=J.points(y),rows=Array.isArray(y.beats)&&y.beats.length===n&&y.pts?.length===n+1?y.beats:null,grid=[],first=[],rd=v=>Math.round(v*1000)/1000;
+    for(let j=0;j<n;j++){
+      const c=p.edges[j+1]-p.edges[j],m=rows?.[j]?.length||(Number.isInteger(c)&&c>=1&&c<=16?c:1);first.push(grid.length);
+      for(let k=0;k<m;k++)grid.push(rows?.[j]?rows[j][k]-y.pts[j]+P[j]:P[j]+(P[j+1]-P[j])*k/m);
+    }
+    first.push(grid.length);grid.push(P[n]);
+    if(!grid.every((v,k)=>!k||v>grid[k-1]))return null;
+    const lead=first[Math.min(skip,n)],notes=[];
+    for(const l of p.layers)for(let j=skip;j<n;j++)for(const f of l.rows[j])notes.push({b:first[j]+f*(first[j+1]-first[j])-lead,q:l.q,w:l.q===2?.35:1});
+    if(notes.length<16)return null;
+    notes.sort((a,b)=>a.b-b.b);
+    const {x,sr}=p.mono,O=p.bands,part=grid.slice(lead);
+    // 음이 제 소리 위(0.0075초 안)에 놓인 정도, 킥·스네어와 음원의 가운데 차이
+    const place=g=>{let s=0,w=0;for(const v of notes){const i=Math.min(g.length-2,Math.floor(v.b)),f=Math.round((g[i]+(v.b-i)*(g[i+1]-g[i]))/.0025),o=O[v.q];let m=0;for(let k=f-3;k<=f+3;k++)if(o[k]>m)m=o[k];const r=p.layers.find(l=>l.q===v.q).ref;s+=v.w*Math.min(1.5,m/r);w+=v.w;}return s/w;};
+    const gap=g=>{const a=[];for(const v of notes){if(v.q===2)continue;const i=Math.min(g.length-2,Math.floor(v.b)),h=drumStrike(x,sr,g[i]+(v.b-i)*(g[i+1]-g[i]),60);if(h)a.push(Math.abs(h.d));}a.sort((b,c)=>b-c);return a.length>7?a[a.length>>1]:null;};
+    let g=drumFollow(O,notes,part,DRUM_FIT);for(let k=0;k<2;k++)g=drumFine(x,sr,notes,g,DRUM_FIT);
+    if(!g.every((v,k)=>Number.isFinite(v)&&(!k||v>g[k-1]+.03)))return null;
+    const before=place(part),after=place(g);if(!(after>before*1.005))return {y,was:gap(part),now:gap(part),moved:0};
+    const all=grid.slice(0,lead).concat(g).map(rd),pts=first.map(k=>all[k]),out=syncFromPart(y,{pts});
+    if(lead&&!(all[lead]>all[lead-1]+.03))return null;
+    out.beats=first.slice(0,-1).map((k,j)=>first[j+1]-k>1?all.slice(k,first[j+1]):null);
+    return {y:out,was:gap(part),now:gap(g),moved:g.filter((v,k)=>Math.abs(v-part[k])>=.002).length};
+  }
+  const drumWord=r=>r?.was==null?'':' · 드럼 차이 '+r.was.toFixed(3)+'초'+(r.moved&&r.now!=null?' → '+r.now.toFixed(3)+'초':'');
   /* 마디 안에서 첫 박 맞추기 (2026-12-24 21:02 수호: 「마디안에서 씽크를 맞추는 버튼이야」「첫박을 맞추는 기능이지」)
      마디 순서와 마디 수는 그대로 두고, 마디마다 첫 박을 그 마디 반 길이 안에서만 옮긴다. 마디가 통째로 밀리는 일은 없다.
      음원에서 찾은 첫 박(악보를 보지 않음), 모든 파트의 음이 소리 위에 얹히는 정도, 앞뒤 마디 길이의 고르기를 함께 보고 곡 전체에서 가장 좋은 길을 고른다. */
@@ -22990,13 +23078,15 @@ const GPV_BOOST = (() => {
     const room=P0.map((_,j)=>.48*Math.min(even[Math.max(0,j-1)],even[Math.min(n-1,j)]));
     const mix=new Float32Array(J.full.length);
     for(const env of new Set(J.parts.map(p=>p.env))){const ref=J.parts.find(p=>p.env===env).ref;for(let f=0;f<mix.length&&f<env.length;f++)mix[f]+=env[f]/ref;}
-    const bars=J.parts.map(p=>{
+    const bars=J.parts.flatMap(p=>{
+      if(p.layers?.length)return p.layers;
       const rows=Array.from({length:n},()=>[]);let b=0;
       for(const t of p.T.onsets){while(b<n-1&&t>=edges[b+1])b++;rows[b].push((t-edges[b])/(edges[b+1]-edges[b]));}
       return {env:p.env,ref:p.ref,rows};
     });
     // 킥 기준: 킥 음만 한 벌 더 넣어 첫 박을 정할 때 킥의 말을 더 듣는다
     if(kick)for(const p of J.parts){
+      if(p.layers?.length){const k=p.layers.find(l=>!l.q);if(k&&k.size>=8)bars.push({...k,extra:true});continue;}
       const hits=p.which==='drums'?p.T.notes.filter(v=>v.p===35||v.p===36):[];if(hits.length<8)continue;
       const sec=p.T.barSec.concat(p.T.endSec),rows=Array.from({length:n},()=>[]);let b=0;
       for(const v of hits.slice().sort((a,b)=>a.t-b.t)){while(b<n-1&&v.t>=sec[b+1]-1e-6)b++;rows[b].push(Math.max(0,(v.t-sec[b])/(sec[b+1]-sec[b])));}
@@ -23006,7 +23096,7 @@ const GPV_BOOST = (() => {
     // 한 마디의 음이 소리 위에 얹힌 정도. 첫 박의 음은 두 배로 친다. at: 마디 안 자리(0~1) → 초
     function seat(j,at){
       let sum=0,weight=0;
-      for(const p of bars)for(const f of p.rows[j]){const w=f<.01?2:1,t=at(f);if(t>=0&&t<dur)sum+=w*Math.min(1.5,peak(p.env,t)/p.ref);weight+=w;}
+      for(const p of bars)for(const f of p.rows[j]){const w=(f<.01?2:1)*(p.w||1),t=at(f);if(t>=0&&t<dur)sum+=w*Math.min(1.5,peak(p.env,t)/p.ref);weight+=w;}
       return weight?sum/weight:null;
     }
     const count=j=>bars.reduce((a,p)=>a+(p.extra?0:p.rows[j].length),0);
@@ -23196,7 +23286,12 @@ const GPV_BOOST = (() => {
       }
       if(!alive())return;
       let hits='';
-      if(opt.fine){const E=await exactHits(J,alive,opt.kick);if(!alive())return;
+      const drum=opt.fine&&(opt.kick||J.parts.find(p=>p.layers?.length)?.i===commonReferenceIndex(score))?drumFit(J,best.y):null;
+      if(drum){
+        const old=drumFit(J,base)?.was,q=F.rate(drum.y);
+        if(drum.moved&&q&&q.total>=best.q.total-.08)best={y:drum.y,q};else drum.moved=0;
+        hits=drumWord({...drum,was:old??drum.was,moved:best.y!==base,now:drum.moved?drum.now:drum.was});
+      }else if(opt.fine){const E=await exactHits(J,alive,opt.kick);if(!alive())return;
         let m=E?.measure(best.y);const was=m?.off;
         if(m){
           for(let k=0;k<(long?5:3);k++){const y=E.pull(best.y,m),next=y&&E.measure(y),q=y&&F.rate(y);if(!next||!q||next.off>m.off||next.off===m.off&&Math.abs(next.mean)>=Math.abs(m.mean)||q.total<best.q.total-.08)break;best={y,q};m=next;}

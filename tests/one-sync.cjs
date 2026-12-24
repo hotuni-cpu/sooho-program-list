@@ -67,7 +67,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    check(['kick','fine'].every(k=>opt(k).getAttribute('aria-pressed')==='true'),'옵션 둘 다 켜져 있음');
    const words=[];for(const press of [[],['kick'],['fine'],['kick']]){for(const k of press)opt(k).click();
      choose(0);set(bent(1.27));await T.firstBeatGo(false);check(exact()<=.03,'옵션 '+['kick','fine'].map(k=>opt(k).getAttribute('aria-pressed')).join('/')+' '+(exact()*1000).toFixed(0)+'ms');words.push(document.querySelector('#astraSyncStatus').textContent);}
-   check(/킥 차이/.test(words[0])&&/베이스 차이/.test(words[1])&&!/차이/.test(words[2])&&!/차이/.test(words[3]),'옵션대로 잼');
+   check(/드럼 차이/.test(words[0])&&/베이스 차이/.test(words[1])&&!/차이/.test(words[2])&&!/차이/.test(words[3]),'옵션대로 잼');
    check(JSON.parse(localStorage.getItem('gpv.firstBeat.v1')).fine===false,'옵션 기억');opt('fine').click();
    // 마디 순서는 절대 안 바뀐다: 한 마디 통째로 밀린 싱크는 이 단추가 건드리지 않는다
    T.setBeats(D);set(bent(3.23));await T.firstBeatGo(false);check(AUX.sync.pts.every((v,j)=>Math.abs(v-3.23-j*2)<1),'마디 순서 그대로');

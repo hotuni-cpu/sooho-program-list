@@ -32,7 +32,7 @@
     if (root.ScoreV3 && root.ScoreV4 && root.ScoreLearn && root.TabGP && root.NoteBeat) return Promise.resolve();
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
-    const score = need('ScoreV3', 'score-v3.js?v=9159d7a0c66e').then(() => need('ScoreV4','score-v4.js?v=f7e64fdce03b'));
+    const score = need('ScoreV3', 'score-v3.js?v=39919a7e7ad7').then(() => need('ScoreV4','score-v4.js?v=f7e64fdce03b'));
     const jobs = [score, need('TabGP','tabgp.js?v=a3f5caa0ffd2'),
       need('ScoreLearn','learn.js?v=07084bde24bc').catch(() => null),
       need('NoteBeat','notebeat.js?v=d9dbc822ec95').catch(() => null)];

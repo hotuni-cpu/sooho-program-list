@@ -130,4 +130,4 @@ AI 직접 제작에서는 같은 작업에서 원본과 대조해 최종 통과�
 
 음원 연결 → 악기별 소리 → 기타 분리 비교 · PC. 시작 초를 지정해 원곡과 기존 기타, 새 기타를 같은 위치에서 듣습니다. 전체 분리는 브라우저에 별도 저장합니다. 클린기타와 디스토션은 같은 기타 채널입니다. 이 결과는 자동으로 공유 서버에 올리지 않습니다. 수동으로 다시 올리면 기존 공유 파일을 교체합니다.
 
-PC 도우미의 Python 3.12 환경에 numpy와 onnxruntime이 필요합니다. [Intersect Stem Models v0.1.0](https://github.com/tucktuckg00se/intersect-stem-models/releases/tag/v0.1.0)에서 bs_roformer_sw_6stem.onnx와 THIRD_PARTY_LICENSES.txt를 저장소 상위의 AI data/sooho-stems 폴더에 둡니다. 모델 파일은 Git에 넣지 않습니다. jarredou의 BS RoFormer SW를 ONNX로 내보낸 6채널 모델이며 고정된 SHA-256을 검사합니다. 기존 HTDemucs와 다른 결과를 비교할 수 있습니다. PC가 받는 데이터는 44.1kHz 스테레오 131072 프레임이며 외부 API로 전송하지 않습니다.
+PC 도우미의 Python 3.12 환경에서 PyTorch(CPU)로 BS RoFormer SW를 돌립니다. 모델이 배운 길이 그대로 588800프레임(13.35초)씩 듣고 1.3초씩 겹쳐 잇습니다. 전에는 2.97초씩 잘라 넣었습니다. guitar_stems.py와 roformer_sw.py를 같은 폴더에 둡니다. 처음 쓸 때 도우미가 모델(약 699MB)을 [enerjazzer/BS-ROFO-SW-Fixed](https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed)에서 저장소 상위의 AI data/sooho-stems 폴더로 받고 SHA-256을 검사합니다. PyTorch가 없으면 그때 설치합니다. 모델 파일은 허가 조건이 적혀 있지 않으므로 Git이나 공유 서버에 넣지 않습니다. 메모리는 약 2.6GB를 씁니다. 음원은 외부로 전송하지 않습니다. 도우미 파일을 바꾸면 도우미를 껐다 켜야 합니다. 예전 bs_roformer_sw_6stem.onnx는 더 쓰지 않습니다.

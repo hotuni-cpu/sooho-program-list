@@ -1,16 +1,25 @@
-/* BS RoFormer SW v0.1.0, fixed stereo blocks at 44.1 kHz. Audio stays on this PC. */
+/* BS RoFormer SW. 모델이 배운 길이(13.35초)씩 PC에서 나누고 1.3초씩 겹쳐 잇는다. 음원은 이 PC 밖으로 나가지 않는다. */
 (()=>{
 'use strict';
-const N=131072, rate=44100, fade=N/4, step=N-fade;
+const N=588800, rate=44100, fade=N/10, step=N-fade;
 const order=['bass','drums','other','vocals','guitar','piano'];
-async function block(left,right,at,signal){
+const pause=(ms,signal)=>new Promise((ok,no)=>{
+  const t=setTimeout(ok,ms);signal.addEventListener('abort',()=>{clearTimeout(t);no(signal.reason);},{once:true});
+});
+async function block(left,right,at,signal,waiting=()=>{}){
   const input=new Float32Array(N*2);
   input.set(left.subarray(at,at+N));input.set(right.subarray(at,at+N),N);
-  const res=await fetch('http://127.0.0.1:47863/guitar-stems',{
-    method:'POST',headers:{'Content-Type':'application/octet-stream','X-Sooho-Drum':'guitar-v1'},
-    credentials:'omit',cache:'no-store',redirect:'error',body:input,
-    signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])
-  });
+  let res;
+  for(;;){
+    res=await fetch('http://127.0.0.1:47863/guitar-stems',{
+      method:'POST',headers:{'Content-Type':'application/octet-stream','X-Sooho-Drum':'guitar-v2'},
+      credentials:'omit',cache:'no-store',redirect:'error',body:input,
+      signal:AbortSignal.any([signal,AbortSignal.timeout(600000)])
+    });
+    if(res.status!==202)break;
+    waiting((await res.json()).wait);   // PC가 모델을 처음 받는 동안
+    await pause(2000,signal);
+  }
   if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'새 PC 도우미를 실행해 주세요.');
   const data=new Float32Array(await res.arrayBuffer());
   if(data.length!==12*N||!data.every(Number.isFinite))throw Error('분리 결과를 확인하지 못했습니다.');
@@ -26,7 +35,7 @@ async function split(audio,signal,progress){
     signal.throwIfAborted();
     const at=i*step;
     progress(i,total,(performance.now()-start)/1000);
-    const data=await block(left,right,at,signal);
+    const data=await block(left,right,at,signal,text=>progress(i,total,0,text));
     signal.throwIfAborted();
     const end=Math.min(N,n-at);
     for(let c=0;c<12;c++){
@@ -56,7 +65,7 @@ async function open({engine:E,bytes,name,current,existing,select,position}){
   .soohoGuitar progress{width:100%;accent-color:#65a30d}
   </style><section><strong style="font-size:18px">기타 분리 비교</strong><button style="flex:none" data-id="close">닫기</button></section>
   <small>BS RoFormer SW · 이 PC에서만 처리합니다. 클린기타와 디스토션은 한 채널에 함께 담깁니다.</small>
-  <section><label>시작 <input data-id="sec" type="number" min="0" step="1" style="width:68px;padding:6px"> 초</label><button class="go" data-id="test">약 3초 시험 분리</button></section>
+  <section><label>시작 <input data-id="sec" type="number" min="0" step="1" style="width:68px;padding:6px"> 초</label><button class="go" data-id="test">약 13초 시험 분리</button></section>
   <section><button data-id="song">원곡</button><button data-id="old">기존 기타</button><button data-id="new" disabled>새 기타</button></section>
   <aside><div role="status"></div><progress hidden></progress></aside>
   <section><button class="go" data-id="full">전체 곡 새로 분리</button><button data-id="stop" disabled>중지</button></section>
@@ -88,13 +97,13 @@ async function open({engine:E,bytes,name,current,existing,select,position}){
     stop();job=new AbortController();sync();
     try{await fn(job.signal);}
     catch(e){note.textContent=job.signal.aborted?'중지했습니다. 기존 음원을 유지합니다.':
-      e instanceof TypeError?'PC 도우미 연결과 브라우저의 로컬 네트워크 권한을 확인하세요.':e.message;}
+      e instanceof TypeError?'PC 도우미에 연결하지 못했습니다. 열려 있는 도우미 창을 닫고 이 화면을 새로고침한 뒤 다시 누르세요. 그래도 안 되면 브라우저의 로컬 네트워크 권한을 확인하세요.':e.message;}
     finally{job=null;saving=false;bar.hidden=true;sync();if(!current())close();}
   }
   await run(async signal=>{
     note.textContent='원곡과 저장한 분리 음원 확인 중…';
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-    const k='roformer-v1|'+hash;
+    const k='roformer-v2|'+hash;
     alt=await E.get(k);
     base=existing?.key===k?await E.get(existing.originalKey||E.keyOf({name,size:bytes.byteLength})):existing;
     audio=await E.decode(bytes instanceof ArrayBuffer?bytes.slice(0):bytes);signal.throwIfAborted();
@@ -105,7 +114,7 @@ async function open({engine:E,bytes,name,current,existing,select,position}){
   });
   q('test').onclick=()=>run(async signal=>{
     const at=offset();note.textContent='시험 분리 중 · 첫 실행은 모델을 불러옵니다.';bar.hidden=false;bar.removeAttribute('value');
-    const data=await block(audio.left,audio.right,at,signal);signal.throwIfAborted();
+    const data=await block(audio.left,audio.right,at,signal,text=>{note.textContent=text;});signal.throwIfAborted();
     sample=[data.slice(N*8,N*9),data.slice(N*9,N*10)];
     note.textContent='시험 분리 완료 · 기존 기타와 새 기타를 번갈아 들어보세요.';
   });
@@ -125,8 +134,8 @@ async function open({engine:E,bytes,name,current,existing,select,position}){
   });
   q('full').onclick=()=>run(async signal=>{
     bar.hidden=false;
-    const data=await split(audio,signal,(i,n,t)=>{
-      note.textContent='전체 분리 '+(i+1)+' / '+n+(i?' · 남은 시간 약 '+Math.ceil(t*(n-i)/i/60)+'분':' · 처리 속도 계산 중');
+    const data=await split(audio,signal,(i,n,t,text)=>{
+      note.textContent=text||('전체 분리 '+(i+1)+' / '+n+(i?' · 남은 시간 약 '+Math.ceil(t*(n-i)/i/60)+'분':' · 처리 속도 계산 중'));
       bar.max=n;bar.value=i;
     });
     if(!linked())return;

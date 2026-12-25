@@ -52,12 +52,28 @@
      if(!ready()||scope!==pre)throw Error('계정 변경');
      const byParent=items=>{
        const index=new Map();
-       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')&&!index.has(r.parent))index.set(r.parent,r.id);
+       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')){
+         const ids=index.get(r.parent)||[];
+         // R2 is content addressed, but a paged/retried index must not make the
+         // same evidence appear twice. Keep every distinct historical source.
+         if(!ids.includes(r.id))ids.push(r.id);
+         index.set(r.parent,ids);
+       }
        return index;
      };
      const opinions=byParent(reviews),judgments=byParent(verdicts);
-     return rows.map(r=>({...r,reviewId:opinions.get(r.id),verdictId:judgments.get(r.id)}))
-       .sort((a,b)=>Number(!!a.reviewId)-Number(!!b.reviewId)||Number(!!a.verdictId)-Number(!!b.verdictId));
+     return rows.map(r=>{
+       const reviewIds=opinions.get(r.id)||[],verdictIds=judgments.get(r.id)||[];
+       const reviewId=reviewIds[0],verdictId=verdictIds[0];
+       // Keep the four authorities separate. A linked AI opinion or study report
+       // never upgrades an owner edit to verified ground truth.
+       const sourceKinds=['owner-confirmed'];
+       if(reviewId)sourceKinds.push('ai-review');else sourceKinds.push('ai-review-pending');
+       if(verdictId)sourceKinds.push('private-lab-verdict');else sourceKinds.push('private-lab-pending');
+       return {...r,reviewId,verdictId,reviewIds,verdictIds,sourceKinds,
+         reviewState:reviewId?'linked':'pending',verdictState:verdictId?'linked':'pending'};
+     }).sort((a,b)=>Number(a.reviewState!=='pending')-Number(b.reviewState!=='pending')||
+       Number(a.verdictState!=='pending')-Number(b.verdictState!=='pending'));
    }
    async function read(kind,id){
      if(!/^[0-9a-f]{64}$/.test(id))throw Error('잘못된 기록 번호');
@@ -72,7 +88,7 @@
      if(!owner()||!key())return Promise.resolve(false);
      const snapshot=copy(data),k=key();
      if(kind==='owner')Object.assign(snapshot,{origin:'owner-confirmed',evidenceStatus:'missing-original',groundTruth:false});
-     if(kind==='candidate')Object.assign(snapshot,{origin:snapshot.kind==='gpt-proposal'?'ai-proposal':'engine-candidate',groundTruth:false});
+     if(kind==='candidate')Object.assign(snapshot,{origin:snapshot.sourceKind==='private-file-owner-edit'?'imported-owner-edit-unverified':snapshot.kind==='gpt-proposal'?'ai-proposal':'engine-candidate',groundTruth:false});
      if(kind==='review'){
        Object.assign(snapshot,{origin:'ai-review',confirmed:false,groundTruth:false});
        if(snapshot.scope==='change-only'||snapshot.parentKind==='owner'){

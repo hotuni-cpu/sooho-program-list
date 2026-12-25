@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 16:55">
+  <meta name="sooho-upgrade" content="2026-12-25 17:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3646,7 +3646,7 @@ const GPV_BOOST = (() => {
       /* 미룰 때는 지금 악보를 흐리게 두지 않는다 — 부르는 쪽이 먼저 흐리게(is-rendering) 해 놓아서 멈출 때까지 회색 옛 화면이 남았다 (12-19 수호: 「모든악기 한줄로 하면 이 화면이 오래 나와」) */
       const stay = () => { if (S.score && S.score === S.lastDrawnScore && S.systems && S.systems.length) { S.layoutReady = true; el.paper.classList.remove('is-rendering'); } };
       ['render', 'renderScore'].forEach(k => { const f0 = api[k]; api[k] = function () { if (hold()) { stay(); if (k === 'renderScore') D.s = Array.from(arguments); else D.r = true; D.n++; if (D.n === 1 || D.n % 10 === 0) try { JANK.mark('재생 중 악보 그리기 미룸 ' + D.n); } catch (e) { /* 무시 */ } return; } if (k === 'render') D.r = false; return f0.apply(this, arguments); }; });
-      setInterval(() => { if (S.playing || (!D.r && !D.s)) return; const sArgs = D.s, r = D.r; D.s = null; D.r = false; D.n = 0; try { if (sArgs) api.renderScore.apply(api, sArgs); else if (r) api.render(); } catch (e) { console.warn('미룬 악보 그리기', e); } }, 400); }
+      setInterval(() => { if (S.playing) return; S.bigSync?.(); if (!D.r && !D.s) return; const sArgs = D.s, r = D.r; D.s = null; D.r = false; D.n = 0; try { if (sArgs) api.renderScore.apply(api, sArgs); else if (r) api.render(); } catch (e) { console.warn('미룬 악보 그리기', e); } }, 400); }
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
     /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
        「글꼴 준비되면 그리기」 약속을 걸어 두고 지우지 않아, 글꼴이 하나 더 들어올 때마다 악보 전체를 또 그렸다(실측: 한 곡 열 때 4번).
@@ -6722,7 +6722,9 @@ const GPV_BOOST = (() => {
   /* PC 모드에서는 어떤 경우에도 저절로 전체 화면으로 바꾸지 않는다 (2026-12-05 수호: 「피시모드에서는 자동으로 전체화면으로 바꾸지 않는다 어떤 경우에든」).
      합주 시작·합주 따라 시작·마디 고치기에서 막음. 전체 화면 버튼·세 번 누르기·F 키처럼 직접 고른 것은 그대로 */
   function pcMode() { return !!(window.GPV_PHONE && window.GPV_PHONE.type === 'pc'); }
-  function bigK() { const P = window.GPV_PHONE; if (!P || P.type === 'pc') return 1; try { return matchMedia('(orientation: landscape)').matches ? 2 : 1; } catch (e) { return 1; } }
+  /* 재생 중에는 지금 그려져 있는 배수(S.bigK)를 지킨다: 재생 중 돌리면 그림은 멈출 때까지 그대로인데 배수만 2배가 되어, 크기 「+」 한 번에 2.1배로 커졌다
+     (2026-12-25 17:10 수호: 「악보크기 +를 한번 눌렀는데 엄청 커져버렸어」). 멈추면 S.bigSync 가 돌린 방향에 맞춰 한 번 그린다 */
+  function bigK() { const P = window.GPV_PHONE; if (!P || P.type === 'pc') return 1; if (S.playing && S.bigK) return S.bigK; try { return matchMedia('(orientation: landscape)').matches ? 2 : 1; } catch (e) { return 1; } }
   /* 2배로 그리면 같은 마디 수로는 음표·계이름이 겹치므로(시험 그림에서 확인), 가로 2배일 때만 한 줄 마디 수도 반으로(옵션 값은 그대로).
      「원본대로」 줄바꿈은 반으로 나눌 수 없어 그때는 원본 줄의 가장 많은 마디 수의 반으로 자동 배치 */
   function bigBars(st) {
@@ -29786,9 +29788,11 @@ const GPV_BOOST = (() => {
     VIEW_SYNC.push(() => { $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn(); const c2 = $('chkSolfaShow'); if (c2) c2.checked = solfaOn(); });
     { const c2 = $('chkSolfaShow'); if (c2) { c2.checked = solfaOn(); c2.addEventListener('change', () => { $('chkSolfa').checked = c2.checked; $('chkSolfa').dispatchEvent(new Event('change')); }); } }
     // 핸드폰·태블릿을 가로 ↔ 세로로 돌리면 2배 그리기를 켜고 끔 (bigK)
-    try { if (window.GPV_PHONE && window.GPV_PHONE.type !== 'pc' && window.matchMedia) { let lastK = bigK(); matchMedia('(orientation: landscape)').addEventListener('change', () => {
-      const k = bigK(); if (k === lastK || !S.api) return; lastK = k;
-      setTimeout(() => { try { chordFontApply(S.api.settings); applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); if (S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } }, 400); }); } } catch (e) { /* 무시 */ }
+    try { if (window.GPV_PHONE && window.GPV_PHONE.type !== 'pc' && window.matchMedia) { S.bigK = bigK(); let timer = 0;
+      // 음표·기둥·코드·가사 크기는 늘 같은 배수로 함께 바꾼다. 재생 중이면 bigK 가 지금 그림의 배수라 바뀌는 것이 없고, 멈춘 뒤 bigSync 로 온다
+      const apply = () => { timer = 0; const k = bigK(), turned = k !== S.bigK; try { chordFontApply(S.api.settings); applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); S.bigK = k; if (turned && S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } };
+      S.bigSync = () => { if (S.api && !timer && bigK() !== S.bigK) apply(); };
+      matchMedia('(orientation: landscape)').addEventListener('change', () => { if (S.api) { clearTimeout(timer); timer = setTimeout(apply, 400); } }); } } catch (e) { /* 무시 */ }
     const lyricChanged = () => {
       { const c2 = $('chkSolfaShow'); if (c2) c2.checked = $('chkSolfa').checked; }
       try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }

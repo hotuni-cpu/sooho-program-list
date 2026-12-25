@@ -6,13 +6,16 @@ let calls=[],stops=0;
 const element=extra=>({...extra,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},fire(n){this.handlers[n]({preventDefault(){},stopPropagation(){stops++;}});}});
 const nodes={scoreZoomValue:element({}),rngZoom:element({value:'100',step:'5'}),outZoom:element({}),btnScoreZoomOut:element({}),btnScoreZoomIn:element({})};
 const $=id=>nodes[id], el={rngZoom:$('rngZoom'),outZoom:$('outZoom')};
-const S={mode:'score',score:{},scale:1,playing:true,fit:true,fitPasses:2,layoutReady:true,lastTick:4321,speed:1.2,
+const S={mode:'score',score:{},scale:1,userScale:1,hz:false,playing:true,fit:true,fitPasses:2,layoutReady:true,lastTick:4321,speed:1.2,
  api:{settings:{display:{scale:1}},updateSettings(){calls.push('settings');},render(){calls.push(S.playing&&!S.forceRender?'deferred':'render');}}};
-const ctx=vm.createContext({S,$,el,clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lyricSize:()=>1,applyLyricSize:()=>calls.push('lyrics'),console});
+const saved=new Map();
+const ctx=vm.createContext({S,$,el,bigK:()=>1,localStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)},clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lyricSize:()=>1,applyLyricSize:()=>calls.push('lyrics'),console});
 vm.runInContext(take('  function viewNow(fn) {','  /* 따라가기')+take('  function setScale(scale) {','  /* 위아래로 흐르기')+
  take("    el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });","    el.selBars.addEventListener('change'"),ctx);
 const plus=nodes.btnScoreZoomIn,minus=nodes.btnScoreZoomOut;
 plus.fire('click');
+assert.equal(saved.get('gpv.scoreZoomPage'),'1.05');
+assert.equal(ctx.scoreZoomSaved(true),1);
 assert.equal(S.scale,1.05);assert.equal(S.api.settings.display.scale,1.05);assert.equal(el.outZoom.textContent,'105%');assert.equal(nodes.scoreZoomValue.textContent,'105%');
 assert.deepEqual(calls,['lyrics','settings','render']);assert.equal(S.forceRender,false);
 assert.equal(S.playing,true);assert.equal(S.lastTick,4321);assert.equal(S.speed,1.2);

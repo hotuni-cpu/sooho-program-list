@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.82', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.88', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -158,11 +158,22 @@ function solfaRoom(ctx,out,m,k,marks,sc){if(!marks.length||!m.staves.length)retu
 /* 괄호 숫자 「(3)」 (2026-12-08 수호가 준 교재 「범진 - 인사」: 붙임줄 뒤 음을 괄호로 적은 악보에서 괄호 ( ) 를 숫자 1 로 읽어 (3) → 1 3 1, (2) → 12 1 이 되었다).
    한 줄 위에서 딱 붙은 글자 묶음이 1 로 시작해 1 로 끝나고 그 사이가 한두 자리 숫자(24 이하)이면 양 끝의 1 은 괄호다 — 세 자리 프렛은 없으므로 헷갈릴 일이 없다.
    한쪽만 1 로 읽힌 경우(다른 쪽 괄호는 못 읽음)는 글자 모양이 활처럼 굽었을 때만(가운데가 위아래 끝보다 옆으로 들어감) 괄호로 본다. 괄호는 버리고(reject·paren) 안의 숫자에는 ghost 표시 */
-function parenMarks(g,w,h,m){for(const s of m.staves){const G=s.gap,onLine=y=>s.lines.some(l=>y>=l.a-1&&y<=l.b+1);
+function parenMarks(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,onLine=y=>s.lines.some(l=>y>=l.a-1&&y<=l.b+1);
 const bend=d=>{/* +면 「(」(가운데가 왼쪽), −면 「)」 */const x0=Math.max(0,Math.round(d.box[0])-1),x1=Math.min(w-1,Math.round(d.box[2])+1),y0=Math.max(0,Math.round(d.box[1]-G*.2)),y1=Math.min(h-1,Math.round(d.box[3]+G*.2)),rows=[];for(let y=y0;y<=y1;y++){if(onLine(y))continue;let sx=0,n=0;for(let x=x0;x<=x1;x++)if(g[y*w+x]<150){sx+=x;n++;}if(n)rows.push(sx/n);}if(rows.length<5)return 0;const k=Math.max(1,Math.round(rows.length*.22)),avg=a=>a.reduce((p,c)=>p+c,0)/a.length,ends=(avg(rows.slice(0,k))+avg(rows.slice(-k)))/2,mid=avg(rows.slice(Math.floor(rows.length*.35),Math.ceil(rows.length*.65)));return (ends-mid)/Math.max(3,rows.length);};
 for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x),tight=(a,b)=>b.x-a.x<G*.85&&b.box[0]-a.box[2]-1<=G*.35&&!s.bars.some(x=>x>a.x&&x<b.x),one=d=>String(d.label)==='1'&&!d.verified&&bw(d.box)<=G*.5,drop=(d,c)=>{d.reject=true;d.paren=c;};
 const strip=d=>{d.was=d.label;d.label=String(d.label).slice(1);d.ghost=true;d.parenIn=true;const bx=d.box[0]+bw(d.box)*.42;d.box=[bx,d.box[1],d.box[2],d.box[3]];d.x=(d.box[0]+d.box[2])/2;},two1=d=>/^1\d$/.test(String(d.label))&&!d.verified&&!d.paren;/* 괄호 획을 따로 찾아 이미 paren 인 「(12)」의 1 은 괄호가 아님(자습 2026-12-09 저녁) */
 for(let i=0;i<ds.length;){let j=i;while(j+1<ds.length&&tight(ds[j],ds[j+1]))j++;const run=ds.slice(i,j+1);i=j+1;
+/* 14px 4줄 베이스의 「11」 두 번째 1은 Arial의 왼쪽 위 깃 때문에 닫는 괄호처럼 보인다.
+   실제 두 숫자 사이의 중앙 위쪽 리듬 기둥·앵커까지 모두 확인될 때만 괄호 판정을 미룬다. */
+const bassEleven=()=>{if(run.length!==2||G!==14||s.lines.length!==4)return false;const a=run[0],b=run[1],protectedDigit=d=>d.verified||d.ownerConfirmed||d.ai||d.gptAccepted||d.learned||d.taught;
+ if(protectedDigit(a)||protectedDigit(b)||String(b.label)!=='1'||b.score<.83||b.margin<.045)return false;
+ if(String(a.label)==='1'){if(a.score<.83||a.margin<.045)return false;}else if(!narrowPairOne(gr,w,h,a,G))return false;
+ const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
+ if(gap<2||gap>G*.4||dx>G*.95||bw(a.box)>G*.4||bw(a.box)>ha*.6||Math.min(ha,hb)<G*.5||Math.abs(ha-hb)>G*.25||Math.abs((a.box[1]+a.box[3]-b.box[1]-b.box[3])/2)>G*.15||b.box[2]-a.box[0]+1>G*1.35)return false;
+ const stems=(s.rhythm?.stems||[]).filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
+ if(stems.length!==1||Math.abs(stems[0].x-midX)>G*.2||Math.abs(stems[0].x-a.x)<G*.16||Math.abs(stems[0].x-b.x)<G*.16)return false;
+ const stem=stems[0];return stem.dir===-1&&!stem.inner&&!stem.recovered&&stem.anchor!=null&&stem.near<=s.top&&stem.far<s.top-G*.7;};
+if(bassEleven())continue;
 /* 「(2」가 이미 한 글자 상자 「12」로 읽힌 경우: 뒤에 딱 붙은 1 이 있으면(세 자리 121 은 없음) 앞의 1 은 괄호. 뒤 괄호를 못 읽었으면 상자 왼쪽이 활처럼 굽었을 때만 */
 if(run.length===2&&two1(run[0])&&one(run[1])){strip(run[0]);drop(run[1],')');continue;}
 if(run.length===1&&two1(run[0])&&bend({box:[run[0].box[0],run[0].box[1],run[0].box[0]+bw(run[0].box)*.3,run[0].box[3]]})>.07){strip(run[0]);continue;}
@@ -171,7 +182,21 @@ const a=run[0],z=run[run.length-1],inner=run.slice(1,-1),num=inner.map(d=>d.labe
 if(run.length>=3&&run.length<=4&&one(a)&&one(z)&&Number(num)<=24&&!(num.length===2&&num[0]==='0')){drop(a,'(');drop(z,')');inner.forEach(d=>d.ghost=true);continue;}
 if(one(a)&&bend(a)>.07&&Number(run.slice(1).map(d=>d.label).join(''))<=24&&run.length<=3){drop(a,'(');run.slice(1).forEach(d=>d.ghost=true);continue;}
 if(one(z)&&bend(z)<-.07&&Number(run.slice(0,-1).map(d=>d.label).join(''))<=24&&run.length<=3){drop(z,')');run.slice(0,-1).forEach(d=>d.ghost=true);}}}}}
-function pairLead(m){const E3=E();for(const s of m.staves){const G=s.gap;for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);for(let i=0;i+1<ds.length;i++){const d=ds[i],e=ds[i+1];if(d.verified||e.verified||!E3.eligible(e)||!/^\d$/.test(String(e.label))||!/^\d$/.test(String(d.label)))continue;const gap=e.box[0]-d.box[2]-1,dx=e.x-d.x;if(dx>=G*.72||gap<-G*.12||gap>Math.max(1.5,G*.2))continue;/* 딱 붙은 두 글자는 한 숫자다. 앞자리가 확신한 1·2 면 그대로 묶고, 3~9 로 읽혔으면(그런 두 자리 프렛은 없음) 1 을 잘못 읽은 것 */const lead=E3.eligible(d)&&/^[12]$/.test(String(d.label))?String(d.label):'1';if(bw(d.box)>Math.max(bw(e.box)*1.05,G*.5))continue;/* 앞자리 1 은 뒷자리보다 넓지 않다(뒷자리도 1 이면 반 칸까지는 봐줌) */if(s.bars.some(b=>b>d.x&&b<e.x))continue;const prev=ds[i-1];if(prev&&String(prev.label).length===1&&d.x-prev.x<G*.72&&d.box[0]-prev.box[2]-1<=Math.max(1.5,G*.14))continue;/* 한 자리 글자 셋이 붙어 있으면 건드리지 않음 */if(Number(lead+e.label)>24)continue;/* 둘을 한 숫자로 묶는다(뒤 글자는 merged 로 표시해 따로 세지 않음) */d.was=d.label;d.label=lead+e.label;d.box=[Math.min(d.box[0],e.box[0]),Math.min(d.box[1],e.box[1]),Math.max(d.box[2],e.box[2]),Math.max(d.box[3],e.box[3])];d.x=(d.box[0]+d.box[2])/2;d.score=Math.max(d.score||0,.84);d.margin=Math.max(d.margin||0,.05);d.pairLead=true;e.reject=true;e.merged=true;e.pairTail=true;i++;}}}}
+// 12px 4-line TAB: an eighth rest can be split into two upper fragments and
+// later merged as fret 11. Recheck the complete glyph before pairLead. This is
+// still an unverified review candidate; protected or learned digits are never replaced.
+function pairRestFragment12(g,w,h,s,d,e){
+ const G=s.gap;if(s.lines.length!==4||G<11.8||G>12.2)return null;
+ if([d,e].some(x=>x.verified||x.ownerConfirmed||x.ai||x.gptAccepted||x.learned||x.taught||x.paren||x.ghost))return null;
+ const top=Math.min(d.box[1],e.box[1]),bottom=Math.max(d.box[3],e.box[3]),left=Math.min(d.box[0],e.box[0]),right=Math.max(d.box[2],e.box[2]);
+ if(top<s.top+G*.7||top>s.top+G*.9||bottom>s.top+G*1.4||right-left+1<G*.5||right-left+1>G*.75)return null;
+ const x=(left+right)/2,box=[Math.round(x-G*.3),Math.round(s.top+G*.7),Math.round(x+G*.3),Math.round(s.top+G*1.9)];
+ if(s.bars.some(b=>b>=box[0]-G*.3&&b<=box[2]+G*.3))return null;
+ const p=E().crop(g,w,h,box),rest=E().classify(p,E().templates().filter(t=>/rest/.test(t.label))),digit=E().classify(p,E().templates().filter(t=>/^\d+$/.test(t.label)));
+ if(rest.label!=='erest'||rest.score<.78||rest.margin<.30||rest.score-digit.score<.12)return null;
+ return {...rest,box,kind:'rest',guess:true,recoveredEighth:true,recoveredPairFragments:true};
+}
+function pairLead(g,w,h,m){const E3=E();for(const s of m.staves){const G=s.gap;for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);for(let i=0;i+1<ds.length;i++){const d=ds[i],e=ds[i+1];if(d.verified||e.verified||!E3.eligible(e)||!/^\d$/.test(String(e.label))||!/^\d$/.test(String(d.label)))continue;const gap=e.box[0]-d.box[2]-1,dx=e.x-d.x;if(dx>=G*.72||gap<-G*.12||gap>Math.max(1.5,G*.2))continue;const rest12=pairRestFragment12(g,w,h,s,d,e);if(rest12){m.rests.push(rest12);d.reject=d.ignored=true;e.reject=e.ignored=true;d.restFragment=e.restFragment=true;i++;continue;}/* 딱 붙은 두 글자는 한 숫자다. 앞자리가 확신한 1·2 면 그대로 묶고, 3~9 로 읽혔으면(그런 두 자리 프렛은 없음) 1 을 잘못 읽은 것 */const lead=E3.eligible(d)&&/^[12]$/.test(String(d.label))?String(d.label):'1';if(bw(d.box)>Math.max(bw(e.box)*1.05,G*.5))continue;/* 앞자리 1 은 뒷자리보다 넓지 않다(뒷자리도 1 이면 반 칸까지는 봐줌) */if(s.bars.some(b=>b>d.x&&b<e.x))continue;const prev=ds[i-1];if(prev&&String(prev.label).length===1&&d.x-prev.x<G*.72&&d.box[0]-prev.box[2]-1<=Math.max(1.5,G*.14))continue;/* 한 자리 글자 셋이 붙어 있으면 건드리지 않음 */if(Number(lead+e.label)>24)continue;/* 둘을 한 숫자로 묶는다(뒤 글자는 merged 로 표시해 따로 세지 않음) */d.was=d.label;d.label=lead+e.label;d.box=[Math.min(d.box[0],e.box[0]),Math.min(d.box[1],e.box[1]),Math.max(d.box[2],e.box[2]),Math.max(d.box[3],e.box[3])];d.x=(d.box[0]+d.box[2])/2;d.score=Math.max(d.score||0,.84);d.margin=Math.max(d.margin||0,.05);d.pairLead=true;e.reject=true;e.merged=true;e.pairTail=true;i++;}}}}
 /* 분리된 1+n: 원본 줄의 공백과 하나의 중앙 기둥을 동시에 확인한다.
    작은 TAB 외에도 위쪽 기둥을 쓰는 4줄 베이스 TAB은 같은 문제로 마디 길이가 줄어들었다.
    보통 크기 베이스는 줄 위쪽, 14·16px 기타는 줄 아래쪽으로 뻗은 실제 중앙 기둥만 허용. 붙은 별개 음·마디선·괄호·확정 수정 제외. AI 검토 대상으로 유지. */
@@ -193,15 +218,22 @@ function narrowPairOne(gr,w,h,a,G){
   }
   return flag;
 }
-function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=14&&G<=18&&s.lines.length===4,guitar=(G===14||G===16)&&s.lines.length===6;
+function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=12&&G<=20&&s.lines.length===4,guitar=(G===14||G===16)&&s.lines.length===6;
   const saved=s.rhythm?.pairStems||[];
   if(saved.length)delete s.rhythm.pairStems;
   if((G>12&&!bass&&!guitar)||G<8||(!s.rhythm?.stems?.length&&!saved.length))continue;
   for(const l of s.lines){const row=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);
-    for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||!/^\d$/.test(String(b.label)))continue;const lead4=guitar&&G===14&&!b.ownerConfirmed&&!b.ai&&!b.gptAccepted&&!b.learned&&!b.taught&&narrowPairOne(gr,w,h,a,G);if(String(a.label)!=='1'&&!lead4)continue;
+    for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||!/^\d$/.test(String(b.label)))continue;
+      const protectedDigit=d=>d.ownerConfirmed||d.ai||d.gptAccepted||d.learned||d.taught;
+      /* 14px 베이스에서 좁은 1이 4로 분류돼 10·11·12가 두 박으로 갈라지는 경우만 복원한다.
+         두 숫자 모두 미확정이고, 실제 픽셀도 아래 가로획 없는 좁은 1 모양일 때만 허용한다. */
+      const bassPairSafe=bass&&!protectedDigit(a)&&!protectedDigit(b);
+      const lead4=G===14&&((guitar&&!protectedDigit(b))||bassPairSafe)&&narrowPairOne(gr,w,h,a,G);
+      const tail4=G===14&&bassPairSafe&&String(a.label)==='1'&&narrowPairOne(gr,w,h,b,G);
+      if(String(a.label)!=='1'&&!lead4)continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
-      if(gap<2||gap>G*.4||dx>G*.95||bw(a.box)>G*.4||bw(a.box)>ha*.6||Math.min(ha,hb)<G*.5||Math.abs(ha-hb)>G*.25||Math.abs((a.box[1]+a.box[3]-b.box[1]-b.box[3])/2)>G*.15||b.box[2]-a.box[0]+1>G*1.35)continue;
-      if((!lead4&&a.score<.78)||a.margin<.035||b.score<.78||b.margin<.035)continue;
+      if(gap<2||gap>G*.4||dx>G*.95||bw(a.box)>G*(G===12 ? .45 : .4)||bw(a.box)>ha*.6||Math.min(ha,hb)<G*.5||Math.abs(ha-hb)>G*.25||Math.abs((a.box[1]+a.box[3]-b.box[1]-b.box[3])/2)>G*.15||b.box[2]-a.box[0]+1>G*1.35)continue;
+      if((!lead4&&a.score<.78)||a.margin<.035||(!tail4&&b.score<.78)||b.margin<.035)continue;
       if(s.bars.some(x=>x>=a.box[0]-1&&x<=b.box[2]+1))continue;
       if((row[i-1]&&a.x-row[i-1].x<G*.95)||(row[i+2]&&row[i+2].x-b.x<G*.95))continue;
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
@@ -225,12 +257,13 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
         if(stem.dir!==1||stem.inner||stem.recovered||stem.anchor==null||!(stem.near>=s.bot&&stem.far>s.bot+G*.7))continue;
       }
       let total=0,bright=0;for(let y=Math.ceil(l.a);y<=Math.floor(l.b);y++)for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){total++;if(pixels(gr,w,h,x,y)>=195)bright++;}
-      if(!total||bright/total<.8)continue;
+      /* 12px에서는 두 숫자 사이의 오선 자체가 어둡다. 중앙 기둥을 이미 엄격히 확인했으므로 오선 행 밝기만으로 결합을 막지 않는다. */
+      if(!total||(G!==12&&bright/total<.8))continue;
       if(chordStem){
         s.rhythm.stems.push(chordStem);s.rhythm.stems.sort((u,v)=>u.x-v.x);
         a.chordPair=true;
       }
-      a.was=a.label;if(lead4)a.leadingOnePair=true;a.label='1'+String(b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
+      a.was=a.label;if(lead4)a.leadingOnePair=true;if(lead4||tail4)a.bassLeadingOne=true;a.label='1'+String(tail4?'1':b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
       a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;if(guitar)a.guitarPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}
       b.reject=true;b.merged=true;b.ignored=true;b.smallPairTail=true;i++;
@@ -289,9 +322,10 @@ function leadOne(g,w,h,m){const E3=E();for(const s of m.staves){const G=s.gap;fo
  e.was=e.label;e.label='1'+e.label;e.box=[sx0,e.box[1],e.box[2],e.box[3]];e.x=(e.box[0]+e.box[2])/2;e.leadOne=true;if(ink>=G*.35)e.slideIn=true;}}}
 /* 꼬리를 숫자 1 로 읽지 않기: 맨 윗줄·맨 아랫줄의 가는 「1」 가운데, 제 자리에는 기둥이 없고 바로 왼쪽(0.4~1.2칸) 기둥이 그 줄 밖으로 뻗어 있으면 그 기둥의 꼬리다. */
 /* 「4」로 읽었지만 실제로는 깃발 큰 1 (V4.4.72, 2026-12-09 자습 (나) 보관함 곡 1x32awj 2쪽: 1 을 4 로 18번 읽음).
-   흐린 굵은 글꼴의 1 은 왼쪽 위 깃발이 커서 판별기가 4 와 헷갈린다(점수 0.75 아래, 차이 0.06 아래). 진짜 4 는 세로획 왼쪽 아래(높이 45~85%)에
+   흐린 굵은 글꼴의 1 은 왼쪽 위 깃발이 커서 판별기가 4 와 헷갈린다(점수 0.8 아래). 14·20px 독립 합성 표본에서 1 오판 차이가 0.061~0.064였고
+   진짜 4 는 0.20 이상이었다. 차이 상한을 0.07로 넓히되 아래 원본 픽셀 조건은 그대로 지킨다. 진짜 4 는 세로획 왼쪽 아래(높이 45~85%)에
    가로획·빗금 잉크가 있고(12개 넘음) 폭도 넓다(높이의 0.7 넘음). 좁고 그 자리가 비었으면 1. 기둥 지우기 전 그림(gr)으로 잰다 */
-function oneNot4(g,w,h,m){for(const s of m.staves){for(const d of m.digits){if(d.reject||d.ignored||d.verified||!d.box||String(d.label)!=='4'||(d.score||0)>=.8||(d.margin||0)>=.06||d.y<s.top-.1||d.y>s.bot+.1)continue;
+function oneNot4(g,w,h,m){for(const s of m.staves){for(const d of m.digits){if(d.reject||d.ignored||d.verified||!d.box||String(d.label)!=='4'||(d.score||0)>=.8||(d.margin||0)>=.07||d.y<s.top-.1||d.y>s.bot+.1)continue;
  const x0=Math.round(d.box[0]),x1=Math.round(d.box[2]),y0=Math.round(d.box[1]),y1=Math.round(d.box[3]),H=y1-y0+1,W=x1-x0+1;if(W/H>=.65||H<s.gap*.45)continue;
  const cols=[];for(let x=x0;x<=x1;x++){let n=0;for(let y=y0;y<=y1;y++)if(pixels(g,w,h,x,y)<150)n++;cols.push(n);}const mx=Math.max(...cols);if(mx<H*.5)continue;let sl=x0;while(sl<x1&&cols[sl-x0]<mx*.6)sl++;
  let low=0;for(let y=y0+Math.floor(H*.45);y<=y0+Math.floor(H*.85);y++)for(let x=x0;x<sl-1;x++)if(pixels(g,w,h,x,y)<150)low++;
@@ -349,7 +383,7 @@ if(best)out.push(best);}}return out;}
    4/6줄 타브를 하나도 못 찾았다. 보통대로 줄을 못 찾을 때만, 옅은 회색(175~239)을 진하게 본 복사본으로 줄 자리를 찾고, 찾은 줄 띠(±1행)의 옅은 화소만 진하게 만든다(숫자·바탕은 그대로) */
 function faintStaff(g,w,h){const E3=E(),ok=st=>st.some(s=>s.lines.length===4||s.lines.length===6);if(ok(E3.staves(g,w,h)))return g;const t=Uint8Array.from(g,v=>v>=175&&v<240?v-60:v),st=E3.staves(t,w,h).filter(s=>s.lines.length===4||s.lines.length===6);if(!st.length)return g;const o=Uint8Array.from(g);for(const s of st)for(const l of s.lines)for(let y=Math.max(0,Math.floor(l.a)-1);y<=Math.min(h-1,Math.ceil(l.b)+1);y++)for(let x=Math.max(0,Math.floor(s.x0));x<=Math.min(w-1,Math.ceil(s.x1));x++){const i=y*w+x;if(o[i]>=210&&o[i]<240)o[i]=Math.max(0,o[i]-35);}return ok(E3.staves(o,w,h))?o:g;}
 function analyze(src,opt={}){let E3=E(),w=src.width,h=src.height,gr=faintStaff(normalized(E3.gray(src),w,h),w,h),g=eraseStems(gr,w,h,E3.staves(gr,w,h).filter(s=>s.lines.length===4||s.lines.length===6)),base=E3.analyze(g,w,h,undefined,opt.photo),m={w,h,staves:base.staves.filter(s=>s.lines.length===4||s.lines.length===6),digits:base.digits.slice(),rests:base.rests.slice(),ties:base.ties.slice(),texts:[],warnings:[],tempo:null};for(let s of m.staves){let G=s.gap;s.bars=strictBars(gr,w,h,s);let ds=m.digits.filter(d=>d.y>=s.top-.1&&d.y<=s.bot+.1);s.header=getHeader(g,w,h,s,ds);if(s.header.time){m.digits=m.digits.filter(d=>!overlap(d.box,s.header.time.box));ds=ds.filter(d=>!overlap(d.box,s.header.time.box));s.bars=s.bars.filter(x=>x<s.header.time.box[0]||x>s.header.time.box[2]);}if(s.header.tab){m.digits=m.digits.filter(d=>!overlap(d.box,s.header.tab.box));ds=ds.filter(d=>!overlap(d.box,s.header.tab.box));s.bars=s.bars.filter(x=>x<s.header.tab.box[0]||x>s.header.tab.box[2]);}/* 마디선이 가운데를 지나가는 「숫자」 버리기(V4.4.69, 자습 2026-12-08 보관함 곡 1x32awj): 굵은 마디선의 위·아래 끝 둥근 마디(줄과 만나는 곳)를 2·5·6·9·1 로 읽어 마디마다 헛음이 생기고 박이 반으로 줄었다. 진짜 숫자는 마디선 위에 겹쳐 찍지 않으므로, 마디선 x 가 상자 안(끝 포함)을 지나면 숫자가 아니다. 줄 맨 앞·맨 끝(오선 끝에서 0.6칸 안)의 세로줄은 오선 위로 길게 뻗으면 마디선 목록에 안 들어가므로, 거기서는 오선 높이 전체를 잇는 세로 잉크가 상자 안을 지나면 뺀다. ScoreLearn 이 reject 를 되살리므로 목록에서 아예 뺀다 */{const fullCol=x=>{let n=0,t=Math.round(s.top),bt=Math.round(s.bot);for(let y=t;y<=bt;y++)if(gr[y*w+x]<150)n++;return n>=(bt-t+1)*.92;},atEdge=d=>(d.box[0]<=s.x0+G*.6||d.box[2]>=s.x1-G*.6)&&(()=>{for(let x=Math.max(0,d.box[0]);x<=Math.min(w-1,d.box[2]);x++)if(fullCol(x))return true;return false;})(),onBar=d=>d.box&&d.y>=s.top-G*.3&&d.y<=s.bot+G*.3&&(s.bars.some(b=>b>=d.box[0]&&b<=d.box[2])||atEdge(d));m.digits=m.digits.filter(d=>!onBar(d));ds=ds.filter(d=>!onBar(d));}try{m.rests.push(...flatRests(g,w,h,s,ds));}catch(e){}s.rhythm=getRhythm(gr,w,h,s,ds,m.rests);stubBeams(gr,w,h,s);s.rhythm.staccato=staccatoDots(gr,w,h,s);s.rhythm.dotted=stemDots(gr,w,h,s);for(let q of s.rhythm.missing){let cs=s.lines.map(l=>{const candidates=[0,-.16,.16].map(dx=>digitBox(g,w,h,s,q.x+G*dx,l.y)).filter(d=>d&&Math.abs(d.x-q.x)<=G*.38&&!m.digits.some(e=>!e.reject&&Math.abs(e.x-d.x)<G*.42&&Math.abs(e.y-d.y)<G*.15)&&![s.header.time,s.header.tab,...m.rests,...m.ties].some(e=>e&&overlap(e.box,d.box)));return candidates.sort((a,b)=>(b.score+b.margin*.25)-(a.score+a.margin*.25))[0];}).filter(Boolean).sort((a,b)=>b.score-a.score);if(cs[0]&&cs[0].score>=.82&&cs[0].margin>=.045&&(!cs[1]||cs[0].score-cs[1].score>=.055)){m.digits.push(cs[0]);q.resolved=true;}else {let loc=s.lines.map(l=>{let x=Math.round(q.x),v=0;for(let yy=Math.round(l.y-G*.42);yy<=l.y+G*.42;yy++){if(Math.abs(yy-l.y)<G*.14)continue;for(let xx=x-Math.round(G*.23);xx<=x+Math.round(G*.23);xx++)if(pixels(g,w,h,xx,yy)<190)v++;}return {y:l.y,v};}).sort((a,b)=>b.v-a.v);if(loc[0]?.v>=2&&loc[0].v>(loc[1]?.v||0)+1)q.y=loc[0].y;}}}
-if(opt.first&&m.staves.length)m.tempo=E3.tempo(g,w,h,m.staves[0],E3.templates(),Number(opt.tempo)||0);if(m.tempo&&!m.tempo.value&&opt.tempo)m.tempo.value=+opt.tempo;retryDigits(g,w,h,m);recoverChordDigits(g,w,h,m);fixDigits(g,w,h,m,gr);dropFlagOnes(m);chordStemOnes(gr,w,h,m);oneNot4(gr,w,h,m);parenMarks(g,w,h,m);pairLead(m);smallFretPairs(g,gr,w,h,m);leadOne(g,w,h,m);slideInto(g,w,h,m);consensus(m.digits);if(root.ScoreLearn&&typeof root.ScoreLearn.apply==='function'){m.learnedCount=root.ScoreLearn.apply(m,E3.eligible);}try{for(let s of m.staves)m.ties.push(...smallTies(g,w,h,s,m));}catch(e){}m.texts=textRegions(g,w,h,m);if(m.staves.length){chordGuess(g,w,h,m);beamChordCandidates(g,w,h,m);}m.ornaments=ornaments(g,w,h,m);for(let s of m.staves){try{s.gaps=lineGaps(g,w,h,s,m,gr);}catch(e){s.gaps=[];}}if(!m.staves.length)m.warnings.push('No supported 4/6-line TAB staff');return m;}
+if(opt.first&&m.staves.length)m.tempo=E3.tempo(g,w,h,m.staves[0],E3.templates(),Number(opt.tempo)||0);if(m.tempo&&!m.tempo.value&&opt.tempo)m.tempo.value=+opt.tempo;retryDigits(g,w,h,m);recoverChordDigits(g,w,h,m);fixDigits(g,w,h,m,gr);dropFlagOnes(m);chordStemOnes(gr,w,h,m);oneNot4(gr,w,h,m);parenMarks(g,gr,w,h,m);pairLead(g,w,h,m);smallFretPairs(g,gr,w,h,m);leadOne(g,w,h,m);slideInto(g,w,h,m);consensus(m.digits);if(root.ScoreLearn&&typeof root.ScoreLearn.apply==='function'){m.learnedCount=root.ScoreLearn.apply(m,E3.eligible);}try{for(let s of m.staves)m.ties.push(...smallTies(g,w,h,s,m));}catch(e){}m.texts=textRegions(g,w,h,m);if(m.staves.length){chordGuess(g,w,h,m);beamChordCandidates(g,w,h,m);}m.ornaments=ornaments(g,w,h,m);for(let s of m.staves){try{s.gaps=lineGaps(g,w,h,s,m,gr);}catch(e){s.gaps=[];}}if(!m.staves.length)m.warnings.push('No supported 4/6-line TAB staff');return m;}
 /* 줄의 흰 빈칸(2026-12-01 수호: 「연음일 때 숫자를 지운 음을 프로그램이 인식을 못하네」).
    3번은 붙임줄 뒤 숫자를 지우고 그 자리를 흰 빈칸으로 둔다(줄을 다시 긋지 않음). 숫자도 다른 잉크도 없는데 줄만 끊긴 자리를 찾아 두면,
    tabscan 이 그 자리를 「앞 음에 이어지는 음」으로 읽어 박이 밀리지 않는다. 결과: [{x, line(위에서 몇째 줄), w(빈칸 폭)}] */
@@ -602,3 +636,4 @@ for(let p of edits){if(p.type==='draw'){ctx.save();ctx.strokeStyle=rh.color;ctx.
 if(!m.staves.length){stats.uncertain++;stats.noStaff=1;}/* 타브 줄을 못 찾아도 악보에 빨간 안내 글자를 쓰지 않음(사용자 요구) */ctx.setTransform(1,0,0,1,0,0);out.k=k;out.clean=!base;stats.original=base?Object.keys(KP).filter(q=>KP[q]):[];return {canvas:out,model:m,stats};}
 function validate(m){let out=[];for(let s of m.staves){let G=s.gap,edges=[s.x0,...s.bars.filter(x=>x>s.x0+G*.3&&x<s.x1-G*.3),s.x1],expected=s.header.time&&s.header.time.n&&s.header.time.d?4*Number(s.header.time.n)/Number(s.header.time.d):null;if(expected==null)expected=m.staves.find(t=>t.header.time?.n&&t.header.time?.d)?.header.time; if(expected&&typeof expected==='object')expected=4*Number(expected.n)/Number(expected.d); for(let i=1;i<edges.length;i++){let x0=edges[i-1],x1=edges[i],stems=s.rhythm.stems.filter(t=>t.x>x0&&t.x<x1),rs=m.rests.filter(r=>cy(r.box)>=s.top-G*.4&&cy(r.box)<=s.bot+G*.4&&cx(r.box)>x0&&cx(r.box)<x1),beats=0;for(let t of stems){let fs=s.rhythm.flags.find(f=>Math.abs(f.x-t.x)<G*.2&&f.dir===t.dir),bs=s.rhythm.beams.filter(b=>t.x>=b.l-G*.22&&t.x<=b.r+G*.22&&b.dir===t.dir&&Math.abs(b.y-t.far)<G*1.1).length;beats+=1/Math.pow(2,fs?fs.n:bs);}for(let r of rs)beats+=r.label==='wrest'?4:r.label==='hrest'?2:r.label==='qrest'?1:r.label==='erest'?.5:r.label==='trest'?.125:.25;let possible=m.digits.filter(d=>d.y>=s.top&&d.y<=s.bot&&d.x>x0&&d.x<x1);let unknown=possible.some(d=>!E().eligible(d))||s.rhythm.missing.some(d=>d.x>x0&&d.x<x1&&!d.resolved);out.push({x0,x1,beats,expected,unknown,partial: i===1&&!s.header.time&&s.x0>0,warning:expected!=null&&!unknown&&Math.abs(beats-expected)>.13});}}return out;}
 root.ScoreV4={version:V,analyze,render,tabOnly,evenInk,evenLines,sharpUp,markTied,repeatFix,consensus,validate,drawRest:(ctx,type,x,y,G,color)=>rest(ctx,type,x,y,G,sty({color:color||'#111'}))};})(typeof window!=='undefined'?window:globalThis);
+

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 15:46">
+  <meta name="sooho-upgrade" content="2026-12-25 15:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1194,11 +1194,7 @@ html:not(.phone-mode) .drawer { top: var(--menuBottom, 0px); bottom: var(--stage
 .inst-pop-list details[open]>summary { background:#deefed; color:#076b63; margin-bottom:5px; }
 .inst-pop-list details>button { width:100%; margin-bottom:4px; }
 .inst-pop-list h5 { margin:8px 4px; font-size:12px; line-height:1.5; font-weight:500; color:#455664; }
-.kit-picker { display:block; width:100%; box-sizing:border-box; min-height:44px; margin:6px 0; padding:7px; border:1px solid #799ca9; border-radius:8px; background:white; color:#16475b; font:inherit; font-weight:bold; }
-.kit-info { display:block; color:#316273; font-size:13px; padding:4px 2px; }
 .listen-row { display:grid; grid-template-columns:minmax(0,1fr) 72px; gap:5px; margin-bottom:4px; }
-.listen-tabs { display:flex; gap:4px; flex-wrap:wrap; margin:6px 0; }
-#partMix .listen-tabs button,.inst-pop-list .listen-tabs button { flex:auto; text-align:center; font-size:13px; padding:6px; min-height:39px; }
 #partMix button[data-listen],.inst-pop-list button[data-listen] { text-align:center; color:#076b63; background:#f2fbfa; font-size:13px; min-height:42px; }
 .sound-credits { display:block; margin:6px; font-size:11px; color:#446078; }
 
@@ -28562,7 +28558,7 @@ const GPV_BOOST = (() => {
   const BM = { got: new Map(), on: new Set(), missing: new Set() };
   const bmByBank = new Map(Array.from(BM_FILE.keys(), c=>[instPB(c).join('/'),c]));
   const bmCode = st => st.override ?? bmByBank.get(st.origProgram+'/'+st.origBank);
-  const drumKitFile=id=>'drum-kits/'+String(id).padStart(2,'0');
+  const drumKitFile=id=>'drum-sets/'+String(id-20).padStart(2,'0');
   const bmFile = st => st?.drumTones?.kit ? drumKitFile(st.drumTones.kit) : st && BM_FILE.get(bmCode(st));
   // 추가 음색을 못 받으면 연주용 미디를 만드는 동안에만 내장 악기를 쓴다.
   // 원본 악보와 사용자가 고른 음색은 그대로 두어 다시 열 때 재시도할 수 있다.
@@ -28683,55 +28679,30 @@ const GPV_BOOST = (() => {
     return st.override==null ? '원래 악기 · '+programName(st.origProgram) : programName(st.override);
   }
   // 선택 번호는 SF3 안의 소리 위치다. GP의 타악기 번호나 악보 위치를 바꾸지 않는다.
-  const drumFamilies=[
-    ['킥',[[90,'킥 · 울림'],[91,'킥 · 깔끔하게']],[[36,'킥',[35,36],90]]],
-    ['스네어',[[93,'스네어 중앙'],[94,'뮤트'],[95,'림샷'],[96,'크로스 스틱']],
-      [[38,'일반',[38,40],93],[91,'림샷',[91],95],[37,'크로스 스틱',[37],96]]],
-    ['하이햇',[[98,'닫힘'],[99,'반열림'],[100,'열림'],[101,'발로 닫기']],
-      [[42,'닫힘',[42],98],[92,'반열림',[92],99],[46,'열림',[46],100],[44,'발로 닫기',[44],101]]],
-    ['높은 탐',[[102,'높은 탐 중앙'],[103,'높은 탐 가장자리']],[[50,'높은 탐',[50],102]]],
-    ['중간 탐',[[112,'중간 탐 중앙'],[113,'중간 탐 가장자리']],[[48,'중간 탐',[48,47],112]]],
-    ['낮은 탐',[[104,'낮은 탐 중앙'],[105,'낮은 탐 뮤트']],[[45,'낮은 탐',[45,43,41],104]]],
-    ['크래시',[[106,'크래시'],[107,'시즐 크래시']],[[49,'크래시',[49,57],106]]],
-    ['라이드',[[108,'라이드'],[109,'라이드 벨']],[[51,'일반',[51,59],108],[53,'벨',[53],109]]]
+  /* 서로 다른 드럼 세트 20개 (2026-12-25 15:33 수호: 「드럼 각기소리는 뺴고 드럼 세트 음원 20개 찾아넣어줘''」). 번호 21~40 = drum-sets/01~20, 뱅크 128 프로그램 81~100. 순서를 바꾸면 저장한 곡의 소리가 바뀐다 */
+  const drumSets=[
+    '재즈 콤보','빅 러스티 · 24인치 킥','1973 빈티지','브러시 드럼','거친 클럽',
+    '차고 어쿠스틱','스튜디오 어쿠스틱','메탈 · 타마','네이키드 록','클래식 스튜디오',
+    '소노르 포스','프랑스 어쿠스틱','블랙 록','레드 록','블론드 재즈',
+    '블론드 재즈 · 핫로드','팝 스탠더드','파워 록','전자 드럼','TR-808'
   ];
-  const drumKeys=new Map(),liveKit={},drumNames=new Map();
-  for(const [,sounds,targets] of drumFamilies){
-    for(const [k,name] of sounds)drumNames.set(k,name);
-    for(const [src,,ids,dest] of targets){
-      liveKit[src]=dest;
-      for(const k of ids)drumKeys.set(k,src);
-    }
-  }
-  // 순서는 저장된 믹서와 외부 음원 파일의 번호다.
-  const acousticKits=[
-    '내추럴 스튜디오','라이브 클럽','팝 발라드','드라이 팝','모던 록',
-    '아레나 록','펑크 록','재즈 트리오','재즈 시즐','스윙',
-    '타이트 펑크(Funk)','네오 소울','블루스 록','빈티지 뮤트','스네어 와이어 끄기',
-    '보사노바','퓨전','워십','라이브 홀','시네마틱 룸'
-  ];
+  // 전에 쓰던 1~20 과 「실제 드럼 세트」는 모두 한 드럼(Virtuosity)의 녹음이라 같은 드럼인 21 로 잇는다. 낱개로 고른 소리는 없앴다
   function savedKit(value){
-    const map={};
-    if(Number.isInteger(value?.kit)&&acousticKits[value.kit-1])map.kit=value.kit;
-    for(const [,sounds,targets] of drumFamilies)
-      for(const [src] of targets)if(sounds.some(([k])=>k===value?.[src]))map[src]=value[src];
-    return map;
+    const k=value?.kit;
+    if(Number.isInteger(k)&&k>=1&&k<=40)return {kit:Math.max(21,k)};
+    return value?.[36]===90&&value?.[38]===93?{kit:21}:{};
   }
   const isDrumPart=t=>t?.isPercussion || t?.staves?.[0]?.isPercussion;
-  function drumLabel(st){
-    const n=Object.keys(st.drumTones||{}).length;
-    if(st.drumTones?.kit)return acousticKits[st.drumTones.kit-1]+(n>1?' · '+(n-1)+'곳 변경':'');
-    return !n?'악기별 드럼 소리':Object.keys(liveKit).every(k=>st.drumTones[k]===liveKit[k])?'실제 드럼 세트':'드럼 · '+n+'곳 변경';
-  }
+  const drumLabel=st=>st.drumTones?.kit?drumSets[st.drumTones.kit-21]:'원래 드럼 소리';
   let standardKit;
   function applyDrumPlayback(restore){
     S.score?.tracks.forEach((t,i)=>drumPlayback(t,S.tracks[i]?.drumTones,restore));
   }
   function drumPlayback(t,picks,restore){
-      if(!isDrumPart(t)||!picks||!Object.keys(picks).length)return;
-      const kit=picks.kit&&!BM.missing.has(drumKitFile(picks.kit))?picks.kit:0;
-      if(kit){
-        const program=100+kit;
+      const kit=picks?.kit;
+      if(!kit||!isDrumPart(t)||BM.missing.has(drumKitFile(kit)))return;
+      {
+        const program=60+kit;
         restore.push([t.playbackInfo,'program',t.playbackInfo.program]);
         t.playbackInfo.program=program;
         for(const staff of t.staves)for(const bar of staff.bars)for(const voice of bar.voices)
@@ -28750,16 +28721,14 @@ const GPV_BOOST = (() => {
           const data=new AT.exporter.Gp7Exporter().export(sc,cfg);
           standardKit=[];
           for(const a of loader.loadScoreFromBytes(data,cfg).tracks[0].percussionArticulations)standardKit[a.id]=a;
-          for(const id of drumKeys.keys())standardKit[id]??={id,outputMidiNumber:id};
+          for(const id of [35,36,37,38,40,41,42,43,44,45,46,47,48,49,50,51,53,57,59,91,92])standardKit[id]??={id,outputMidiNumber:id};
         }
         arts=standardKit;
       }
       restore.push([t,'percussionArticulations',old]);
       t.percussionArticulations=arts.map(a=>{
         if(!a)return a;
-        const key=a.id===91||a.id===92?a.id:a.outputMidiNumber;
-        // 91은 개별 킥 음색에 이미 쓰인다. 림샷과 반열림은 별도 키로 보낸다.
-        const dest=picks[drumKeys.get(key)]||(kit?(key===91?110:key===92?111:0):0);
+        const dest=a.id===91?110:a.id===92?111:0;   // 림샷과 반열림은 세트 안의 따로 둔 자리
         return dest?{...a,outputMidiNumber:dest}:a;
       });
   }
@@ -28770,7 +28739,7 @@ const GPV_BOOST = (() => {
     const midi=new AT.midi.MidiFile(), h=new AT.midi.AlphaSynthMidiFileHandler(midi);
     h.addTempo(0,100);h.addTimeSignature(0,4,4);
     h.addControlChange(0,0,ch,0,0);h.addControlChange(0,0,ch,32,bank);
-    h.addProgramChange(0,0,ch,kit?100+kit:prog);
+    h.addProgramChange(0,0,ch,kit?60+kit:prog);
     if(kit){
       for(const [step,key,vel] of [[0,36,111],[0,42,90],[2,42,58],[4,38,114],[4,42,82],[6,42,57],
           [7,38,48],[8,36,102],[8,42,88],[10,36,86],[10,46,72],[12,38,112],[12,44,81],
@@ -28781,17 +28750,17 @@ const GPV_BOOST = (() => {
     opt.soundFonts=kit?[font]:[soundFontBytes()];opt.sampleRate=44100;opt.metronomeVolume=0;opt.useSyncPoints=false;
     return AT.synth.AlphaSynth.prototype.exportAudio.call({},opt,midi,[],new Map()).render(kit?3450:1450).samples;
   }
-  function soundRow(parent,b,code){
+  function soundRow(parent,b,code,kit=0){
     const row=document.createElement('div'),play=document.createElement('button');
     row.className='listen-row';play.type='button';play.textContent='듣기';
-    play.setAttribute('aria-label',b.textContent+' 미리 듣기');play.dataset.listen=code;
-    play.onclick=previewButton(play,code);
+    play.setAttribute('aria-label',b.textContent+' 미리 듣기');play.dataset.listen=kit||code;
+    play.onclick=previewButton(play,code,kit);
     row.append(b,play);parent.append(row);
   }
-  function previewButton(play,code,select){
+  function previewButton(play,code,kit){
     const label=play.textContent;
     return async()=>{
-      const seq=++listenSeq,kit=select?+select.value:0;
+      const seq=++listenSeq;
       try{
         listenSource?.stop();
         const ctx=listenContext??=new (window.AudioContext||window.webkitAudioContext)();
@@ -28816,81 +28785,34 @@ const GPV_BOOST = (() => {
     const a=document.createElement('a');
     a.href='https://github.com/hotuni-cpu/sooho-program-list/blob/main/docs/licenses/live-tones.md';
     a.target='_blank';a.rel='noopener noreferrer';
-    a.textContent=voice?'VocalSet · Wilkins 외 3인 · CC BY 4.0 · 편집 정보':'Virtuosity Drums · CC0 · 녹음 정보';
+    a.textContent=voice?'VocalSet · Wilkins 외 3인 · CC BY 4.0 · 편집 정보':'드럼 세트 20개 · 녹음한 사람과 사용 허락';
     a.className='sound-credits';parent.append(a);
   }
-  function fillDrumList(list,i,refresh){
+  function fillDrumList(list,i,refresh){   // 드럼 세트만: 이름을 누르면 바로 바뀌고 「듣기」는 짧은 리듬
     const at=toneAt(i),st=at.st,score=S.score;
     list.replaceChildren();list.scrollTop=0;
-    const groups=[],buttons=[],tabs=[];
-    const button=(parent,label,click)=>{
-      const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;parent.append(b);return b;
-    };
-    const apply=map=>{
-      if(S.score!==score||!at.ok())return;
+    const mark=()=>list.querySelectorAll('button[data-kit]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.kit===(st.drumTones?.kit||0))));
+    const pick=async id=>{
+      const old=st.drumTones,ask=list.ask={};
+      // 다 받은 뒤에 바꾼다. 그동안, 그리고 받지 못하면 듣던 소리 그대로
+      if(id&&!await bmFetch(drumKitFile(id))){if(list.ask===ask)toast('드럼 세트를 받지 못해 기존 소리를 유지합니다.',2800);return;}
+      if(list.ask!==ask||old!==st.drumTones||S.score!==score||!at.ok())return;
       ++listenSeq;listenSource?.stop();
-      st.drumTones=map;if(!at.g)rememberMix(i);mark();refresh?.();
+      const map=st.drumTones=id?{kit:id}:{};if(!at.g)rememberMix(i);mark();refresh?.();
       const sel=document.getElementById('inst-'+at.id);if(sel)sel.textContent=drumLabel(st);
       if(at.g){rememberGuestTone(st);return;}
       if(S.sound==='audio'&&!st.mute&&st.volume>0)setSoundKeep('mix');
-      else if(map.kit&&S.sound==='midi')bmEnsure().then(()=>{
+      else if(id&&S.sound==='midi')bmEnsure().then(()=>{
         if(S.score===score&&st.drumTones===map)onTrackSoundChanged(true);
       }).catch(()=>toast('드럼 세트를 불러오지 못했어요.',2500));
       else onTrackSoundChanged(true);
     };
-    const info=document.createElement('strong'),select=document.createElement('select');
-    info.className='kit-info';info.setAttribute('aria-live','polite');
-    select.className='kit-picker';select.setAttribute('aria-label','어쿠스틱 드럼 세트');
-    acousticKits.forEach((name,j)=>select.add(new Option(String(j+1).padStart(2,'0')+' · '+name,j+1)));
-    select.value=st.drumTones?.kit||1;
-    const nav=document.createElement('div');nav.className='listen-tabs';list.append(info,select,nav);
-    const play=button(nav,'리듬 듣기');play.dataset.groove='1';play.onclick=previewButton(play,0,select);
-    select.onchange=()=>{++listenSeq;listenSource?.stop();};
-    const use=button(nav,'세트 적용',async()=>{
-      const id=+select.value,old=st.drumTones;
-      use.disabled=true;use.textContent='불러오는 중';
-      const font=await bmFetch(drumKitFile(id));
-      use.disabled=false;use.textContent='세트 적용';
-      if(!use.isConnected||id!==+select.value||old!==st.drumTones)return;
-      if(!font){toast('드럼 세트를 받지 못해 기존 소리를 유지합니다.',2800);return;}
-      apply({kit:id});
+    [['원래 드럼 소리',0],...drumSets.map((name,j)=>[String(j+1).padStart(2,'0')+' · '+name,j+21])].forEach(([name,id])=>{
+      const b=document.createElement('button');b.type='button';b.textContent=name;b.dataset.kit=id;b.onclick=()=>pick(id);
+      if(id)soundRow(list,b,0,id);else list.append(b);
     });
-    use.dataset.kit='apply';
-    const all=button(list,'기본 실연 세트 한 번에 적용',()=>apply({...liveKit}));
-    all.dataset.kit='live';
-    const reset=button(list,'드럼 전체 원래 소리',()=>apply({}));reset.dataset.kit='reset';
-    const mark=()=>{
-      const map=st.drumTones||{};
-      info.textContent='어쿠스틱 드럼 20 · '+(map.kit?drumLabel(st):'세트를 골라 들어보세요');
-      all.setAttribute('aria-pressed',String(!map.kit&&Object.keys(liveKit).every(k=>map[k]===liveKit[k])));
-      for(const [title,name,targets] of groups){
-        const selected=targets.filter(([id])=>map[id]);
-        const active=targets.length===1?drumNames.get(map[targets[0][0]]):null;
-        title.textContent=active?.startsWith(name)?active:
-          name+' · '+(!selected.length?(map.kit?'세트 소리':'원래 소리'):active||selected.length+'개 변경');
-      }
-      for(const [b,state,code] of buttons)b.setAttribute('aria-pressed',String((map[state.id]||0)===code));
-      for(const [b,state,id] of tabs)b.setAttribute('aria-pressed',String(state.id===id));
-    };
-    for(const [name,sounds,targets] of drumFamilies){
-      const box=document.createElement('details'),title=document.createElement('summary'),state={id:targets[0][0]};
-      box.dataset.family=name;box.append(title);list.append(box);groups.push([title,name,targets]);
-      if(targets.length>1){
-        const help=document.createElement('h5');help.textContent='바꿀 주법을 고른 뒤 아래에서 소리를 선택하세요.';box.append(help);
-        const nav=document.createElement('div');nav.className='listen-tabs';box.append(nav);
-        for(const [id,label] of targets){
-          const tab=button(nav,label,()=>{state.id=id;mark();});tab.dataset.target=id;tabs.push([tab,state,id]);
-        }
-      }
-      for(const [code,label] of [[0,'이 소리만 원래대로'],...sounds]){
-        const b=button(box,label,()=>{
-          const map={...st.drumTones};if(code)map[state.id]=code;else delete map[state.id];apply(map);
-        });
-        b.dataset.drum=code;buttons.push([b,state,code]);
-        if(code)soundRow(box,b,code);
-      }
-    }
     soundCredits(list,false);mark();
+    const cur=list.querySelector('button[aria-pressed="true"]');if(cur&&+cur.dataset.kit)list.scrollTop=Math.max(0,cur.offsetTop-list.clientHeight*.3);
   }
 
   function fillInstrumentList(list,i,choose){

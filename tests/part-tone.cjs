@@ -26,7 +26,7 @@ s=s.slice(0,cut).replace("panel(){auxPanel(true);stemPanel();}","panel(){auxPane
  await p.reload({waitUntil:'domcontentloaded'});await ready();await p.waitForTimeout(1200);await open();assert.equal(await label('통기타'),now);
  await p.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');T.S.readParts(true);});await p.waitForFunction(()=>T.S.partSheet?.extra?.size===3&&!T.S.partsReading());assert.equal(await p.evaluate(()=>T.guestParts().find(g=>g.part==='통기타').override),19);
  // 드럼 파트: 소리를 만드는 동안만 바뀌고 돌아온다
- const d=await p.evaluate(()=>{const AT=alphaTab,sc=AT.importer.ScoreLoader.loadAlphaTex('\\track "d" \\instrument percussion :4 36 38 36 38',new AT.Settings()),t=sc.tracks[0],a=t.percussionArticulations,r=[];T.drumPlayback(t,{38:94},r);const x=t.percussionArticulations.filter(q=>q&&q.outputMidiNumber===94).length;for(const [o,k,v] of r.reverse())o[k]=v;return {x,same:t.percussionArticulations===a};});assert(d.x>0&&d.same,JSON.stringify(d));
+ const d=await p.evaluate(()=>{const AT=alphaTab,sc=AT.importer.ScoreLoader.loadAlphaTex('\\track "d" \\instrument percussion :4 36 38 36 38',new AT.Settings()),t=sc.tracks[0],a=t.percussionArticulations,p=t.playbackInfo.program,r=[];T.drumPlayback(t,{kit:25},r);const x=t.playbackInfo.program;for(const [o,k,v] of r.reverse())o[k]=v;return {x,same:t.percussionArticulations===a&&t.playbackInfo.program===p};});assert(d.x===85&&d.same,JSON.stringify(d));
  assert.deepEqual(errs,[]);console.log('PASS 다른 파트 소리 고르기');await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});`;
 const m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(__dirname);m._compile(s,file);

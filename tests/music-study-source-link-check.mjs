@@ -63,7 +63,7 @@ assert.ok(match,'연구실 판정 표시 함수');
 const display={txt:x=>String(x||'')};
 vm.createContext(display);
 vm.runInContext(match[0],display);
-assert.match(display.verdictText({category:'objective',confirmed:true,reason:'근거'}),/^반복 인식 오류 확정/);
+assert.match(display.verdictText({category:'objective',confirmed:true,reason:'근거'}),/^판단 보류 · 이전 객관 오류 분류/);
 assert.match(display.verdictText({category:'preference',confirmed:true,reason:'선택'}),/^개인 취향 확정/);
 assert.match(display.verdictText({category:'uncertain',confirmed:false,reason:'원본 없음'}),/^판단 보류/);
 const opinion=html.match(/function opinionText\(d\)\{[\s\S]*?\n\}/);

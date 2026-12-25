@@ -18,6 +18,7 @@ MODEL = 'gpt-6.3-astra'
 # 모델은 이 둘로 고정한다. 바꿀 때는 수호가 말해 준다: 「클로드는 오퍼스 5.6, 챗GPT는 아스트라 6.3을 항상 써야 돼」
 MODELS = {'astra':MODEL,'claude':'claude-opus-5-6'}
 NAMES = {'astra':'아스트라 6.3','claude':'클로드 오퍼스 5.6'}
+HEARS = False   # 아스트라가 소리(mp3)를 직접 들을 수 있는지. 연결할 때마다 모델 목록에서 확인한다
 AI = 'astra'   # 지금 요청을 맡은 쪽. LOCK 을 쥔 요청만 바꾼다
 ORIGIN = 'https://hotuni-cpu.github.io'
 HOST = '127.0.0.1'
@@ -192,7 +193,35 @@ START_PROMPT = """Review score-to-audio alignment. Numeric data only. No tools. 
 TIMING_PROMPT = """Audit a drum score alignment using only measured timing evidence. Rows are [bar, hitCount, maximum difference between two fitted timelines in ms, median absolute transient error in ms, reliable peak count, mean onset power x1000] followed optionally by [second median absolute error, reliable peaks, mean onset power x1000]. Silent bars are excluded. Return only JSON {"checked":[all supplied bar numbers],"retry":[bar numbers needing reanalysis]}. Inspect every row. Retry any bar with timeline spread >60 ms, median error >40 ms, reliable fraction below 35%, power <240 or unreliable evidence. Different mixes may differ in strength. No tools, no other text. Rows: """
 
 
+LISTEN_PROMPT = """You are a sound engineer checking whether the DRUM SCORE playback is tight with the ORIGINAL drums of the same song. Three mono recordings of the same time range follow: SOURCE = drums separated from the original song, SCORE = the virtual drums played from the score, BOTH = SOURCE and SCORE mixed. Listen to all of them completely. A flam (double hit) in BOTH means they are apart. In which direction? Compare SOURCE and SCORE. sections rows are [id, start second in the recordings, end second, first bar, last bar, measured gap in ms, measured hits]. The measured gap is the median distance of the SOURCE attack from the SCORE attack by software: positive means SOURCE is later, so the score must be delayed. It is null when it could not be measured. Software can be fooled by bleed, ghost notes and fills, so trust your ears for musical judgement and the numbers for fine size. For EVERY section decide how many ms the score must move: positive = play the score later, negative = earlier, 0 = already tight or you cannot tell. Never guess: a section that sounds as one hit stays 0. Different parts of a human performance may need different values. Return JSON only {"shifts":[[id,ms],...],"note":"들은 결과를 한국어 높임말 한 문장(60자 이내)"}. No tools. sections: """
+
+
+def validate_listen(body):
+    rows,clips=body['sections'],body['listen']
+    require(set(body)=={'listen','sections'} and isinstance(clips,dict) and set(clips)=={'source','score','both'},'녹음 형식 오류')
+    for clip in clips.values():
+        require(isinstance(clip,str) and 200<len(clip)<3600000,'녹음 크기 오류')
+        raw=base64.b64decode(clip,validate=True)
+        require(raw[:3]==b'ID3' or raw[0]==0xff and raw[1]&0xe0==0xe0,'녹음이 mp3가 아닙니다.')
+    require(isinstance(rows,list) and 1<=len(rows)<=64,'들을 구간 수 오류')
+    for i,r in enumerate(rows,1):
+        require(isinstance(r,list) and len(r)==7 and r[0]==i and all(type(v) in (int,float) and 0<=v<=1000 for v in r[1:3])
+                and r[1]<r[2] and all(type(v) is int for v in r[3:5]) and 1<=r[3]<=r[4]<=100000
+                and (r[5] is None or type(r[5]) in (int,float) and abs(r[5])<=100) and type(r[6]) is int and r[6]>=0,'들을 구간 값 오류')
+
+
+def listen_answer(body,answer):
+    rows=answer.get('shifts')
+    require(isinstance(rows,list) and all(isinstance(r,list) and len(r)==2 and type(r[0]) is int
+            and type(r[1]) in (int,float) and abs(r[1])<=150 for r in rows)
+            and sorted(r[0] for r in rows)==list(range(1,len(body['sections'])+1)),'소리 검사 결과 오류')
+    note=answer.get('note')
+    return dict(ok=True,model=MODEL,shifts=sorted(rows),note=' '.join(note.split())[:90] if isinstance(note,str) else '')
+
+
 def validate_sync(body):
+    if 'listen' in body:
+        return validate_listen(body)
     if 'timing' in body:
         rows=body['timing']
         require(set(body)=={'timing'} and isinstance(rows,list) and 1<=len(rows)<=96,'싱크 검사 범위 오류')
@@ -228,6 +257,8 @@ def validate_sync(body):
 
 
 def sync_answer(body, answer):
+    if 'listen' in body:
+        return listen_answer(body,answer)
     if 'timing' in body:
         bars=[row[0] for row in body['timing']]
         checked, retry=answer.get('checked'),answer.get('retry')
@@ -717,6 +748,12 @@ def review(body, sync=False, score=False, song=False, guitar_method=None, whole=
                  'Only compare supplied music images to the drum draft.')
     if whole:
         payload=whole_payload(body)
+    elif sync and 'listen' in body:
+        require(AI=='astra','소리를 들을 수 있는 AI는 아스트라 6.3뿐입니다.')
+        instruction='Listen to the supplied recordings and judge drum timing.'
+        payload=[{'type':'text','text':LISTEN_PROMPT+json.dumps(body['sections'])}]
+        for name in ('source','score','both'):
+            payload+=[{'type':'text','text':name.upper()+':'},{'type':'localAudio','data':body['listen'][name]}]
     elif sync:
         prompt=TIMING_PROMPT+json.dumps(body['timing']) if 'timing' in body else SYNC_PROMPT+json.dumps(body['rows'])
         if 'audit' in body:
@@ -923,8 +960,17 @@ def ask_astra(payload,instruction,effort,limit,job=None):
             account=rpc(2,'account/read',{}).get('account') or {}
             models=rpc(3,'model/list',{})['data']
             guard(account,rpc(4,'account/rateLimits/read',{'excludeResetCreditDetails':True}),models)
+            global HEARS
+            HEARS=any(m.get('model')==MODEL and 'audio' in m.get('inputModalities',[]) for m in models)
             if payload is None:
                 return ''
+            sounds=[p for p in payload if p['type']=='localAudio']
+            require(HEARS or not sounds,'이 PC의 Codex가 아직 소리를 듣지 못합니다. Codex 앱을 업데이트해 주세요.')
+            payload=[dict(p) for p in payload]
+            for i,p in enumerate(p for p in payload if p['type']=='localAudio'):   # 이 임시 폴더와 함께 지워진다
+                p['path']=os.path.join(work,f'drums-{i}.mp3')
+                with open(p['path'],'wb') as f:
+                    f.write(base64.b64decode(p.pop('data')))
             extra={}
             if job:
                 import pdf_gp
@@ -1069,7 +1115,7 @@ def serve(path,key,body):
             result.update(session=TOKEN+':'+AI,sync=True,barReview=True,pairedReview=True,drumTiming=True,startReview=True,
                           scoreReview=True,uploadProof=True,guitarEngine='TAB-2.3',guitarContextEngine=GUITAR_ENGINE,
                           guitarWhole=WHOLE_MODEL,wholeParts=list(WHOLE_PARTS),meterRead=True,guitarFeedback=True,
-                          guitarDirect=True,songReview=True,wholePages=True,pdfGp=1)
+                          guitarDirect=True,songReview=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS)
         elif path=='/song-review' and secrets.compare_digest(token,TOKEN):
             result=review(body,song=True)
         elif path in ('/review','/sync','/score-review') and secrets.compare_digest(token,TOKEN):

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 17:56">
+  <meta name="sooho-upgrade" content="2026-12-25 18:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7834,36 +7834,47 @@ const GPV_BOOST = (() => {
       return g;
     }
   };
-  /* 모든 파트에서 드럼 위 빈자리 줄이기 (2026-12-25 17:46 수호: 「저것때문에 자리를 너무 넓게 하지마 글자는 넣고 좁혀 가사가 없으니까」)
-     - 드럼 위 글자(HALF OPEN 등): 엔진은 글자가 한 마디에만 있어도 곡 전체에 한 줄을 비우고, 가장 높은 음표 위에 그린다 → 글자가 있는 마디만 자리를 잡고 그 마디 음표 바로 위에 그린다.
+  /* 모든 파트에서 악기 사이 빈자리 줄이기 (2026-12-25 17:46 수호: HALF OPEN 「저것때문에 자리를 너무 넓게 하지마 글자는 넣고 좁혀 가사가 없으니까」,
+     18:01 P.M. 「저것도 지우지 않고 간격을 좁혀줘 자막도 잘보이게」)
+     - 줄 위 글자(HALF OPEN·P.M. 등): 엔진은 한 마디에만 있어도 곡 전체에 한 줄을 비우고, 가장 높은 음표 위에 그린다 → 글자가 있는 마디만 자리를 잡고 그 마디 음표 바로 위에 그린다.
+     - 멜로디 가사: 글자를 계이름 쪽으로 당겨 그린 만큼(lyUpFix) 아래가 빈다 → 그만큼만 뺀다. 가사는 옮기지도 줄이지도 않는다.
      - 드럼 바로 윗악기: 계이름만 있는데 가사 칸 높이까지 비운다 → 계이름(아래 점까지) 높이만 남긴다. */
   const protoGet=(o,k)=>{for(let p=Object.getPrototypeOf(o);p;p=Object.getPrototypeOf(p)){const d=Object.getOwnPropertyDescriptor(p,k);if(d?.get)return d.get;}};
-  function drumGap(r,bar,tracks) {
-    if(!allPartsOn() || !tracks || tracks.length<2)return;
-    const E=AT.NotationElement, track=bar.staff.track, i=tracks.indexOf(track);
-    const marks=box=>{const out=new Set();for(const v of bar.voices)for(const {effect:e} of box.infos){const b=box.getBand(v,e.effectId);if(b && !b.isEmpty)out.add(e.notationElement);}return out;};
-    if(bar.staff.isPercussion){
-      const get=protoGet(r,'topOverflow');if(!get || CHS.shown(track))return;
-      r.gapContent=()=>get.call(r)-r.topEffects.height;
-      Object.defineProperty(r,'topOverflow',{configurable:true,get:()=>r.gapContent()+(marks(r.topEffects).size?r.topEffects.height:0)});
+  function partGap(r,bar,tracks) {
+    if(!allPartsOn() || !tracks || tracks.length<2 || lyricRows.has(bar.staff.track))return;
+    const E=AT.NotationElement, track=bar.staff.track, i=tracks.indexOf(track), melody=Math.floor(partRank(track))===0;
+    // 이 마디에 실제로 그려지는 표시들과 그것이 차지하는 높이
+    const marks=box=>{let h=0;const kinds=new Set();for(const v of bar.voices)for(const {effect:e} of box.infos){const b=box.getBand(v,e.effectId);if(b && !b.isEmpty){kinds.add(e.notationElement);h=Math.max(h,Math.ceil(b.y+b.height)+1);}}return {kinds,h};};
+    const top=protoGet(r,'topOverflow'), bottom=protoGet(r,'bottomOverflow');if(!top || !bottom)return;
+    if(!melody && !CHS.shown(track)){
       const box=r.topEffects, paint=box.paint;
+      r.gapTop=()=>top.call(r)-box.height;
+      r.gapMarks=()=>marks(box).h;
+      Object.defineProperty(r,'topOverflow',{configurable:true,get:()=>r.gapTop()+r.gapMarks()});
       box.paint=function(cx,cy,canvas){
-        // 글자가 다음 마디까지 뻗을 수 있어 다음 마디의 높은 음표도 피한다
-        const next=r.staff.barRenderers[r.index+1], high=Math.max(r.gapContent(),next?.gapContent?.()||0);
-        paint.call(this,cx,cy+Math.max(0,r.staff.topOverflow-this.height-high),canvas);
-      };
-    }else if(i>=0 && tracks[i+1]?.staves[0]?.isPercussion){
-      const get=protoGet(r,'bottomOverflow');if(!get)return;
-      r.gapContent=()=>get.call(r)-r.bottomEffects.height;
-      const box=r.bottomEffects, paint=box.paint;
-      const need=()=>{const m=marks(box);if(!m.size)return 0;if(m.size>1 || !m.has(E.EffectLyrics))return box.height;
-        return Math.min(box.height,Math.ceil(r.resources.elementFonts.get(E.EffectLyrics).size*solfaK()*1.1+3));};
-      Object.defineProperty(r,'bottomOverflow',{configurable:true,get:()=>r.gapContent()+need()});
-      box.paint=function(cx,cy,canvas){
-        const st=r.staff, base=Math.max(...st.barRenderers.map(x=>x.gapContent?.()||0));
-        paint.call(this,cx,cy+base+this.height-st.bottomOverflow,canvas);
+        // 표시가 이어지는 마디들은 같은 높이로. 글자가 다음 마디까지 뻗을 수 있어 그 다음 마디의 높은 음표도 피한다
+        const bars=r.staff.barRenderers;let a=r.index,z=r.index,h=0,high=0;
+        while(bars[a-1]?.gapMarks?.())a--;
+        while(bars[z+1]?.gapMarks?.())z++;
+        for(let k=a;k<=z;k++){h=Math.max(h,bars[k].gapMarks?.()||0);high=Math.max(high,bars[k].gapTop?.()||0);}
+        high=Math.max(high,bars[z+1]?.gapTop?.()||0);
+        paint.call(this,cx,cy+Math.max(0,r.staff.topOverflow-h-high),canvas);
       };
     }
+    const drumNext=tracks[i+1]?.staves[0]?.isPercussion && !bar.staff.isPercussion;
+    if(i<0 || i>=tracks.length-1 || !melody && !drumNext)return;
+    const box=r.bottomEffects, paint=box.paint;
+    r.gapBottom=()=>bottom.call(r)-box.height;
+    const need=()=>{
+      const {kinds}=marks(box), f=r.resources.elementFonts.get(E.EffectLyrics).size;if(!kinds.size)return 0;
+      if(kinds.size>1 || !kinds.has(E.EffectLyrics))return box.height;
+      return melody?box.height-Math.max(0,Math.floor(lyUpFix(f))-3):Math.min(box.height,Math.ceil(f*solfaK()*1.1+3));
+    };
+    Object.defineProperty(r,'bottomOverflow',{configurable:true,get:()=>r.gapBottom()+need()});
+    box.paint=function(cx,cy,canvas){
+      const st=r.staff, base=Math.max(...st.barRenderers.map(x=>x.gapBottom?.()||0));
+      paint.call(this,cx,cy+base+this.height-st.bottomOverflow,canvas);
+    };
   }
   // 드럼 아래 성부는 손의 음표·빔 위로 보내지 않는다. 점쉼표의 점과 여백도 함께 이동한다.
   function partNotationRules() {
@@ -7875,7 +7886,7 @@ const GPV_BOOST = (() => {
           const r=create.call(this,renderer,bar);
           installBarWidth(r,renderer,bar);
           if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
-          drumGap(r,bar,renderer.tracks);
+          partGap(r,bar,renderer.tracks);
           if(factory.staffId!=='score')return r;
           if(lyricRows.has(bar.staff.track)){
             // alphaTab이 가사와 박 위치를 계속 배치하도록 가사 효과만 남긴다.

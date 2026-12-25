@@ -1,4 +1,4 @@
-// 재생 중 화면을 돌린 뒤 크기 「+」 한 번은 한 칸(5%)만 커져야 한다. 멈추면 돌린 방향 크기로 그린다. AT_DIST=alphaTab dist 폴더
+// 재생 중 화면을 돌려도 바로 맞는 크기(페이지 2배, 핸드폰 한 줄 보기 1배)이고, 크기 「+」는 한 칸(5%)만, 멈춰도 크기가 바뀌지 않는다. AT_DIST=alphaTab dist 폴더
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab')),root=path.resolve(__dirname,'..');
@@ -18,11 +18,11 @@ const html=fs.readFileSync(process.argv[2]||root+'/viewer.html','utf8').replace(
   const staff=async()=>{await p.waitForTimeout(2200);await p.waitForFunction(()=>T.S.layoutReady);return p.evaluate(()=>T.S.systems[0].staffs[0].h)};
   const first=await staff();
   await p.evaluate(()=>{T.S.playing=true});await p.setViewportSize(vp(!land));
-  const turned=await staff();assert(Math.abs(turned/first-1)<.01,'재생 중에는 다시 그리지 않는다');
+  const turned=await staff();const want=hz==='1'?1:land?.5:2;assert(Math.abs(turned/first/want-1)<.01,`돌린 뒤 ${(turned/first).toFixed(2)}배`);
   await p.evaluate(()=>document.getElementById('btnScoreZoomIn').click());
   const zoomed=await staff();assert(zoomed/turned>1.01&&zoomed/turned<1.12,`+ 한 번에 ${(zoomed/turned).toFixed(2)}배`);
   await p.evaluate(()=>{T.S.playing=false});
-  const done=(await staff())/zoomed,want=land?.5:2;assert(Math.abs(done/want-1)<.06,`멈춘 뒤 ${done.toFixed(2)}배`);
+  const done=(await staff())/zoomed;assert(Math.abs(done-1)<.01,`멈춘 뒤 ${done.toFixed(2)}배`);
   await p.close();}
- console.log('PASS 재생 중 돌린 뒤 크기 + 한 칸, 멈추면 방향에 맞춤');
+ console.log('PASS 재생 중 돌려도 바로 맞는 크기, + 한 칸, 멈춰도 그대로');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

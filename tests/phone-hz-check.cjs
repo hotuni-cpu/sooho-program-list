@@ -313,6 +313,8 @@ async function phoneGlide(browser,canvas) {
   });
   const portrait=await size();
   await p.setViewportSize({width:844,height:390});
+  // 가로 한 줄은 세로와 같은 크기다. 위아래로 넘치는 상황은 크기를 170%로 키워 만든다.
+  await p.evaluate(()=>{const z=testHz.el.rngZoom;z.value='170';z.dispatchEvent(new Event('change'))});
   await p.evaluate(()=>testHz.el.app.classList.add('immersive','is-playing'));
   await p.waitForFunction(()=>testHz.S.layoutReady && testHz.S.hzPin && testHz.S.systems[0].staffs[0].h>50 && testHz.S.hzPin.band.querySelector('use,canvas'));
   await p.waitForTimeout(650);

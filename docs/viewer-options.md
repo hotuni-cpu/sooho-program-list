@@ -20,6 +20,8 @@
 | 계이름·가사·숫자 자리 미세 조정 | gpv.saveSolfaDy2, gpv.saveLyDy, gpv.saveDigitDy |
 | 박자 위치 지키기 | gpv.beatKeep |
 | 트랙 악기 음원(드럼 세트 포함), 트랙 EQ·FX | opts.sound.tracks, opts.sound.tones |
+| └ 새 곡의 기본 소리: 일렉기타 디스토션 · 팻보이, 통기타 마틴 스틸, 보컬 오보에, 베이스 일렉 베이스 피크(실제 녹음), 드럼 09 · 네이키드 록 — 수호 18:43 | instDefault, savedKit |
+| └ 드럼 세트: 처음은 09 · 네이키드 록, 곡마다 하나를 기억(같은 곡의 드럼·베이스 파일, 모든 파트가 같은 드럼) — 수호 18:41 | gpv.songDrum.v1 |
 | 조옮김·카포·옥타버 | opts.sound.trn |
 
 ## 개인 옵션 (모든 악보 공통) — 올리지도 받지도 않는다

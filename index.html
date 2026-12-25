@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트 v2026-12-25 10:58</title>
-<meta name="sooho-list" content="2026-12-25 10:58">
+<meta name="sooho-list" content="2026-12-25 20:34">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -86,7 +86,7 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-25 20:14', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-25 20:34', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-24 06:53', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-24 06:53', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' },
@@ -98,6 +98,30 @@ var PROGRAMS = [
   { name: '유튜브 악보 캡처 13 · 기타 1·2 한 번에', num: 13, color: '#b0442a', url: 'capture13.html', upgraded: '2026-12-25 19:48', emoji: '🎼', desc: '7번 업그레이드 · 영상 하나로 기타 1과 기타 2를 함께 읽어 PDF 2개와 GP 2개를 따로 저장' },
   { name: '기타 1·2 동시 악보 캡처', num: 14, color: '#006b68', url: 'capture14.html', upgraded: '2026-12-25 19:48', gh: true, ghAlways: true, emoji: '🎸', desc: '영상 하나로 기타 1·2를 구분해 PDF 2개와 GP 2개를 개별 또는 ZIP으로 저장' }
 ];
+/* PC 에서는 프로그램을 새 창으로 연다 (2026-12-25 20:33 수호: 「눌러도 새창에서 안열려」「2」).
+   클로드 버전은 파일만 따로 열면 클로드 저장·AI 가 끊기므로, 이 아티팩트를 새 창으로 열고 주소 끝(#open-프로그램)을 보고 그 프로그램으로 바로 간다.
+   새 창이 안 뜨면(이 창이 그대로 앞에 있으면) 지금 창에서 연다. 설치한 데스크톱 앱 창(파일 기능 있음)은 녹음·PC 폴더가 끊기지 않게 지금 창 그대로. 태블릿·핸드폰도 그대로. */
+var ON_CLAUDE = !!(window.claude && window.claude.use), DESK_APP = false;
+var ON_PC = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+(function () {
+  try {
+    var m = /^#open-([a-z0-9]+)$/.exec(location.hash || ''); if (!m || sessionStorage.getItem('sooho.opened') === m[1]) return;
+    var hit = PROGRAMS.filter(function (p) { return p.url === m[1] + '.html'; })[0]; if (!hit) return;
+    sessionStorage.setItem('sooho.opened', m[1]); location.replace(hit.url);
+  } catch (e) { /* 목록을 그대로 보여 준다 */ }
+})();
+if (ON_CLAUDE) try { window.claude.use('desktop').then(function (d) { DESK_APP = !!(d && d.fs); }).catch(function () {}); } catch (e) { /* 무시 */ }
+function openInNew(a, p) {
+  if (!ON_PC || a.target || !/^[a-z0-9]+\.html$/.test(p.url)) return;
+  a.addEventListener('click', function (e) {
+    if (DESK_APP || !e.isTrusted) return;
+    var here = a.getAttribute('href');
+    a.target = '_blank'; a.rel = 'noopener';
+    if (ON_CLAUDE) a.href = 'https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk#open-' + p.url.replace('.html', '');
+    setTimeout(function () { a.setAttribute('href', here); a.removeAttribute('target'); a.removeAttribute('rel'); }, 0);
+    if (ON_CLAUDE) setTimeout(function () { if (!document.hidden && document.hasFocus()) location.href = here; }, 3000);
+  });
+}
 var list = document.getElementById('list');
 var seq = 0;
 // 2026-12-05 수호: 「클로드 AI 는 깃허브 버전에는 빼도록, 자동으로」 — GitHub 웹사이트에서 열면 목록에서 저절로 빠짐(Claude 밖에서는 쓸 수 없어서)
@@ -126,6 +150,7 @@ PROGRAMS.forEach(function (p) {
     var m = /<meta name="sooho-upgrade" content="([^"]*)">/.exec(t || ''); if (!m) return;
     if (m[1] !== p.upgraded) { up.className = 'up old'; up.textContent = '⚠ 예전 버전이 열려요 (파일 ' + m[1] + ' · 최신 ' + p.upgraded + ')'; }
   }).catch(function () {});
+  openInNew(a, p);
   list.appendChild(a);
 });
 // 관리자로 인증된 브라우저에서만 별도 항목을 추가한다. 일반 프로그램 번호는 그대로 둔다.

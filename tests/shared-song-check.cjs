@@ -18,7 +18,7 @@ const env={
   window:{}, S:{fileName:'퇴사할게여_멜로디싱크(베이스).gp',score:{masterBars:[1,2],tracks:[{name:'베이스'}]},api:{}},
   AUX:{bytes:Uint8Array.of(2,7),name:'원곡(베이스).mp3',sync:{off:2}}, SOUND_MAX:1e6,SOUND_HOST:'https://mock.invalid',
   UPB:{batch:{}},UPB_MB:1048576,upbLen:b=>b.length,upbShow(){},shtMark(){},BOX:{get:async()=>null},LAST:{getKey:async()=>null},
-  shNewId:()=>crypto.randomUUID().replaceAll('-','').slice(0,24),scoreFp:async()=> 'fixed',dbPeek:()=>null,
+  shNewId:()=>crypto.randomUUID().replaceAll('-','').slice(0,24),scoreFp:async()=> 'fixed',syncCopy:y=>y?JSON.parse(JSON.stringify(y)):null,syncSaved:()=>env.AUX.sync,dbPeek:()=>null,
   gpExportBytes:()=>({bytes:Uint8Array.of(1)}),shSoundSnap:()=>({tracks:[]}),dailyMusic:{upload(){}},shMineSet(){},uploadFinish(){},
   shGet:async name=>{if (name.endsWith('.json')) return structuredClone(records.get(name.split('.')[0]));return files.get(name);},
   fetch:async url=>{

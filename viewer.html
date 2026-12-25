@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 18:09">
+  <meta name="sooho-upgrade" content="2026-12-25 18:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6348,10 +6348,11 @@ const GPV_BOOST = (() => {
   }
   function partBlank(on) { try { if (!document.getElementById('noPartCss')) { const st = document.createElement('style'); st.id = 'noPartCss'; st.textContent = '#paper.no-part #clip,#paper.no-part #folio{visibility:hidden}'; document.head.appendChild(st); } el.paper.classList.toggle('no-part', !!on); } catch (e) { /* 무시 */ } }
   /* 내 악기 창: 지금 악보에 그 악기의 악보(음이나 가사가 있는 트랙)가 있는지 (12-15 20:31 수호: 「악보가 있는 악기는 연하게 색깔이 들어온다.」) */
-  window.__gpvPartHas = function (part) { try { if (!S.score || S.mode === 'doc') return false; if(S.partSheet?.owner===S.score && S.partSheet.extra.has(part))return true; const k = partTrackOf(S.score, part); if (k < 0) return false;
-      return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } };
-  window.__gpvAllParts = (was, now) => viewNow(() => allPartsPick(was, now));
-  function allPartsPick(was, now) { try { if (!S.score || S.mode === 'doc') return;
+  window.__gpvPartHas = function (part) { try { if (!S.score || S.mode === 'doc') return false; if(S.partSheet?.owner===S.score && S.partSheet.extra.has(part))return true; return partInFile(part) || !!S.songHas?.(part); } catch (e) { return false; } };
+  function partInFile(part) { try { const k = partTrackOf(S.score, part); if (k < 0) return false;
+      return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } }
+  window.__gpvAllParts = (was, now, pressed) => viewNow(() => allPartsPick(was, now, pressed));
+  function allPartsPick(was, now, pressed) { try { if (!S.score || S.mode === 'doc') return;
       setTimeout(drumSyncPanel,0);
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
@@ -6372,6 +6373,11 @@ const GPV_BOOST = (() => {
       if(now!==ALLP && S.partSheet?.owner===S.score && S.partSheet.extra.has(now)){
         const {extra,group}=S.partSheet;
         sharedOpen({...extra.get(now),songTitle:group.title,songSource:group.audio && {...group.audio._m,id:group.audio.id}});
+        return;
+      }
+      // 다른 파일에 있는 파트를 눌렀으면 그 악보를 연다. 보컬 자막은 지금 악보 그대로 자막만 본다
+      if(pressed && now!==ALLP && S.songHas?.(now) && !partInFile(now) && !(now==='보컬' && localStorage.getItem('gpv.vocalView')!=='score')){
+        if(!S.songOpen(now))partBlank(true);
         return;
       }
       // 1단 보기에서 돌아갈 때는 기존 악보를 다시 그린다. 빈 보컬을 만들기 위해 원본을 다시 내보내지 않는다.
@@ -35410,6 +35416,44 @@ const GPV_BOOST = (() => {
       }catch(e){if(ok()){S.soloBad={owner,t:performance.now()};if(AUX.pad&&!AUX.pad.hidden)stemPanel();}console.warn('다른 파트 소리',e);}
       finally{if(soloJob===job)soloJob=null;}
     };
+    /* 내 악기 창: 파트마다 파일이 따로인 곡은 목록만 보고 다른 파일의 악기도 색을 넣고, 누르면 그 파일을 연다. 악보는 받지 않는다
+       (2026-12-25 18:09 수호: 「일렉 드럼 어디갔지?」 — 「모든 파트」를 연 뒤에만 색이 들어오고, 그전에는 눌러도 빈 화면이었다) */
+    let songJob=null;
+    const songKind=name=>{const x=PART_KIND[name]!=null?name:instrumentLabel(name);return x==='일렉기타'?'일렉기타 1':x;};
+    S.songFind=function(){
+      const owner=S.score,file=S.fileName,ok=()=>S.score===owner&&S.fileName===file&&S.mode!=='doc';
+      if(!owner||S.isSample||!ok())return Promise.resolve(null);
+      if(songJob?.owner===owner)return songJob.task;
+      const link=(S.shItem?.fileName===file&&S.shItem)||S.partResumeLink||shMineAll()[songKey(shGpName())], job=songJob={owner};
+      job.task=(async()=>{
+        try{
+          for(let i=0;i<50&&ok()&&!window.__gpvShared?.canReadParts?.();i++)await new Promise(r=>setTimeout(r,200));
+          if(!ok()||!window.__gpvShared?.canReadParts?.())return null;
+          const found=await window.__gpvShared.partGroup(link,file,owner.title);
+          if(!ok()||!found?.group)return null;
+          const extra=new Map();
+          for(const row of found.others){const k=songKind(shSongs.part(row));if(PART_KIND[k]!=null&&!extra.has(k))extra.set(k,row);}
+          songPartsSave(file,found.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
+          return S.songSheet={owner,extra,group:found.group};
+        }catch(e){console.warn('같은 곡의 다른 파트 찾기',e);return null;}
+        finally{if(songJob===job)songJob=null;}
+      })();
+      return job.task;
+    };
+    window.__gpvFindParts=()=>S.songFind().then(x=>{if(x)window.__gpvRefreshPartMenu?.();});
+    // 이번에 목록을 읽었으면 그것, 아직이면 전에 읽어 둔 것
+    S.songHas=part=>{
+      if(!S.score||S.isSample)return false;
+      if(S.songSheet?.owner===S.score)return S.songSheet.extra.has(part);
+      return (JSON.parse(localStorage.getItem(SONG_PARTS)||'{}')[songPartKey(S.fileName)]||[]).some(x=>songKind(x)===part);
+    };
+    S.songOpen=part=>{
+      const owner=S.score, open=x=>{const row=x?.extra.get(part);if(!row)return false;
+        sharedOpen({...row,songTitle:x.group.title,songSource:x.group.audio&&{...x.group.audio._m,id:x.group.audio.id}});return true;};
+      if(S.songSheet?.owner===owner)return open(S.songSheet);
+      S.songFind().then(x=>{if(S.score===owner&&localStorage.getItem('gpv.myInst')===part&&!open(x))toast('「'+part+'」 악보를 불러오지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.',4500);});
+      return false;
+    };
     S.cancelPartRead=()=>{partJob=null;partFiles.clear();S.partSheet=null;gaugeEnd('partRead');window.__gpvMyInstLabel?.();};
     S.readParts=async function(pressed){   // pressed: 사람이 「모든 파트」를 누름 → 받은 파트도 재생 중에 바로 펼친다
       const owner=S.score, files=S.curFiles, file=S.fileName;
@@ -36584,8 +36628,8 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   function lab() { var c = cur(), t = b.querySelector('.btn-text'); if (t) t.textContent = c === '보컬' ? (vv() === 'score' ? '보컬 악보' : '보컬 자막') : (c || '내 악기'); b.classList.toggle('mi-on', !!c); b.style.setProperty('--mi', COL[c] || '#1f9d55'); b.title = c ? '내 악기: ' + c + ' (누르면 바꿀 수 있어요)' : '내 악기: 이 기기에서 연주하는 악기를 골라 두어요'; }
   window.__gpvMyInstLabel = lab; lab();
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
-  b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { if (t.dataset.i === '모든 파트' && was && was !== '모든 파트') localStorage.setItem('gpv.myInstPrev', was);   /* 모든 파트로 볼 때의 「내 악기」 = 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */ localStorage.setItem('gpv.myInst', t.dataset.i); if (t.dataset.v) localStorage.setItem('gpv.vocalView', t.dataset.v); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
+  b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); if (window.__gpvFindParts) window.__gpvFindParts(); } else close(); });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { if (t.dataset.i === '모든 파트' && was && was !== '모든 파트') localStorage.setItem('gpv.myInstPrev', was);   /* 모든 파트로 볼 때의 「내 악기」 = 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */ localStorage.setItem('gpv.myInst', t.dataset.i); if (t.dataset.v) localStorage.setItem('gpv.vocalView', t.dataset.v); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i, true); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
 })();
 </script>
 </body></html>

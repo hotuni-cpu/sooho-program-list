@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 20:34">
+  <meta name="sooho-upgrade" content="2026-12-25 23:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13717,14 +13717,19 @@ const GPV_BOOST = (() => {
   /* 멈춘 뒤 다시 재생하면 그 마디 처음부터 (2026-12-08 수호: 「정지 후 다시 재생을 하면 그 마디 처음부터 재생해 줘」)
      멈춘 뒤 다른 자리를 직접 눌렀으면(seekT 가 더 나중) 그 자리 그대로 */
   // 사람이 누른 재생은 멈춘 지 얼마 안 됐어도 마디 첫 박부터 (2026-12-25 19:01 수호: 「일시정지 이후 재생시 마디첫박부터''」 — 전에는 0.5초 안에 다시 누르면 멈춘 자리부터였다)
+  /* 시작은 무조건 마디 첫 박 (2026-12-25 23:06 수호: 「시작할때 무조건 마디 첫박부터 시작하도록해」) — 처음 재생, 멈춘 뒤 다시, 자리를 옮긴 뒤 모두.
+     전에는 처음 재생이거나 멈춘 뒤 자리를 옮겼으면 마디 중간에서 시작했다. 프로그램이 스스로 0.5초 안에 멈췄다 잇는 것만 그대로 */
   function resumeBarStart(hand) {
-    if (!S.pauseAt || S.playing || MET.counting || S.mode === 'doc') return;
+    if (S.playing || MET.counting || S.mode === 'doc') return;
     const at = S.pauseAt; S.pauseAt = 0;
-    if (!hand && performance.now() - at < 500) return;   // 프로그램이 스스로 잠깐 멈췄다 다시 트는 것(소리 바꾸기 등)은 그대로
-    if (S.seekT && S.seekT > at) return;
+    if (!hand && at && performance.now() - at < 500) return;
     const es = entries(); if (!es.length) return;
-    const e = es[Core.findEntry(es, S.lastTick || 0)];
-    if (e && S.lastTick > e.start) seekTick(e.start, false);
+    const ps = S.pendingSeek && !S.pendingSeek.play && typeof S.pendingSeek.tickFn !== 'function' ? S.pendingSeek : null;
+    const now = ps ? ps.tick : S.lastTick || 0, e = es[Core.findEntry(es, now)]; if (!e) return;
+    if (ps) ps.tick = e.start;
+    let off = Math.abs(now - e.start) > 1;
+    if (!off && !ps && !isMuted() && !CLK.silent && ready()) try { off = Math.abs(S.api.tickPosition - e.start) > 1; } catch (x) { /* 무시 */ }
+    if (off) seekTick(e.start, false);
   }
   // ⏱ 카운트: 첫 마디로 가서 한 마디 세고 시작 (합주 중이면 다 같이 — 재생 단추와 같은 길)
   /* 카운트로 시작한 재생은 「카운트 재생」으로 기억: 그 뒤로 어느 마디를 눌러도(멈췄다가 눌러도) 그 마디에서 한 마디 세고 시작
@@ -13770,6 +13775,7 @@ const GPV_BOOST = (() => {
     ciTap=setTimeout(()=>{ciTap=null;if(score===S.score)countGo(null);},290);
   }
   function countGo(barIndex, offset = null) {
+    if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호)
     if (editHold()) return;
     cancelPlayWait();
     if (!S.score || S.mode === 'doc') return;
@@ -13797,7 +13803,7 @@ const GPV_BOOST = (() => {
       const es = entries();
       if (es.length && barIndex == null && ENS.on && !NE.on && ENS.posTick != null) seekTick(ENS.posTick, false);   // 합주: 악보를 눌러 정한 자리에서 (12-16 수호)
       else if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
-      else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(drumViewTick(offset == null ? es[j].start : Math.min(es[j].start + offset, es[j].end - 1),true), false); }   // 한 줄은 짚은 음에서 시작
+      else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(drumViewTick(offset == null ? es[j].start : Math.min(es[j].start + offset, es[j].end - 1),true), false); }   // 언제나 누른 마디 첫 박에서
       S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
       if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; S.ciKeep = true; togglePlay(); S.ciKeep = false; return; }
@@ -14061,7 +14067,7 @@ const GPV_BOOST = (() => {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
     if (!S.playing && !MET.counting && !ENS.on) {
       if (S.playWait) { cancelPlayWait(); return; }
-      if (waitForStart()) return;
+      if (waitForStart()) { S.playHand = hand; return; }
     }
     if (!S.playing && !MET.counting && prepGate(() => { S.playHand = hand; togglePlay(); })) return;   // ▶ 재생 준비가 남았으면 다 끝난 뒤에 (재생 중 바꿔 끼우기로 멈추지 않게)
     if (!S.playing) { if (!endTimer) resumeBarStart(hand); if (!MET.counting) S.playStart = S.lastTick || 0; }
@@ -14268,6 +14274,7 @@ const GPV_BOOST = (() => {
   }
 
   function playFromBar(barIndex, offset = null) {
+    if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호, 12-18 「짚은 음에서 재생」을 바꿈)
     if (!S.playing && !MET.counting && !ENS.on && !NE.on) {
       cancelPlayWait();
       if (waitForStart({barIndex,offset})) return;

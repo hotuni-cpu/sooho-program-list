@@ -1,4 +1,4 @@
-// 음표 누르기 = 고르기만, Esc = 수정 모드, ←→ 한 음표씩, 수정 모드에서는 재생 안 됨
+// 음표 누르기 = 고르기만, Esc = 수정 모드, ←→ 한 마디씩(12-25 19:01), 수정 모드에서는 재생 안 됨
 const assert=require('node:assert/strict');
 const {chromium,viewerPage}=require('./viewer-browser.js');
 (async()=>{
@@ -18,9 +18,10 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   assert.deepEqual(await st(),{tick:960,on:false,sel:null,box:true,play:false},'고르기만 '+hz);
   if(hz==='1'){await page.evaluate(()=>{const {el}=viewerTest;window.l0=el.paper.scrollLeft});}
   if(hz==='1')await page.screenshot({path:process.env.SHOT||'/tmp/pick.png'});
-  // 고른 악기의 음만 따라간다. 쉬는 마디는 한 번 선다
-  for(const t of [1920,2880,3840,7680,9600,11520])assert.equal((await key('ArrowRight')).tick,t);
-  for(const t of [9600,7680,3840,2880])assert.equal((await key('ArrowLeft')).tick,t);
+  // 한 마디씩 — 고른 음은 풀린다
+  for(const t of [3840,7680,11520,11520])assert.equal((await key('ArrowRight')).tick,t);
+  for(const t of [7680,3840,0,0])assert.equal((await key('ArrowLeft')).tick,t);
+  assert.equal((await st()).box,false);
   // 다시 고르고 Esc = 수정 모드
   await page.mouse.click(...await spot(0,0,2));await page.waitForTimeout(600);
   let a=await key('Escape');await page.waitForTimeout(500);a=await st();assert.deepEqual([a.on,a.sel,a.box],[true,[0,2],false]);
@@ -28,8 +29,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   // 수정 모드에서는 스페이스도 재생 단추도 재생하지 않는다
   await key(' ');await page.evaluate(()=>viewerTest.el.btnPlay.click());await page.waitForTimeout(700);assert.equal((await st()).play,false);
   await page.evaluate(()=>viewerTest.neMode(false));await page.waitForTimeout(900);
-  // 고른 것이 없으면 보이는 악기들의 음을 차례로(베이스 8분음표)
-  await key('Home');assert.equal((await key('ArrowRight')).tick,480);assert.equal((await key('ArrowRight')).tick,960);
+  await key('Home');assert.equal((await key('ArrowRight')).tick,3840);assert.equal((await key('ArrowRight')).tick,7680);
   // 수정 모드 밖에서는 그대로 재생
   await page.keyboard.press(' ');await page.waitForFunction(()=>viewerTest.S.playing||document.getElementById('btnPlay').classList.contains('is-playing'));
   console.log(hz==='1'?'한 줄 OK':'쪽 보기 OK');await page.close();

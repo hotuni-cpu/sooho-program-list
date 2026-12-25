@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 18:48">
+  <meta name="sooho-upgrade" content="2026-12-25 19:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1654,7 +1654,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <input class="score-only" type="range" id="rngVol" min="0" max="10" step="1" value="10" title="소리 크기: 0(음소거) ~ 10(원래 크기)" aria-label="소리 크기 0에서 10" style="width:110px;margin:0 4px;vertical-align:middle;touch-action:pan-y">
     </div>
     <div class="kbd-hint doc-only" id="docHint"><kbd>←</kbd> <kbd>→</kbd> 페이지 넘기기 · 악보 왼쪽·오른쪽을 눌러도 넘어갑니다</div>
-    <div class="kbd-hint score-only"><kbd>Space</kbd> 재생 <kbd>← →</kbd> 음표 <kbd>PgUp PgDn</kbd> 빠르게 <kbd>Home End</kbd> 처음·끝 · 마디를 누르면 거기서 재생</div>
+    <div class="kbd-hint score-only"><kbd>Space</kbd> 재생 <kbd>← →</kbd> 마디 <kbd>PgUp PgDn</kbd> 줄 <kbd>Home End</kbd> 처음·끝 · 마디를 누르면 거기서 재생</div>
     <div class="group pages">
       <button class="btn" id="btnPrevPage" type="button" title="이전 페이지 (PageUp)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span class="btn-text">이전 페이지</span>
@@ -7242,6 +7242,27 @@ const GPV_BOOST = (() => {
       // 가로 합주에서 파트별로 간격을 다시 나누면 같은 시각의 음도 서로 다른 x에 놓인다.
       // 여러 트랙을 함께 그릴 때에는 엔진이 모든 보표에 적용한 공통 박 위치를 유지한다.
       const sharedBeatGrid = () => S.hz && S.api?.tracks?.length > 1;
+      /* 그 공통 자리를 시간 길이에 비례하게 다시 나눈다 — 엔진은 짧은 음이 있는 파트 때문에 그 박만 넓혀, 8분음표만 있는 파트의 간격이 들쭉날쭉했다
+         (2026-12-25 18:55 수호: 「음표간격 일정하게''」). 자리는 마디마다 한 벌이라 모든 파트의 세로 줄은 그대로 맞고, 마디 폭도 그대로다.
+         숫자가 겹칠 만큼 빽빽한 곳만 겹치지 않게 물러선다. 「박자 위치 지키기」가 0% 면 예전 모습 */
+      evenGrid = info => {
+        const proto = info && Object.getPrototypeOf(info); if (!proto || proto.__gpvEven || typeof proto.buildOnTimePositions !== 'function') return;
+        proto.__gpvEven = 1; const B0 = proto.buildOnTimePositions, made = new WeakMap();
+        proto.buildOnTimePositions = function (force) {
+          const map = B0.apply(this, arguments), P = Math.min(1, beatKeep() / 90);
+          if (!(P > 0) || !sharedBeatGrid() || !(map?.size > 1) || !(this.totalSpringConstant > 0)) return map;
+          const key = P + '|' + force, had = made.get(map); if (had?.key === key) return had.out;
+          const t = [...map.keys()], n = t.length, xs = [...map.values()], sp = t.map(k => this.springs.get(k)), D = t[n - 1] + (sp[n - 1]?.longestDuration || 0) - t[0], end = xs[0] + force / this.totalSpringConstant;
+          if (!(D > 0) || !(end > xs[0]) || sp.some(q => !q) || t.some((k, i) => i && !(k > t[i - 1]))) return map;
+          const gap = xs.map((x, i) => i ? Math.min(x - xs[i - 1], (sp[i - 1].postSpringWidth + sp[i].preBeatWidth) * 0.6 + sp[i].graceBeatWidth * 0.35) : 0);
+          const nx = xs.map((x, i) => x + (xs[0] + (t[i] - t[0]) / D * (end - xs[0]) - x) * P), last = Math.max(xs[n - 1], nx[n - 1]);
+          for (let i = 1; i < n; i++) nx[i] = Math.max(nx[i], nx[i - 1] + gap[i]);
+          nx[n - 1] = Math.min(nx[n - 1], last);
+          for (let i = n - 2; i > 0; i--) nx[i] = Math.min(nx[i], nx[i + 1] - gap[i + 1]);
+          if (nx.some((x, i) => i && x < nx[i - 1] + gap[i] - 0.5)) return map;
+          const out = new Map(t.map((k, i) => [k, nx[i]])); made.set(map, {key, out}); return out;
+        };
+      };
       const beatKeepSpace = (vc, W) => {
         if (sharedBeatGrid()) return;
         const P = beatKeep() / 100; if (!(P > 0) || !vc.beatGlyphs || !(W > 0)) return;
@@ -12908,10 +12929,12 @@ const GPV_BOOST = (() => {
   }
   // 한 마디의 모든 악보가 공유하는 폭. 짧은 장식음 하나로 드럼 전체가 늘어나지 않게 한다.
   const barSizing = new WeakMap();
+  let evenGrid = null;
   function installBarWidth(r,renderer,bar) {
     const horizontal = renderer.settings.display.layoutMode===AT.LayoutMode.Horizontal;
     const apply = r.applyLayoutingInfo, fit = r.scaleToWidth;
     r.applyLayoutingInfo = function() {
+      try { evenGrid?.(this.layoutingInfo); } catch (e) { /* 무시 */ }
       const changed = apply.apply(this,arguments);
       if (!changed) return changed;
       const info = this.layoutingInfo;
@@ -13693,10 +13716,11 @@ const GPV_BOOST = (() => {
 
   /* 멈춘 뒤 다시 재생하면 그 마디 처음부터 (2026-12-08 수호: 「정지 후 다시 재생을 하면 그 마디 처음부터 재생해 줘」)
      멈춘 뒤 다른 자리를 직접 눌렀으면(seekT 가 더 나중) 그 자리 그대로 */
-  function resumeBarStart() {
+  // 사람이 누른 재생은 멈춘 지 얼마 안 됐어도 마디 첫 박부터 (2026-12-25 19:01 수호: 「일시정지 이후 재생시 마디첫박부터''」 — 전에는 0.5초 안에 다시 누르면 멈춘 자리부터였다)
+  function resumeBarStart(hand) {
     if (!S.pauseAt || S.playing || MET.counting || S.mode === 'doc') return;
     const at = S.pauseAt; S.pauseAt = 0;
-    if (performance.now() - at < 500) return;   // 프로그램이 스스로 잠깐 멈췄다 다시 트는 것(소리 바꾸기 등)은 그대로
+    if (!hand && performance.now() - at < 500) return;   // 프로그램이 스스로 잠깐 멈췄다 다시 트는 것(소리 바꾸기 등)은 그대로
     if (S.seekT && S.seekT > at) return;
     const es = entries(); if (!es.length) return;
     const e = es[Core.findEntry(es, S.lastTick || 0)];
@@ -14031,6 +14055,7 @@ const GPV_BOOST = (() => {
   function editHold() { if (!NE.on || S.mode === 'doc' || S.playing || MET.counting || S.playWait) return false; toast('수정 모드에서는 재생하지 않아요.', 1800); return true; }
   function togglePlay() {
     if (editHold()) return;
+    const hand = !S.playing && (S.playHand || !!window.event?.isTrusted); S.playHand = false;
     if (PICK.from) pickNote(null);
     if (ciJob || ciTap!==null) {ciCancel();if(!S.playing && !MET.counting){el.btnPlay.classList.remove('is-playing');updateTransportText();return;}}
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
@@ -14038,8 +14063,8 @@ const GPV_BOOST = (() => {
       if (S.playWait) { cancelPlayWait(); return; }
       if (waitForStart()) return;
     }
-    if (!S.playing && !MET.counting && prepGate(() => togglePlay())) return;   // ▶ 재생 준비가 남았으면 다 끝난 뒤에 (재생 중 바꿔 끼우기로 멈추지 않게)
-    if (!S.playing) { if (!endTimer) resumeBarStart(); if (!MET.counting) S.playStart = S.lastTick || 0; }
+    if (!S.playing && !MET.counting && prepGate(() => { S.playHand = hand; togglePlay(); })) return;   // ▶ 재생 준비가 남았으면 다 끝난 뒤에 (재생 중 바꿔 끼우기로 멈추지 않게)
+    if (!S.playing) { if (!endTimer) resumeBarStart(hand); if (!MET.counting) S.playStart = S.lastTick || 0; }
     if (S.ciMode && !S.ciKeep && !S.playing && !MET.counting && !NE.on && !ENS.on && S.score) { const es = entries(); if (es.length) { countGo(es[Core.findEntry(es, S.lastTick || 0)].index); return; } }   // 카운트 모드: 재생 단추도 세고 시작
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
@@ -14110,23 +14135,26 @@ const GPV_BOOST = (() => {
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); } if (S.playing) togglePlay();
     neMode(true); lyClose(); neSelect(n, 'tab');
   }
-  /* ← → 한 음표씩 (2026-12-24 05:48 수호). 고른 음이 있으면 그 악기의 음만, 없으면 화면에 보이는 악기들의 음을 차례로. 쉬는 마디는 마디 처음에 한 번 선다 */
-  function stepNote(dir, held) {   // held: 누르고 있는 동안은 0.12초에 한 음
-    if (held && performance.now() - (stepNote.at || 0) < 120) return; stepNote.at = performance.now();
-    if (S.mode === 'doc') { stepBar(dir); return; }
-    const es = entries(); if (!es.length) return;
-    const pick = PICK.score === S.score && !NE.on ? PICK.note || PICK.from : null, sheet = partSheet(S.score) || S.score, tracks = pick ? [pick.beat.voice.bar.staff.track] : allPartsOn() ? sheet.tracks : [S.score.tracks[S.trackIndex]].filter(Boolean);
-    const stops = e => { const at = new Map(); for (const t of tracks) for (const st of t.staves) for (const v of st.bars[e.index]?.voices || []) for (const b of v.beats) if (b.graceType === 0 && b.notes.length) { const k = e.start + (b.playbackStart || 0); if (k < e.end && !at.has(k)) at.set(k, b); }
-      if (!at.size) at.set(e.start, null); return [...at].sort((p, q) => p[0] - q[0]); };
-    let j = Core.findEntry(es, S.lastTick), to = null;
-    for (; j >= 0 && j < es.length && !to; j += dir) { const list = stops(es[j]); to = dir > 0 ? list.find(x => x[0] > S.lastTick + 12) : list.reverse().find(x => x[0] < S.lastTick - 12); }
-    if (!to) return;
-    selectBarStart(to[0]);
-    if (pick && to[1]) { const n = to[1].notes.slice().sort((p, q) => Math.abs(p.string - pick.string) - Math.abs(q.string - pick.string))[0]; pickNote(n); if (!S.playing) neListen([n]); }
-    else if (pick) pickNote(null, pick);
+  /* ← → 한 마디씩 (2026-12-25 19:01 수호: 「키변경 좌우가 한마디씩 페이지다운업 한줄씩」). 누르고 있으면 0.12초에 한 마디 */
+  function stepBarKey(dir, held) {
+    if (held && performance.now() - (stepBarKey.at || 0) < 120) return; stepBarKey.at = performance.now();
+    if (PICK.from) pickNote(null);
+    stepBar(dir);
+  }
+  // 앞·뒤 줄의 첫 마디 (연주 순서에서 가장 가까운 것). 한 줄 악보에는 줄이 없어 보통 악보의 한 줄 마디 수(겹세로줄 자리)로 센다
+  function lineJump(es, k, dir) {
+    let first = S.hz ? null : (S.systems || []).map(y => y.bars[0]).filter(Number.isInteger);
+    if (!first?.length) {
+      first = []; const n = S.score.masterBars.length, lay = layoutOf(S.score), per = Math.max(1, S.barsPerRow || 4);
+      for (let b = 0, q = 0; b < n; b += Math.max(1, +lay?.[q++] || per)) first.push(b);
+    }
+    const line = b => { let l = 0; first.forEach((f, q) => { if (f <= b) l = q; }); return l; }, here = line(es[k].index), want = first[here + dir];
+    if (want == null) return dir < 0 ? 0 : -1;
+    for (let i = k + dir; i >= 0 && i < es.length; i += dir) if (es[i].index === want) return i;
+    return es.findIndex(e => e.index === want);
   }
 
-  /* Home 맨 앞 · End 마지막 마디 · PageUp/PageDown 빠르게 앞·뒤 마디로 (2026-12-24 05:44 수호). 쪽 보기는 한 쪽씩, 한 줄 악보는 네 마디씩.
+  /* Home 맨 앞 · End 마지막 마디 · PageUp/PageDown 앞·뒤 줄의 첫 마디로 (2026-12-24 05:44, 12-25 19:01 수호: 「페이지다운업 한줄씩」).
      수정 모드에서는 고치는 커서도 그 마디로 간다. 누르고 있으면 이어서 가되 느린 기기가 밀리지 않게 0.12초에 한 번만 */
   function navKey(e) {
     if (S.mode === 'doc') { if (e.key === 'Home') userDocPage(0); else if (e.key === 'End') userDocPage(D.count - 1); else jumpPage(e.key === 'PageDown' ? 1 : -1); return; }
@@ -14135,8 +14163,7 @@ const GPV_BOOST = (() => {
     const end = () => { const last = songTail(); let i = es.length - 1; while (i > 0 && last >= 0 && es[i].index > last) i--; return i; };
     if (e.key === 'Home') j = 0;
     else if (e.key === 'End') j = end();
-    else if (S.hz || !S.pages.length) j = clamp(k + dir * 4, 0, es.length - 1);
-    else { j = Core.pageJumpEntry(es, S.pages, S.barToPage, es[k].start, dir); if (dir < 0 ? j < 0 || j >= k : j <= k) j = dir < 0 ? 0 : end(); }
+    else { j = lineJump(es, k, dir); if (j < 0) j = end(); }
     const x = es[j]; selectBarStart(x.start);
     if (cur >= 0) { const bt = neStaff()?.bars[x.index]?.voices[0]?.beats[0]; if (bt) { neMultiClear(); NE.at = { bi: x.index, bx: 0, str: NE.at.str }; NE.typed = ''; neReveal(bt); neShow(); } }
   }
@@ -28233,10 +28260,10 @@ const GPV_BOOST = (() => {
           e.preventDefault(); togglePlay(); break;
         case 'ArrowRight':
           if (isFormControl) return;
-          e.preventDefault(); stepNote(1, e.repeat); break;
+          e.preventDefault(); stepBarKey(1, e.repeat); break;
         case 'ArrowLeft':
           if (isFormControl) return;
-          e.preventDefault(); stepNote(-1, e.repeat); break;
+          e.preventDefault(); stepBarKey(-1, e.repeat); break;
         case 'PageDown': case 'PageUp': case 'Home': case 'End':
           if (tag === 'SELECT' || t?.closest?.('dialog, [aria-modal="true"], #viewAsk')) return;
           e.preventDefault(); navKey(e); break;

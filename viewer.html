@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 14:30">
+  <meta name="sooho-upgrade" content="2026-12-25 14:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -23380,15 +23380,16 @@ const GPV_BOOST = (() => {
         note(3+k);take(F.fit(way));
         await new Promise(r=>setTimeout(r,0));if(!alive())return;
       }
-      let ai='';
+      let ai='',hear=null;
       if(long){
         try{
           const status=await astraSyncPost('status',{},'connect',40000,stop.signal);
           if(!alive())return;
           if(!status.sync||!status.session)throw Error('도우미 업데이트 필요');
+          if(status.listen&&J.parts.some(p=>p.layers?.length&&p.own))hear=status;   // 다 맞춘 뒤에 소리를 들려준다
           // 기기에서 옮긴 마디 묶음을 AI가 하나씩 검토한다. AI가 아니라고 한 묶음은 되돌려도 나빠지지 않을 때 되돌린다.
           let asked=0,undone=0;
-          for(;asked<3;){
+          for(;!hear&&asked<3;){
             const P=J.points(best.y),rows=[];
             for(let j=F.skip;j<J.n;j++){
               const ms=Math.round((P[j]-F.P0[j])*1000),notes=F.count(j);if(Math.abs(ms)<10||Math.abs(ms)>1000||!notes)continue;
@@ -23411,7 +23412,7 @@ const GPV_BOOST = (() => {
             }
             undone+=back;if(!back)break;
           }
-          ai=SoohoAstra.name(status.model)+(asked?' '+asked+'번 검토'+(undone?' · '+undone+'곳은 원래대로':''):' · 물어볼 마디 없음');
+          if(!hear)ai=SoohoAstra.name(status.model)+' · '+(status.listen?'나눈 드럼 음원이나 드럼 악보가 없어 숫자로만 검사':'소리를 듣지 못하는 연결이라 숫자로만 검사')+(asked?' '+asked+'번 검토'+(undone?' · '+undone+'곳은 원래대로':''):' · 물어볼 마디 없음');
         }catch(e){
           if(!alive())return;
           ai=/답 형식/.test(e?.message)?'구독 AI의 답을 쓰지 못함 · 기기 안 AI로 검사':'구독 AI에는 연결하지 못함 · 기기 안 AI로 검사';console.warn('AI 첫 박 검토',e);
@@ -23430,11 +23431,18 @@ const GPV_BOOST = (() => {
           for(let k=0;k<(long?5:3);k++){const y=E.pull(best.y,m),next=y&&E.measure(y),q=y&&F.rate(y);if(!next||!q||next.off>m.off||next.off===m.off&&Math.abs(next.mean)>=Math.abs(m.mean)||q.total<best.q.total-.08)break;best={y,q};m=next;}
           const old=E.measure(base)?.off??was;hits=' · '+E.name+' 차이 '+(old/1000).toFixed(3)+'초'+(m.off<old?' → '+(m.off/1000).toFixed(3)+'초':'');
         }}
-      {let W=null;for(const w of await tightWays(J,alive,opt.kick)||[]){const h=tightHits(J,w,best.y),g=tightHits(J,w,best.y,.06);if(tightSure(h,w)||tightSure(g,w)){W=w;break;}}
+      let W=null;{for(const w of await tightWays(J,alive,opt.kick)||[]){const h=tightHits(J,w,best.y),g=tightHits(J,w,best.y,.06);if(tightSure(h,w)||tightSure(g,w)){W=w;break;}}
         if(!alive())return;
         const from=W&&tightRate(tightHits(J,W,base,.06)),R=W&&(opt.fine?tightFit(J,W,best.y,z=>{const q=F.rate(z);return !!q&&q.total>=best.q.total-.08;}):{y:best.y,now:tightRate(tightHits(J,W,best.y))});
         if(R?.now){if(R.y!==best.y)best={y:R.y,q:F.rate(R.y)};hits=tightWord({was:from||R.now,now:R.now},W.name);}
         else hits+=' · 🥁 칼박은 재지 못함(뚜렷하게 때리는 소리가 없음)';}
+      if(hear)try{
+        const w=(await tightWays(J,alive,true)||[]).find(w=>w.name===''&&w.notes.some(v=>v.q===0||v.q===1));if(!alive())return;
+        const R=await drumListen(J,w,best.y,body=>astraSyncPost('sync',body,hear.session,300000,stop.signal),alive,k=>busy('AI가 음원 드럼과 악기 드럼을 듣는 중… '+(k+1)+'번째 (많아야 3번)'));
+        if(!alive())return;
+        ai=SoohoAstra.name(hear.model)+' '+(R?R.word:'녹음을 만들지 못해 듣지 못함');
+        if(R&&R.y!==best.y){best={y:R.y,q:F.rate(R.y)||best.q};const r=tightRate(tightHits(J,w,R.y));if(r)hits=tightWord({was:tightRate(tightHits(J,w,base,.06))||r,now:r},'');}
+      }catch(e){if(!alive())return;ai='AI가 소리를 듣지 못함 · 기기 안에서 맞춘 결과만 씀';console.warn('AI 듣기',e);}
       const P1=J.points(best.y),moves=P1.slice(0,-1).map((v,j)=>Math.abs(v-F.P0[j])).filter(v=>v>=.002);
       changed=best.y!==base;
       const tail=hits+(ai?' · '+ai:'')+(best.q.bad.length?' · 들어 볼 마디 '+best.q.bad.slice(0,long?12:6).join(', '):'');
@@ -23454,6 +23462,73 @@ const GPV_BOOST = (() => {
       if(long){syncLong=null;drumSyncPanel();if(stop.signal.aborted)syncReviewStatus('AI 검사 중지 · 지금 싱크 유지');}
     }
     if(score===S.score&&audio===AUX.bytes&&!stop.signal.aborted)syncDoneGo();
+  }
+  /* AI가 듣는 싱크 검사 (2026-12-25 14:38 수호: 「ai검사를 누르면 음원드럼이랑 악기드럼 소리를 mp3로 녹음해서 ai한테 들려줘 그리고 나서 어느정도 수정하면 되는지 ai가 바꾸게해」)
+     음원 드럼(나눈 소리), 악기 드럼(지금 싱크로 진짜 만든 소리), 둘을 섞은 소리를 mp3로 만들어 PC의 구독 아스트라에게 들려준다. 유료 API는 쓰지 않는다.
+     AI가 구간마다 몇 밀리초 옮길지 정하면 그대로 옮기고, 다시 녹음해 들려준다(많아야 세 번). 옮겨서 잰 차이가 분명히 커진 구간만 되돌린다. */
+  async function drumRecord(score,i,P,beats,len,alive){   // 악보의 드럼 한 파트를 싱크 자리 그대로 연주한 소리
+    const M=AT.midi,tr=score.tracks[i],st=S.tracks[i]||{},pb=tr.playbackInfo,all=score.tracks,ch=[pb.primaryChannel,pb.secondaryChannel];
+    const L=new Float32Array(len),R=new Float32Array(len),midi=new M.MidiFile();let g;
+    try{score.tracks=[tr];g=new M.MidiFileGenerator(score,S.api.settings,new M.AlphaSynthMidiFileHandler(midi));g.applyTranspositionPitches=false;g.generate();}finally{score.tracks=all;}
+    const look=g.tickLookup.masterBars,es=look.map(m=>({start:m.start,end:m.end,index:m.masterBar.index})),changes=[],points=[],seen=new Set();
+    for(const m of look)for(const t of m.tempoChanges)changes.push({tick:t.tick,tempo:t.tempo});
+    for(const e of es){if(seen.has(e.index))continue;seen.add(e.index);const b=e.index,row=beats?.[b]?.length>1?beats[b].slice():[P[b]];row[0]=P[b];
+      row.forEach((t,k)=>points.push({synthTick:Math.round(e.start+(e.end-e.start)*k/row.length),syncTime:t*1000}));}
+    points.push({synthTick:es.at(-1).end,syncTime:P[es.at(-1).index+1]*1000});
+    const map=Core.buildTempoMap(changes,score.tempo),model=Core.buildSyncModel(points,map);
+    try{if(!await renderGuest({t:tr,eq:st.eq||[],fx:st.fx||{}},score,model,Core.buildExportTempoPlan(es,model,map),L,R,alive))return null;}
+    finally{[pb.primaryChannel,pb.secondaryChannel]=ch;}
+    for(let k=0;k<len;k++)L[k]=(L[k]+R[k])/2;
+    return L;
+  }
+  async function monoMp3(x){
+    const lame=await loadLame(),enc=new lame.Mp3Encoder(1,SR,64),out=[],B=1152,q=new Int16Array(x.length);let top=0;
+    for(let i=0;i<x.length;i++){const a=Math.abs(x[i]);if(a>top)top=a;}
+    const k=top>1e-4?28000/top:0;for(let i=0;i<x.length;i++)q[i]=x[i]*k;
+    for(let i=0;i<q.length;i+=B){const b=enc.encodeBuffer(q.subarray(i,i+B));if(b.length)out.push(b);if(i/B%200===199)await new Promise(r=>setTimeout(r,0));}
+    const end=enc.flush();if(end.length)out.push(end);
+    return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(new Blob(out));});
+  }
+  async function drumListen(J,W,y0,ask,alive,note){
+    const p=J.parts.find(q=>q.layers?.length&&q.own&&q.mono?.sr===SR);if(!p||!W)return null;
+    const n=J.n,skip=Math.max(0,y0.skipHead||0),STEP=4,rd=v=>Math.round(v*1000)/1000;
+    const rowsOf=y=>Array.isArray(y.beats)&&y.beats.length===n&&y.pts?.length===n+1?y.beats.map((r,b)=>r?.length>1?r.map(t=>t-y.pts[b]+J.points(y)[b]):null):null;
+    const gap=(y,sec)=>{const a=tightHits(J,W,y,.06).filter(v=>v.b>=sec[0]&&v.b<sec[1]).map(v=>v.d);return {ms:a.length>3?mid(a):null,n:a.length};};
+    const sections=[];for(let b=skip;b<n;b+=STEP){const e=n-b<STEP*1.5?n:b+STEP;sections.push([b,e]);if(e===n)break;}
+    let y=y0,moved=new Set(),undone=new Set(),said='',round=0;
+    for(;round<3;round++){
+      note(round);
+      const P=J.points(y),beats=rowsOf(y),len=Math.min(p.mono.x.length,Math.ceil((P[n]+1)*SR)),inst=await drumRecord(S.score,p.i,P,beats,len,alive);
+      if(!inst||!alive())return null;
+      const late=Math.round(-CLICK_AT/1000*SR),src=new Float32Array(len);src.set(p.mono.x.subarray(0,len-late),late);   // 재생할 때처럼
+      const level=x=>{let s=0;for(let i=0;i<x.length;i+=7)s+=x[i]*x[i];return Math.sqrt(s*7/x.length)||1;},ks=.1/level(src),ki=.1/level(inst);
+      const want=[];   // 한 번에 최대 3분 40초, 구간 64개까지 듣는다
+      for(let a=0;a<sections.length;){
+        let z=a+1;while(z<sections.length&&z-a<64&&P[sections[z][1]]-P[sections[a][0]]<220)z++;
+        const from=Math.max(0,P[sections[a][0]]-.5),i0=Math.round(from*SR),i1=Math.min(len,Math.round((P[sections[z-1][1]]+.3)*SR));
+        if(i1-i0>SR){
+          const s=src.slice(i0,i1),d=inst.slice(i0,i1),m=new Float32Array(s.length);for(let i=0;i<m.length;i++){s[i]*=ks;d[i]*=ki;m[i]=s[i]+d[i];}
+          const part=sections.slice(a,z).filter(c=>P[c[0]]<i1/SR-.2),body={listen:{source:await monoMp3(s),score:await monoMp3(d),both:await monoMp3(m)},
+            sections:part.map((c,k)=>{const q=gap(y,c);return [k+1,+Math.max(0,P[c[0]]-from).toFixed(2),+Math.min((i1-i0)/SR,P[c[1]]-from).toFixed(2),c[0]+1,c[1],q.ms==null?null:+q.ms.toFixed(1),q.n];})};
+          if(!alive())return null;
+          const r=await ask(body);if(!alive())return null;
+          if(!Array.isArray(r.shifts)||r.shifts.length!==part.length)throw Error('답 형식 오류');
+          said=r.note||said;for(const [k,ms] of r.shifts)if(Math.abs(ms)>=1&&!undone.has(part[k-1]))want.push([part[k-1],ms]);
+        }
+        a=z;
+      }
+      if(!want.length){round++;break;}
+      const Q=P.slice(),rows=beats||Array(n).fill(null),D=new Float64Array(n+1);
+      for(const [c,ms] of want)for(let b=c[0];b<c[1];b++)D[b]=ms/1000;D[n]=D[n-1];
+      const build=()=>{const pts=Q.map((t,b)=>rd(t+D[b])),z=syncFromPart(y,{pts});z.beats=rows.map((r,b)=>r?r.map(t=>rd(t+D[b])):null);
+        const line=[];pts.forEach((t,b)=>line.push(...(z.beats[b]||[t])));return line.every((t,k)=>!k||t>line[k-1]+.03)?z:null;};
+      let z=build();if(!z)break;
+      for(const [c] of want){const a=gap(y,c).ms,b=gap(z,c).ms;if(a!=null&&b!=null&&Math.abs(b)>Math.abs(a)+3){for(let j=c[0];j<c[1];j++)D[j]=0;undone.add(c);moved.delete(c);}else moved.add(c);}
+      D[n]=D[n-1];z=build();if(!z)break;
+      if(!D.some(v=>v))  {round++;break;}
+      y=z;
+    }
+    return {y,word:'🎧 녹음 '+round+'번 듣고 '+(moved.size?moved.size+'구간 고침':'고칠 곳 없음')+(undone.size?' · 더 벌어져 되돌린 '+undone.size+'구간':'')+(said?' · 「'+said+'」':'')};
   }
   function syncLongGo(){if(syncLong)syncLong.abort();else return firstBeatGo(true);}
   async function auxRecNext() {
@@ -27474,7 +27549,7 @@ const GPV_BOOST = (() => {
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="곡 전체에서 마디 자리를 찾아 맞춰요. 지금보다 잘 맞을 때만 바꿔요.">🎼 전체 싱크 맞추기</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 전체 싱크 방법 고르기</button></div><div id="auxAlgoList" hidden></div></section>' +
         '<section class="sync-box first"><b class="sync-h">② 마디 안 첫 박</b><small class="sync-d"><b>마디는 맞는데</b> 첫 박이 조금 빠르거나 늦을 때 눌러요. 마디 순서는 그대로 두고 첫 박만 맞춰요.</small>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="firstbeat" style="flex:1 1 220px;min-height:48px;background:#e1f5c6;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 마디마다 첫 박을 음원의 첫 박에 맞춰요.">🎯 첫 박만 맞추기</button><button type="button" data-a="synclong" style="flex:1 1 220px;min-height:48px;background:#def7b2;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 첫 박을 여러 방법으로 다시 찾아요. PC 도우미가 켜져 있으면 구독 AI가 옮긴 마디를 검토해요. 구독 사용량을 쓰고 분석 숫자만 보냅니다.">🤖 AI로 오랜 시간 첫 박 검사</button><button type="button" data-a="beat-kick" style="flex:1 1 120px;min-height:48px" title="첫 박을 킥이 때리는 순간에 맞춰요. 끄면 지금 보는 악기의 음으로 맞춰요. 어느 쪽이든 모든 악기가 같이 움직여요.">🥁 킥 기준</button><button type="button" data-a="beat-fine" style="flex:1 1 120px;min-height:48px" title="마지막에 소리가 솟는 순간을 0.001초 단위로 재서 한 번 더 맞춰요.">🔬 0.001초 정밀</button></div></section>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="firstbeat" style="flex:1 1 220px;min-height:48px;background:#e1f5c6;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 마디마다 첫 박을 음원의 첫 박에 맞춰요.">🎯 첫 박만 맞추기</button><button type="button" data-a="synclong" style="flex:1 1 220px;min-height:48px;background:#def7b2;color:#233e12;font-weight:700" title="마디 순서는 그대로 두고 첫 박을 여러 방법으로 다시 찾아요. PC 도우미가 켜져 있으면 음원 드럼과 악기 드럼을 mp3로 녹음해 구독 AI(아스트라)에게 들려주고, AI가 정한 만큼 고쳐요. 구독 사용량을 씁니다.">🤖 AI로 오랜 시간 첫 박 검사</button><button type="button" data-a="beat-kick" style="flex:1 1 120px;min-height:48px" title="첫 박을 킥이 때리는 순간에 맞춰요. 끄면 지금 보는 악기의 음으로 맞춰요. 어느 쪽이든 모든 악기가 같이 움직여요.">🥁 킥 기준</button><button type="button" data-a="beat-fine" style="flex:1 1 120px;min-height:48px" title="마지막에 소리가 솟는 순간을 0.001초 단위로 재서 한 번 더 맞춰요.">🔬 0.001초 정밀</button></div></section>' +
         '<section class="sync-box"><b class="sync-h">저장 · 되돌리기</b><small class="sync-d">①이나 ②를 누른 뒤 마음에 안 들면 직전 싱크로 되돌려요.</small>' +
         '<div class="r act"><button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="syncprev" style="flex:1;min-height:44px" title="완료했는지와 상관없이 바로 전에 쓰던 싱크로 한 단계씩 돌아가요.">↩ 직전 싱크로 되돌리기</button><button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="「싱크 완료」를 눌러 둔 싱크로만 순서대로 돌아가요.">✅ 직전 완료 싱크로 되돌리기</button></div><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button></section>' +

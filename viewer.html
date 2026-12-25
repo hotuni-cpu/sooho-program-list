@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 10:43">
+  <meta name="sooho-upgrade" content="2026-12-25 10:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3299,7 +3299,7 @@ const GPV_BOOST = (() => {
       if (key === 'stem') return String(AUX.note || '악기별로 나누는 중').replace(/\s+/g, ' ').trim();
       if (key === 'auto') return '⚡ 자동완성' + (BUSY.msg ? ' · ' + String(BUSY.msg).replace(/\s+/g, ' ').trim() : '');
       if (key === 'vsync') return '🎬 캡처한 영상으로 싱크 맞추는 중';
-      if (key === 'shUp') return '공유 악보에 올리는 중'; if (key === 'shGet') return '공유 악보 받는 중';   /* 01:40 수호 화면: 게이지 밑에 「shUp」이라고만 나옴 */
+      if (key === 'shUp') return '공유 악보에 올리는 중'; if (key === 'shGet') return '공유 악보 받는 중'; if (key === 'partRead') return S.partReadMsg || '다른 파트 악보 확인';   /* 01:40 수호 화면: 게이지 밑에 「shUp」이라고만 나옴 */
       return key; } catch (e) { return ''; } }
   function gaugeDraw() {
     /* 게이지는 하나만 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다, 메뉴는 꽉 찬 메뉴가 아니면 게이지를 가리지 않는다,
@@ -20562,7 +20562,7 @@ const GPV_BOOST = (() => {
     const ck = 'gpv.shFp.' + it.id + '.' + ((meta && meta.at) || it.at || 0); try { const c = localStorage.getItem(ck); if (c) return c; } catch (e) { /* 무시 */ }
     try { const by = await shGet(it.id + '.gp'); const fp = await scoreFp(AT.importer.ScoreLoader.loadScoreFromBytes(by, S.api.settings)); try { localStorage.setItem(ck, fp); } catch (e) { /* 무시 */ } return fp; } catch (e) { return ''; }
   }
-  window.__gpvShared = { songs: shSongs, songDir: PCF, hasAudio:()=>!!(AUX.name && AUX.bytes), uploadStart, uploadFinish, fresh: shFresh, contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, uploadParts: sharedParts, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { keep: { get: k => LAST.getKey(k), put: (k, v) => LAST.putKey(k, v) }, songs: shSongs, songDir: PCF, hasAudio:()=>!!(AUX.name && AUX.bytes), uploadStart, uploadFinish, fresh: shFresh, contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, uploadParts: sharedParts, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -35080,19 +35080,23 @@ const GPV_BOOST = (() => {
     }
     // 한 곡의 같은 판만 메모리에 둔다. 음원·원본 PDF·공유 수정은 요청하지 않는다.
     let partJob=null, partFiles=new Map();
-    async function partBytes(row){
-      const key=row.id+'|'+row.at;let bytes=row.at && partFiles.get(key), kept=!!bytes, rec0=null, fetched=0;
-      if(!bytes){
-        const rec=rec0=await BOX.get(row.id).catch(()=>null);
-        if(row.at && rec?.at===row.at && rec.gp?.size) bytes=new Uint8Array(await rec.gp.arrayBuffer());
-        else {
-          /* 모든 파트로 펼칠 때 받은 파트도 이 기기에 둔다 — 전에는 화면을 새로 열 때마다 모든 파트를 또 받았다 (2026-12-19 수호: 「왜 매번 다운을 받냐?」). 판(at)이 같을 때만 쓴다 */
-          const had=row.at && await LAST.getKey('partgp:'+row.id);
-          if(had?.at===row.at && had.gp?.size) { bytes=new Uint8Array(await had.gp.arrayBuffer()); kept=true; }
-          else { const key=PCF.gp(row.id,row.at), pc=row.at && await PCF.get(key); if(pc) bytes=pc; else { bytes=await shGet(row.id+'.gp'); fetched++; if(row.at)PCF.put(key, S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes); } }
-        }
-      }
-      return {bytes,kept,rec0,fetched};
+    async function partStored(row){   // 이 기기에 있는 같은 판(at). 없으면 null
+      if(!row.at)return null;
+      const mem=partFiles.get(row.id+'|'+row.at);if(mem)return {bytes:mem,kept:true,rec0:null,fetched:0};
+      const rec0=await BOX.get(row.id).catch(()=>null);
+      if(rec0?.at===row.at && rec0.gp?.size)return {bytes:new Uint8Array(await rec0.gp.arrayBuffer()),kept:false,rec0,fetched:0};
+      /* 모든 파트로 펼칠 때 받은 파트도 이 기기에 둔다 — 전에는 화면을 새로 열 때마다 모든 파트를 또 받았다 (2026-12-19 수호: 「왜 매번 다운을 받냐?」) */
+      const had=await LAST.getKey('partgp:'+row.id);
+      if(had?.at===row.at && had.gp?.size)return {bytes:new Uint8Array(await had.gp.arrayBuffer()),kept:true,rec0,fetched:0};
+      const pc=await PCF.get(PCF.gp(row.id,row.at));
+      return pc?{bytes:pc,kept:false,rec0,fetched:0}:null;
+    }
+    async function partBytes(row,onGet){
+      const had=await partStored(row);if(had)return had;
+      onGet?.();
+      const bytes=await shGet(row.id+'.gp');
+      if(row.at)PCF.put(PCF.gp(row.id,row.at), S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes);
+      return {bytes,kept:false,rec0:await BOX.get(row.id).catch(()=>null),fetched:1};
     }
     /* 한 악기만 볼 때: 같은 곡의 다른 파트 파일에서 코드만 가져온다. 한 번 읽은 것은 기기에 두고, 공유 파일이 바뀐 때만 다시 읽는다 */
     S.loadChords=async function(){
@@ -35142,7 +35146,9 @@ const GPV_BOOST = (() => {
       const link=(S.shItem?.fileName===file && S.shItem) || S.partResumeLink || shMineAll()[songKey(shGpName())];
       let selection, failed=0;
       try {
-        gaugeSet('partRead',0.03);
+        /* 막대 밑에 지금 무엇을 하는지 적는다 (2026-12-25 10:54 수호: 「로딩이 뭐하는지 자세히 알려주게」) */
+        const step=(msg,f)=>{if(!current())return;S.partReadMsg=msg;gaugeSet('partRead',f);};
+        step('공유폴더에서 바뀐 악보가 있는지 확인하는 중',0.03);
         selection=await window.__gpvShared.partGroup(link,file,owner.title);
         if(!current())return;
         const rows=selection?.others || [], results=new Array(rows.length);
@@ -35150,11 +35156,19 @@ const GPV_BOOST = (() => {
         for(const key of partFiles.keys())if(!versions.has(key))partFiles.delete(key);
         let next=0, done=0, fetched=0;
         failed=selection?.missing || 0;
+        // 먼저 기기에 받아 둔 같은 판을 모두 찾고, 없거나 바뀐 파트만 받는다
+        const name=row=>shSongs.part(row)||row.title||'악보', need=[], getting=new Set();
+        const stored=await Promise.all(rows.map(row=>partStored(row)));
+        if(!current())return;
+        rows.forEach((row,i)=>{if(!stored[i])need.push(name(row));});
+        const show=()=>step(getting.size?'새로 받을 악보 '+need.length+'개 · '+[...getting].join(', ')+' 받는 중':
+          need.length?'악보 여는 중 '+done+'/'+rows.length:'새로 받을 악보 없음 · 기기에 있는 악보 여는 중 '+done+'/'+rows.length,0.1+0.8*(rows.length?done/rows.length:1));
+        show();
         const read=async()=>{
           while(current() && next<rows.length){
             const i=next++, row=rows[i], key=row.id+'|'+row.at;
             try {
-              const got=await partBytes(row), {bytes,kept,rec0}=got;if(got.fetched)fetched++;
+              const got=stored[i]||await partBytes(row,()=>{getting.add(name(row));show();}), {bytes,kept,rec0}=got;if(got.fetched)fetched++;
               if(!current())return;
               const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
               if(!score.masterBars.length || !score.tracks.length || score.tracks.some(t=>t.staves.some(st=>!st.bars.length)))throw Error('빈 악보');
@@ -35162,12 +35176,15 @@ const GPV_BOOST = (() => {
               if(row.at)PCF.put(PCF.gp(row.id,row.at), S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes);
               if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});}
             } catch(e){failed++;partFiles.delete(key);}
-            if(current())gaugeSet('partRead',0.1+0.8*(++done/rows.length));
+            getting.delete(name(row));done++;show();
           }
         };
         await Promise.all(Array.from({length:Math.min(3,rows.length)},read));
         if(!current())return;
         const parts=results.filter(Boolean);
+        step('모든 파트를 한 화면에 펼치는 중',0.95);
+        await new Promise(r=>setTimeout(r,20));   // 위 글이 화면에 나온 뒤에
+        if(!current())return;
         S.partSheet=sharedSheet(owner,selection,parts,!failed);
         if(selection?.group)songPartsSave(file,selection.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
         window.__gpvMyInstLabel?.();
@@ -35899,7 +35916,12 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       return Promise.all(base.map(function (it) {
         if (metaCache[it.id + '|' + it.at]) return Promise.resolve(Object.assign({}, it, metaCache[it.id + '|' + it.at]));
         if (it.kind === 'folder') { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound, src: !!(it.files && (it.files.pdf || it.files.image)) }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
-        return fetch(HOST() + '/s/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
+        /* 곡 정보도 이 기기에 둔다 — 목록에 적힌 것(날짜·이름·폴더·파일)이 그대로면 다시 받지 않는다 (2026-12-25 10:54 수호: 「바뀐지 확인하고 받을게 없다면 그전꺼를 쓰도록해」) */
+        var mk = 'shmeta:' + it.id, sig = JSON.stringify(it), keep = SH().keep;
+        return keep.get(mk).catch(function () { return null; }).then(function (h) {
+          if (h && h.sig === sig && h.m) return h.m;
+          return fetch(HOST() + '/s/' + it.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && it.at && m.at === it.at) keep.put(mk, { sig: sig, m: m }); return m; }).catch(function () { return null; });
+        }).then(function (m) {
           /* 정보 파일을 못 받아도 목록에 적힌 폴더에 둔다 — 전에는 폴더가 빈 값이 되어 곡이 맨 위 폴더로 가 버려 「올렸는데 파일이 없어」(12-13 02:01 수호). 못 받은 것은 기억하지 않고 다음에 다시 */
           var x = { kind: (m && m.kind) || it.kind || 'score', folder: (m && m.folder) || it.folder || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || (it.files && it.files.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, audioId: (m && m.audioId) || it.audioId || '', src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
           if (m) {

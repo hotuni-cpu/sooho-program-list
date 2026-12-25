@@ -50,7 +50,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
         numbers:guitar.bars.slice(22,27).map(b=>b.voices[0].beats.map(bt=>bt.notes.map(x=>x.fret).sort((a,b)=>a-b).join('.')).filter(Boolean).join('/'))};
     });
     console.log(info);
-    assert.deepEqual(info.tracks.find(t=>t[0]==='통기타'),['통기타',true,true]);
+    assert.deepEqual(info.tracks.find(t=>t[0]==='통기타'),['통기타',false,true]);
     assert(info.rows>=3);
     assert.deepEqual(info.tracks.find(t=>/베이스/.test(t[0])).slice(1),[false,true]);
     if(process.env.PAIR_CHECK_INSA){

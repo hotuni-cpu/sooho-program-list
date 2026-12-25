@@ -202,7 +202,7 @@ const fs=require('node:fs');
      await checkRows(true);
      const row=Cap7.repeatRow({w:S.lines[0].rsrc.width,h:S.lines[0].rsrc.height,
        data:S.lines[0].rsrc.getContext('2d').getImageData(0,0,S.lines[0].rsrc.width,S.lines[0].rsrc.height).data});
-     const mm=row.gap*4*window.printRatio*210/1654;
+     const mm=row.gap*4*window.printRatio*210/1654*1462/1606; // 종이 폭을 꽉 채워 고른 크기보다 10% 크게
      out.push(joinTest.optsNow().staffSize,row.bars.length===4 && Math.abs(mm-Number(v))<.1);
    }
    return out;

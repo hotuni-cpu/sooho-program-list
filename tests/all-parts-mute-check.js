@@ -50,7 +50,7 @@ async function check(browser) {
     StemEngine.find=async()=>{ calls.push('find'); return null; };
     S.tracks[0].volume=.45; S.tracks[0].solo=true; S.tracks[1].mute=true;
   });
-  await volume(65,125);
+  await volume(60,120);
   const start=await state();
   assert(start.backing>0 && start.synth>0 && start.tracks.length>=2);
   async function verify(a,s) {
@@ -58,19 +58,19 @@ async function check(browser) {
     assert.equal(got.mode,'mix');
     assert.deepEqual(got.levels,[a/100,s/100]);
     assert.deepEqual(got.sliders,[a,s]);
-    assert.deepEqual(got.output,[a+'%',s+'%']);
+    assert.deepEqual(got.output,[a/20+'',s/20+'']);
     assert.deepEqual(got.icons,[a,s].map(v=>[String(!v),!v]));
     assert.deepEqual(got.tracks,start.tracks);
     assert.deepEqual(got.calls,[]);
     assert.equal(got.muted,!s);
-    if(!a || a===65) assert.equal(got.backing,a ? start.backing : 0);
-    if(!s || s===125) assert.equal(got.synth,s ? start.synth : 0);
+    if(!a || a===60) assert.equal(got.backing,a ? start.backing : 0);
+    if(!s || s===120) assert.equal(got.synth,s ? start.synth : 0);
   }
-  await verify(65,125);
-  await audio.click(); await verify(0,125);
+  await verify(60,120);
+  await audio.click(); await verify(0,120);
   await synth.click(); await verify(0,0);
-  await audio.click(); await verify(65,0);
-  await synth.click(); await verify(65,125);
+  await audio.click(); await verify(60,0);
+  await synth.click(); await verify(60,120);
   await page.evaluate(()=>{ viewerTest.S.sound='audio'; });
   await audio.click(); assert.equal((await state()).backing,0);
   await audio.click(); assert.equal((await state()).backing,start.backing);
@@ -87,8 +87,8 @@ async function check(browser) {
     stpTick();
     return AUX.mix;
   });
-  for (const level of [0,65]) {
-    await audio.click(); await verify(level,125);
+  for (const level of [0,60]) {
+    await audio.click(); await verify(level,120);
     assert.deepEqual((await state()).mix,mix);
     const v=await page.evaluate(()=>{viewerTest.stpTick();return viewerTest.message.vol;});
     assert.equal(v,level ? start.backing : 0);
@@ -136,13 +136,13 @@ async function check(browser) {
     return result;
   });
   assert.deepEqual(routing,[
-    ['mix',.65,1.25,'true','true'],['mix',.65,0,'false','true'],true,
-    ['mix',.65,1.25,'false','false'],
-    ['midi',.65,1.25,'true','false'],['mix',.65,1.25,'false','false'],true,
-    ['audio',.65,1.25,'false','true'],['mix',.65,1.25,'false','false']
+    ['mix',.6,1.2,'true','true'],['mix',.6,0,'false','true'],true,
+    ['mix',.6,1.2,'false','false'],
+    ['midi',.6,1.2,'true','false'],['mix',.6,1.2,'false','false'],true,
+    ['audio',.6,1.2,'false','true'],['mix',.6,1.2,'false','false']
   ]);
   await volume(0,0); await verify(0,0);
-  await volume(80,75); await verify(80,75);
+  await volume(80,80); await verify(80,80);
   await page.evaluate(()=>{
     const {S,AUX,STP,SYN}=viewerTest;
     Object.assign(STP,{key:'',ready:false,node:null,ctx:null,sticky:''});
@@ -152,7 +152,7 @@ async function check(browser) {
     S.sound='midi'; S.hasAudio=false;
     for(const t of S.tracks) t.solo=t.mute=false;
   });
-  await volume(null,75);
+  await volume(null,80);
   const midi=await state();
   await synth.click(); assert.equal((await state()).backing,0);
   await synth.click(); assert.equal((await state()).backing,midi.backing);
@@ -160,11 +160,11 @@ async function check(browser) {
   assert.deepEqual((await state()).sliders,[0,0]);
   await choose('베이스');
   assert.equal(await audio.getAttribute('data-k'),'bass');
-  assert.deepEqual((await state()).sliders,[80,75]);
+  assert.deepEqual((await state()).sliders,[80,80]);
   await synth.click();
   const one=await state();
   assert.deepEqual(one.tracks.map(t=>t[2]),[true,false]);
-  assert.deepEqual(one.sliders,[80,75]);
+  assert.deepEqual(one.sliders,[80,80]);
   await choose('모든 파트');
   assert.equal(await audio.getAttribute('data-k'),'cassette');
   assert.deepEqual((await state()).icons,[['false',false],['false',false]]);

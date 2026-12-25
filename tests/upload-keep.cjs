@@ -52,9 +52,9 @@ const frets=id=>A.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(files[i
  rows.push(X.row);files[X.id+'.json']=kept;files['e'.repeat(24)+'.audio']=wav(40,220);
  // ⑤ 음원 재생 옵션은 곡이 바뀌어도 그대로
  await open(Y);await p.evaluate(()=>{T.panel();const q=s=>document.querySelector('#auxStem '+s),set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
-  set(q('input[data-s="vocals"]'),40);set(q('input[data-i="bass"]'),65);set(document.getElementById('rngAudio'),35);set(document.getElementById('rngSynth'),80);q('[data-a="mute-drums"]')?.click();});await p.waitForTimeout(800);
+  set(q('input[data-s="vocals"]'),40);set(q('input[data-i="bass"]'),60);set(document.getElementById('rngAudio'),40);set(document.getElementById('rngSynth'),80);q('[data-a="mute-drums"]')?.click();});await p.waitForTimeout(800);
  const mix=()=>p.evaluate(()=>{const e=StemEngine.effGains(T.AUX.mix);return {v:e.vocals,d:e.drums,b:T.S.tracks[0].volume,bm:T.S.tracks[0].mute,a:T.S.vol.audio,s:T.S.vol.synth,m:T.S.sound};});
- const want=await mix();console.log('바꾼 값',want);assert.equal(want.v,.4);assert.equal(want.b,.65);assert.equal(want.a,.35);assert.equal(want.s,.8);assert.equal(want.m,'mix');
+ const want=await mix();console.log('바꾼 값',want);assert.equal(want.v,.4);assert.equal(want.b,.6);assert.equal(want.a,.4);assert.equal(want.s,.8);assert.equal(want.m,'mix');
  await open(X);assert.deepEqual(await mix(),want);await p.evaluate(()=>{T.panel();document.querySelector('#auxStem [data-a="inst-bass"]').click();});await p.waitForTimeout(500);assert.equal((await mix()).bm,true);
  await open(Y);assert.deepEqual(await mix(),{...want,bm:true});await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.T?.S.api&&window.__gpvShared&&window.StemEngine);await p.waitForTimeout(1200);await open(X);assert.deepEqual(await mix(),{...want,bm:true});console.log('소리 설정 유지 OK');
  // ⑥ 내 악보함: 같은 이름은 마지막 하나만, 이전 판은 남아 있고, 지우면 함께 지워짐

@@ -17,10 +17,10 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
   assert.equal(await p.locator('#auxStem input[data-i]').count(),3);   // 보컬·기타·베이스만, 건반·그 외·드럼은 이 악보에 없음
   const set=(n,v)=>row(n).locator('input[data-i]').evaluate((r,v)=>{r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}));},String(v));
   const base=await st();await set('bass',60);let s=await st();assert.deepEqual(s[3],[.6,false]);assert.deepEqual(s.slice(0,3),base.slice(0,3));
-  await set('guitar',50);s=await st();assert.deepEqual([s[1][0],s[2][0]],[.5,.25]);await set('guitar',0);await set('guitar',100);s=await st();assert.deepEqual([s[1][0],s[2][0]],[1,.5]);
+  await set('guitar',40);s=await st();assert.deepEqual([s[1][0],s[2][0]],[.4,.2]);await set('guitar',0);await set('guitar',100);s=await st();assert.deepEqual([s[1][0],s[2][0]],[1,.5]);
   await row('guitar').locator('[data-a="inst-guitar"]').click();s=await st();assert(s[1][1]&&s[2][1]&&!s[3][1]);assert.equal(await row('guitar').locator('[data-a="inst-guitar"]').textContent(),'켜기');
   await row('guitar').locator('[data-a="inst-guitar"]').click();s=await st();assert(!s[1][1]&&!s[2][1]);
-  await row('bass').locator('.si .pm-plus').click();assert.equal((await st())[3][0],.65);assert.match(await row('bass').locator('.si .v').textContent(),/65%/);
+  await row('bass').locator('.si .pm-plus').click();assert.equal((await st())[3][0],.8);assert.match(await row('bass').locator('.si .v').textContent(),/^4$/);
   // 음원 쪽은 전처럼 따로 움직인다
   await row('bass').locator('[data-a="mute-bass"]').click();assert.equal(await p.evaluate(()=>T.AUX.mix.m.bass),true);assert.equal((await st())[3][1],false);
   // 모든 파트로 펼친 다른 파일의 드럼: 처음 꺼짐, 켜기·볼륨이 따로 기억되고, 악보(S.score)는 그대로
@@ -37,9 +37,9 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
   }else assert(box.slider>=60);
   // 전체 볼륨: 음원과 악보 악기가 따로 움직이고, 소리·악기 창의 값과 같다
   const all=(k,v)=>p.locator('#auxStem input['+k+']').evaluate((r,v)=>{r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}));},String(v)),vol=()=>p.evaluate(()=>[T.S.vol.audio,T.S.vol.synth,...[...document.querySelectorAll('#auxStem .sall .v')].map(x=>x.textContent)]);
-  const v0=await st();await all('data-all',30);await all('data-allsyn',140);assert.deepEqual(await vol(),[.3,1.4,'30%','140%']);assert.deepEqual(await st(),v0);
-  await all('data-allsyn',90);assert.deepEqual(await vol(),[.3,.9,'30%','90%']);await p.evaluate(()=>{const r=document.getElementById('rngSynth');r.value=70;r.dispatchEvent(new Event('input'));});assert.deepEqual(await vol(),[.3,.7,'30%','70%']);
-  await p.locator('#auxStem .sall .si .pm-plus').click();assert.deepEqual(await vol(),[.3,.75,'30%','75%']);
+  const v0=await st();await all('data-all',40);await all('data-allsyn',140);assert.deepEqual(await vol(),[.4,1.4,'2','7']);assert.deepEqual(await st(),v0);
+  await all('data-allsyn',100);assert.deepEqual(await vol(),[.4,1,'2','5']);await p.evaluate(()=>{const r=document.getElementById('rngSynth');r.value=200;r.dispatchEvent(new Event('input'));r.dispatchEvent(new Event('input'));});assert.deepEqual(await vol(),[.4,2,'2','10']);
+  await p.locator('#auxStem .sall .si .pm-btn:not(.pm-plus)').click();assert.deepEqual(await vol(),[.4,1.8,'2','9']);
   assert.equal(await p.locator('#auxStem .sall').evaluate(x=>Math.round(x.querySelector('.si').getBoundingClientRect().left-x.parentNode.querySelector('.shead .si').getBoundingClientRect().left)),0);
   if(process.env.PIC)await p.locator('#auxPad').screenshot({path:process.env.PIC+'-'+name+'.png'});
   // 악기별 소리는 음원 연결 창 맨 위

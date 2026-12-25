@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 23:59">
+  <meta name="sooho-upgrade" content="2026-12-26 00:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15447,8 +15447,48 @@ const GPV_BOOST = (() => {
      그 안의 마디 목록을 고친 뒤 같은 이름으로 다시 연다. 고친 마디 기록은 파일 안에 이미 들어갔으므로 비우고, 수정 기록·초록 표시의 마디 번호는 밀린 만큼 옮긴다.
      연결한 소리의 싱크는 「마디마다의 시각」으로 바꿔 넘긴다: 고친 자리 뒤의 마디들이 한 마디 길이만큼 뒤로(끼워 넣기)·앞으로(지우기) 간다. 되돌리기는 고치기 전 파일을 기억해 두었다가 다시 연다 */
   const NEB = { undo: [], busy: false, focus: new WeakMap() };
+  /* 마디 지우기·끼워 넣기 되돌리기를 기기에 남긴다 (2026-12-25 23:53 수호: 「되돌릴수정이 없다면 수정내용을 저장안한거네」).
+     전에는 이 기록이 화면 기억에만 있어 새로고침하면 사라졌고 「순서대로 복구」는 아예 보지 않았다.
+     목록(nebar.<곡>)과 고치기 전 파일(nebar.<곡>.<번호>)을 따로 두어, 파일은 되돌릴 때만 읽는다. 곡마다 12번·30MB, 최근 20곡까지 */
+  const nebKey = (name, tracks) => 'nebar.' + neHash(String(name || '') + '|' + tracks);
+  const nebSigs = sc => sc.tracks.map(t => t.staves[0].bars.map(b => neHash(JSON.stringify(b.voices.map(v => v.beats.map(x => [x.duration, x.dots, x.isRest ? 0 : x.notes.map(q => [q.percussionArticulation, q.string, q.fret, !!q.isDead])]))))));
+  const nebAudio = () => AUX.bytes && AUX.name ? AUX.name + '|' + AUX.bytes.length : '';
+  let nebLine = Promise.resolve();
+  function nebStore(u, sigs) {   // 다시 연 뒤의 모습을 지문으로 함께 적는다 — 나중에 같은 악보일 때만 되돌린다
+    nebLine = nebLine.then(async () => {
+      const k = nebKey(u.name, u.tracks), list = await LAST.getKey(k) || [];
+      const { bytes, ...meta } = u; meta.sigs = sigs; meta.size = bytes.length; meta.kept = true;
+      if (!await LAST.putKey(k + '.' + u.id, bytes)) return;
+      list.push(meta);
+      while (list.length > 12 || list.length > 1 && list.reduce((a, x) => a + x.size, 0) > 30 * 1048576) await LAST.delKey(k + '.' + list.shift().id);
+      if (!await LAST.putKey(k, list)) { await LAST.delKey(k + '.' + u.id); return; }
+      const songs = (await LAST.getKey('nebar.songs') || []).filter(x => x !== k); songs.push(k);
+      while (songs.length > 20) { const o = songs.shift(); for (const x of await LAST.getKey(o) || []) await LAST.delKey(o + '.' + x.id); await LAST.delKey(o); }
+      await LAST.putKey('nebar.songs', songs);
+    }).catch(e => console.warn('마디 되돌리기 기록', e));
+    return nebLine;
+  }
+  function nebDrop(u) {
+    nebLine = nebLine.then(async () => { const k = nebKey(u.name, u.tracks); await LAST.putKey(k, (await LAST.getKey(k) || []).filter(x => x.id !== u.id)); await LAST.delKey(k + '.' + u.id); }).catch(e => console.warn('마디 되돌리기 기록', e));
+    return nebLine;
+  }
+  const nebSame = u => {   // 지금 악보가 그때 고친 뒤의 악보인가 (뒤에 붙는 빈 마디 차이는 봐준다)
+    const now = nebSigs(S.score); if (!u.sigs || u.sigs.length !== now.length) return false;
+    let same = 0, all = 0;
+    for (let t = 0; t < now.length; t++) { if (Math.abs(now[t].length - u.sigs[t].length) > 8) return false; for (let i = 0; i < Math.min(now[t].length, u.sigs[t].length); i++) { all++; if (now[t][i] === u.sigs[t][i]) same++; } }
+    return all > 0 && same >= all * 0.9;
+  };
+  /* 지금 악보에서 되돌릴 수 있는 마지막 마디 지우기·끼워 넣기. 화면 기억에 없으면 기기에 남긴 것을 본다 */
+  async function nebTop() {
+    if (!S.score || NEB.busy) return null;
+    const m = NEB.undo[NEB.undo.length - 1], tracks = S.score.tracks.length;
+    if (m && m.name === S.fileName) return m.tracks === tracks ? m : null;
+    const score = S.score; await nebLine;
+    const u = (await LAST.getKey(nebKey(S.fileName, tracks)) || []).at(-1);
+    return u && S.score === score && !NEB.busy && nebSame(u) ? u : null;
+  }
   function neBarKeysClear(name, tracks) { const h = neHash(String(name || '') + '|' + tracks); ['gpvne2.', 'gpvne2.draft.'].forEach(p => { try { localStorage.removeItem(p + h); } catch (e) { /* 무시 */ } }); return h; }
-  function neBarReopen(bytes, name, focus, bi, msg) {
+  function neBarReopen(bytes, name, focus, bi, msg, made) {
     /* 다시 열면 악보가 맨 위(첫 쪽)로 가므로, 고치던 자리를 기억했다가 그 자리로 돌아간다 (2026-12-06 수호: 「뒷마디를 지웠는데 왜 처음으로 이동하지?」) */
     let top0 = 0; try { top0 = el.stage.scrollTop; } catch (e) { /* 무시 */ }
     const previous = S.score;
@@ -15462,6 +15502,7 @@ const GPV_BOOST = (() => {
       if (current && ++tries <= 120 && (S.score === previous || !S.score || !S.layoutReady || !S.systems)) return;
       clearInterval(tm);
       NEB.busy = false;
+      if (current && tries <= 120 && made && S.score) nebStore(made, nebSigs(S.score));
       if (!current || tries > 120 || S.trackIndex !== focus.track) return;
       if (focus.quiet && !NE.on) { if (msg) toast(msg, 6000); return; }
       if (!NE.on) neMode(true);
@@ -15620,7 +15661,8 @@ const GPV_BOOST = (() => {
       const h = neHash(String(name || '') + '|' + tracks), gk = 'gpv.fitGreen.' + recHash(songKey(name)), hk = 'gpvne2.hist.' + h;
       let hist0 = null, green0 = null; try { hist0 = localStorage.getItem(hk); green0 = localStorage.getItem(gk); } catch (e) { /* 무시 */ }
       const SY = AUX.sync && AUX.bytes && AUX.name ? AUX.sync : null;
-      NEB.undo.push({ bytes: before, name, n, bi, kind, focus, hist: hist0, green: green0, sync: SY ? syncCopy(SY) : null, saved: SY ? syncCopy(AUX.saved || SY) : null }); if (NEB.undo.length > 12) NEB.undo.shift();
+      const made = { id: Date.now().toString(36), t: Date.now(), tracks, own: own && !grow && !lead, audio: nebAudio(), bytes: before, name, n, bi, kind, focus, hist: hist0, green: green0, sync: SY ? syncCopy(SY) : null, saved: SY ? syncCopy(AUX.saved || SY) : null };
+      NEB.undo.push(made); if (NEB.undo.length > 12) NEB.undo.shift();
       /* 수정 기록·초록 표시의 마디 번호 옮기기 */
       try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { if (own && ((e.tr ?? focus.track) === focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
       try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, ...new Array(K).fill(0)); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
@@ -15662,18 +15704,23 @@ const GPV_BOOST = (() => {
         if (!lead && !push && !own && m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null);
       } catch (e) { console.warn('소리 넘기기', e); }
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? S.score.tracks[focus.track].name + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 지웠어요.') + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.');
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? S.score.tracks[focus.track].name + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 지웠어요.') + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {
-    const u = NEB.undo.pop(); if (!u || NEB.busy) { if (u) NEB.undo.push(u); return false; }
-    if (u.name !== S.fileName) { NEB.undo = []; return false; }
+    const u = await nebTop(); if (!u || NEB.busy) return false;
     NEB.busy = true;
+    if (u.kept) { u.bytes = await LAST.getKey(nebKey(u.name, u.tracks) + '.' + u.id); if (!u.bytes || u.name !== S.fileName) { NEB.busy = false; toast('되돌릴 악보를 기기에서 읽지 못했어요.'); return false; } }
+    else NEB.undo.pop();
+    // 한 파트의 마디만 고쳤으면 싱크는 그대로였으므로 지금 싱크를 지킨다. 그 뒤 다른 음원을 붙였으면 예전 싱크를 넣지 않는다
+    if (u.own && AUX.sync) { u.sync = syncCopy(AUX.sync); u.saved = syncCopy(AUX.saved || AUX.sync); }
+    else if (u.audio !== nebAudio()) u.sync = u.saved = null;
     try { const tracks = S.score.tracks.length, h = neBarKeysClear(u.name, tracks);
-      try { if (u.hist != null) localStorage.setItem('gpvne2.hist.' + h, u.hist); if (u.green != null) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(u.name)), u.green); } catch (e) { /* 무시 */ }
+      try { if (u.hist != null) localStorage.setItem('gpvne2.hist.' + h, u.hist); else localStorage.removeItem('gpvne2.hist.' + h); if (u.green != null) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(u.name)), u.green); } catch (e) { /* 무시 */ }
       if (u.sync && AUX.bytes && AUX.name) { try { await LAST.putKey(auxKey(u.name, { masterBars: { length: u.n }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: u.saved || u.sync, stemKey: AUX.stemKey || '', at: Date.now() }); AUX.draft = { key: auxKey(u.name, { masterBars: { length: u.n }, tracks: { length: tracks } }), name: AUX.name, size: AUX.bytes.length, sync: u.sync }; } catch (e) { /* 무시 */ } }
       neBarReopen(u.bytes, u.name, u.focus, u.bi, u.kind === 'ins' ? '끼워 넣은 마디를 되돌렸어요.' : '지운 마디를 되살렸어요.');
-    } catch (e) { NEB.busy = false; console.warn(e); }
+      nebDrop(u);
+    } catch (e) { NEB.busy = false; if (!u.kept) NEB.undo.push(u); console.warn(e); }
     return true;
   }
   function neInsert(before) {
@@ -16026,7 +16073,9 @@ const GPV_BOOST = (() => {
     clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 400);
   }
   function neUndo() {
-    let u = NE.undo.pop(); if (!u) { if (NEB.undo.length && NEB.undo[NEB.undo.length - 1].name === S.fileName) { neBarStructUndo(); return; } toast('되돌릴 것이 없어요.'); return; }
+    let u = NE.undo.pop(); if (!u) {   // 기기에 남긴 것은 그 뒤에 고친 음표가 있으면 여기서 되돌리지 않는다(함께 사라지므로)
+      nebTop().then(b => { if (b && !(b.kept && (NE.hist || []).some(e => e.t > b.t))) neBarStructUndo(); else toast('되돌릴 것이 없어요.'); }); return;
+    }
     if (u.ly) { if (!NE.redo) NE.redo = []; neLyFlip(u, NE.redo); return; }
     if (S.playing) { NE.undo.push(u); toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     const kept = NE.barRange;   // 마디째 고른 채로 되돌리면 고른 것을 그대로 둔다
@@ -16213,7 +16262,9 @@ const GPV_BOOST = (() => {
       if (e.ly) lySet(e.bi, e.ly.a || 'N', e.ly.t || '', e.ly.x || 0);
     } finally { NE.noHist = false; }
   }
-  function neHistStep() {   // 마지막 고친 마디부터 한 마디씩 통째로
+  async function neHistStep() {   // 마지막 고친 마디부터 한 마디씩 통째로. 마디 지우기·끼워 넣기도 고친 순서대로 함께 (2026-12-25 23:53 수호)
+    if (NEB.busy) return;
+    if (!(NE.histMode && NE.histBar != null)) { const b = await nebTop(), l = (NE.hist || []).at(-1); if (b && !b.focus.quiet && (!l || b.t >= l.t)) { if (S.playing) togglePlay(); await neBarStructUndo(); return; } }
     const h = NE.hist || []; if (!h.length) { toast('되돌릴 수정 기록이 없어요.'); return; }
     /* 수정 복구 모드에서 파란 마디를 눌러 골랐으면 그 마디만 한 단계 (2026-12-09 수호: 「파란색 2번 마디 수정 복구」 — 따로 창은 띄우지 않는다(12-06 결정)) */
     if (NE.histMode && NE.histBar != null && h.some(e => e.bi === NE.histBar)) { neHistBarUndo(false); return; }
@@ -16279,7 +16330,8 @@ const GPV_BOOST = (() => {
     try { neSelect(null); } catch (e) { /* 무시 */ }
     neHistRender();
     const n = new Set((NE.hist || []).map(e => e.bi)).size;
-    toastOff(n ? '고친 마디 ' + n + '개를 파랗게 표시했어요. 되돌리려면 위쪽 「순서대로 복구」를 누르세요.' : '아직 고친 기록이 없어요.', 3200);
+    if (n) toastOff('고친 마디 ' + n + '개를 파랗게 표시했어요. 되돌리려면 위쪽 「순서대로 복구」를 누르세요.', 3200);
+    else nebTop().then(b => toastOff(b && !b.focus.quiet ? '마디를 ' + (b.kind === 'ins' ? '끼워 넣은' : '지운') + ' 기록이 있어요. 되돌리려면 위쪽 「순서대로 복구」를 누르세요.' : '아직 고친 기록이 없어요.', 3200));
   }
   function neSave(mode, quiet) {   // quiet: 저절로 저장(알림·네모 닫기 없음, 다시 그리기도 안 함)
     try { sugModelRestore(); } catch (e) { /* 무시 */ }
@@ -21060,6 +21112,10 @@ const GPV_BOOST = (() => {
   function workHashBytes(u8) { let a = 0x811c9dc5; const n = u8.length; for (let i = 0; i < n; i++) a = Math.imul(a ^ u8[i], 0x01000193) >>> 0; return n + '.' + a.toString(36); }
   const workB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const s = String(fr.result); res(s.slice(s.indexOf(',') + 1)); }; fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
   function workUnB64(t) { const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function workHist(s) {   // 다른 기기에서도 「순서대로 복구」가 되게 최근 기록을 같이 보낸다 (60KB까지)
+    if (!s || s.length <= 60000) return s || '';
+    try { const a = JSON.parse(s); let n = 0, i = a.length; while (i > 0 && (n += JSON.stringify(a[i - 1]).length + 1) < 59000) i--; return JSON.stringify(a.slice(i)); } catch (e) { return ''; }
+  }
   const workNe = s => String(s || '').replace(/"t":\d+,?/, '');
   const workSig = d => d ? [d.name, JSON.stringify(d.view), d.fsig, workNe(d.ne), d.title == null ? '' : d.title, d.aux ? d.aux.sig + '|' + d.aux.sync : ''].join('\u0001') : '';
   function workView() {
@@ -21146,7 +21202,7 @@ const GPV_BOOST = (() => {
     if (S.score !== owner || f !== S.curFiles?.[0]) return null;
     const tracks = owner.tracks.length, h = neHash(S.fileName + '|' + tracks);
     const g = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-    const st = { name: S.fileName, view:workView(), type: f.type || '', tracks, bars: S.score.masterBars.length, fsig: workHashBytes(bytes), ne: g('gpvne2.' + h) || '', title: g('gpvne2.title.' + h), aux: null };
+    const st = { name: S.fileName, view:workView(), type: f.type || '', tracks, bars: S.score.masterBars.length, fsig: workHashBytes(bytes), ne: g('gpvne2.' + h) || '', title: g('gpvne2.title.' + h), hist: workHist(g('gpvne2.hist.' + h)), aux: null };
     let rec = null; try { rec = await LAST.getKey(auxKey(S.fileName, S.score)); } catch (e) { rec = null; }   // 음원은 기기 저장소의 기록이 기준(마디를 고친 뒤의 싱크까지 들어 있다)
     if (rec && rec.blob && rec.sync && rec.name) st.aux = { name: rec.name, type: rec.type || '', fromVideo: !!rec.fromVideo, size: rec.blob.size, sig: rec.name + '|' + rec.blob.size, sync: JSON.stringify(rec.sync) };
     if (S.score !== owner || f !== S.curFiles?.[0]) return null;
@@ -21337,7 +21393,7 @@ const GPV_BOOST = (() => {
         updates.set('gpvne2.'+hash,d.ne || null);
         updates.set('gpvne2.title.'+hash,d.title ?? null);
         updates.set('gpvne2.draft.'+hash,null);
-        updates.set('gpvne2.hist.'+hash,null);
+        updates.set('gpvne2.hist.'+hash,d.hist || null);
       }
       if (view.part) {
         const link = view.part.link;

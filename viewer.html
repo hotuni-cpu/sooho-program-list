@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 00:55">
+  <meta name="sooho-upgrade" content="2026-12-26 01:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2583,7 +2583,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=f0df3884d5be"></script>
-<script src="drum-score.js?v=36725b629f30"></script>
+<script src="drum-score.js?v=3baca6e46371"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script>
@@ -20373,15 +20373,54 @@ const GPV_BOOST = (() => {
     try { if (S.api && (S.playing || S.api.playerState === AT.synth.PlayerState.Playing)) S.api.pause(); } catch (e) { /* 무시 */ }
   }
   // 같은 공유 판을 다시 선택해도 재생·커서·편집 상태와 현재 싱크를 유지한다.
-  const sharedViews = new WeakMap(), sharedPartSelections = new WeakMap();
+  const sharedViews = new WeakMap();
+  const sharedPartSelections = new WeakMap();
   let openingShared = null;
   function sharedViewKey(it, at=it.at) {
     if(!at)return '';
     const src=it.songSource;
     return JSON.stringify([it.id,at,!!it.allParts,it.partVersions||'',src?.id,src?.at,src?.audioHash]);
   }
+  let sharedChoice=0;
+  async function checkSharedChoice(it){
+    // Check known files together before accepting an open view or local copy.
+    // A slow/offline request must never replace the score after editing starts.
+    const tracks=it.checkTracks;
+    let timer;
+    const fresh=await Promise.race([
+      Promise.all(tracks.map(async row=>{
+        try {
+          const d=await shGet(row.id+'.json',true);
+          if(d?.gp && d.at>=row.at)return {...row,...d,id:row.id,_m:d};
+        } catch(_) {}
+        return row;
+      })),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2200);})
+    ]).finally(()=>clearTimeout(timer));
+    if(!fresh)return it;
+    const songs=shSongs, group=songs.groups(fresh).find(g=>g.tracks.some(x=>x.id===it.id));
+    if(!group)return it;
+    const key=x=>songs.partKey(songs.part(x));
+    const anchor=group.tracks.find(x=>x.id===it.id);
+    const pick=it.allParts && key(anchor)?group.tracks.find(x=>key(x)===key(anchor)):anchor;
+    const audio=group.audio;
+    const partVersions=it.allParts?group.tracks.map(x=>[x.id,x.at]).sort():null;
+    const seen=new Set([key(pick)]);
+    const others=group.tracks.filter(x=>{
+      if(x===pick)return false;
+      const k=key(x);if(k&&seen.has(k))return false;
+      seen.add(k);return true;
+    });
+    return {...it,...pick,partVersions,partSelection:it.allParts&&group.tracks.every(x=>x._m)?{group,anchor:pick,others,missing:0}:null,
+      songSource:audio?{...(audio._m||audio),id:audio.id}:it.songSource};
+  }
   async function sharedOpen(it,lib) {
     if(!it?.id)return false;
+    const choice=++sharedChoice, before=S.curFiles, read=S.readingScore;
+    if(!lib && it.checkTracks?.length && navigator.onLine!==false){
+      it=await checkSharedChoice(it);
+      if(choice!==sharedChoice || before!==S.curFiles || read!==S.readingScore)return false;
+    }
     const key=!lib && sharedViewKey(it);
     if(key){
       if(openingShared?.key===key && openingShared.rev===S.readingScore)return openingShared.task;
@@ -20422,7 +20461,7 @@ const GPV_BOOST = (() => {
       else if (lib) { const saved = await LAST.getKey('lib-meta:' + it.id);
         d = saved && saved.at && saved.at === lib.at ? saved : await shGet(it.id + '.json', true); if (d && d.gp && d.at === lib.at) { gp = lib.gp; libGp = true; } }
       else if (rec && rec.gp && rec.meta && !(it.at>rec.at)) { d = rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; boxRefresh(it, rec); }
-      else d = await shGet(it.id + '.json', true);
+      else d = it._m?.gp && it._m.at===it.at ? it._m : await shGet(it.id + '.json', true);
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
       if (it.songSource && !d.hasAudio) {
         d=shSongs.withAudio(d,it.songSource);
@@ -20557,6 +20596,8 @@ const GPV_BOOST = (() => {
     const part = x => String(x.part || '').trim() || parse(x.gpName).part || parse(x.title).part;
     const hash = x => /^[a-f0-9]{64}$/i.test(x.audioHash || '') ? x.audioHash.toLowerCase() : '';
     const oldest = (a,b) => (a.created || a.at || 0) - (b.created || b.at || 0) || a.id.localeCompare(b.id);
+    const written=x=>x._m?.gpAt || x.gpAt || x.at || 0;
+    const newest=(a,b)=>written(b)-written(a) || (b.at||0)-(a.at||0);
     function groups(rows) {
       const out = [], linked = new Map(), hashes = new Map(), reserved = new Set();
       for (const x of rows) if (x.hasAudio && hash(x)) hashes.set(x.audioId || x.id, hash(x));
@@ -20590,7 +20631,7 @@ const GPV_BOOST = (() => {
         g.tracks.push(x);
       }
       const order=new Map(rows.map((x,i)=>[x.id,i]));
-      for (const g of out) g.tracks.sort((a,b)=>Number(!!b.hasAudio)-Number(!!a.hasAudio) || (b.at||0)-(a.at||0));
+      for (const g of out) g.tracks.sort(newest);
       return out.sort((a,b)=>Math.min(...a.tracks.map(x=>order.get(x.id)))-Math.min(...b.tracks.map(x=>order.get(x.id))));
     }
     function withAudio(x, source) {
@@ -20649,7 +20690,7 @@ const GPV_BOOST = (() => {
       const rank=k=>order.includes(k)?order.indexOf(k):order.length;
       return [...names.keys()].sort((a,b)=>rank(a)-rank(b)).map(k=>names.get(k));
     }
-    return {parse,part,partKey,full,groups,plan,hash,withAudio,partPattern,folderParts};
+    return {parse,part,partKey,full,groups,plan,hash,withAudio,partPattern,folderParts,newest};
   })();
 
   // 올리기 전에는 목록이 잘리거나 음원 확인이 실패하면 쓰지 않는다.
@@ -36708,7 +36749,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   };
   function selectGroupParts(group,anchor,missing) {
     const songs=SH().songs;
-    const versions=group.tracks.filter(r=>r.gp).sort((a,b)=>(b.at||0)-(a.at||0));
+    const versions=group.tracks.filter(r=>r.gp).sort(songs.newest);
     const seen=new Set(), others=[];
     for(const row of versions){
       const key=songs.partKey(songs.part(row));
@@ -36831,7 +36872,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
         const partVersions=allParts?group.tracks.filter(x=>x.gp).map(x=>[x.id,x.at]).sort() : null;
         const partSelection=allParts && group.tracks.every(r=>!r.gp||r._m)
           ? selectGroupParts(group,it,0) : null;
-        SH().open({...it, allParts, partVersions, partSelection, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
+        SH().open({...it, checkTracks:group.tracks.filter(x=>x.gp), allParts, partVersions, partSelection, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
       };
       /* 모든 파트 열기 (2026-12-19 19:28 수호: 「여기 모든파트 열기버튼도 생겨줘」) — 악보가 있는 파트가 둘 이상인 곡에만. 바탕은 내 악기의 악보, 없으면 첫 악보 */
       const scoreParts=new Map();

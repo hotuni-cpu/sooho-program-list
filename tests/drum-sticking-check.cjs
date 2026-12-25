@@ -13,7 +13,7 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
     const D=SoohoDrums,{AT,S}=T,m=D.draft('Test');m.shared=true;
     const bar=Array.from({length:16},(_,k)=>k%2?[]:[42]);
     const ride=Array.from({length:16},(_,k)=>k%4?[]:[51]);
-    m.bars=[bar,ride,ride];m.rideTriangles=[[],[0,4,8,12],[]];m.sticking=[{0:'R',2:'L',6:'R',8:'L'}];
+    m.bars=[bar,ride,ride];m.accents=[[4,12]];m.rideTriangles=[[],[0,4,8,12],[]];m.sticking=[{0:'R',2:'L',6:'R',8:'L'}];
     const bytes=D.toGP(m,AT),sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
     T.loadScore(sc,'Test.gp',false);
   });
@@ -25,6 +25,13 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   assert(data.svg.every((a,i)=>!i||Number(a[1])>Number(data.svg[i-1][1])));
   console.log('PASS drum sticking: GP reload and hidden lyrics');
 
+  const exported=await p.evaluate(()=>{
+    const sc=T.AT.importer.ScoreLoader.loadScoreFromBytes(window.__gpvGpSrc.exp(),T.S.api.settings);
+    const bars=sc.tracks[0].staves[0].bars, beats=bars[0].voices[0].beats;
+    return [beats.filter(b=>b.notes.some(n=>n.accentuated===T.AT.model.AccentuationType.Normal)).map(b=>b.displayStart/240),
+      beats.map(b=>b.lyrics?.[0]||'').join(''),bars[1].voices[0].beats.filter(b=>sc.tracks[0].percussionArticulations[b.notes[0].percussionArticulation].noteHeadDefault===T.AT.model.MusicFontSymbol.NoteheadTriangleUpBlack).length];
+  });
+  assert.deepEqual(exported,[[4,12],'RLRL',4]);
   const kit=await p.evaluate(()=>{
     const t=T.S.score.tracks[0];
     return t.staves[0].bars.map(b=>b.voices[0].beats.map(bt=>{

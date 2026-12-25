@@ -917,6 +917,34 @@ function pendingDrums(score){
 }
 // Read printed drum sticking below the fifth line, never infer missing hands.
 const isSticking=ly=>ly?.length===1&&/^[LR]$/.test(ly[0]);
+// A printed > has two arms meeting at the right; ignore beams and open hats.
+function readAccents({top,gap:g,w,h,grey},groups){
+  const found=new Set();
+  if(g<6)return found;
+  for(const p of groups){
+    const left=Math.max(0,Math.round(p.x-.88*g)),right=Math.min(w,Math.round(p.x+.88*g));
+    const y0=Math.max(0,Math.floor(top-7*g)),y1=Math.min(h,Math.floor(top-1.7*g));
+    const rows=new Uint16Array(h);
+    for(let y=y0;y<y1;y++)for(let x=left;x<right;x++)if(grey[y*w+x]<150)rows[y]++;
+    for(const [t,b] of runs(rows,1)){
+      const height=b-t+1;
+      if(height<.52*g||height>1.36*g)continue;
+      let l=right,r=left;
+      for(let y=t;y<=b;y++)for(let x=left;x<right;x++)if(grey[y*w+x]<150){l=Math.min(l,x);r=Math.max(r,x);}
+      const width=r-l+1;
+      if(width<.7*g||width>1.65*g||width/height<.96||Math.abs((l+r)/2-p.x)>.36*g)continue;
+      let good=0,mid=0;
+      for(let x=l;x<=r;x++){
+        const u=(x-l)/(width-1);
+        let lo=b+1,hi=t-1;
+        for(let y=t;y<=b;y++)if(grey[y*w+x]<150){lo=Math.min(lo,y);hi=Math.max(hi,y);if(u<.38&&Math.abs(y-(t+b)/2)<.1*height)mid++;}
+        if(hi>=lo&&Math.abs((hi+lo-t-b)/2)<.16*height&&Math.abs((hi-lo+1)/height-(1-.78*u))<.25)good++;
+      }
+      if(!mid&&good>=.72*width)found.add(p);
+    }
+  }
+  return found;
+}
 function readSticking({top,gap:g,left,right,w,h,grey},groups){
   const labels=new Map(), base=top+4*g;
   const y0=Math.ceil(base+.14*g),y1=Math.min(h,Math.round(base+2.15*g));
@@ -998,6 +1026,7 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
     m.starts.push([m.bars.length,time]);
   for(const [ri,{bars,groups,g,box}] of rows.entries()){
+    const accents=checking?null:readAccents(staves[ri],groups);
     const sticking=checking?null:readSticking(staves[ri],groups);
     const sets=bars.slice(1).map((r,i)=>groups.filter(p=>p.x>=bars[i]&&p.x<r));
     const step=median(sets.filter(a=>a.length===8).flatMap(a=>a.slice(1).map((p,i)=>p.x-a[i].x)));
@@ -1105,6 +1134,7 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
           if(ink>=(crash?58:72)&&(!p.ghost||a[0]!==p||p.x-bars[i]<(bars[i+1]-bars[i])*.48))
             ((m.rolls??=[])[m.bars.length]??=[]).push(pos);
         }
+        if(accents?.has(p))((m.accents??=[])[m.bars.length]??=[]).push(pos);
         if(sticking?.get(p))((m.sticking??=[])[m.bars.length]??={})[pos]=sticking.get(p);
         if(p.triangle&&p.ids.includes(51))((m.rideTriangles??=[])[m.bars.length]??=[]).push(pos);
         if(p.close)((m.closeCrash??=[])[m.bars.length]??=[]).push(pos);
@@ -1472,7 +1502,20 @@ function drumCross(heads,a,beat){
       return r.calculateBeamY(h,r.getBeatX(beat,3))-gap*.95;
     return Math.min(heads.getHighestNoteY(0),r.getScoreY(-7))-gap;
   };
-  if((open||close) && heads.minStepsNote)
+  const accent=heads.belowBeatEffects?.get('Accent')||heads.aboveBeatEffects?.get('Accent');
+  if(accent){
+    // Position the drum accent above the beam, clear of hand labels and open-hat marks.
+    accent.paint=function(cx,cy,canvas){
+      const y=cy-heads.y+ringY()-((open||close)?1.2:0)*gap;
+      const color=canvas.color,lw=canvas.lineWidth;
+      try{
+        canvas.color=a.model.Color.fromJson('#000000');canvas.lineWidth=.18*gap;
+        canvas.beginPath();canvas.moveTo(cx-.55*gap,y-.38*gap);canvas.lineTo(cx+.55*gap,y);
+        canvas.lineTo(cx-.55*gap,y+.38*gap);canvas.stroke();
+      }finally{canvas.color=color;canvas.lineWidth=lw;}
+    };
+  }
+  if((open||close||accent) && heads.minStepsNote)
     r.registerBeatEffectOverflows(Math.min(heads.getHighestNoteY(0),r.getScoreY(-9))-gap*1.7,heads.minStepsNote.glyph.y);
   heads.paint=function(cx,cy,canvas){
     const symbol=canvas.fillMusicFontSymbol,own=Object.hasOwn(canvas,'fillMusicFontSymbol');
@@ -1661,6 +1704,7 @@ function toGP(m,a){
       if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');
       const n=new a.model.Note();
       n.percussionArticulation=id===51&&m.rideTriangles?.[i]?.includes(bt.displayStart/240)?triangleIndex:index.get(id);
+      if(vi===0 && !bt.notes.length && m.accents?.[i]?.includes(bt.displayStart/240))n.accentuated=a.model.AccentuationType.Normal;
       if(m.shared&&m.rolls?.[i]?.includes(bt.displayStart/240)){
         bt.tremoloPicking=new a.model.TremoloPickingEffect();bt.tremoloPicking.marks=1;
       }
@@ -1864,7 +1908,7 @@ function remember(mem,bars,approved,remove){
 // Only the score crops and numeric slots go to the local subscription companion.
 // 승인 대상은 악보 원본과 실제 GP를 다시 연 뒤의 내용이다. 교정하거나 재인식하면 승인을 무효화한다.
 function proofKey(m){
-  return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.sticking,m.rideTriangles,m.shared,m.bpm]);
+  return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.accents,m.sticking,m.rideTriangles,m.shared,m.bpm]);
 }
 // only: [첫 마디, 끝 마디] 만 필요할 때. 앞뒤 한 마디까지만 그려 저사양 기기에서도 빠르다.
 async function renderProof(m,a,bytes,only=null){
@@ -1945,7 +1989,7 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
       // 한 번 통과한 마디는 targets에 포함하지 않는다. AI의 제안은 픽셀 재판독 없이 쓰지 않는다.
       if(feedback.changes.has(i)&&!equalBar(feedback.proposed[i],trial.bars[j]))continue;
       m.bars[i]=cloneBar(trial.bars[j]);m.audit[i]=a;if(m.raw)m.raw[i]=rawTrial[j];
-      for(const key of ['grace','ghost','closeCrash','rolls','sticking','rideTriangles','rests'])(m[key]??=[])[i]=trial[key]?.[j];
+      for(const key of ['grace','ghost','closeCrash','rolls','accents','sticking','rideTriangles','rests'])(m[key]??=[])[i]=trial[key]?.[j];
       updated++;
     }
   }

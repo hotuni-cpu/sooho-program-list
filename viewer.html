@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 14:43">
+  <meta name="sooho-upgrade" content="2026-12-25 14:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -23380,7 +23380,7 @@ const GPV_BOOST = (() => {
         note(3+k);take(F.fit(way));
         await new Promise(r=>setTimeout(r,0));if(!alive())return;
       }
-      let ai='',hear=null;
+      let ai='',hear=null,deaf='';
       if(long){
         try{
           const status=await astraSyncPost('status',{},'connect',40000,stop.signal);
@@ -23412,7 +23412,8 @@ const GPV_BOOST = (() => {
             }
             undone+=back;if(!back)break;
           }
-          if(!hear)ai=SoohoAstra.name(status.model)+' · '+(status.listen?'나눈 드럼 음원이나 드럼 악보가 없어 숫자로만 검사':'소리를 듣지 못하는 연결이라 숫자로만 검사')+(asked?' '+asked+'번 검토'+(undone?' · '+undone+'곳은 원래대로':''):' · 물어볼 마디 없음');
+          if(!hear)deaf=status.listen?'나눈 드럼 음원이나 드럼 악보가 없어요.':status.listen==null?'예전 PC 도우미가 켜져 있어요. AI helper 폴더의 start-astra.cmd 를 실행해 주세요.':SoohoAstra.name(status.model)==='아스트라 6.3'?'이 PC의 Codex가 아직 소리를 못 받아요. Codex 앱을 업데이트해 주세요.':'클로드는 소리를 듣지 못해요. AI를 아스트라로 고르세요.';
+          if(!hear)ai=SoohoAstra.name(status.model)+' 숫자로만 검사'+(asked?' '+asked+'번 검토'+(undone?' · '+undone+'곳은 원래대로':''):' · 물어볼 마디 없음');
         }catch(e){
           if(!alive())return;
           ai=/답 형식/.test(e?.message)?'구독 AI의 답을 쓰지 못함 · 기기 안 AI로 검사':'구독 AI에는 연결하지 못함 · 기기 안 AI로 검사';console.warn('AI 첫 박 검토',e);
@@ -23442,12 +23443,12 @@ const GPV_BOOST = (() => {
         if(!alive())return;
         ai=SoohoAstra.name(hear.model)+' '+(R?R.word:'녹음을 만들지 못해 듣지 못함');
         if(R&&R.y!==best.y){best={y:R.y,q:F.rate(R.y)||best.q};const r=tightRate(tightHits(J,w,R.y));if(r)hits=tightWord({was:tightRate(tightHits(J,w,base,.06))||r,now:r},'');}
-      }catch(e){if(!alive())return;ai='AI가 소리를 듣지 못함 · 기기 안에서 맞춘 결과만 씀';console.warn('AI 듣기',e);}
+      }catch(e){if(!alive())return;deaf='소리를 넘기거나 답을 받는 데 실패했어요.';ai='기기 안에서 맞춘 결과만 씀';console.warn('AI 듣기',e);}
       const P1=J.points(best.y),moves=P1.slice(0,-1).map((v,j)=>Math.abs(v-F.P0[j])).filter(v=>v>=.002);
       changed=best.y!==base;
       const tail=hits+(ai?' · '+ai:'')+(best.q.bad.length?' · 들어 볼 마디 '+best.q.bad.slice(0,long?12:6).join(', '):'');
-      const message=changed?'첫 박 맞은 마디 '+q0.good+' → '+best.q.good+' / '+best.q.all+' · '+moves.length+'마디 조정'+(moves.length?' · 최대 '+Math.max(...moves).toFixed(2)+'초':'')+' · 모든 파트'+tail:
-        '지금보다 더 맞출 곳을 찾지 못해 그대로 두었어요 · '+q0.good+' / '+q0.all+'마디'+tail;
+      const message=(deaf?'⚠ AI가 녹음을 듣지 못했어요 · '+deaf+' · ':'')+(changed?'첫 박 맞은 마디 '+q0.good+' → '+best.q.good+' / '+best.q.all+' · '+moves.length+'마디 조정'+(moves.length?' · 최대 '+Math.max(...moves).toFixed(2)+'초':'')+' · 모든 파트'+tail:
+        '지금보다 더 맞출 곳을 찾지 못해 그대로 두었어요 · '+q0.good+' / '+q0.all+'마디'+tail);
       if(changed){
         const y={...best.y,db:D?1:base.db,refined:1,meas:1,meas2:1};
         y.bpm=Math.round((base.bpm||T.bpm)*(F.P0[J.n]-F.P0[0])/(y.pts[J.n]-y.pts[0])*100)/100;

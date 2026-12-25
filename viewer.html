@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 14:48">
+  <meta name="sooho-upgrade" content="2026-12-25 15:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -87,9 +87,26 @@ window.GPV_PHONE = (() => {
     const load = () => { if (at) return at; try { at = JSON.parse(g1.call(LS, IDX) || '{}') || {}; } catch (e) { at = {}; } return at; };
     const flush = () => { dirty = 0; try { s1.call(LS, IDX, JSON.stringify(at)); } catch (e) { /* 꽉 차면 다음에 */ } };
     const touch = k => { const a = load(), d = day(); if (a[k] === d) return; a[k] = d; if (!dirty) dirty = setTimeout(flush, 3000); };
-    SP.getItem = function (k) { const v = g1.call(this, k); if (this === LS && v != null && isC(k)) touch(k); return v; };
-    SP.setItem = function (k, v) { const r = s1.call(this, k, v); if (this === LS && isC(k)) touch(k); return r; };
-    SP.removeItem = function (k) { if (this === LS && isC(k)) { const a = load(); if (k in a) { delete a[k]; if (!dirty) dirty = setTimeout(flush, 3000); } } return r1.call(this, k); };
+    /* 싱크 완료·직전 싱크 기록은 큰 저장 칸(IndexedDB gpv-big)에 둔다 (2026-12-25 15:00 수호: 「완료 기록을 저장하지 못했어요. 기기 저장 공간을 확인하세요.」).
+       읽고 쓰는 곳은 전과 똑같이 localStorage 로 부른다. 작은 칸(5MB)에 있던 것은 큰 칸에 다 적힌 것을 확인한 뒤에만 옮긴다. 큰 칸을 못 쓰는 브라우저는 예전 그대로 */
+    const BIG = ['gpv.syncDone.v2.', 'gpv.syncPrev.'], isB = k => typeof k === 'string' && BIG.some(p => k.indexOf(p) === 0), mem = new Map(); let bigOff = !window.indexedDB, bigDB = null;
+    const big = () => bigDB || (bigDB = new Promise((ok, no) => { const q = indexedDB.open('gpv-big', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }));
+    const bigDo = f => big().then(db => new Promise((ok, no) => { const t = db.transaction('kv', 'readwrite'); f(t.objectStore('kv')); t.oncomplete = () => ok(true); t.onerror = t.onabort = () => no(t.error); }));
+    if (!bigOff) big().then(db => new Promise((ok, no) => { const q = db.transaction('kv').objectStore('kv').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return ok(); if (!mem.has(c.key)) mem.set(c.key, c.value); c.continue(); }; q.onerror = () => no(q.error); })).then(async () => {
+      const old = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (isB(k)) old.push([k, g1.call(LS, k)]); }
+      if (!old.length) return;
+      const put = old.filter(([k]) => !mem.has(k)); await bigDo(o => put.forEach(([k, v]) => o.put(v, k)));
+      old.forEach(([k, v]) => { if (!mem.has(k)) mem.set(k, v); r1.call(LS, k); });
+    }).catch(e => { bigOff = true; mem.forEach((v, k) => { if (v != null) try { s1.call(LS, k, v); } catch (x) { /* 무시 */ } }); mem.clear(); console.warn('큰 저장 칸', e); });
+    /* 작은 칸이 꽉 차면 다시 만들 수 있는 값(위 CACHE)만 오래된 것부터 지우고 한 번 더 쓴다 */
+    const room = (k, v) => { const a = load(), L = []; let need = Math.max(262144, String(v).length * 2); for (let i = 0; i < LS.length; i++) { const q = LS.key(i); if (q !== k && isC(q)) L.push([q, a[q] || 0]); }
+      L.sort((x, y) => x[1] - y[1]); for (const [q] of L) { if (need <= 0) break; need -= (g1.call(LS, q) || '').length; r1.call(LS, q); delete a[q]; } };
+    SP.getItem = function (k) { if (this === LS && isB(k) && mem.has(k)) return mem.get(k); const v = g1.call(this, k); if (this === LS && v != null && isC(k)) touch(k); return v; };
+    SP.setItem = function (k, v) {
+      if (this === LS && !bigOff && isB(k)) { v = String(v); mem.set(k, v); bigDo(o => o.put(v, k)).then(() => { if (g1.call(LS, k) != null) r1.call(LS, k); }, () => { try { s1.call(LS, k, v); } catch (e) { console.warn('저장 못 함', k); } }); return; }
+      let r; try { r = s1.call(this, k, v); } catch (e) { if (this !== LS || !/quota/i.test(e.name)) throw e; room(k, v); r = s1.call(this, k, v); }
+      if (this === LS && isC(k)) touch(k); return r; };
+    SP.removeItem = function (k) { if (this === LS && !bigOff && isB(k)) { mem.set(k, null); bigDo(o => o.delete(k)).catch(() => {}); } if (this === LS && isC(k)) { const a = load(); if (k in a) { delete a[k]; if (!dirty) dirty = setTimeout(flush, 3000); } } return r1.call(this, k); };
     const sweep = () => {
       try {
         if (g1.call(LS, 'gpv.lsSweep') === String(day())) return;
@@ -23900,7 +23917,7 @@ const GPV_BOOST = (() => {
     const id=await reviewAudioId(audio);
     if(score!==S.score||audio!==AUX.bytes||y!==AUX.sync||stamp!==completedSignature(y,-1)||AUX.busy)return;
     const next={...y,ok:Date.now(),keep:true};next.okSig=syncSigOf(next);
-    try{storeCompletion(next,-1,id);}catch(e){toast('완료 기록을 저장하지 못했어요. 기기 저장 공간을 확인하세요.');return;}
+    try{storeCompletion(next,-1,id);}catch(e){console.warn('완료 기록',e);toast('완료 기록을 저장하지 못했어요 · '+(e?.name||'')+' '+String(e?.message||'').slice(0,80));return;}
     AUX.sync=next;return saveCommonCompletion();
   }
   /* 직전 싱크 (2026-12-23 수호: 「씽크되돌리기도 2개로 만들어 그냥 직전씽크로 되돌리기와 직전 완료된씽크로 되돌리기 따로 버튼 만들어줘''」).

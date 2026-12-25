@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 15:03">
+  <meta name="sooho-upgrade" content="2026-12-25 15:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6636,7 +6636,7 @@ const GPV_BOOST = (() => {
     fontGateThen(() => {
       if (tok !== S.loadTok) return;
       try { S.api.renderScore(score, viewIdx(score)); } finally { S.renderingSong = false; }
-      S.loadChords?.();
+      S.loadChords?.(); if (Object.entries(S.personalMix?.tracks || {}).some(([k, v]) => k.startsWith('solo:') && v?.mute === false)) S.readSolo?.();   // 이 곡에서 켜 둔 다른 파트
     });
   }
   /* 처음 그릴 때는 웹 글꼴(숫자·가사 굵기용 Roboto·Noto, 고른 가사·코드 글꼴)을 잠깐(최대 2.5초) 기다렸다가 한 번에 그린다 (2026-12-02).
@@ -24446,7 +24446,7 @@ const GPV_BOOST = (() => {
     return !!p && !p.guitar?.some(v=>v>0);
   }
   function stemInstHtml(n, name) {
-    const q = stemInstState(n); if (!q.all.length) return '<span class="si none"><span class="t0">' + (!allPartsOn() && stemInSong(n) ? '모든 파트에서 조절' : '악보에 없음') + '</span></span>';
+    const q = stemInstState(n); if (!q.all.length) return '<span class="si none"><span class="t0">' + (!allPartsOn() && stemInSong(n) ? S.soloBad ? '악보를 못 받음' : '악보 여는 중' : '악보에 없음') + '</span></span>';
     return '<span class="si"><input type="range" min="0" max="200" step="20" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + volNo(q.v) + '</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 음소거" aria-pressed="' + q.off + '"' + (q.off ? ' class="on"' : '') + '>' + (q.off ? '켜기' : '끄기') + '</button></span>';
   }
   function stemInstSync() {
@@ -24497,7 +24497,7 @@ const GPV_BOOST = (() => {
     bassMuteSync();
     const box = document.getElementById('auxStem'); if (!box) return;
     const E = STEM(); if (!E || !AUX.name) { box.hidden = true; return; }
-    box.hidden = false;
+    box.hidden = false; S.readSolo?.();
     const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     let h = '';
     if (AUX.sep) h = '<div class="r"><span class="nm">🎚 악기별로 나누는 중</span><button type="button" data-a="sepstop">⏹ 멈춤</button></div>';
@@ -28087,29 +28087,38 @@ const GPV_BOOST = (() => {
   function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') + guestsOn().map(g => '|' + g.ver).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
   /* 모든 파트로 펼친 다른 파일의 파트(통기타·드럼…)의 악기 소리 (2026-12-19 21:07 수호: 「왜 다른 파트가 악보에 없다고 나오지?」).
      S.score 는 처음 연 파일 하나라 이 파트들은 화면에만 있었다. 악보·저장·공유는 그대로 두고 소리 상태만 따로 둔다. 처음에는 꺼짐 — 듣던 소리가 저절로 달라지지 않게 */
+  /* 한 악기만 볼 때도 같은 곡의 다른 파트 소리를 켤 수 있다 (2026-12-25 15:02 수호: 「왜 다은악기가 다 안나오는거지? 드럼하면 드럼만나오고 악기가 다 안나와''」).
+     고른 악기만 저절로 연주되는 것(12-16 10:02)은 그대로: 다른 파트는 꺼져 있고, 켠 것은 모든 파트 보기와 따로 그 곡에만 기억한다(solo:). 화면의 악보는 바꾸지 않는다 */
+  const hasSheet = s => !!s && s.owner === S.score && !s.lyricOnly && !!s.group;
+  function soundSheet() {
+    if (!S.score || NE.on || S.mode === 'doc') return null;
+    if (allPartsOn()) return partSheet(S.score) && !S.partSheet.lyricOnly ? S.partSheet : null;
+    if (!hasSheet(S.soloSheet)) S.soloSheet = hasSheet(S.partSheet) ? S.partSheet : null;
+    return S.soloSheet;
+  }
   function guestParts() {
-    const view = allPartsOn() && partSheet(S.score);
-    if (!view || S.partSheet.lyricOnly) return [];
-    if (S.guests?.sheet !== S.partSheet) {
-      const src = S.partSheet.sourceTracks, list = [];
+    const from = soundSheet(), view = from?.score, solo = !allPartsOn();
+    if (!view) return [];
+    if (S.guests?.sheet !== from || S.guests.solo !== solo) {
+      const src = from.sourceTracks, list = [];
       view.tracks.forEach((t, i) => {
         if (src[i] != null || !hasPartNotes(t)) return;
-        const part = PART_ORDER.find(k => PART_KIND[k] === partRank(t)), row = S.partSheet.extra.get(part);
+        const part = PART_ORDER.find(k => PART_KIND[k] === partRank(t)), row = from.extra.get(part);
         if (!part || !row) return;
-        const id = 'part:' + part, saved = mixAllGet(id + '#0', S.personalMix?.tracks?.[id]);
+        const id = (solo ? 'solo:' : 'part:') + part, kept = S.personalMix?.tracks?.[id], saved = solo ? kept : mixAllGet(id + '#0', kept);
         const st = {t, part, id, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
           override:null, origProgram:t.playbackInfo.program, origBank:t.playbackInfo.bank, eq:[0,0,0,0,0,0,0,0,0], fx:{delay:0,reverb:0,drive:0,dist:0,comp:0}};
         toneDefaults(st); list.push(st);
       });
-      S.guests = {sheet:S.partSheet, list};
+      S.guests = {sheet:from, solo, list};
     }
-    return S.guests.list.filter(g => !omittedParts.has(mixKey(g.t)));
+    return solo ? S.guests.list : S.guests.list.filter(g => !omittedParts.has(mixKey(g.t)));
   }
   const guestVol = g => g.mute || anySolo() ? 0 : g.volume * instGain(g, g.t);
   const guestsOn = () => guestParts().filter(g => guestVol(g) > 0);
   function rememberGuest(g) {
     if (!S.mixKey || !S.personalMix) return;
-    mixAllPut(g.id + '#0', g);
+    if (!g.id.startsWith('solo:')) mixAllPut(g.id + '#0', g);
     S.personalMix.tracks[g.id] = {volume:g.volume, mute:!!g.mute}; savePersonalMix();
   }
   function effectiveVolume(i) {
@@ -29217,7 +29226,7 @@ const GPV_BOOST = (() => {
     const aLen = (() => { try { const d = stpAe() && stpAe().duration; return isFinite(d) && d > 0 ? Math.round(d / SPEED_CAL * SR) : 0; } catch (e) { return 0; } })();   // 음원을 디코딩하지 않고 길이만
     let n0 = aLen; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n0 = Math.max(n0, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
     let synFull = ''; const rb0 = await realBass();   // 베이스 소리를 읽는 빠르기에 따라 열쇠가 달라지지 않게 (만들 때도 늘 이것을 기다려 씀)
-    const guests = guestsOn(), sheet = partSheet(S.score);
+    const guests = guestsOn(), sheet = soundSheet()?.score;
     const addGuests = async (L, R) => !guests.length || renderGuests(guests, sheet, model, model.points.length || SPEED_CAL !== 1 ? Core.buildExportTempoPlan(es, model, tmap) : null, L, R, alive);
     const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
       const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
@@ -35229,6 +35238,38 @@ const GPV_BOOST = (() => {
         LAST.putKey(name,{ver,n:owner.masterBars.length,rows:out});
         if(JSON.stringify(out)!==JSON.stringify(had?.rows||[]))await put(out);
       }catch(e){console.warn('다른 파트의 코드',e);}
+    };
+    /* 한 악기만 볼 때 다른 파트의 악보를 소리용으로만 연다: 음원 연결 창을 열었거나 전에 켜 둔 파트가 있을 때만. 기기에 있는 같은 판은 다시 받지 않는다 */
+    let soloJob=null;
+    S.readSolo=async function(){
+      const owner=S.score,file=S.fileName;
+      const ok=()=>S.score===owner&&S.fileName===file&&S.mode!=='doc'&&!allPartsOn();
+      if(!owner||S.isSample||!ok()||NE.on||soundSheet()||soloJob?.owner===owner||S.soloBad?.owner===owner&&performance.now()-S.soloBad.t<15000)return;
+      const link=(S.shItem?.fileName===file&&S.shItem)||S.partResumeLink||shMineAll()[songKey(shGpName())];
+      if(!link?.id)return;
+      const job=soloJob={owner};let bad=0;
+      try{
+        for(let i=0;i<100&&ok()&&!window.__gpvShared?.canReadParts?.();i++)await new Promise(r=>setTimeout(r,200));
+        const group=await window.__gpvShared.partGroup(link,file,owner.title),parts=[];if(!ok())return;
+        for(const row of group?.others||[]){
+          for(let i=0;i<2400&&ok()&&(S.playing||ENS.on);i++)await new Promise(r=>setTimeout(r,250));   // 연주 중에는 읽지 않는다(저사양)
+          if(!ok()||S.playing||ENS.on)return;
+          try{
+            const {bytes,kept,rec0}=await partBytes(row),score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
+            if(row.at&&rec0?.at!==row.at&&!kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});
+            if(score.tracks.length&&score.masterBars.length)parts.push({row,score});
+          }catch(e){bad++;console.warn('다른 파트 소리',e);}
+          await new Promise(r=>setTimeout(r,0));
+        }
+        if(!ok()||NE.on)return;
+        const sheet=parts.length?sharedSheet(owner,group,parts):null;
+        if(sheet){sheet.group=group.group||sheet.group||true;S.soloSheet=sheet;}
+        S.soloBad=sheet&&!bad?null:{owner,t:performance.now()};
+        if(group?.group)songPartsSave(file,group.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
+        if(AUX.pad&&!AUX.pad.hidden)stemPanel();
+        viewSoundSync();
+      }catch(e){if(ok()){S.soloBad={owner,t:performance.now()};if(AUX.pad&&!AUX.pad.hidden)stemPanel();}console.warn('다른 파트 소리',e);}
+      finally{if(soloJob===job)soloJob=null;}
     };
     S.cancelPartRead=()=>{partJob=null;partFiles.clear();S.partSheet=null;gaugeEnd('partRead');window.__gpvMyInstLabel?.();};
     S.readParts=async function(pressed){   // pressed: 사람이 「모든 파트」를 누름 → 받은 파트도 재생 중에 바로 펼친다

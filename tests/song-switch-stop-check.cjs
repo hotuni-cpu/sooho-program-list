@@ -22,7 +22,7 @@ const fns=[
  ciCancel:()=>calls.push('count.cancel'),cancelPlayWait:()=>calls.push('wait.cancel'),cancelReturnToStart:()=>calls.push('return.cancel'),
  metCancelCount:()=>{c.MET.counting=false;calls.push('met.cancel');},silentStop:()=>{c.CLK.silent=false;calls.push('silent.stop');},
  flPause:()=>{calls.push('doc.pause');c.FL.playing=false;}, 
- S_dummy:null, allPartsOn:()=>false,mediaBlocked:()=>false,performance:{now:()=>0},
+ S_dummy:null, syncDrafting:()=>false,allPartsOn:()=>false,mediaBlocked:()=>false,performance:{now:()=>0},
  loadSharedItem:async()=>{c.songSelectionHold();calls.push('shared.fetch');return true;},
  L:{busy:false},busy:()=>{},fetchItem:()=>{calls.push('library.fetch');return new Promise(r=>{pendingFetch=r;});},close:()=>{},window:{},openFiles:()=>calls.push('openFiles'),col:()=>({doc:()=>({update:async()=>{}})}),say:()=>{},console};
  S.stopRecListen=()=>calls.push('rec.stop');

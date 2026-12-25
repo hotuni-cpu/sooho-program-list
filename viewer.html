@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 15:07">
+  <meta name="sooho-upgrade" content="2026-12-25 15:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1967,7 +1967,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <p class="section-label">트랙과 악기</p>
         <button type="button" id="restoreParts" hidden>뺀 악기 모두 복원</button>
         <div class="tracks" id="trackList"></div>
-        <p class="hint">트랙을 누르지 않아도 모든 트랙이 함께 연주됩니다. 악보에는 위쪽 ‘트랙’에서 고른 한 트랙만 표시돼요.</p>
+        <p class="hint">다른 파트는 처음에 꺼져 있어요. M을 누르면 켜져 함께 연주돼요. 악보에는 고른 파트만 표시돼요.</p>
       </section>
 
       <details class="vgrp" id="grpBt"><summary>🎧 블루투스 싱크 조절</summary>
@@ -29578,6 +29578,26 @@ const GPV_BOOST = (() => {
       row.appendChild(pane);
       el.trackList.appendChild(row);
     });
+    /* 같은 곡의 다른 파트도 여기에 (2026-12-25 15:08 수호: 「여기는 왜 다 안나오지?」). 음원 연결 창의 「악보 악기」와 같은 값: 한쪽에서 켜면 다른 쪽도 켜진다. 처음에는 꺼짐(M) */
+    guestParts().forEach((g, k) => {
+      const row = document.createElement('div'); row.className = 'track'; row.dataset.part = g.part;
+      const head = document.createElement('div'); head.className = 'track-head';
+      const name = document.createElement('div'); name.className = 'track-name'; name.textContent = (S.score.tracks.length + k + 1) + '. ' + g.part;
+      const ms = document.createElement('div'); ms.className = 'ms';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip chip-mute'; b.textContent = 'M'; b.title = '음소거';
+      b.setAttribute('aria-label', g.part + ' 음소거'); b.setAttribute('aria-pressed', String(!!g.mute));
+      const change = () => { b.setAttribute('aria-pressed', String(!!g.mute)); stemInstChanged({ ix: [], gs: [g] }, !g.mute); };
+      b.addEventListener('click', () => { g.mute = !g.mute; if (!g.mute && !(g.volume > 0)) g.volume = 1; change(); });
+      ms.appendChild(b); head.append(name, ms);
+      const body = document.createElement('div'); body.className = 'track-body';
+      const text = document.createElement('span'); text.className = 'hint'; text.style.cssText = 'flex:1;margin:0'; text.textContent = '악보 악기 소리';
+      const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(g.volume * 100)); vol.setAttribute('aria-label', g.part + ' 볼륨');
+      vol.addEventListener('input', () => { g.volume = Number(vol.value) / 100; rememberGuest(g); });
+      vol.addEventListener('change', () => { if (g.mute) stemInstSync(); else change(); });
+      body.append(text, vol); row.append(head, body); el.trackList.appendChild(row);
+    });
+    if (el.trackList.offsetParent) S.readSolo?.();
+    if (!S.soloWatch && window.IntersectionObserver) { S.soloWatch = new IntersectionObserver(x => { if (x.some(e => e.isIntersecting)) S.readSolo?.(); }); S.soloWatch.observe(el.trackList); }   // 이 창이 보일 때만 다른 파트를 읽는다
     updateSoundBadge();
   }
 
@@ -35267,7 +35287,7 @@ const GPV_BOOST = (() => {
         S.soloBad=sheet&&!bad?null:{owner,t:performance.now()};
         if(group?.group)songPartsSave(file,group.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
         if(AUX.pad&&!AUX.pad.hidden)stemPanel();
-        viewSoundSync();
+        viewSoundSync();renderMixerSoon();
       }catch(e){if(ok()){S.soloBad={owner,t:performance.now()};if(AUX.pad&&!AUX.pad.hidden)stemPanel();}console.warn('다른 파트 소리',e);}
       finally{if(soloJob===job)soloJob=null;}
     };

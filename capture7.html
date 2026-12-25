@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-25 22:58">
+<meta name="sooho-upgrade" content="2026-12-26 00:37">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -1921,19 +1921,12 @@ for(const id of ['repeatRanges','playedOrder'])$(id).addEventListener('input',()
 });
 function staffGapA4(){return (+$('staffSize').value||6)*1654/210/4;}
 function layout(o){
-  var PW = 1654, PH = 2339, MX = 96, MY = 100, usable = PW - 2 * MX;
+  // 2026-12-26 수호: 「좌우 여백을 없애고 크게 그려줘」 — 줄마다 종이 폭을 꽉 채운다(인쇄 때 끝이 잘리지 않게 3mm만 남김).
+  var PW = 1654, PH = 2339, MX = 24, MY = 100, usable = PW - 2 * MX;
   var act = o.list || S.lines || [], imgs = act.map(function(s, i){ return finishSystem(s, i, o); });
   var ws = imgs.map(function(c){ return c.width; }).sort(function(a, b){ return a - b; }), refW = ws[ws.length >> 1] || 1, k = usable / refW;
-  // 캡처 그대로 쓰거나 줄 길이를 맞추지 않을 때에도 오선의 인쇄 크기를 제한한다.
   const rows=o.preview==='pdf'?[]:o.playPlan?.rows?.length===act.length ? o.playPlan.rows :
     act.map(l=>Cap7.repeatRow(canvasToFrame(l.rsrc||l.src)));
-  const gaps=rows.map((r,i)=>r?.staves?.[0]?.n===5 ? r.gap*imgs[i].width/r.w : 0)
-    .filter(Boolean).sort((a,b)=>a-b);
-  if(gaps.length){
-    k=Math.min(k,staffGapA4()/gaps[gaps.length>>1]);
-    usable=Math.round(refW*k);
-    MX=Math.round((PW-usable)/2);
-  }
   var gs = act.map(function(s){ return s.g; }).filter(Boolean).sort(function(a, b){ return a - b; }), g = (gs[gs.length >> 1] || 12) * k;
   if(o.playPlan && !o.playPlan.unknown)imgs=playImages(imgs,o.playPlan);
   else if(o.preview==='only'||o.playPlan?.unknown){

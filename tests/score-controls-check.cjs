@@ -14,14 +14,14 @@ function target(){
 const nodes={},$=k=>nodes[k]??=target(),prefs=new Map(),fonts=new Map(),AUX={},audio=[],LYFIT={at:14},mq=target();
 const settings={display:{resources:{elementFonts:fonts,engravingSettings:{fillFromSmufl(_,n){this.musicFontSize=n;this.tabLineSpacing=10}}}}};
 let renders=0;
-const S={playing:true,scale:1,score:{},api:{settings,updateSettings(){},render(){if(!S.playing||S.forceRender)renders++}}};
+const S={playing:true,scale:1,userScale:1,score:{},api:{settings,updateSettings(){},render(){if(!S.playing||S.forceRender)renders++}}};
 const ctx=vm.createContext({S,el:{clip:target()},$,console,LYFIT,VIEW_SYNC:[],WF:{},AUX,auxPanel:()=>audio.push('panel'),
   localStorage:{getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,String(v))},
   document:{documentElement:target()},window:{GPV_PHONE:{type:'mobile'}},matchMedia:()=>mq,
   AT:{NotationElement:{EffectLyrics:'ly'},model:{Font:{fromJson:x=>x}},EngravingSettings:{}},
   pref:(_,__,d)=>d,wBold:()=>false,lyW:()=>5,lyFam:()=>'',lyricFont:()=>'',stemApply(){},tieFindProto(){},chordFontApply(){},
   clearTimeout(){},setTimeout:f=>f()});
-vm.runInContext(['viewNow','solfaScaleRaw','solfaScale','bigK','headScale','solfaK','lyEff','lySlot','lyZoomK','lyDrawK','lyScale'].map(n=>line('  function '+n+'(')).join('')+
+vm.runInContext(['viewNow','solfaScaleRaw','solfaScale','headScale','solfaK','lyEff','lySlot','lyZoomK','lyDrawK','lyScale'].map(n=>line('  function '+n+'(')).join('')+
  ['LY_BASE','LY_AUTO_MIN','lenPref','numPref','chordSize','chordWidth','tabGap','tabSize','tabW','beatKeep','stemGap','stemNone'].map(n=>line('  const '+n+' =')).join('')+
  take('  function noteSizeRaw()', '  function setScale(scale)')+
  take("    $('rngSolfa').value = String","    el.rngZoom.addEventListener('input'")+
@@ -36,10 +36,10 @@ const pixels=fn=>+(parseFloat(fonts.get('ly'))*ctx[fn]()).toFixed(2);
 check('Lyric',80,'change');assert.equal(pixels('lyDrawK'),19.2);assert.equal(LYFIT.at,0);
 check('Lyric',140,'change');assert.equal(pixels('lyDrawK'),33.6);assert.equal(pixels('solfaK'),19.2);
 check('Solfa',150,'change');assert.equal(pixels('solfaK'),28.8);assert.equal(pixels('lyDrawK'),33.6);
-mq.matches=true;check('Note',120,'change');assert.equal(settings.display.resources.engravingSettings.musicFontSize.toFixed(1),"86.4");
+mq.matches=true;check('Note',120,'change');assert.equal(settings.display.resources.engravingSettings.musicFontSize.toFixed(1),"43.2");
 check('Head',130,'change');assert.equal(ctx.headScale(),1.3);
 for(const [k,v] of Object.entries({PadX:4,ChSize:120,ChWidth:95,TabW:7,TabSize:130,TabGap:85,BeatKeep:80,Gap:3,None:2,Stem:110,Flag:90}))check(k,v);
-assert.match(settings.display.resources.tablatureFont,/43.68px/);
+assert.match(settings.display.resources.tablatureFont,/21.84px/);
 S.api.render();assert.equal(renders,16);
 $('auxInput').addEventListener('click',()=>audio.push('file'));
 $('btnFsAux').click();AUX.name='demo';$('btnFsAux').click();assert.deepEqual(audio,['file','panel']);

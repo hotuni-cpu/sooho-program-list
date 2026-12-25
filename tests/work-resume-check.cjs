@@ -52,6 +52,7 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
      localStorage.setItem('gpv.myInstPrev','베이스'); localStorage.setItem('gpv.myInst','모든 파트');
      localStorage.setItem('gpv.hzAll','1'); localStorage.setItem('gpv.lyricSize','1.1');
      localStorage.setItem('gpvne2.title.'+neHash(S.fileName+'|'+S.score.tracks.length),'서울 연습');
+     localStorage.setItem('gpvne2.hist.'+neHash(S.fileName+'|'+S.score.tracks.length),'[{"t":1,"bi":0}]');
      window.__gpvAllParts('베이스','모든 파트');
      S.speed=.8;S.lastTick=3840;
      await LAST.putKey(auxKey(S.fileName,S.score),{name:'click.mp3',type:'audio/mpeg',blob:new Blob(['sound']),sync:{off:0,pts:[0,2,4]}});
@@ -88,9 +89,10 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
      const {S,neHash,LAST,auxKey}=T;
      return [S.fileName,S.speed,S.lastTick,localStorage.getItem('gpv.myInst'),localStorage.getItem('gpv.myInstPrev'),
        S.hzSmooth,localStorage.getItem('gpv.lyricSize'),localStorage.getItem('gpvne2.title.'+neHash(S.fileName+'|'+S.score.tracks.length)),
+       localStorage.getItem('gpvne2.hist.'+neHash(S.fileName+'|'+S.score.tracks.length)),
        (await LAST.getKey('workbak'))?.files[0].name,(await LAST.getKey(auxKey(S.fileName,S.score)))?.sync.pts];
    });
-   assert.deepEqual(got,[doc.name,.8,3840,'모든 파트','베이스',true,'1.1','서울 연습','거제(베이스).gp',[0,2,4]]);
+   assert.deepEqual(got,[doc.name,.8,3840,'모든 파트','베이스',true,'1.1','서울 연습','[{"t":1,"bi":0}]','거제(베이스).gp',[0,2,4]]);
    console.log('PASS playback deferred, accepted GP, title, position, speed, sound sync, parts, options and backup');
    const same=await local();const n=reads.length;
    await send(b,{...doc,at:doc.at+1,dev:await b.evaluate(()=>T.workDev())});

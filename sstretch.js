@@ -85,10 +85,16 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
     };
     Proc.prototype.msg = function (d) {
       if (d.stem) { this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem }); return; }
-      if (d.clear) { this.st = {}; this.g = {}; this.gNow = {}; this.play = false; return; }
+      if (d.clear) { this.st = {}; this.g = {}; this.gNow = {}; this.attack = null; this.play = false; return; }
       if (d.g) { for (var k in d.g) this.g[k] = +d.g[k] || 0; }
       if (d.vol != null) this.vol = Math.max(0, +d.vol || 0);
       if (d.src != null) { this.want = { at: d.at, src: d.src, ratio: d.ratio > 0 ? d.ratio : 1 }; this.ratio = this.want.ratio; }
+      if (!d.play && d.play != null) this.attack = null;
+      // 카운트를 마친 뒤 1배속에서만 첫 타격 원본을 쓴다. 다른 속도는 음높이를 보존한다.
+      if (d.countAttack && d.play && Math.abs(d.ratio - 1) < 0.0001) {
+        this.attack = { pos: Math.round(d.src * sampleRate), left: Math.round(.045 * sampleRate), fade: Math.round(.012 * sampleRate) };
+        this.fresh = true;
+      }
       if (d.play != null) { var p = !!d.play; if (p && !this.play) this.fresh = true; this.play = p; }
     };
     // 섞기: 음원 자리 a 부터 n 개를 out(L,R) 의 o 자리부터 (볼륨은 블록 안에서 부드럽게 옮김)
@@ -122,6 +128,25 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       mem = M.exports ? M.exports.memory.buffer : M.HEAP8.buffer;
       var aL = new Float32Array(mem, this.ptr + bytes * 2, nb), aR = new Float32Array(mem, this.ptr + bytes * 3, nb), v0 = this.volNow, dv = (this.vol - v0) / nb;
       for (c = 0; c < nb; c++) { var vv = v0 + dv * c; oL[c] = aL[c] * vv; if (oR !== oL) oR[c] = aR[c] * vv; }
+      // 변속기는 동시에 예열한다. 처음 33ms는 실제 음원, 다음 12ms는 두 경로를 부드럽게 전환한다.
+      var hit = this.attack;
+      if (hit && (Math.abs(ratio-1) >= .0001 || Math.abs(target-hit.pos/sr) > .08)) this.attack = hit = null;
+      if (hit) {
+        var count = Math.min(nb, hit.left);
+        for (c=0; c<count; c++) {
+          var l=0, r=0, j=hit.pos+c;
+          for(var k in this.st) {
+            var gain=this.g[k] || 0, pair=this.st[k];
+            if(gain<=0 || j<0 || j>=pair[0].length)continue;
+            l+=pair[0][j]*gain; r+=pair[1][j]*gain;
+          }
+          var mix=Math.min(1,(hit.left-c)/hit.fade), scale=this.vol*mix/32768;
+          oL[c]=oL[c]*(1-mix)+l*scale;
+          if(oR!==oL)oR[c]=oR[c]*(1-mix)+r*scale;
+        }
+        hit.pos+=count;hit.left-=count;
+        if(!hit.left)this.attack=null;
+      }
       this.volNow = this.vol;
       if (++this.n % 375 === 0) this.port.postMessage({ pos: heard, diff: diff });
       return true;

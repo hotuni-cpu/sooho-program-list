@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 23:20">
+  <meta name="sooho-upgrade" content="2026-12-25 23:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3702,6 +3702,10 @@ const GPV_BOOST = (() => {
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       try { if (S.playing !== wasPlay) { JANK.mark(S.playing ? '재생 시작' : '재생 멈춤', { tick: Math.round(S.lastTick || 0), stopped: !!(e && e.stopped) }); if (S.playing) JANK.start(); else JANK.stop(); } } catch (x) { /* 무시 */ }   // ③ 끊김 기록기
       if (S.playing !== wasPlay) hzFinish();
+      if (STP.countStart && S.playing !== wasPlay) {
+        if (!S.playing) STP.countStart=null;
+        else if (!STP.countStart.ae.paused) { try { stpTick(); } catch (_) {} }
+      }
       if (S.playing && !wasPlay) { S.hzManual = false; dailyMusic.play(); }
       if (wasPlay && !S.playing) {S.pauseAt = performance.now();ensPortraitStop();}   // 멈춘 때 (다시 재생은 그 마디 처음부터)
       if (S.playing) { cancelPlayWait(); cancelReturnToStart(); S.posAt = performance.now(); }
@@ -4964,7 +4968,7 @@ const GPV_BOOST = (() => {
     if (STP.mk && STP.ctx === ctx) return STP.mk;
     STP.ctx = ctx;
     STP.mk = (async () => {
-      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=2', location.href).href);
+      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=4', location.href).href);
       const node = new AudioWorkletNode(ctx, 'sooho-stem', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       const ready = new Promise((res, rej) => { node.port.onmessage = e => { const d = e.data || {}; if (d.ready) { STP.info = d; res(); } else if (d.err) rej(new Error(d.err)); else if (d.pos != null) STP.info = Object.assign({}, STP.info, { pos: d.pos, diff: d.diff }); }; setTimeout(() => rej(new Error('소리 일꾼이 대답이 없어요')), 15000); });
       const out = ctx.createGain(); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
@@ -5101,7 +5105,15 @@ const GPV_BOOST = (() => {
       if ((S.sound === 'audio' || S.sound === 'mix') && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
       /* 일꾼의 소리는 넘긴 뒤 출력 지연만큼 늦게 들린다. 화면 재생기의 currentTime 은 지금 들리는 자리라, 그만큼 앞을 넘겨야 악기 소리와 같이 난다 (2026-12-25 13:38 수호: 「드럼 악기와 음원 서로 안맞는게 또있네」 — 녹음해서 0.040초 → 0.003초) */
       const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
-      stpPost({ at: ctx.currentTime, src: m[0] + lat * m[1] * rate, ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
+      const playing=!!(S.playing && !ae.paused), start=STP.countStart;
+      let src=m[0]+lat*m[1]*rate, countAttack=false;
+      if (playing && start) {
+        STP.countStart=null;
+        // 첫 블록만 실제 시작점부터. 마디를 바꾸거나 늦게 준비된 경우에는 기존 시계를 따른다.
+        if(start.ae===ae && start.score===S.score && start.key===key && performance.now()<=start.until &&
+           Math.abs(ae.currentTime-start.pos)<.025) {src=stpMap(start.pos)[0];countAttack=true;}
+      }
+      stpPost({ at: ctx.currentTime, src, countAttack, ratio: m[1] * rate, play: playing, vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
     }
     stpUnmute(ae);
@@ -5634,6 +5646,10 @@ const GPV_BOOST = (() => {
     let beat = (metMs(at + step) - metMs(at)) / sp / 1000;
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     MET.counting = true; MET.ciNodes = [];
+    // 세는 동안 악보 악기를 첫 박에 미리 둔다. 시작 순간의 탐색과 음량 억제를 피한다.
+    if (!ENS.on && S.sound==='mix' && !isMuted()) {
+      try { SYN.bind(false); SYN.primeCount(); } catch (_) {}
+    }
     const t0 = ctx.currentTime + 0.1;
     for (let k = 0; k < num; k++) metClick(t0 + k * beat, k === 0, MET.ciVol * CI_K, MET.ciNodes, true);
     el.btnPlay.classList.add('is-playing');
@@ -13843,13 +13859,24 @@ const GPV_BOOST = (() => {
     if(was || job.muting)job.run(wait,was?100:20);else wait();
   }
   // 세는 사이 음원이 다시 로드되어도 카운트를 반복하지 않고 준비 직후 이어서 재생한다.
+  // 카운트 직후에는 100ms 주기 갱신을 기다리지 않고 준비된 분리 음원을 깨운다.
+  function armCountStems() {
+    const ae=stpAe();
+    if (ENS.on || !ae || !STP.ready || !STP.node || STP.key!==AUX.stem?.key || !ae.paused) return;
+    const start=STP.countStart={ae, score:S.score, key:STP.key, pos:ae.currentTime, until:performance.now()+350};
+    const fire=()=>{if(STP.countStart===start && S.playing && !ae.paused)stpTick();};
+    ae.addEventListener('play',fire,{once:true});
+    setTimeout(()=>{ae.removeEventListener('play',fire);if(STP.countStart===start)STP.countStart=null;},360);
+  }
   function ciStartPlayback() {
     const job=ciJobFor(S.score);
     const play=()=>{
       if(S.playing){ciCancel();return;}
       if(isMuted()){ciCancel();startLoopIfArmed();silentStart(S.lastTick);return;}
       if(ready() && !prepBusy() && !S.pendingSeek) {
+        try { armCountStems(); } catch (_) { STP.countStart=null; }
         try {if(S.api.play()!==false){ciCancel();return;}}catch(_){}
+        STP.countStart=null;
       }
       if(S.pendingSeek && S.api?.isReadyForPlayback && job.seek!==S.pendingSeek) {
         job.seek=S.pendingSeek;job.seek.play=false;tryPendingSeek();
@@ -29349,9 +29376,16 @@ const GPV_BOOST = (() => {
     loud() { const el = this.el; if (!el || this.nx && this.fadeT) return; const v = this.vol(); el.volume = v * Math.max(0.001, this.gain); el.muted = v <= 0; },   // 0 으로 끄면 크롬이 다시 켤 때 자리가 0.06초 튄다(12-24 녹음해서 잼) → 들리지 않는 천분의 일만 남긴다
     open() { this.waitT = 0; this.openT = performance.now(); this.lateN = 0; const t0 = performance.now(); clearInterval(this.fastT); this.fastT = setInterval(() => { this.gain = this.waitT ? 0 : Math.min(1, (performance.now() - t0) / 80); this.loud(); if (this.gain >= 1) { clearInterval(this.fastT); this.fastT = 0; } }, 20); },
     calm() { if (this.fastT) { clearInterval(this.fastT); this.fastT = 0; } this.waitT = 0; if (this.gain !== 1) { this.gain = 1; this.loud(); } },
+    primeCount() {
+      const el=this.el, ae=this.ae;
+      if (!el || !ae || !ae.paused || !el.paused || this.off || this.fadeT || !this.url || !Number.isFinite(ae.currentTime)) return;
+      this.calm();
+      this.mainEl=null;
+      if(Math.abs(el.currentTime-ae.currentTime)>.001) el.currentTime=ae.currentTime;
+    },
     sync(hard) { const el = this.el, ae = this.ae; if (!el || !ae || !this.url) return;
       const want = S.sound === 'mix' && !this.off && !ae.paused && !ae.ended && this.vol() > 0;
-      if (!want) { this.calm(); if (!el.paused) el.pause(); if (hard && isFinite(ae.currentTime)) { try { if (Math.abs(el.currentTime - ae.currentTime) > 0.03) el.currentTime = ae.currentTime; } catch (e) { /* 무시 */ } } return; }
+      if (!want) { this.calm(); if (!el.paused) el.pause(); if (hard && isFinite(ae.currentTime)) { try { if (Math.abs(el.currentTime - ae.currentTime) > (MET.counting ? .001 : .03)) el.currentTime = ae.currentTime; } catch (e) { /* 무시 */ } } return; }
       /* 음원이 「재생 중」인데 제자리면 악기 소리도 기다린다. 계속 틀면 0.3초마다 끌려와 같은 자리를 되풀이한다
          (12-23 19:04 수호: 「곡이 끝나고 앞으로 돌아가서 혼자 1마디를 반복 소리내고 있어」 — 음원만 멈춘 상태로 재현) */
       const now = performance.now();

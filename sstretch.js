@@ -84,27 +84,33 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       }, function (er) { me.port.postMessage({ err: String((er && er.message) || er) }); });
     };
     Proc.prototype.msg = function (d) {
-      if (d.stem) { this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem }); return; }
-      if (d.clear) { this.st = {}; this.g = {}; this.gNow = {}; this.attack = null; this.play = false; return; }
+      if (d.stem) { if(d.stem==="drums") this.intro=d.kick || null; this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem }); return; }
+      if (d.clear) { this.kick = this.intro = null; this.st = {}; this.g = {}; this.gNow = {}; this.attack = null; this.play = false; return; }
       if (d.g) { for (var k in d.g) this.g[k] = +d.g[k] || 0; }
       if (d.vol != null) this.vol = Math.max(0, +d.vol || 0);
       if (d.src != null) { this.want = { at: d.at, src: d.src, ratio: d.ratio > 0 ? d.ratio : 1 }; this.ratio = this.want.ratio; }
-      if (!d.play && d.play != null) this.attack = null;
+      if (!d.play && d.play != null) this.kick = this.attack = null;
+      if (d.countAttack && d.play) this.kick = this.intro && d.src*sampleRate < this.intro.end && this.g.drums>0 ? this.intro : null;
       // 카운트를 마친 뒤 1배속에서만 첫 타격 원본을 쓴다. 다른 속도는 음높이를 보존한다.
-      if (d.countAttack && d.play && Math.abs(d.ratio - 1) < 0.0001) {
+      if (d.countAttack && d.play && Math.abs(d.ratio - 1) <= .025) {
         this.attack = { pos: Math.round(d.src * sampleRate), left: Math.round(.045 * sampleRate), fade: Math.round(.012 * sampleRate) };
         this.fresh = true;
       }
       if (d.play != null) { var p = !!d.play; if (p && !this.play) this.fresh = true; this.play = p; }
     };
     // 섞기: 음원 자리 a 부터 n 개를 out(L,R) 의 o 자리부터 (볼륨은 블록 안에서 부드럽게 옮김)
+    function kickGain(h,j) {
+      if(j<h.start || j>=h.end)return 1;
+      return 1+(h.gain-1)*Math.min(1,(h.end-j)/h.fade,(j-h.start+1)*16/h.fade);
+    }
     Proc.prototype.mix = function (a, n, L, R, o, ramp) {
       for (var i = 0; i < n; i++) { L[o + i] = 0; R[o + i] = 0; }
       for (var k in this.st) {
         var g1 = this.g[k] || 0, g0 = ramp ? (this.gNow[k] == null ? g1 : this.gNow[k]) : g1; if (g0 <= 0 && g1 <= 0) continue;
         var s = this.st[k], sL = s[0], sR = s[1], len = sL.length, st = Math.max(0, a), en = Math.min(len, a + n); if (en <= st) continue;
+        var lift = k==='drums' && this.kick && st<this.kick.end && en>this.kick.start ? this.kick : null;
         var dg = (g1 - g0) / n, q = 1 / 32768;
-        for (var j = st; j < en; j++) { var gg = (g0 + dg * (j - a)) * q, x = o + j - a; L[x] += sL[j] * gg; R[x] += sR[j] * gg; }
+        for (var j = st; j < en; j++) { var gg = (g0 + dg * (j - a)) * q, x = o + j - a; if(lift)gg*=kickGain(lift,j); L[x] += sL[j] * gg; R[x] += sR[j] * gg; }
       }
       if (ramp) for (var k2 in this.g) this.gNow[k2] = this.g[k2];
     };
@@ -112,6 +118,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       var out = outs[0], oL = out[0], oR = out[1] || out[0], nb = oL.length;
       if (!this.ok || !this.play || !this.want) { this.fresh = true; return true; }
       var M = this.M, sr = sampleRate, w = this.want, ratio = w.ratio;
+      if(this.kick && w.src*sr>this.kick.end)this.kick=null;
       var target = w.src + (currentTime - w.at) * ratio;                                  // 지금 들려야 할 음원 자리(초)
       var heard = (this.next - this.inLat) / sr - ratio * this.outLat / sr;              // 지금 나가는 소리의 음원 자리(초)
       var diff = heard - target, mem, bytes = this.cap * 4, c;
@@ -130,7 +137,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       for (c = 0; c < nb; c++) { var vv = v0 + dv * c; oL[c] = aL[c] * vv; if (oR !== oL) oR[c] = aR[c] * vv; }
       // 변속기는 동시에 예열한다. 처음 33ms는 실제 음원, 다음 12ms는 두 경로를 부드럽게 전환한다.
       var hit = this.attack;
-      if (hit && (Math.abs(ratio-1) >= .0001 || Math.abs(target-hit.pos/sr) > .08)) this.attack = hit = null;
+      if (hit && (Math.abs(ratio-1) > .025 || Math.abs(target-hit.pos/sr) > .08)) this.attack = hit = null;
       if (hit) {
         var count = Math.min(nb, hit.left);
         for (c=0; c<count; c++) {
@@ -138,6 +145,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
           for(var k in this.st) {
             var gain=this.g[k] || 0, pair=this.st[k];
             if(gain<=0 || j<0 || j>=pair[0].length)continue;
+            if(k==='drums' && this.kick)gain*=kickGain(this.kick,j);
             l+=pair[0][j]*gain; r+=pair[1][j]*gain;
           }
           var mix=Math.min(1,(hit.left-c)/hit.fade), scale=this.vol*mix/32768;

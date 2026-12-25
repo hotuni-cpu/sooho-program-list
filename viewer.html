@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 16:28">
+  <meta name="sooho-upgrade" content="2026-12-25 16:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6862,10 +6862,8 @@ const GPV_BOOST = (() => {
   }
   function chordFontApply(settings) {
     /* 마디 번호 글꼴 앞에 "GpvBarNo" 표시 — 줄 첫 마디 번호를 TAB 글자와 같은 세로줄에 맞출 때 알아봄 (2026-12-01 수호: 「마디 숫자는 TAB 글자와 한 라인으로」) */
-    try { settings.display.resources.elementFonts.set(AT.NotationElement.BarNumber, AT.model.Font.fromJson('11px "GpvBarNo", Arial, sans-serif')); } catch (e) { /* 무시 */ }
-    /* 핸드폰 가로에서만 코드 글자 1.6배 (2026-12-09 17:18 수호: 「핸드폰 가로 모드에서 코드가 좀 작네」 → 17:33 「그래도 작고」) — 돌릴 때 sysPadApply 가 다시 */
-    const land = !!(window.GPV_PHONE && window.GPV_PHONE.on) && !phonePortrait();
-    const px = (13 * chordSize() * (land ? 1.6 : 1)).toFixed(2) + 'px', f = AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]);
+    try { settings.display.resources.elementFonts.set(AT.NotationElement.BarNumber, AT.model.Font.fromJson(11 * bigK() + 'px "GpvBarNo", Arial, sans-serif')); } catch (e) { /* 무시 */ }
+    const px = (13 * chordSize() * bigK()).toFixed(2) + 'px', f = AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]);
     settings.display.resources.elementFonts.set(AT.NotationElement.EffectChordNames, f);
     settings.display.resources.elementFonts.set(AT.NotationElement.EffectText, AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]));
   }
@@ -6975,13 +6973,12 @@ const GPV_BOOST = (() => {
   }
   let STEM0 = null;
   function stemApply(settings) {
-    /* 핸드폰 가로에서만 꼬리 기둥 1.2배 (2026-12-09 17:14 수호: 「핸드폰 가로 화면에서 음표 꼬리 기둥 길이가 짧게 나오네, 가로 모드에서 값만 길게」 → 17:18 「20% 만 길게」) — 돌릴 때 sysPadApply 가 다시 */
-    const land = !!(window.GPV_PHONE && window.GPV_PHONE.on) && !phonePortrait();
-    const f = lenPref('gpv.stemLen') * (land ? 1.2 : 1), es = settings.display.resources.engravingSettings;
+    /* 가로는 세로 모양을 그대로 bigK 배로 키운 것 하나뿐이다. 가로에만 주던 기둥 1.2배·빔 0.6배는 없앴다
+       (2026-12-25 16:51 수호: 「세로모양으로 통일하고 1가지 방식만 쓰자」). STEM0·BEAM0 은 음표 크기를 적용하기 전 값이라 같이 키워야 한다 */
+    const k = bigK(), f = lenPref('gpv.stemLen') * k, es = settings.display.resources.engravingSettings;
     settings.notation.rhythmHeight = Math.round(25 * f);
     if (es && typeof es.standardStemLength === 'number') { if (STEM0 == null) STEM0 = es.standardStemLength; es.standardStemLength = STEM0 * f; }
-    /* 핸드폰 가로에서 8분·16분 가로선(빔)이 너무 두꺼움 → 0.6배 (2026-12-09 17:33 수호) */
-    if (es && typeof es.beamThickness === 'number') { if (BEAM0 == null) BEAM0 = es.beamThickness; es.beamThickness = BEAM0 * (land ? 0.6 : 1); }
+    if (es && typeof es.beamThickness === 'number') { if (BEAM0 == null) BEAM0 = es.beamThickness; es.beamThickness = BEAM0 * k; }
   }
   let BEAM0 = null;
   /* 이은 음(붙임줄로 이어진 뒤쪽 음)의 타브 숫자를 원래대로 / 하얗게(안 보임) / 투명하게(흐리게). 붙임줄 곡선은 그대로 둔다. */
@@ -13252,13 +13249,16 @@ const GPV_BOOST = (() => {
     const api = S.api; if (!api) return;
     try {
       const res = api.settings.display.resources, phone = window.GPV_PHONE && window.GPV_PHONE.on;
-      res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f);
+      // 타브 줄 간격은 정수로 반올림된다. 가로에서 따로 반올림하면 세로와 비율이 어긋나므로, 세로 간격을 구해 bigK 배 한다
+      const k = bigK(); res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f / k);
+      const tabLine = res.engravingSettings.tabLineSpacing;
+      if (k !== 1) { res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f); res.engravingSettings.tabLineSpacing = tabLine * k; }
       // 겹세로줄 안쪽 간격만 기본 오선 간격의 0.40에서 0.32로 줄인다.
       res.engravingSettings.barlineSeparation = res.engravingSettings.oneStaffSpace * .32;
       el.clip.style.setProperty('--score-music-size',res.engravingSettings.musicFontSize+'px');
       try { res.engravingSettings.brokenBeamWidth *= 0.6; } catch (e) { /* 무시 */ }
       try { res.engravingSettings.tieHeight *= 0.5; } catch (e) { /* 무시 */ }
-      try { const tg = tabGap(); if (tg !== 1) res.engravingSettings.tabLineSpacing = Math.max(4, Math.round(res.engravingSettings.tabLineSpacing * tg)); } catch (e) { /* 무시 */ }   // 타브 줄 폭 (2026-12-02 수호)   /* 이음표(붙임줄) 높이 반 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」) — 그리는 굵기·이음줄 상한은 tieFindProto 의 paintTie */   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
+      try { const tg = tabGap(); if (tg !== 1) res.engravingSettings.tabLineSpacing = Math.max(4, Math.round(tabLine * tg)) * k; } catch (e) { /* 무시 */ }   // 타브 줄 폭 (2026-12-02 수호)   /* 이음표(붙임줄) 높이 반 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」) — 그리는 굵기·이음줄 상한은 tieFindProto 의 paintTie */   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
       const basePx = phone ? 10 / (window.GPV_PHONE.music || 1) : 14;
       /* 타브 숫자 굵기 (2026-12-01 수호: 「타브 숫자 굵기도 바로 조정하자」): 보통 · 굵게 · 아주 굵게(Arial Black, 없으면 굵게) */
       /* 타브 숫자 굵기는 1~20 막대(tabW) — 글꼴은 늘 보통, 굵기는 그릴 때 테두리로. "GpvTab" 은 타브 숫자를 알아보는 표시(없는 글꼴) */
@@ -29788,7 +29788,7 @@ const GPV_BOOST = (() => {
     // 핸드폰·태블릿을 가로 ↔ 세로로 돌리면 2배 그리기를 켜고 끔 (bigK)
     try { if (window.GPV_PHONE && window.GPV_PHONE.type !== 'pc' && window.matchMedia) { let lastK = bigK(); matchMedia('(orientation: landscape)').addEventListener('change', () => {
       const k = bigK(); if (k === lastK || !S.api) return; lastK = k;
-      setTimeout(() => { try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); if (S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } }, 400); }); } } catch (e) { /* 무시 */ }
+      setTimeout(() => { try { chordFontApply(S.api.settings); applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); if (S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } }, 400); }); } } catch (e) { /* 무시 */ }
     const lyricChanged = () => {
       { const c2 = $('chkSolfaShow'); if (c2) c2.checked = $('chkSolfa').checked; }
       try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }

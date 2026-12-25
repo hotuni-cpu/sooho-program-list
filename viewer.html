@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 20:01">
+  <meta name="sooho-upgrade" content="2026-12-25 20:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17829,6 +17829,35 @@ const GPV_BOOST = (() => {
           try { await SoohoR2.put(path, d.data); ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 200)); } }
         if (all && ok + big === all) localStorage.setItem('sooho.r2Mig1', 'done');
         try { H.docSet && H.docSet('state/r2Mig', { at: Date.now(), all, ok, big }); } catch (e) { /* 무시 */ } } catch (e) { /* 다음에 다시 */ } }, 90000);
+      /* 빠진 가사 학습만 R2 로 (2026-12-25 20:14 수호: 「그쵸」) — 고친 가사(sttFix)·노래방 자막(vox)이 클로드 db 에만 남아 있었다.
+         R2 에 이름이 있는 것은 절대 덮어쓰지 않는다. 목록을 못 읽으면 올리지 않는다. 합주 중에는 쉬었다가 다음에 열 때. 화면에는 아무것도 띄우지 않음 */
+      async function lyricFill() {
+        try {
+          if (!shInClaude() || localStorage.getItem('sooho.r2Lyric1') === 'done' || !H.colAll || !window.SoohoR2 || ENS.on) return;
+          const key = localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey') || ''; if (!key) return;
+          const st = H.state ? H.state() : {}; if (!st.owner) return;
+          let all = 0, had = 0, ok = 0;
+          for (const c of ['sttFix', 'vox']) {
+            const docs = await H.colAll(c); if (!docs.length) continue;
+            const names = new Set(); let cur = '';
+            do {
+              const r = await fetch(SoohoR2.host + '/r2/music-learn?p=' + encodeURIComponent(c + '__') + (cur ? '&c=' + encodeURIComponent(cur) : ''), { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' });
+              if (!r.ok) return;
+              const j = await r.json(); (j.items || []).forEach(x => names.add(x.name)); cur = j.cursor || '';
+            } while (cur);
+            for (const d of docs) {
+              all++; const path = c + '/' + d.id;
+              if (names.has(SoohoR2.nameOf(path))) { had++; continue; }
+              if (ENS.on) return;
+              try { await SoohoR2.put(path, d.data); ok++; } catch (e) { /* 다음에 다시 */ }
+              await new Promise(r => setTimeout(r, 300));
+            }
+          }
+          if (all && had + ok === all) localStorage.setItem('sooho.r2Lyric1', 'done');
+          if (H.docSet) H.docSet('state/r2Lyric1', { at: Date.now(), all, had, ok });
+        } catch (e) { /* 다음에 다시 */ }
+      }
+      setTimeout(lyricFill, 40000);
       /* 파일도 옮김 (10:34 수호: 음원·나눈 음원 「옮겨」, 내 악보함 파일 「옮겨」) → R2 music-score (잠금 폴더, 95MB 까지)
          곡 소리: sound__<곡 문서>.<확장자>, 나눈 소리: sound__<곡 문서>__<악기>.<확장자>, 악보함: lib__<문서>__<번호>__<파일 이름>. 어디로 옮겼는지는 r2files/<문서> 에 적음.
          클로드 안에서는 커넥터가 한 번에 1MB 쯤만 받아 700KB 조각으로 올리고 서버가 합친다. 하나씩 천천히, 다 되면 sooho.r2Mig2 = done */

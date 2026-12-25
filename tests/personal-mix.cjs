@@ -37,7 +37,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
       const edit=(id,v)=>{
         const input=document.getElementById(id);input.value=v;input.dispatchEvent(new Event('input'));
       };
-      edit('vol-4',75);edit('rngSynth',65);
+      edit('vol-4',80);edit('rngSynth',60);
       const row=document.querySelectorAll('#trackList .track')[4];
       row.querySelector('.chip-mute').click();
       row.querySelector('button[data-k="fx"]').click();
@@ -46,14 +46,14 @@ const {chromium,viewerPage}=require('./viewer-browser');
     await p.evaluate(()=>openMix('b'));await ready('b');
     // 볼륨·끄기·전체 볼륨은 곡이 바뀌어도 그대로, 소리 종류·EQ·효과는 곡마다 (2026-12-24 06:38)
     const b4=(await state())[4];
-    assert.deepEqual([b4[0],b4[4],b4[5]],[a[4][0],a[4][4],a[4][5]]);assert.equal(b4[1],.75);assert.equal(b4[2],true);
+    assert.deepEqual([b4[0],b4[4],b4[5]],[a[4][0],a[4][4],a[4][5]]);assert.equal(b4[1],.8);assert.equal(b4[2],true);
     assert.ok((await state()).every((t,i)=>i===4||t[1]===1&&!t[2]));
-    assert.equal(await p.evaluate(()=>viewerTest.S.vol.synth),.65);
+    assert.equal(await p.evaluate(()=>viewerTest.S.vol.synth),.6);
     await p.evaluate(()=>openMix('a',true));await ready('a');
     const orig=(await state())[1];
-    assert.equal(orig[1],.75);assert.equal(orig[2],true);
+    assert.equal(orig[1],.8);assert.equal(orig[2],true);
     assert.equal(orig[5].delay,0);assert.equal(orig[5].reverb,0);
-    assert.equal(await p.evaluate(()=>viewerTest.S.vol.synth),.65);
+    assert.equal(await p.evaluate(()=>viewerTest.S.vol.synth),.6);
     console.log('PASS · 6개 파트 기본 소리, 통기타 EQ·FX, 공유 설정 제외, 다른 곡에서도 볼륨·끄기 유지, 순서 변경 후 복원');
   }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

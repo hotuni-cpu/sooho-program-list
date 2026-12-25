@@ -79,8 +79,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.deepEqual((await state()).map(t=>t[0]),[true,false,false]);
   await action('solo');
   assert.deepEqual((await state())[0],[false,true,1]);
-  await menu.locator('[aria-label="악기 볼륨"]').fill('75');
-  assert.equal((await state())[0][2],.75);
+  await menu.locator('[aria-label="악기 볼륨"]').fill('80');
+  assert.equal((await state())[0][2],.8);
   await close();
   await hit.nth(0).click({position:{x:39,y:25}});
   await name('보컬');await close();
@@ -90,7 +90,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await action('tone');await action('original');
   assert.deepEqual(await programs(),[27,...before.slice(1)]);
   assert.match(await tone.textContent(),/원래 악기/);
-  assert.deepEqual((await state())[0],[false,true,.75]);
+  assert.deepEqual((await state())[0],[false,true,.8]);
   await action('remove');await action('back');await action('remove');await action('drop');
   await page.waitForFunction(()=>testPart.S.layoutReady && !document.querySelector('[aria-label="일렉기타 2 소리와 악기 설정"]'),null,{timeout:4000});
   assert.equal(await hit.count(),4);
@@ -118,9 +118,9 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.equal(await menu.locator('[data-c="25"]').count(),0);
   assert.equal(await menu.locator('[data-c="33"]').count(),1);
   await action('return');
-  await menu.locator('[aria-label="음원 볼륨"]').fill('65');
-  assert.equal(await page.evaluate(()=>testPart.S.vol.audio),.65);
-  assert.equal(await menu.locator('output').first().textContent(),'65%');
+  await menu.locator('[aria-label="음원 볼륨"]').fill('60');
+  assert.equal(await page.evaluate(()=>testPart.S.vol.audio),.6);
+  assert.equal(await menu.locator('output').first().textContent(),'3');
   await close();
   await page.evaluate(()=>{testPart.S.hasAudio=false;testPart.S.sound="midi";});
   await page.locator('#btnHz').click();
@@ -154,7 +154,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     await name('일렉기타 2');
     await action('remove');await action('stem');
     await menu.waitFor({state:'hidden'});
-    assert.deepEqual(await page.evaluate(()=>[testPart.AUX.mix.m.guitar,!!testPart.AUX.mix.m.bass,testPart.S.vol.audio]),[off,false,.65]);
+    assert.deepEqual(await page.evaluate(()=>[testPart.AUX.mix.m.guitar,!!testPart.AUX.mix.m.bass,testPart.S.vol.audio]),[off,false,.6]);
   }
   assert.deepEqual(errors,[]);
   console.log('PASS stem toggle');

@@ -22,7 +22,9 @@ const engine=window.StemEngine;
 engine.setMix=noop;
 const AUX={name:'test',stem:{key:'mock'},mix:engine.presetMix('all')};
 const S={tracks:Array.from({length:4},()=>({volume:1,mute:false}))};
+const volNo=v=>String(Math.round(v/20)),volSnap=v=>Math.round(Math.max(0,Math.min(200,v))/20)*20;
 const ctx=vm.createContext({
+  volNo,volSnap,
   window,document,AUX,S,STEM:()=>engine,el:{rngAudio:{value:'50'}},setTimeout:noop,
   frontControls:noop,drawerSwipe:noop,bassMuteSync:noop,stemForTrack:noop,guestParts:()=>[],allPartsOn:()=>true,
   stemInstTracks:n=>{const i=['vocals','guitar','bass','drums'].indexOf(n);return i<0?[]:[i];},

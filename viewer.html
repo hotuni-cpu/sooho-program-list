@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 18:36">
+  <meta name="sooho-upgrade" content="2026-12-25 18:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19534,6 +19534,7 @@ const GPV_BOOST = (() => {
     if (s.tracks?.length === score.tracks.length) s.tracks.forEach((t, i) => { const id = S.tracks[i].mixId;
       mix.tracks[id] = { volume: 1, mute: false, solo: false, capo: 0, ...mix.tracks[id], toneVersion: 2, override: t.override ?? null, drumTones: t.drumTones || {}, eq: t.eq, fx: t.fx }; });
     mix.tones = s.tones || {}; if (S.mixKey) savePersonalMix();
+    const di = score.tracks.findIndex(isDrumPart), dt = di >= 0 && s.tracks?.length === score.tracks.length ? s.tracks[di].drumTones : s.tones?.['드럼']?.drumTones; if (dt) songDrumPut(fileName, savedKit(dt).kit);
     const k = trnKeyOf(score, fileName); if (s.trn) localStorage.setItem(k, JSON.stringify(s.trn)); else localStorage.removeItem(k);
     localStorage.setItem(shoptKey(fileName), JSON.stringify(o));
   }
@@ -28294,7 +28295,7 @@ const GPV_BOOST = (() => {
         const st = {t, part, id, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
           override:null, origProgram:t.playbackInfo.program, origBank:t.playbackInfo.bank, eq:[0,0,0,0,0,0,0,0,0], fx:{delay:0,reverb:0,drive:0,dist:0,comp:0}};
         const own = row._m?.optAt && row._m.opts?.sound?.tracks?.[0], tone = S.personalMix?.tones?.[part] || own;   // 이 악보에 담긴 것 → 그 파트 악보에 담긴 것
-        if (isDrumPart(t)) st.drumTones = savedKit(tone?.drumTones); else if (Number.isFinite(tone?.override)) st.override = tone.override;
+        if (isDrumPart(t)) st.drumTones = songDrum(tone?.drumTones); else if (Number.isFinite(tone?.override)) st.override = tone.override;
         guestTone(st); list.push(st);
       });
       S.guests = {sheet:from, solo, list};
@@ -28441,7 +28442,7 @@ const GPV_BOOST = (() => {
     try{legacy=JSON.parse(localStorage.getItem(tfxKey())||'null');}catch(e){}
     S.tracks.forEach((st,i)=>{
       const o=S.personalMix.tracks[st.mixId] || legacy?.[i];
-      if(isDrumPart(S.score.tracks[i]))st.drumTones=savedKit(o?.drumTones);
+      if(isDrumPart(S.score.tracks[i]))st.drumTones=songDrum(o?.drumTones);
       if(!o){
         toneDefaults(st);
         eqApplyInst(i,false);fxApplyInst(i,false);
@@ -28677,14 +28678,16 @@ const GPV_BOOST = (() => {
   const INST_MEM = 'gpv.instByOrig';
   const ELECTRIC_DEFAULT = 5264; // 디스토션 · 팻보이
   const ACOUSTIC_DEFAULT = 5008; // 마틴 스틸
+  const BASS_DEFAULT = 34; // 일렉 베이스 피크, 실제 녹음 (2026-12-25 18:44 수호: 「베이스는 일렉베이스피크」)
+  const VOCAL_DEFAULT = 68; // 오보에 (2026-12-25 18:43 수호: 「보컬은 오보에」 — 새로 만든 곡부터. 곡에 저장된 소리는 그대로)
   function instDefault(t, st) {
     // GP에 저장된 별도 뱅크와 다른 악기는 유지한다.
     if (st.origBank) return null;
     const part = st.part || gpInstrument(t);
     if(part.startsWith('일렉기타'))return ELECTRIC_DEFAULT;
-    if(part.startsWith('보컬'))return 19;
+    if(part.startsWith('보컬'))return VOCAL_DEFAULT;
     if(part.startsWith('통기타'))return ACOUSTIC_DEFAULT;
-    if(part==='베이스' && st.origProgram!==33)return 33;
+    if(part==='베이스' && st.origProgram!==BASS_DEFAULT)return BASS_DEFAULT;
     return null;
   }
   const instOrigKey = st => 'p' + st.origProgram + '.' + (st.origBank || 0);
@@ -28702,7 +28705,7 @@ const GPV_BOOST = (() => {
       // 곡별 기억의 null과 빈 배열은 ‘원래 악기’ 선택이므로 자동으로 바꾸지 않는다.
       const saved = m[instOrigKey(st)];
       const mine=S.personalMix.tracks[st.mixId];
-      let c = mine ? mine.override : Array.isArray(song) ? (song[i] == null ? null : +song[i]) : (saved == null ? instDefault(t, st) : +saved);
+      let c = mine ? mine.override : Array.isArray(song) ? (song[i] == null ? null : +song[i]) : (saved == null || /^(일렉기타|통기타|보컬|베이스)/.test(st.part || '') ? instDefault(t, st) : +saved);   // 기타·보컬·베이스는 정한 기본 소리가 예전 악기별 기억보다 먼저
       // 예전에는 음량만 바꿔도 당시 기본음인 마틴이 곡 설정에 함께 저장됐다.
       // 새로 직접 선택한 마틴, 다른 음색, 원래 악기 선택과 별도 뱅크는 유지한다.
       if(st.part==='일렉기타 1' && !st.origBank && +c===ACOUSTIC_DEFAULT && !(mine?.toneVersion>=2))c=ELECTRIC_DEFAULT;
@@ -28859,10 +28862,26 @@ const GPV_BOOST = (() => {
     '블론드 재즈 · 핫로드','팝 스탠더드','파워 록','전자 드럼','TR-808'
   ];
   // 전에 쓰던 1~20 과 「실제 드럼 세트」는 모두 한 드럼(Virtuosity)의 녹음이라 같은 드럼인 21 로 잇는다. 낱개로 고른 소리는 없앴다
+  // 고른 적이 없으면 09 · 네이키드 록(29). 「원래 드럼 소리」를 고른 것은 0 으로 따로 기억한다
   function savedKit(value){
     const k=value?.kit;
+    if(k===0)return {kit:0};
     if(Number.isInteger(k)&&k>=1&&k<=40)return {kit:Math.max(21,k)};
-    return value?.[36]===90&&value?.[38]===93?{kit:21}:{};
+    return {kit:value?.[36]===90&&value?.[38]===93?21:29};
+  }
+  /* 드럼 세트는 곡마다 하나: 드럼 파일에서 고르든 베이스 파일이나 모든 파트에서 고르든 같은 곡이면 같은 드럼
+     (2026-12-25 18:41 수호: 「드럼은 9번드럼을 기본옵션으로 해주고 곡마다 기억해줘''」) */
+  const SONG_DRUM='gpv.songDrum.v1';
+  const songDrums=()=>{try{return JSON.parse(localStorage.getItem(SONG_DRUM))||{};}catch(e){return {};}};
+  function songDrumPut(name,kit){
+    if(S.isSample||!name)return;
+    const o=songDrums(),k=songPartKey(name);delete o[k];o[k]=kit;
+    for(const old of Object.keys(o).slice(0,-300))delete o[old];
+    try{localStorage.setItem(SONG_DRUM,JSON.stringify(o));}catch(e){/* 무시 */}
+  }
+  function songDrum(tones){
+    const kit=!S.isSample&&S.fileName?songDrums()[songPartKey(S.fileName)]:null;
+    return savedKit(Number.isInteger(kit)?{kit}:tones);
   }
   const isDrumPart=t=>t?.isPercussion || t?.staves?.[0]?.isPercussion;
   const drumLabel=st=>st.drumTones?.kit?drumSets[st.drumTones.kit-21]:'원래 드럼 소리';
@@ -28970,7 +28989,7 @@ const GPV_BOOST = (() => {
       if(id&&!await bmFetch(drumKitFile(id))){if(list.ask===ask)toast('드럼 세트를 받지 못해 기존 소리를 유지합니다.',2800);return;}
       if(list.ask!==ask||old!==st.drumTones||S.score!==score||!at.ok())return;
       ++listenSeq;listenSource?.stop();
-      const map=st.drumTones=id?{kit:id}:{};if(!at.g)rememberMix(i);mark();refresh?.();
+      const map=st.drumTones={kit:id};songDrumPut(S.fileName,id);if(!at.g)rememberMix(i);mark();refresh?.();
       const sel=document.getElementById('inst-'+at.id);if(sel)sel.textContent=drumLabel(st);
       if(at.g){rememberGuestTone(st);return;}
       if(S.sound==='audio'&&!st.mute&&st.volume>0)setSoundKeep('mix');
@@ -29429,7 +29448,7 @@ const GPV_BOOST = (() => {
     const timing = plan ? JSON.stringify([...plan].map(([i, l]) => [i, l.map(q => [q.ratio, Math.round(q.value * 1e4)])])) + Math.round(model.tickToAudio(0)) : 'score';
     for (const x of list) {
       const drum = isDrumPart(x.t), kit = drum && x.drumTones?.kit, f = kit ? drumKitFile(kit) : BM_FILE.get(bmCode(x)), rb = !drum && instIsBassTrack(x) ? await realBass() : null, more = f ? await bmFetch(f) : null;   // 베이스는 1번 트랙처럼 실제 녹음 묶음으로
-      const pick = (x.override == null ? f && !drum ? '|f' + f : '' : '|i' + x.override) + (drum && Object.keys(x.drumTones || {}).length ? '|d' + JSON.stringify(x.drumTones) : '') + (rb ? '|rb' : ''), lost = !!f && !more;
+      const pick = (x.override == null ? f && !drum ? '|f' + f : '' : '|i' + x.override) + (kit ? '|d' + JSON.stringify(x.drumTones) : '') + (rb ? '|rb' : ''), lost = !!f && !more;
       const full = ['guest2', x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|') + pick, vol = guestVol(x);
       let hit = await SNDC.get('guest', full);
       if (!alive()) return false;
@@ -36066,7 +36085,7 @@ window.SoohoResume?.settings?.('viewer',['gpv.'],[
   'gpv.myInst','gpv.myInstPrev','gpv.hzAll','gpv.hzOne','gpv.lastName','gpv.resumePos','gpv.vocalView'
 ]);
 window.gpvOpts = {
-  sig: o => JSON.stringify([GPV_VIEW_KEYS.map(k => o?.view?.[k] ?? null), (o?.sound?.tracks || []).map(t => [t?.override ?? null, t?.drumTones?.kit || 0, t?.eq || [], t?.fx || {}]), o?.sound?.tones || {}, o?.sound?.trn || null]),   // 악보 옵션이 바뀌었는지
+  sig: o => JSON.stringify([GPV_VIEW_KEYS.map(k => o?.view?.[k] ?? null), (o?.sound?.tracks || []).map(t => [t?.override ?? null, t?.drumTones?.kit ?? 29, t?.eq || [], t?.fx || {}]), o?.sound?.tones || {}, o?.sound?.trn || null]),   // 악보 옵션이 바뀌었는지
   capture() {
     const o = {};
     GPV_VIEW_KEYS.forEach(k => { try { const v = localStorage.getItem(k); if (v !== null) o[k] = v; } catch (e) { /* 무시 */ } });

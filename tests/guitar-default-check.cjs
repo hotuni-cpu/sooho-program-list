@@ -81,7 +81,7 @@ const root = path.resolve(__dirname, '..');
     assert.deepEqual(data.required,['guitar-more/fb-dist']);
     assert.ok(data.peak>0.001);
     assert.deepEqual([data.remembered,data.other,data.original,data.restored,data.firstAgain,data.third],[30,5264,null,27,30,5264]);
-    assert.deepEqual(data.band,[5264,5264,5008,null,19,null,null,null]);
+    assert.deepEqual(data.band,[5264,5264,5008,34,68,null,null,null]);
     assert.ok(data.files.includes('guitar-more/disc-steel'));
     assert.equal(data.bank,62);
   } finally { await browser.close(); }

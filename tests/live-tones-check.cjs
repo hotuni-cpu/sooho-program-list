@@ -73,13 +73,17 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     assert.ok(values.every(x=>Number.isFinite(x)&&x>0.01));
   };
   await load('drum.gp');
-  const orig=await notes(),kitNotes=[36,38,110,37,42,111,46,44,50,48,45,49,51,53,56];
+  // 처음은 09 · 네이키드 록 (2026-12-25 18:41 수호)
+  assert.equal(await page.evaluate(()=>testPart.S.tracks[0].drumTones.kit),29);
+  const kitNotes=[36,38,110,37,42,111,46,44,50,48,45,49,51,53,56];
   await open();
   // 낱개 소리는 없고 세트 20개와 원래 소리만 (2026-12-25 15:33 수호)
   assert.equal(await page.locator('#partMix details').count(),0);
   assert.equal(await page.locator('#partMix [data-kit]').count(),21);
   assert.equal(await page.locator('#partMix [data-listen]').count(),20);
-  assert.equal(kits.length,0);
+  assert.equal(await page.getAttribute('#partMix button[data-kit="29"]','aria-pressed'),'true');
+  await page.click('#partMix button[data-kit="0"]');await page.waitForFunction(()=>testPart.S.tracks[0].drumTones.kit===0);const orig=await notes();assert.notDeepEqual(orig,kitNotes);
+  await page.waitForTimeout(500);assert.ok(kits.length<=1);const first=kits.length;
   await page.click('#partMix [data-listen="21"]');
   await page.waitForFunction(()=>testPart.listen()>90000);
   assert.deepEqual(await notes(),orig,'듣기는 악보 소리를 바꾸지 않는다');
@@ -87,7 +91,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   for(let id=21;id<=40;id++){
     await page.click('#partMix button[data-kit="'+id+'"]');
     await page.waitForFunction(i=>testPart.S.tracks[0].drumTones.kit===i,id);
-    assert.equal(kits.length,id-20);
+    assert.equal(kits.length,id-20+(first&&id<29?1:0));
     assert.equal(await page.getAttribute('#partMix button[data-kit="'+id+'"]','aria-pressed'),'true');
     const check=await page.evaluate(async id=>{
       const {S,AT,soundFontBytes,bmFetch,liveSample}=testPart,m=new AT.midi.MidiFile();
@@ -110,15 +114,16 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     signatures.add(check.out);
   }
   assert.equal(signatures.size,20);assert.deepEqual(await notes(),kitNotes);
-  await close();await load('other.gp');assert.deepEqual(await notes(),orig);await load('drum.gp');
+  await close();await load('other.gp');assert.equal(await page.evaluate(()=>testPart.S.tracks[0].drumTones.kit),29,'다른 곡은 그대로 09');assert.deepEqual(await notes(),kitNotes);await load('drum.gp');
   assert.equal(await page.evaluate(()=>testPart.S.tracks[0].drumTones.kit),40);
   await open();
   assert.equal(await page.getAttribute('#partMix button[data-kit="40"]','aria-pressed'),'true');
   assert.ok(await page.locator('#partMix').evaluate(m=>m.scrollWidth<=m.clientWidth));
   await page.click('#partMix button[data-kit="0"]');await page.waitForFunction(()=>!testPart.S.tracks[0].drumTones.kit);assert.deepEqual(await notes(),orig);
+  await close();await load('other.gp');await load('drum.gp');assert.equal(await page.evaluate(()=>testPart.S.tracks[0].drumTones.kit),0,'원래 소리를 고른 것도 기억');await open();
   await close();
-  // 전에 고른 것: 옛 세트는 같은 드럼(21), 낱개는 원래 소리
-  assert.deepEqual(await page.evaluate(()=>[{kit:5},{kit:33},{36:90,38:93},{38:94},null].map(testPart.savedKit)),[{kit:21},{kit:33},{kit:21},{},{}]);
+  // 전에 고른 것: 옛 세트는 같은 드럼(21), 고른 적 없으면 09(29)
+  assert.deepEqual(await page.evaluate(()=>[{kit:5},{kit:33},{36:90,38:93},{38:94},null,{kit:0}].map(testPart.savedKit)),[{kit:21},{kit:33},{kit:21},{kit:29},{kit:29},{kit:0}]);
   await load('raw.gp',false,true);await page.evaluate(()=>testPart.instPopOpen(0));await page.click('#instPop button[data-kit="22"]');
   await page.waitForFunction(()=>testPart.S.tracks[0].drumTones.kit===22);assert.deepEqual(await notes(),kitNotes);
   if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});

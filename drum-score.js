@@ -35,6 +35,8 @@ function find(frame,layout,minShare=.19){
         const y=peaks[i],g=(peaks[i+n-1]-y)/(n-1),tol=Math.max(1.15,g*.17);
         if(g<3 || g>w/17 || Math.abs(peaks[i-1]-y+g)<tol || Math.abs(peaks[i+n]-y-g*n)<tol)continue;
         if(!peaks.slice(i,i+n).every((v,j)=>Math.abs(v-y-g*j)<tol))continue;
+        // A short cymbal ledger line above five full lines is not a sixth TAB string.
+        if(n===6 && power[i]<.8*power.slice(i+1,i+6).sort((a,b)=>a-b)[2])continue;
         let span=0;
         for(let x=0;x<w;x+=4){
           let hit=0;
@@ -210,6 +212,20 @@ function readRow(st){
   best(top-g,49,true);best(top-.5*g,42,true);best(top,51,true);best(top+.5*g,50,false);best(top+g,48,false);best(top+1.5*g,38,false);best(top+2.5*g,45,false);best(top+3.5*g,36,false);
   // 영상의 가는 심벌은 한 화소 두께라 정해진 점만 찍으면 획이 빠진다.
   // 두 대각선 네 팔과 가운데의 빈 공간을 함께 확인한다.
+  // Solid triangular cymbal heads at the hi-hat position have no X arms.
+  // Require a taper, a separate stem and several matching heads on the row.
+  if(g>=9){
+    const heads=[];
+    for(let x=Math.ceil(left+1.5*g);x<right-g;x++){
+      const hit=(u,v)=>pix(x+u*g,top+v*g)<165;
+      if(![-.76,-.55,-.34,-.2].every(y=>hit(0,y)) ||
+         ![-1,1].every(d=>hit(.26*d,-.25)&&!hit(.29*d,-.77)&&!hit(.24*d,-1.12)))continue;
+      if(![.34,.39,.44,.49,.54,.59].some(u=>[-1.15,-1.44,-1.8].every(y=>hit(u,y))))continue;
+      heads.push(x);x+=Math.round(g*.86);
+    }
+    if(heads.length>=3)for(const x of heads)
+      if(!notes.some(n=>[42,46,49,51].includes(n.id)&&Math.abs(n.x-x)<.6*g))notes.push({x,id:51,triangle:true,score:7});
+  }
   if(g>=8)for(const [level,id] of [[-1.5,49],[-1,49],[-.5,42],[0,51]]){
     const y=top+level*g;
     for(let x=left+1.5*g;x<right-.6*g;x++){
@@ -354,6 +370,7 @@ function readRow(st){
     let p=groups.at(-1);
     if(!p || n.x-p.x>.72*g){p={x:n.x,ids:[]};groups.push(p);}
     if(n.close)p.close=true;
+    if(n.triangle)p.triangle=true;
     if(!p.ids.includes(n.id))p.ids.push(n.id);
   }
   // 같은 기둥의 원 안 X 아래쪽 호를 하이햇으로 한 번 더 세지 않는다.
@@ -898,6 +915,49 @@ function pendingDrums(score){
   try{return JSON.parse(score.instructions.slice(prefix.length)).reviewPending===true;}
   catch{return true;}
 }
+// Read printed drum sticking below the fifth line, never infer missing hands.
+const isSticking=ly=>ly?.length===1&&/^[LR]$/.test(ly[0]);
+function readSticking({top,gap:g,left,right,w,h,grey},groups){
+  const labels=new Map(), base=top+4*g;
+  const y0=Math.ceil(base+.14*g),y1=Math.min(h,Math.round(base+2.15*g));
+  if(g<6||y1-y0<7)return labels;
+  const ink=(x,y)=>grey[y*w+x]<160;
+  const cols=new Uint16Array(w);
+  for(let x=Math.max(0,Math.floor(left));x<Math.min(w,right);x++)
+    for(let y=y0;y<y1;y++)if(ink(x,y))cols[x]++;
+  for(const [l,r] of runs(cols,1)){
+    const width=r-l+1;
+    if(width<.36*g||width>1.28*g)continue;
+    let t=y1,b=y0;
+    for(let x=l;x<=r;x++)for(let y=y0;y<y1;y++)if(ink(x,y)){t=Math.min(t,y);b=Math.max(b,y);}
+    const height=b-t+1;
+    if(height<Math.max(7,.68*g)||height>1.8*g||width/height<.32||width/height>1.04)continue;
+    // Both letters have a left stem. R has an upper bowl and a diagonal leg;
+    // L leaves the upper right blank and has a full horizontal foot.
+    let stem=0,upper=0,leg=0,foot=0,opening=0;
+    for(let y=t;y<=b;y++){
+      let stemInk=false,rightInk=false,line=0;
+      for(let x=l;x<=r;x++)if(ink(x,y)){
+        line++;if(x-l<width*.43)stemInk=true;if(x-l>=width*.57)rightInk=true;
+      }
+      const v=(y-t)/height;
+      if(stemInk)stem++;
+      if(v>=.12&&v<.45&&rightInk)upper++;
+      if(v>=.57&&v<.82&&rightInk)leg++;
+      if(v>=.2&&v<.4&&!ink(l+Math.floor(width*.46),y))opening++;
+      if(v>=.8)foot=Math.max(foot,line/width);
+    }
+    if(stem<height*.86)continue;
+    const hand=upper>=height*.22&&leg>=height*.11&&opening>=height*.07?'R':
+      upper===0&&leg<=height*.17&&foot>=.74?'L':null;
+    if(!hand)continue;
+    const mid=(l+r)/2;
+    let best=null,d=.64*g;
+    for(const group of groups)if(Math.abs(group.x-mid)<d){best=group;d=Math.abs(group.x-mid);}
+    if(best)labels.set(best,labels.has(best)?null:hand);
+  }
+  return labels;
+}
 function appendOnce(m,frame,time,measureLines,planRow,checking=false){
   let staves=find(frame,{});
   if(checking&&!staves.length){
@@ -938,6 +998,7 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
     m.starts.push([m.bars.length,time]);
   for(const [ri,{bars,groups,g,box}] of rows.entries()){
+    const sticking=checking?null:readSticking(staves[ri],groups);
     const sets=bars.slice(1).map((r,i)=>groups.filter(p=>p.x>=bars[i]&&p.x<r));
     const step=median(sets.filter(a=>a.length===8).flatMap(a=>a.slice(1).map((p,i)=>p.x-a[i].x)));
     sets.forEach((a,i)=>{
@@ -1044,6 +1105,8 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
           if(ink>=(crash?58:72)&&(!p.ghost||a[0]!==p||p.x-bars[i]<(bars[i+1]-bars[i])*.48))
             ((m.rolls??=[])[m.bars.length]??=[]).push(pos);
         }
+        if(sticking?.get(p))((m.sticking??=[])[m.bars.length]??={})[pos]=sticking.get(p);
+        if(p.triangle&&p.ids.includes(51))((m.rideTriangles??=[])[m.bars.length]??=[]).push(pos);
         if(p.close)((m.closeCrash??=[])[m.bars.length]??=[]).push(pos);
         if(p.grace)((m.grace??=[])[m.bars.length]??=[]).push(pos);
         if(p.ghost)((m.ghost??=[])[m.bars.length]??=[]).push(pos);
@@ -1116,6 +1179,19 @@ function cymbalLedger(renderer,a){
   const create=renderer.createBeatGlyphs,F=a.model.MusicFontSymbol,black=new a.model.Color(0,0,0,255);
   if(!create||!renderer.getBeatContainer)return;
   // 실제 그리기 시점의 마디 폭을 쓴다. 파트마다 다른 박 정렬과 재생 위치는 유지한다.
+  // Keep the drum hand markings under the staff, independent of the TAB lyric position.
+  const layout=renderer.doLayout;
+  if(layout && renderer.bar.voices.some(v=>v.beats.some(b=>isSticking(b.lyrics)))){
+    renderer.doLayout=function(){
+      const lyric=b=>b.effect.notationElement===a.NotationElement.EffectLyrics;
+      const bands=this.topEffects.infos.filter(lyric);
+      if(bands.length){
+        this.topEffects.infos=this.topEffects.infos.filter(b=>!lyric(b));
+        this.bottomEffects.infos=[...this.bottomEffects.infos,...bands];
+      }
+      return layout.apply(this,arguments);
+    };
+  }
   const content=renderer.paintContent;
   let origin;
   renderer.paintContent=function(cx,cy,canvas){
@@ -1472,6 +1548,7 @@ function notation(score,a,render=true){
     let wasOpen=false;
     const midi=n=>track.percussionArticulations?.[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation;
     const foot=n=>[35,36,44].includes(midi(n));
+    const triangleRide=n=>midi(n)===51 && track.percussionArticulations?.[n.percussionArticulation]?.noteHeadDefault===M.MusicFontSymbol.NoteheadTriangleUpBlack;
     for(const bar of staff.bars)for(const v of bar.voices){
       const beats=v.beats,mb=bar.masterBar;
       // 4/4와 2/2의 반 마디 단위. 중간 쉼표나 셋잇단음표, 16분음표는 건드리지 않는다.
@@ -1500,7 +1577,7 @@ function notation(score,a,render=true){
       for(const b of beats){
         const style=b.style??=new M.BeatStyle();
         const top=b.notes.find(n=>hatIds.includes(drumArt(n)))||b.notes.find(n=>drumInk[midi(n)]===cymbalInk)||b.notes[0];
-        const stem=top?(hatIds.includes(drumArt(top))?brown:heads.get(midi(top))??ink):ink;
+        const stem=top?(triangleRide(top)?black:hatIds.includes(drumArt(top))?brown:heads.get(midi(top))??ink):ink;
         for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],k==='Rests'?ink:stem);
         // 위쪽 성부의 가로선(빔)은 음마다 색이 달라지지 않게 모두 심벌 갈색으로 (2026-12-19 수호: 「위의 가로선은 모두다 갈색으로 통일해」). 기둥·머리 색은 그대로
         if(ink!==blue)style.colors.set(M.BeatSubElement.StandardNotationBeams,brown);
@@ -1510,7 +1587,7 @@ function notation(score,a,render=true){
           const id=drumArt(n),out=midi(n);
           if(id===42 && b.text!=='+' && ((wasOpen&&bar.isMultiVoice)||closings.has(bar.index*16+b.displayStart/240)))closeMarks.add(b);
           if(hatIds.includes(id)||id===44)wasOpen=id===46||id===92;
-          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,heads.get(out)??(foot(n)?blue:ink));
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,triangleRide(n)?black:heads.get(out)??(foot(n)?blue:ink));
         }
       }
     }
@@ -1548,6 +1625,17 @@ function toGP(m,a){
   const kit=a.importer.ScoreLoader.loadScoreFromBytes(sample,settings).tracks[0].percussionArticulations;
   const index=new Map(kit.map((v,i)=>[v.id,i]));
   const track=score.tracks[0];
+  let triangleIndex=-1;
+  const triangle=a.model.MusicFontSymbol.NoteheadTriangleUpBlack;
+  if(m.rideTriangles?.some(row=>row?.length)){
+    // An extra GP articulation keeps ordinary ride crosses intact on the same staff.
+    const ride=kit[index.get(51)];
+    const mark=Object.assign(Object.create(Object.getPrototypeOf(ride)),ride,{
+      staffLine:-1,noteHeadDefault:triangle,noteHeadHalf:triangle,noteHeadWhole:triangle
+    });
+    triangleIndex=kit.push(mark)-1;
+    track.percussionArticulations=kit;
+  }
   if(m.shared){
     score.stylesheet.hideDynamics=true;
     track.percussionArticulations=kit;
@@ -1566,10 +1654,13 @@ function toGP(m,a){
   const reviewPending=!!(m.stopped||(m.shared||m.audit)&&partHold(m));
   if(m.starts.length||closeHats.length||reviewPending)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration,closeHats,reviewPending});
   track.staves[0].bars.forEach((bar,i)=>bar.voices.forEach((v,vi)=>v.beats.forEach((bt,j)=>{
+    const hand=m.sticking?.[i]?.[bt.displayStart/240];
+    if(vi===0&&refs[vi][i][j].length&&/^[LR]$/.test(hand))bt.lyrics=[hand];
     for(const mark of refs[vi][i][j]){
       const id=mark===142?42:mark;
       if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');
-      const n=new a.model.Note();n.percussionArticulation=index.get(id);
+      const n=new a.model.Note();
+      n.percussionArticulation=id===51&&m.rideTriangles?.[i]?.includes(bt.displayStart/240)?triangleIndex:index.get(id);
       if(m.shared&&m.rolls?.[i]?.includes(bt.displayStart/240)){
         bt.tremoloPicking=new a.model.TremoloPickingEffect();bt.tremoloPicking.marks=1;
       }
@@ -1607,6 +1698,11 @@ function toGP(m,a){
   const written=[];
   for(const [i,b] of check.staves[0].bars.entries()){
     const actual=Array.from({length:16},()=>[]),graces=[];
+    if(m.shared && m.sticking?.[i])for(const bt of b.voices[0].beats){
+      if(bt.graceType||!bt.notes.length)continue;
+      const hand=m.sticking[i][bt.displayStart/240];
+      if(hand && bt.lyrics?.[0]!==hand)throw Error((i+1)+'마디 L/R 표기를 확인하지 못했습니다.');
+    }
     if(m.shared){
       const active=b.voices.filter(v=>v.beats.some(bt=>!bt.isEmpty));
       const beats=b.voices[0].beats.filter(bt=>!bt.graceType);
@@ -1623,6 +1719,8 @@ function toGP(m,a){
       if(art?.outputMidiNumber===38&&!!n.isGhost!==!!m.ghost?.[i]?.includes(bt.displayStart/240))
         throw Error((i+1)+'마디 스네어 괄호를 저장하지 못했어요.');
       if(art?.id===92 && art.outputMidiNumber!==46)throw Error('반열림 하이햇 소리를 확인하지 못했어요.');
+      if(art?.outputMidiNumber===51 && (art.noteHeadDefault===triangle)!==!!m.rideTriangles?.[i]?.includes(bt.displayStart/240))
+        throw Error((i+1)+'마디 라이드 삼각형을 저장하지 못했어요.');
       actual[bt.displayStart/240].push(art?.id===92?92:art?.outputMidiNumber);
     }
     if(m.shared&&b.voices[0].beats.filter(bt=>bt.tremoloPicking?.marks===1).map(bt=>bt.displayStart/240).join()!==(m.rolls?.[i]||[]).join())
@@ -1766,7 +1864,7 @@ function remember(mem,bars,approved,remove){
 // Only the score crops and numeric slots go to the local subscription companion.
 // 승인 대상은 악보 원본과 실제 GP를 다시 연 뒤의 내용이다. 교정하거나 재인식하면 승인을 무효화한다.
 function proofKey(m){
-  return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.shared,m.bpm]);
+  return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.sticking,m.rideTriangles,m.shared,m.bpm]);
 }
 // only: [첫 마디, 끝 마디] 만 필요할 때. 앞뒤 한 마디까지만 그려 저사양 기기에서도 빠르다.
 async function renderProof(m,a,bytes,only=null){
@@ -1847,7 +1945,7 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
       // 한 번 통과한 마디는 targets에 포함하지 않는다. AI의 제안은 픽셀 재판독 없이 쓰지 않는다.
       if(feedback.changes.has(i)&&!equalBar(feedback.proposed[i],trial.bars[j]))continue;
       m.bars[i]=cloneBar(trial.bars[j]);m.audit[i]=a;if(m.raw)m.raw[i]=rawTrial[j];
-      for(const key of ['grace','ghost','closeCrash','rolls','rests'])(m[key]??=[])[i]=trial[key]?.[j];
+      for(const key of ['grace','ghost','closeCrash','rolls','sticking','rideTriangles','rests'])(m[key]??=[])[i]=trial[key]?.[j];
       updated++;
     }
   }
@@ -2265,18 +2363,19 @@ async function review(m,options={}){
     const step=fine.checked?1:2;
     grid.replaceChildren();grid.style.display='grid';grid.style.gridTemplateColumns='68px repeat('+(16/step)+',minmax(32px,1fr))';
     grid.style.gap='2px';
-    for(const [id,label] of [[0,'박'],...drumLabels]){
+    const hands=m.sticking?.[i];
+    for(const [id,label] of [[0,'박'],...drumLabels,...(hands?[[null,'L/R']]:[])]){
       const l=document.createElement('span');l.textContent=label;l.style.cssText='position:sticky;left:0;background:white;align-content:center';grid.append(l);
       for(let k=0;k<16;k+=step){
         const beat=k%4?['','e','&','a'][k%4]:String(1+k/4);
         const cell=document.createElement(id?'button':'span');grid.append(cell);
         cell.style.cssText='padding:0;min-width:0;height:34px;text-align:center;border:0;border-radius:5px;font:bold 15px/34px system-ui';
-        if(!id){cell.textContent=beat;continue;}
+        if(!id){cell.textContent=id===null?(slots[k].length&&hands[k]||''):beat;continue;}
         const s=slots[k];
         cell.setAttribute('aria-label',label+' '+(k+1)+'번째 16분음표');
         function paint(){
           const on=s.includes(id);
-          cell.textContent=on?({92:'⊗',46:'○',142:'+',42:'×',49:'×',51:'×'}[id]||'●'):'·';
+          cell.textContent=on?({92:'⊗',46:'○',142:'+',42:'×',49:'×',51:m.rideTriangles?.[i]?.includes(k)?'▲':'×'}[id]||'●'):'·';
           if(on&&(id===46||id===142)){
             cell.style.lineHeight='15px';
             const mark=document.createElement('span');mark.textContent=cell.textContent;
@@ -2665,5 +2764,5 @@ async function keepGP(m,bytes){
   const keep=root.UploadProof?.keep;if(!keep||!m.proofAI)return;
   await keep.put(await keep.key(await keep.text(JSON.stringify([m.title,m.proofAI.at])),'드럼','7:'+m.proofAI.mode),{part:'드럼',mode:m.proofAI.mode,title:m.title,count:m.bars.length,proof:m.proofAI,bytes:new Uint8Array(bytes)});
 }
-root.SoohoDrums={answersGP,slotText,keepGP,toTray,slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={isSticking,answersGP,slotText,keepGP,toTray,slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

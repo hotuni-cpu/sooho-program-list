@@ -6,7 +6,7 @@ function make(o={}){let now=0,id=0;const T=new Map(),clicks=[],plays=[];
  const media=()=>({paused:true,seeking:false,readyState:4,_t:0,get currentTime(){return this._t},set currentTime(v){this._t=v;if(o.seekMs){this.seeking=true;c.setTimeout(()=>this.seeking=false,o.seekMs);}},pause(){}});
  const ae=media(),el=media();ae._t=8;el._t=2;if(o.noAlign)el._t=8;
  const S={score:{masterBars:[{}]},sound:o.sound||'mix',lastTick:0,vol:{synth:1,audio:1}},MET={ciVol:1};
- const c={S,MET,ENS:{on:!!o.ens},CI_K:1,Core:{findEntry:()=>0,TICKS_PER_QUARTER:960},performance:{now:()=>now},setTimeout:(f,ms=0)=>{T.set(++id,{at:now+ms,f});return id;},clearTimeout:i=>T.delete(i),setInterval:()=>0,clearInterval(){},
+ const c={S,MET,AUX:o.stems?{stem:{key:'k'},mix:{}}:{},STP:{key:'k',get ready(){return now>=o.stems},mode:'link'},STEM:()=>({isPlainMix:()=>false,effGains:()=>({drums:1}),SOURCES:['drums']}),toast(){},ENS:{on:!!o.ens},CI_K:1,Core:{findEntry:()=>0,TICKS_PER_QUARTER:960},performance:{now:()=>now},setTimeout:(f,ms=0)=>{T.set(++id,{at:now+ms,f});return id;},clearTimeout:i=>T.delete(i),setInterval:()=>0,clearInterval(){},
   metCtx:()=>({get currentTime(){return now/1000}}),entries:()=>[{start:0,end:3840,index:0}],spd:()=>1,metMs:t=>t/2,isMuted:()=>false,metClick:t=>clicks.push(Math.round(t*1000)),ciStartPlayback:()=>plays.push(now),prepBusy:()=>!!o.busy&&now<o.busy,
   el:{btnPlay:{classList:{add(){},remove(){}}},posBar:{}},updateTransportText(){},stpAe:()=>ae,GPV_BOOST:{level:'',outGain:()=>1},JANK:{mark(){}},Math,Number,isFinite,console,URL:{},Blob:function(){}};
  vm.createContext(c);vm.runInContext(cut('  const SYN = { el: null','  window.__gpvSynMute')+cut('  function metCancelCount()','  // 「처음 줄만」')+cut('  function metCountIn()','  /* ---------- 절대 시간 재생')+';globalThis.X={SYN,metCountIn,metCancelCount}',c);
@@ -19,7 +19,9 @@ m=go({seekMs:400});assert(m.clicks[0]>=500&&m.clicks[0]<700,'옮기는 동안 �
 assert.deepEqual(m.clicks.map(x=>x-m.clicks[0]),[0,480,960,1440],'박 간격 그대로');
 m=go({nx:2000,noAlign:true});assert(m.clicks[0]>=2100&&m.clicks[0]<2250,'악기 소리 바꾸는 중 기다림 '+m.clicks[0]);
 m=go({busy:3000,noAlign:true});assert(m.clicks[0]>=3100&&m.clicks[0]<3300,'악기 소리 만드는 중 기다림 '+m.clicks[0]);
-m=go({nx:60000});assert(m.clicks[0]>=10000&&m.clicks[0]<10300,'10초까지만 '+m.clicks[0]);
+m=go({nx:60000});assert.equal(m.clicks.length,0,'10초 뒤에도 준비 전에는 세지 않음');m.adv(50000);assert.equal(m.plays.length,1);
+m=go({stems:12500,noAlign:true});assert.equal(m.clicks[0],12600);assert.equal(m.plays.length,1);
+m=go({nx:100000});m.adv(90000);assert.equal(m.clicks.length,0);assert(!m.MET.counting);
 m=go({ens:true,nx:5000});assert(m.clicks[0]<=110,'합주는 기다리지 않음');m=go({sound:'audio',nx:5000});assert(m.clicks[0]<=110,'음원만 듣기는 기다리지 않음');
 m=make({nx:3000});m.c.X.metCountIn();m.adv(500);assert(m.c.X.metCancelCount());m.adv(9000);assert.equal(m.clicks.length+m.plays.length,0,'기다리다 취소');
 console.log('악기 기다렸다 카운트 통과');

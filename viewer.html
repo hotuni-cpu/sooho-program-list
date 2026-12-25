@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 15:16">
+  <meta name="sooho-upgrade" content="2026-12-25 15:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -28109,11 +28109,28 @@ const GPV_BOOST = (() => {
         const id = (solo ? 'solo:' : 'part:') + part, kept = S.personalMix?.tracks?.[id], saved = solo ? kept : mixAllGet(id + '#0', kept);
         const st = {t, part, id, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
           override:null, origProgram:t.playbackInfo.program, origBank:t.playbackInfo.bank, eq:[0,0,0,0,0,0,0,0,0], fx:{delay:0,reverb:0,drive:0,dist:0,comp:0}};
-        toneDefaults(st); list.push(st);
+        const tone = S.personalMix?.tones?.[part]; if (isDrumPart(t)) st.drumTones = savedKit(tone?.drumTones); else if (Number.isFinite(tone?.override)) st.override = tone.override;
+        guestTone(st); list.push(st);
       });
       S.guests = {sheet:from, solo, list};
     }
     return solo ? S.guests.list : S.guests.list.filter(g => !omittedParts.has(mixKey(g.t)));
+  }
+  function guestTone(g) {   // 고른 소리에 맞는 EQ·FX (setInstrument 와 같은 규칙, 원래 악기는 전과 같다)
+    g.eq.fill(0); for (const k of Object.keys(g.fx)) g.fx[k] = 0;
+    if (g.override == null || g.override === instDefault(g.t, g) || g.override === ACOUSTIC_DEFAULT) toneDefaults(g);
+    if (g.override != null) { eqApplyInst(g, false); fxApplyInst(g, false); }
+  }
+  /* 다른 파트의 소리 바꾸기: 받지 못하면 듣던 소리 그대로. 새 소리가 다 만들어질 때까지 그전 소리가 이어진다(SYN) */
+  async function setGuestInstrument(g, choice) {
+    const f = BM_FILE.get(choice), ask = g.ask = {};
+    if (f && !await bmFetch(f)) { if (g.ask === ask) toast('소리를 받지 못해 기존 소리를 유지합니다.', 2800); return false; }
+    if (g.ask !== ask || !guestParts().includes(g)) return false;
+    g.override = choice; guestTone(g); rememberGuestTone(g); return true;
+  }
+  function rememberGuestTone(g) {   // 곡마다 파트 이름으로 하나 — 한 악기 보기와 모든 파트 보기가 같은 소리
+    if (S.mixKey && S.personalMix) { (S.personalMix.tones ||= {})[g.part] = {override:g.override, drumTones:g.drumTones}; savePersonalMix(); }
+    if (S.sound === 'mix' && guestVol(g) > 0) onTrackSoundChanged(true);
   }
   const guestVol = g => g.mute || anySolo() ? 0 : g.volume * instGain(g, g.t);
   const guestsOn = () => guestParts().filter(g => guestVol(g) > 0);
@@ -28221,15 +28238,15 @@ const GPV_BOOST = (() => {
   }
   // 이전 버전에서 직접 저장한 악기별 설정은 새 곡의 초기값으로만 사용한다.
   const EQ_INST = 'gpv.eqByInst';
-  const instKeyOf = i => { try { const t = S.score.tracks[i], st = S.tracks[i]; if (!t || !st) return null; if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) return 'drum';
+  const instKeyOf = i => { try { const {t, st} = toneAt(i); if (!t || !st) return null; if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) return 'drum';
     const c = st.override, prog = c == null ? (st.origProgram != null ? st.origProgram : t.playbackInfo.program) : instPB(c)[0], bank = c == null ? (st.origBank || 0) : instPB(c)[1];
     return 'p' + prog + '.' + bank; } catch (e) { return null; } };
   const eqStore = () => { try { const o = JSON.parse(localStorage.getItem(EQ_INST) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
-  function eqApplyInst(i, flatIfNone) { const st = S.tracks && S.tracks[i], k = instKeyOf(i); if (!st || !k) return false; const v = eqStore()[k]; if (Array.isArray(v) && v.length === 9) { st.eq = v.map(x => clamp(+x || 0, -12, 12)); return true; } if (flatIfNone) st.eq = st.eq.map(() => 0); return false; }
+  function eqApplyInst(i, flatIfNone) { const st = toneAt(i).st, k = instKeyOf(i); if (!st || !k) return false; const v = eqStore()[k]; if (Array.isArray(v) && v.length === 9) { st.eq = v.map(x => clamp(+x || 0, -12, 12)); return true; } if (flatIfNone) st.eq = st.eq.map(() => 0); return false; }
   /* 효과(FX)도 악기별로 기억 (2026-12-02 수호: 「악기 EQ 랑 FX 는 악기별로 다 다르게 기억, 다른 곡 하더라도 바뀌면 안 돼」) */
   const FX_INST = 'gpv.fxByInst';
   const fxStore = () => { try { const o = JSON.parse(localStorage.getItem(FX_INST) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
-  function fxApplyInst(i, flatIfNone) { const st = S.tracks && S.tracks[i], k = instKeyOf(i); if (!st || !k) return false; const v = fxStore()[k]; if (v && typeof v === 'object') { Object.keys(st.fx).forEach(x => { st.fx[x] = clamp(+v[x] || 0, 0, 100); }); return true; } if (flatIfNone) Object.keys(st.fx).forEach(x => { st.fx[x] = 0; }); return false; }
+  function fxApplyInst(i, flatIfNone) { const st = toneAt(i).st, k = instKeyOf(i); if (!st || !k) return false; const v = fxStore()[k]; if (v && typeof v === 'object') { Object.keys(st.fx).forEach(x => { st.fx[x] = clamp(+v[x] || 0, 0, 100); }); return true; } if (flatIfNone) Object.keys(st.fx).forEach(x => { st.fx[x] = 0; }); return false; }
   function tfxSave(i) {
     if(Number.isInteger(i))rememberMix(i);
     else S.tracks.forEach((_,j)=>rememberMix(j));
@@ -28468,6 +28485,9 @@ const GPV_BOOST = (() => {
     try { SYN.apply(); } catch (e) { /* 무시 */ }
   }
 
+  /* 소리 고르기 창·목록은 트랙 번호와 다른 파일의 파트(guestParts)를 똑같이 다룬다 (2026-12-25 15:20 수호: 악기마다 따로 만들지 않고 같은 고르기 칸) */
+  const toneAt = x => typeof x === 'object' ? {st:x, t:x.t, g:x, id:'g-' + x.part, ok:() => guestParts().includes(x), keep:() => rememberGuest(x)}
+    : {st:S.tracks?.[x], t:S.score?.tracks[x], id:x, ok:(st => () => S.tracks[x] === st)(S.tracks?.[x]), keep:() => rememberMix(x)};
   /* 곡별 선택이 없을 때만 예전 악기별 기억을 읽는다. */
   const INST_MEM = 'gpv.instByOrig';
   const ELECTRIC_DEFAULT = 5264; // 디스토션 · 팻보이
@@ -28610,17 +28630,17 @@ const GPV_BOOST = (() => {
       return { rms: Math.sqrt(e2 / Math.max(1, n)), peak: pk, lufs: top > 0 ? -0.691 + 10 * Math.log10(top) : -99 }; } finally { instApply(i, keep); } } }; } catch (e) { /* 무시 */ }
   /* 악기 고르는 창 (2026-12-07 수호: 「이 버튼(악기 음표 단추)을 빠르게 두 번 누르면 악기 선택을 할 수 있게, 베이스 파트는 베이스 목록만 나오게」).
      지금 보는 트랙의 악기를 고른다. 누르면 바로 그 소리로 바뀌고 창은 그대로 — 여러 개를 이어서 들어 볼 수 있게. 밖을 누르거나 「닫기」로 닫는다 */
-  const instIsBassTrack = i => { try { const t = S.score.tracks[i], st = S.tracks[i]; if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) return false;
+  const instIsBassTrack = i => { try { const {t, st} = toneAt(i); if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) return false;
     return (st.origProgram >= 32 && st.origProgram <= 39) || /\bbass\b|베이스/i.test(t.name || ''); } catch (e) { return false; } };
   function instPopOpen(ti, keepPanels) {
-    const i = ti == null ? S.trackIndex : ti, st = S.tracks && S.tracks[i], t = S.score && S.score.tracks[i]; if (!st || !t) return;
+    const i = ti == null ? S.trackIndex : ti, at = toneAt(i), {st, t, g} = at; if (!st || !t) return;
     const drums=isDrumPart(t);
     let pop = document.getElementById('instPop');
     if (!pop) { pop = document.createElement('div'); pop.id = 'instPop'; pop.className = 'popover inst-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '악기 고르기'); document.body.appendChild(pop); }
     if (!keepPanels) closePanels(); pop.textContent = '';
     const bass = instIsBassTrack(i);
     const head = document.createElement('div'); head.className = 'inst-pop-head';
-    const ttl = document.createElement('b'); ttl.textContent = (bass ? '베이스 소리 고르기' : '악기 고르기') + ' · ' + (t.name || ('트랙 ' + (i + 1)));
+    const ttl = document.createElement('b'); ttl.textContent = (bass ? '베이스 소리 고르기' : '악기 고르기') + ' · ' + (g ? g.part : t.name || ('트랙 ' + (i + 1)));
     const x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = '✕ 닫기'; x.addEventListener('click', () => { pop.hidden = true; });
     head.appendChild(ttl); head.appendChild(x); pop.appendChild(head);
     /* 제목 바로 밑에 이 악기의 소리 크기 (2026-12-08 수호: 「여기 바로 밑에 음원 볼륨 넣어줘」) — 소리를 바꿔 가며 들을 때 바로 맞추게. 「소리」 창의 이 트랙 볼륨과 같은 값 */
@@ -28628,18 +28648,18 @@ const GPV_BOOST = (() => {
       const lb = document.createElement('span'); lb.textContent = '소리 크기'; lb.style.cssText = 'flex:none;font-weight:600';
       const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(st.volume * 100)); vol.style.cssText = 'flex:1 1 auto;min-width:0;min-height:36px'; vol.setAttribute('aria-label', '이 악기 소리 크기');
       const out = document.createElement('span'); out.textContent = volNo(vol.value); out.style.cssText = 'flex:none;min-width:48px;text-align:right;font-variant-numeric:tabular-nums';
-      vol.addEventListener('input', () => { st.volume = Number(vol.value) / 100;rememberMix(i); out.textContent = volNo(vol.value); const m = document.getElementById('vol-' + i); if (m) m.value = vol.value;
-        try { if (S.sound === 'midi') S.api.changeTrackVolume([t], st.volume * instGainOf(i)); } catch (e) { /* 무시 */ } });
-      vol.addEventListener('change', () => { if (S.sound === 'mix') onTrackSoundChanged(false); });
+      vol.addEventListener('input', () => { st.volume = Number(vol.value) / 100;at.keep(); out.textContent = volNo(vol.value); const m = document.getElementById('vol-' + at.id); if (m) m.value = vol.value;
+        try { if (S.sound === 'midi' && !g) S.api.changeTrackVolume([t], st.volume * instGainOf(i)); } catch (e) { /* 무시 */ } });
+      vol.addEventListener('change', () => { if (g) stemInstSync(); if (S.sound === 'mix' && !(g && g.mute)) onTrackSoundChanged(false); });
       vr.appendChild(lb); vr.appendChild(vol); vr.appendChild(out); pop.appendChild(vr); }
     const list = document.createElement('div'); list.className = 'inst-pop-list'; pop.appendChild(list);
     pop.hidden=false;
     if(drums){fillDrumList(list,i);return;}
-    fillInstrumentList(list,i,c=>{
-      if(S.tracks[i]!==st)return;
-      setInstrument(i,c);
-      const sel=document.getElementById('inst-'+i);
-      if(sel)sel.textContent=instrumentLabelText(st);
+    const label=()=>{const sel=document.getElementById('inst-'+at.id);if(sel)sel.textContent=instrumentLabelText(st);};
+    fillInstrumentList(list,i,(c,mark)=>{
+      if(!at.ok())return;
+      if(g){setGuestInstrument(g,c).then(ok=>{if(ok){mark();label();}});return;}
+      setInstrument(i,c);label();
     });
   }
   function instrumentLabelText(st){
@@ -28688,8 +28708,9 @@ const GPV_BOOST = (() => {
   }
   let standardKit;
   function applyDrumPlayback(restore){
-    S.score?.tracks.forEach((t,i)=>{
-      const picks=S.tracks[i]?.drumTones;
+    S.score?.tracks.forEach((t,i)=>drumPlayback(t,S.tracks[i]?.drumTones,restore));
+  }
+  function drumPlayback(t,picks,restore){
       if(!isDrumPart(t)||!picks||!Object.keys(picks).length)return;
       const kit=picks.kit&&!BM.missing.has(drumKitFile(picks.kit))?picks.kit:0;
       if(kit){
@@ -28724,7 +28745,6 @@ const GPV_BOOST = (() => {
         const dest=picks[drumKeys.get(key)]||(kit?(key===91?110:key===92?111:0):0);
         return dest?{...a,outputMidiNumber:dest}:a;
       });
-    });
   }
   // 미리 듣기는 재생 중인 악보나 믹서에 MIDI 이벤트를 넣지 않는다.
   let listenContext,listenSource,listenSeq=0;
@@ -28783,17 +28803,18 @@ const GPV_BOOST = (() => {
     a.className='sound-credits';parent.append(a);
   }
   function fillDrumList(list,i,refresh){
-    const st=S.tracks[i],score=S.score;
+    const at=toneAt(i),st=at.st,score=S.score;
     list.replaceChildren();list.scrollTop=0;
     const groups=[],buttons=[],tabs=[];
     const button=(parent,label,click)=>{
       const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;parent.append(b);return b;
     };
     const apply=map=>{
-      if(S.score!==score||S.tracks[i]!==st)return;
+      if(S.score!==score||!at.ok())return;
       ++listenSeq;listenSource?.stop();
-      st.drumTones=map;rememberMix(i);mark();refresh?.();
-      const sel=document.getElementById('inst-'+i);if(sel)sel.textContent=drumLabel(st);
+      st.drumTones=map;if(!at.g)rememberMix(i);mark();refresh?.();
+      const sel=document.getElementById('inst-'+at.id);if(sel)sel.textContent=drumLabel(st);
+      if(at.g){rememberGuestTone(st);return;}
       if(S.sound==='audio'&&!st.mute&&st.volume>0)setSoundKeep('mix');
       else if(map.kit&&S.sound==='midi')bmEnsure().then(()=>{
         if(S.score===score&&st.drumTones===map)onTrackSoundChanged(true);
@@ -28856,13 +28877,13 @@ const GPV_BOOST = (() => {
   }
 
   function fillInstrumentList(list,i,choose){
-    const st=S.tracks[i], bass=instIsBassTrack(i), vocal=st.part?.startsWith('보컬');
+    const at=toneAt(i), st=at.st, bass=instIsBassTrack(i), vocal=st.part?.startsWith('보컬');
     list.replaceChildren();
     const mark=()=>list.querySelectorAll('button[data-c]').forEach(b=>
       b.setAttribute('aria-pressed',String(b.dataset.c===String(st.override??''))));
     const row=(parent,c,name)=>{
       const b=document.createElement('button');b.type='button';b.dataset.c=c??'';b.textContent=name;
-      b.onclick=()=>{if(S.tracks[i]===st){choose(c);mark();}};
+      b.onclick=()=>{if(at.ok()){choose(c,mark);mark();}};
       if(c>=6000&&c<=6005)soundRow(parent,b,c);else parent.append(b);
     };
     row(list,null,'원래 악기 · '+programName(st.origProgram));
@@ -28957,7 +28978,7 @@ const GPV_BOOST = (() => {
   }
 
   function synthKeyNow(own) {   // own: 열린 파일만(다른 파일의 파트는 따로 저장)
-    const g = own ? [] : guestsOn().map(x => [x.ver, guestVol(x), x.eq, x.fx]);
+    const g = own ? [] : guestsOn().map(x => [x.ver, guestVol(x), x.eq, x.fx, x.override, x.drumTones]);
     return JSON.stringify({
       t: S.tracks.map((st, i) => [effectiveVolume(i), st.override, st.eq, st.fx, st.capo, st.drumTones]),
       ...(g.length ? {g, oct:TRN.oct || 0} : {})
@@ -29296,35 +29317,45 @@ const GPV_BOOST = (() => {
   async function renderGuests(list, sheet, model, plan, sL, sR, alive) {
     const timing = plan ? JSON.stringify([...plan].map(([i, l]) => [i, l.map(q => [q.ratio, Math.round(q.value * 1e4)])])) + Math.round(model.tickToAudio(0)) : 'score';
     for (const x of list) {
-      const full = ['guest2', x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|'), vol = guestVol(x);
+      const drum = isDrumPart(x.t), kit = drum && x.drumTones?.kit, f = kit ? drumKitFile(kit) : BM_FILE.get(bmCode(x)), rb = !drum && instIsBassTrack(x) ? await realBass() : null, more = f ? await bmFetch(f) : null;   // 베이스는 1번 트랙처럼 실제 녹음 묶음으로
+      const pick = (x.override == null ? f && !drum ? '|f' + f : '' : '|i' + x.override) + (drum && Object.keys(x.drumTones || {}).length ? '|d' + JSON.stringify(x.drumTones) : '') + (rb ? '|rb' : ''), lost = !!f && !more;
+      const full = ['guest2', x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|') + pick, vol = guestVol(x);
       let hit = await SNDC.get('guest', full);
       if (!alive()) return false;
       if (!hit) {
         const L = new Float32Array(sL.length), R = new Float32Array(sL.length);
-        if (!await renderGuest(x, sheet, model, plan, L, R, alive)) return false;
+        if (!await renderGuest(x, sheet, model, plan, L, R, alive, [rb, more].filter(Boolean), lost)) return false;
         const q = v => { const o = new Int16Array(v.length); for (let i = 0; i < v.length; i++) o[i] = Math.round(clamp(v[i] / 4, -1, 1) * 32767); return o; };
-        hit = {L:q(L), R:q(R)}; SNDC.put('guest', full, hit);
+        hit = {L:q(L), R:q(R)}; if (!lost) SNDC.put('guest', full, hit);   // 소리 묶음을 못 받아 기본 악기로 낸 것은 저장하지 않는다
       }
       const k = vol * 4 / 32767;
       for (let i = 0; i < sL.length; i++) { sL[i] += hit.L[i] * k; sR[i] += hit.R[i] * k; }
     }
     return alive();
   }
-  async function renderGuest(x, sheet, model, plan, L, R, alive) {
+  function guestProgram(x, restore) {   // 소리를 만드는 동안만 고른 악기로 (instApply 와 같은 규칙, 파트 악보는 그대로)
+    const [program, bank] = instPB(x.override), Type = AT.model.AutomationType, set = (o, k, v) => { restore.push([o, k, o[k]]); o[k] = v; };
+    set(x.t.playbackInfo, 'program', program); set(x.t.playbackInfo, 'bank', bank);
+    for (const staff of x.t.staves) for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const a of beat.automations)
+      if (a.type === Type.Instrument) set(a, 'value', program); else if (a.type === Type.Bank) set(a, 'value', bank);
+  }
+  async function renderGuest(x, sheet, model, plan, L, R, alive, fonts, lost) {
     const M = AT.midi, all = sheet.tracks, bars = sheet.masterBars, saved = bars.map(b => b.tempoAutomations), pb = x.t.playbackInfo, fx = {};
     const midi = new M.MidiFile(), handler = new M.AlphaSynthMidiFileHandler(midi), opts = new AT.synth.AudioExportOptions();
     const drum = x.t.isPercussion || x.t.staves[0]?.isPercussion;
     pb.primaryChannel = drum ? 9 : 0; pb.secondaryChannel = drum ? 9 : 1;
     const chs = [pb.primaryChannel, pb.secondaryChannel];
     for (const c of chs) { opts.trackVolume.set(c, 1); if (tfxUsed(x)) fx[c] = {eq:x.eq.slice(), ...x.fx}; }
-    let g, muted = [];
+    let g, dead = []; const muted = [];
     try {
       sheet.tracks = [x.t];
       if (plan) bars.forEach((b, i) => { b.tempoAutomations = (plan.get(i) || []).map(q => AT.model.Automation.buildTempoAutomation(false, q.ratio, q.value, 2, false)); });
-      g = new M.MidiFileGenerator(sheet, S.api.settings, handler); g.applyTranspositionPitches = false; muted = window.DeadNote ? DeadNote.mark(sheet) : []; g.generate();
-    } finally { for (const [o, k, v] of muted) o[k] = v; sheet.tracks = all; bars.forEach((b, i) => { b.tempoAutomations = saved[i]; }); }
+      g = new M.MidiFileGenerator(sheet, S.api.settings, handler); g.applyTranspositionPitches = false; dead = window.DeadNote ? DeadNote.mark(sheet) : []; muted.push(...dead);
+      if (drum) drumPlayback(x.t, x.drumTones, muted); else if (x.override != null && !lost) guestProgram(x, muted);
+      g.generate();
+    } finally { for (const [o, k, v] of muted.reverse()) o[k] = v; sheet.tracks = all; bars.forEach((b, i) => { b.tempoAutomations = saved[i]; }); }
     const last = g.tickLookup.masterBars[g.tickLookup.masterBars.length - 1]; if (!last) return true;
-    opts.sampleRate = SR; opts.useSyncPoints = false; opts.masterVolume = 1; opts.metronomeVolume = 0; opts.soundFonts = [soundFontBytes()]; if (muted.length) opts.soundFonts.push(DeadNote.font());
+    opts.sampleRate = SR; opts.useSyncPoints = false; opts.masterVolume = 1; opts.metronomeVolume = 0; opts.soundFonts = [soundFontBytes(), ...fonts]; if (dead.length) opts.soundFonts.push(DeadNote.font());
     const tp = new Map(g.transpositionPitches), oct = clamp(TRN.oct || 0, -24, 24);
     if (oct && !drum) for (const c of chs) tp.set(c, (tp.get(c) || 0) + oct);
     const exporter = S.api.uiFacade.createWorkerAudioExporter(null), placer = Core.createWarpPlacer(L, R, SR, model.tickToAudio);
@@ -29414,11 +29445,11 @@ const GPV_BOOST = (() => {
   /* ---------- mixer UI ---------- */
   function instrumentSelect(i) {
     /* 서랍의 악기 칸 — 전에는 브라우저의 펼침 목록(select)이라 이미 고른 악기가 목록 맨 아래에 놓여 불편했다. 이제 악기 고르는 창(instPopOpen)을 연다 */
-    const st = S.tracks[i];
+    const {st, t, g, id} = toneAt(i);
     const s = document.createElement('button');
-    s.type = 'button'; s.id = 'inst-' + i; s.className = 'inst-pick';
-    s.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 악기 고르기');
-    s.textContent = isDrumPart(S.score.tracks[i])?drumLabel(st):instrumentLabelText(st);
+    s.type = 'button'; s.id = 'inst-' + id; s.className = 'inst-pick';
+    s.setAttribute('aria-label', (g ? g.part : '트랙 ' + (i + 1)) + ' 악기 고르기');
+    s.textContent = isDrumPart(t)?drumLabel(st):instrumentLabelText(st);
     s.addEventListener('click', () => instPopOpen(i, true));
     return s;
   }
@@ -29592,11 +29623,10 @@ const GPV_BOOST = (() => {
       b.addEventListener('click', () => { g.mute = !g.mute; if (!g.mute && !(g.volume > 0)) g.volume = 1; change(); });
       ms.appendChild(b); head.append(name, ms);
       const body = document.createElement('div'); body.className = 'track-body';
-      const text = document.createElement('span'); text.className = 'hint'; text.style.cssText = 'flex:1;margin:0'; text.textContent = '악보 악기 소리';
-      const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(g.volume * 100)); vol.setAttribute('aria-label', g.part + ' 볼륨');
+      const vol = document.createElement('input'); vol.type = 'range'; vol.id = 'vol-g-' + g.part; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(g.volume * 100)); vol.setAttribute('aria-label', g.part + ' 볼륨');
       vol.addEventListener('input', () => { g.volume = Number(vol.value) / 100; rememberGuest(g); });
       vol.addEventListener('change', () => { if (g.mute) stemInstSync(); else change(); });
-      body.append(text, vol); row.append(head, body); el.trackList.appendChild(row);
+      body.append(instrumentSelect(g), vol); row.append(head, body); el.trackList.appendChild(row);
     });
     if (el.trackList.offsetParent) S.readSolo?.();
     if (!S.soloWatch && window.IntersectionObserver) { S.soloWatch = new IntersectionObserver(x => { if (x.some(e => e.isIntersecting)) S.readSolo?.(); }); S.soloWatch.observe(el.trackList); }   // 이 창이 보일 때만 다른 파트를 읽는다

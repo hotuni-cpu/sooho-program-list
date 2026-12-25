@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 23:24">
+  <meta name="sooho-upgrade" content="2026-12-25 23:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -536,7 +536,7 @@ button { cursor: pointer; }
 .gd-ic.shared { box-shadow: 0 0 0 3px #f5c400; }
 #shBack.btn { background:#1266c3; color:white; border-color:#0859b5; font-weight:700 }
 #shBack.btn:active {background:#084e9c}
-#btnCountGo { touch-action:manipulation }
+#btnCountGo { touch-action:manipulation; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none }
 #ciDialog {width:min(320px,86vw);box-sizing:border-box;background:#fff;color:#123454;border:1px solid #b9d4ed;border-radius:16px;box-shadow:0 10px 40px #12345438;padding:20px;font-size:16px}
 #ciDialog::backdrop {background:#09274455}
 #ciDialog input {width:100%;height:44px;accent-color:#1266c3;margin:10px 0;touch-action:pan-y}
@@ -1525,7 +1525,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span aria-hidden="true">🥁</span><span class="btn-text" id="ensText">합주</span>
       </button>
       <!-- 카운트 (2026-12-08 수호: 「합주 오른쪽에 카운트 버튼 — 누르면 눌러진 채로 있는 게 아니라 그 자리에서 카운트하면서 시작, 잠금 단추가 아니라 카운트 시작」) -->
-      <button class="btn score-only" id="btnCountGo" type="button" aria-pressed="false" title="한 번 눌러 카운트 시작 · 두 번 눌러 볼륨 조절">
+      <button class="btn score-only" id="btnCountGo" type="button" aria-pressed="false" title="한 번 눌러 카운트 시작 · 두 번 눌러 볼륨 조절 · 오래 눌러 끄기">
         <span aria-hidden="true">⏱</span><span class="btn-text">카운트</span>
       </button>
       <!-- 녹음 (2026-12-09 수호: 「카운트 옆에 녹음 버튼 — 누르면 빨간불, 카운트를 누르면 음원 + 마이크가 같이 녹음, 옆에 녹음 재생(두 번 누르면 목록, 맨 아래 모두 삭제), 내가 정한 폴더에 이 기기에만」) -->
@@ -13896,7 +13896,25 @@ const GPV_BOOST = (() => {
     if (MET.counting) metCancelCount();
     S.pauseAt = 0; cancelReturnToStart(); seekTick(tick, true); S.playStart = tick;
   }
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countClick(); } });
+  /* 카운트 단추를 오래(0.6초) 누르면 카운트 모드만 끈다 (2026-12-25 23:31 수호: 「카운트 오래누르면 카운트 모드가 꺼지도록 하자」).
+     세는 중이면 세기도 멈추고, 재생 중이면 음악은 그대로 간다. 꺼져 있을 때는 전과 같다. 손을 뗄 때 따라오는 누름은 버린다 */
+  const ciHold = { timer: 0, done: false, x: 0, y: 0 };
+  function ciHoldEnd() { clearTimeout(ciHold.timer); ciHold.timer = 0; }
+  function ciHoldOff() {
+    ciHold.timer = 0;
+    if (!S.ciMode) return;
+    ciHold.done = true; ciCancel(); ciSet(false);
+    if (MET.counting && !ENS.on) { metCancelCount(); clearTimeout(BAND.timer); }
+  }
+  document.addEventListener('pointerdown', e => {
+    ciHoldEnd(); ciHold.done = false;
+    if (!(e.target.closest && e.target.closest('#btnCountGo')) || e.button > 0 || !S.ciMode) return;
+    ciHold.x = e.clientX; ciHold.y = e.clientY; ciHold.timer = setTimeout(ciHoldOff, 600);
+  }, true);
+  document.addEventListener('pointermove', e => { if (ciHold.timer && Math.hypot(e.clientX - ciHold.x, e.clientY - ciHold.y) > 24) ciHoldEnd(); }, true);
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, ciHoldEnd, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('#btnCountGo')) e.preventDefault(); });   // 손가락으로 오래 누를 때 뜨는 메뉴
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); if (ciHold.done) { ciHold.done = false; return; } countClick(); } });
   /* ---------- ③ 끊김 기록기 (2026-12-09 수호: 「처음 플레이 하다가 몇 번 멈추는 일이 있어」 → 「모두 다 적용하자」) ----------
      재생하는 동안 「언제·무엇 때문에 멈칫했는지」를 저절로 적는다 — 짐작이 아니라 수호 기기에서 잰 값으로 고치려고.
      ① 화면이 0.15초 넘게 멈춘 때(그림 틀 사이 틈) ② 브라우저가 알려 주는 오래 걸린 일(0.05초 넘게, longtask) ③ 음원 소리가 기다림(waiting·stalled)

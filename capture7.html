@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-25 19:48">
+<meta name="sooho-upgrade" content="2026-12-25 22:58">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -140,7 +140,8 @@
 
   <div class="card">
     <h2><span class="stepno">2</span> 악보 캡처</h2>
-    <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><span class="muted" id="goTopHint"></span></div>
+    <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><button type="button" id="step2Pdf" disabled>📄 PDF 받기</button><button type="button" id="step2Gp" disabled>🎸 GP 받기</button><span class="muted" id="goTopHint"></span></div>
+    <div id="step2Msg" role="status" class="muted"></div>
     <div id="capturePreview" hidden><h3>악보 미리보기</h3><div id="previewRow"></div></div>
     <div id="result" class="muted"></div>
     <div id="memo" class="muted" role="status" style="margin-top:4px"></div>
@@ -357,7 +358,7 @@ document.querySelectorAll('input[name=guitar]').forEach(function(e){
   e.addEventListener('change',function(){ partChanged=true; guitarHint(); });
 });
 // 다시 캡처하기 전까지 이전 악보를 새 파트로 저장하지 않는다.
-['finishBtn','gp','pdf','coverApply'].forEach(function(id){
+['finishBtn','gp','pdf','coverApply','step2Gp','step2Pdf'].forEach(function(id){
   $(id).addEventListener('click',function(e){
     if(S.systems.length && S.requestedPart !== +radio('guitar')){
       e.preventDefault(); e.stopImmediatePropagation(); guitarHint();
@@ -1380,8 +1381,10 @@ function renderSysList(){
 
 /* 단계: ① 캡처 → ② 이어 붙이기 → ③ 완성. 앞 단계를 다시 하면 뒤 단계 결과는 지운다 (저절로 다시 하지 않음) */
 var activeStitch, joinedGpBusy=false;
+var capturePdfBusy=false;
 function syncStitchButton(){
-  $('joinedGp').disabled=!!(joinedGpBusy || S.busy || activeStitch?.drawing || !S.stitched || !S.strips?.length);
+  $('step2Gp').disabled=$('step2Pdf').disabled=$('capPdf').disabled=!!(capturePdfBusy || joinedGpBusy || S.busy || activeStitch?.drawing || !S.systems.some(x=>x.on));
+  $('joinedGp').disabled=!!(capturePdfBusy || joinedGpBusy || S.busy || activeStitch?.drawing || !S.stitched || !S.strips?.length);
   const btn=$('stitchBtn'), usable=S.systems.some(x=>x.on);
   btn.disabled=!!(S.busy || activeStitch?.drawing || !usable);
   btn.textContent=activeStitch?.drawing?'이어 붙이는 중…':S.stitched?'다시 이어 붙이기':'악보 이어 붙이기';
@@ -1389,6 +1392,7 @@ function syncStitchButton(){
 }
 window.addEventListener('pageshow',syncStitchButton);
 function clearAfterCapture(msg){
+  $('step2Msg')._downloadControls?.remove();$('step2Msg').textContent='';
   resetJoinedGp();
   activeStitch=null;
   S.stitchInfo=null;
@@ -2847,16 +2851,21 @@ function pdfName(){
   return safeName(title||'악보')+(part?'('+part+')':'')+'.pdf';
 }
 function outName(){ var t = $('title').value.trim(), a = $('artist').value.trim(); return safeName(t && a ? t + ' - ' + a : (t || a || S.fileName.replace(/\.[^.]+$/, '') || '악보')); }
-$('capPdf').addEventListener('click', async function(){
+$('step2Pdf').onclick=$('capPdf').onclick=async function(){
+  const host=this.id==='step2Pdf'?$('step2Msg'):$('capPdfMsg');
+  if(this.disabled || capturePdfBusy || joinedGpBusy)return;
+  host._downloadControls?.remove();
   var captured = S.systems;
-  var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; this.disabled = true; $('capPdfMsg').textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
+  var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; capturePdfBusy=true;syncStitchButton(); host.textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
   try{ var list = on.map(function(x){ try{ return { src: enhanceLine(x.src), g: (x.g || 0) * 2 }; }catch(e){ return { src: x.src, g: x.g || 0 }; } });   // 옅은 줄 살리고 또렷하게(4번과 같은 다듬기)
-    var pg = layout({ preview: 'pdf', list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = pdfName(), how = await saveFile(nm, bytes, 'application/pdf', $('capPdfMsg'));
+    var pg = layout({ preview: 'pdf', list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = pdfName();
+    if(captured!==S.systems || S.busy || (this.id==='step2Pdf' && S.requestedPart!==+radio('guitar')) || captured.filter(x=>x.on).length!==on.length || on.some(x=>!x.on))throw Error('캡처가 바뀌었습니다. 다시 눌러 주세요.');
+    const how = await saveFile(nm, bytes, 'application/pdf', host);
     if(how !== 'declined') releaseVideo(captured);
-    $('capPdfMsg').textContent = pdfMessage(how,nm,pg.length); }
-  catch(err){ console.error(err); $('capPdfMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
-  this.disabled = false;
-});
+    host.textContent = pdfMessage(how,nm,pg.length); }
+  catch(err){ console.error(err); host.textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
+  finally{capturePdfBusy=false;syncStitchButton();}
+};
 $('pdf').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.pages.length) return; this.disabled = true; $('saveMsg').textContent = 'PDF를 만드는 중…';
@@ -2943,23 +2952,26 @@ function resetJoinedGp(){
   host._downloadControls?.remove();
   host.textContent='';
 }
-// 3단계 전용 판독. 인쇄용 줄, 완성된 페이지, 인식 캐시를 바꾸지 않는다.
-$('joinedGp').addEventListener('click',async function(){
-  if(this.disabled || joinedGpBusy || !S.strips?.length)return;
-  const strips=S.strips,captured=S.systems,host=$('joinedGpMsg');
-  const current=()=>S.strips===strips && S.systems===captured && !S.busy && !activeStitch?.drawing;
+// 캡처와 이어붙임을 같은 판독기로 내보내되 완성 단계의 캐시는 그대로 둔다.
+$('step2Gp').onclick=$('joinedGp').onclick=async function(){
+  const raw=this.id==='step2Gp',captured=S.systems,selected=captured.filter(x=>x.on),strips=S.strips;
+  if(this.disabled || joinedGpBusy || capturePdfBusy || !(raw?selected.length:strips?.length))return;
+  const host=raw?$('step2Msg'):$('joinedGpMsg'),label=this.textContent;
+  const current=()=>S.systems===captured && !S.busy && !activeStitch?.drawing &&
+    (raw?S.requestedPart===+radio('guitar') && selected.length===captured.filter(x=>x.on).length && selected.every(x=>x.on):S.strips===strips);
   const progress=t=>{if(current())host.textContent=t;};
-  joinedGpBusy=true;syncStitchButton();resetJoinedGp();
+  joinedGpBusy=true;syncStitchButton();
+  host._downloadControls?.remove();host.textContent='';
   this.textContent='GP 만드는 중…';
   try{
-    progress('이어 붙인 원본 악보를 읽고 있습니다…');
+    progress(raw?'선택한 캡처 악보를 읽고 있습니다…':'이어 붙인 원본 악보를 읽고 있습니다…');
     await new Promise(r=>setTimeout(r,30));
     if(!current())return;
-    // 표시용 긴 캔버스는 3만 화소에서 마디 중간도 잘리므로 원본 묶음을 쓴다.
-    const lines=strips.some(f=>f.w>30000) ? S.rawLines.map(l=>({...l})) :
+    const lines=raw?selected.map(x=>({src:x.src,g:x.g,flow:x.flow,from:x})):
+      strips.some(f=>f.w>30000)?S.rawLines.map(l=>({...l})):
       strips.map(f=>({src:frameToCanvas(f),g:f.g,flow:f.flow}));
     const title=$('title').value.trim(),artist=$('artist').value.trim();
-    const name=pdfName().slice(0,-4)+'-이어붙임.gp';
+    const name=pdfName().slice(0,-4)+(raw?'-캡처.gp':'-이어붙임.gp');
     let bytes,summary='';
     if(isDrumSheet()){
       const mode=await SoohoDrums.chooseMode();
@@ -2993,9 +3005,10 @@ $('joinedGp').addEventListener('click',async function(){
   }catch(err){
     progress(err?.code==='declined'?'저장을 취소했어요.':'GP 만들기 실패 · '+(err.message||err));
   }finally{
-    joinedGpBusy=false;this.textContent='바로 GP 만들기';syncStitchButton();
+    if(!current())host.textContent='캡처가 바뀌어 중단했습니다.';
+    joinedGpBusy=false;this.textContent=label;syncStitchButton();
   }
-});
+};
 $('gp').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';

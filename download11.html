@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-22 11:07">
+<meta name="sooho-upgrade" content="2026-12-25 22:58">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>11 · 수호 전용 다운로더</title>
 <style>
@@ -186,6 +186,7 @@
 
   <p class="foot">받는 엔진: yt-dlp · <span id="ver"></span></p>
 
+<script src="pchelper.js?v=5"></script>
 <script>
 (function(){
   "use strict";
@@ -283,6 +284,113 @@
     try{return location.origin==="https://hotuni-cpu.github.io" && (sessionStorage.getItem("sooho.roomKey")||localStorage.getItem("sooho.shKey"))||"";}catch{return "";}
   }
   const recordKey=r=>[r.id||"",Math.round(r.time),r.kind].join(":");
+  // 기록에는 이름만 있다. 사용자가 누른 항목만 로컬 악보함에서 찾아 별도로 보관한다.
+  const saveKey=r=>JSON.stringify([r.source,Math.round(r.time),r.file]);
+  function openDb(name,create){
+    return new Promise((ok,no)=>{
+      const q=indexedDB.open(name);
+      q.onupgradeneeded=()=>create?q.result.createObjectStore("files"):q.transaction.abort();
+      q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+    });
+  }
+  async function savedFile(r,data){
+    const db=await openDb("sooho11.saved.v1",true);
+    try{return await new Promise((ok,no)=>{
+      const tx=db.transaction("files",data?"readwrite":"readonly"),store=tx.objectStore("files");
+      const q=data?store.add(data,saveKey(r)):store.get(saveKey(r));
+      tx.oncomplete=()=>ok(data||q.result);tx.onabort=()=>no(tx.error);
+    });}finally{db.close();}
+  }
+  async function fromShelf(name){
+    if(!/^[^\\/:*?"<>|\x00-\x1f]+\.(?:gp[345x]?|pdf)$/i.test(name))return;
+    if(device==="pc" && window.SoohoPC){
+      try{
+        const fs=(await window.SoohoPC.desktop())?.fs;
+        if(fs){
+          const root="D:/AI/수호의 프로그램/수호 악보함/";
+          const files=JSON.parse(await fs.readFile(root+"목록.json","utf8")).files;
+          const hits=Object.values(files).filter(f=>typeof f.p==="string" && f.p.endsWith("/"+name) &&
+            f.p.split("/").every(s=>s && !/[\\:\x00-\x1f]/.test(s) && !/[. ]$/.test(s)));
+          if(hits.length===1){
+            const data=await fs.readFile(root+hits[0].p);
+            if(data?.byteLength && data.byteLength===hits[0].size)return new Blob([data]);
+          }
+        }
+      }catch{}
+    }
+    let db;
+    try{
+      db=await openDb("gpv-last",false);
+      const get=k=>new Promise((ok,no)=>{
+        const q=db.transaction("kv").objectStore("kv").get(k);
+        q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+      });
+      const list=await get("box:index");
+      const hits=(list||[]).filter(x=>[x.title,x.title+"("+x.part+")"].includes(name.replace(/\.gp[345x]?$/i,"")));
+      if(hits.length===1){
+        const item=await get("box:"+hits[0].id);
+        if(item?.gp?.size && (item.gpName||item.meta?.gpName)===name)return item.gp;
+      }
+    }catch{}finally{db?.close();}
+  }
+  function addHistoryActions(r,line,actions){
+    const url=new URL(location.href);url.search="";url.hash="record="+encodeURIComponent(recordKey(r));
+    const select=()=>{
+      if(location.hash===url.hash){
+        line.style.outline="2px solid #428b54";
+        requestAnimationFrame(()=>line.scrollIntoView({block:"center"}));
+      }
+    };
+    select();
+    const note=node("small","","fileNote");
+    const tell=t=>{note.textContent=t;};
+    note.setAttribute("role","status");
+    const video=validId(r.id)&&r.kind!=="file";
+    if(!video && r.file && ["done","loaded"].includes(r.state)){
+      const download=node("button","다운로드"),saveCopy=node("button","저장");
+      const picker=document.createElement("input");picker.type="file";picker.hidden=true;
+      let mode;
+      async function use(file,stored){
+        if(!file?.size || !line.isConnected)return;
+        if(mode==="save"){
+          if(!stored)await savedFile(r,file);
+          tell("이 브라우저에 저장했습니다.");
+        }else{
+          const href=URL.createObjectURL(file),a=document.createElement("a");
+          a.href=href;a.download=r.file;document.body.append(a);a.click();a.remove();
+          setTimeout(()=>URL.revokeObjectURL(href),60000);tell("다운로드를 시작했습니다.");
+        }
+      }
+      picker.onchange=async()=>{
+        const f=picker.files[0];picker.value="";
+        if(f?.name!==r.file||!f?.size)return tell("기록과 같은 이름의 원본 파일을 선택하세요.");
+        try{await use(f,false);}catch{tell("저장 공간이나 파일 권한을 확인하세요.");}
+      };
+      async function run(which){
+        mode=which;
+        if(picker.dataset.ready){picker.click();return;}
+        download.disabled=saveCopy.disabled=true;tell("이 기기에서 찾는 중…");
+        try{
+          const stored=await savedFile(r).catch(()=>null),file=stored||await fromShelf(r.file);
+          if(!file){picker.dataset.ready="1";tell("기록에 파일이 없습니다. 버튼을 한 번 더 눌러 원본을 선택하세요.");return;}
+          await use(file,!!stored);
+        }catch{tell("저장 공간이나 파일 권한을 확인하세요.");}
+        finally{download.disabled=saveCopy.disabled=false;}
+      }
+      download.onclick=()=>run("get");saveCopy.onclick=()=>run("save");
+      saveCopy.title="이 브라우저에 사본 저장";
+      actions.append(download,saveCopy,picker);
+    }
+    const copy=node("button","링크 복사");
+    copy.title=video?"원본 영상 링크":"같은 브라우저에서 이 기록 열기";
+    copy.onclick=async()=>{
+      const link=video?"https://youtu.be/"+r.id:url.href;
+      try{await navigator.clipboard.writeText(link);tell(video?"원본 영상 링크를 복사했습니다.":"이 기기의 기록 링크를 복사했습니다. 파일은 공유되지 않습니다.");}
+      catch{window.prompt("링크를 복사하세요.",link);}
+    };
+    actions.append(copy);line.querySelector(".detail").append(note);
+  }
+  window.addEventListener("hashchange",()=>{filter="all";render();});
   function combined(){
     const all=new Map();
     if(verified && verified===credential())for(const r of shared)all.set(recordKey(r),r);
@@ -365,6 +473,7 @@
           };
           actions.append(retry);
         }
+        addHistoryActions(r,line,actions);
         const token=localFiles.get(recordKey(r));
         const remove=node("button",token?"파일 삭제":"기록 삭제");
         remove.onclick=async event=>{

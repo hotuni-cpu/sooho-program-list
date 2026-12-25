@@ -8,7 +8,9 @@ import sys
 import threading
 import urllib.request
 
-FOLDER = Path(__file__).resolve().parents[2] / 'AI data' / 'sooho-stems'
+HERE = Path(__file__).resolve().parent
+# D:/AI/AI helper 에서도 저장소의 pc-helper 에서도 같은 D:/AI/AI data 를 쓴다
+FOLDER = next((p for p in HERE.parents if (p / 'AI data').is_dir()), HERE.parent) / 'AI data' / 'sooho-stems'
 MODEL = FOLDER / 'BS-Rofo-SW-Fixed.ckpt'
 URL = 'https://huggingface.co/enerjazzer/BS-ROFO-SW-Fixed/resolve/main/BS-Rofo-SW-Fixed.ckpt'
 SHA = '24e7d35ee9c64415673d3fd33e06a67cac2c103c5df6267ba1576459c775916e'

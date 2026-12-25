@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 23:34">
+  <meta name="sooho-upgrade" content="2026-12-25 23:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2965,8 +2965,36 @@ const GPV_BOOST = (() => {
     uf.createBackingTrackPlayer = function () {
       const p = make.apply(this, arguments), out = p && p.output, load = out && out.loadBackingTrack; if (!load) return p;
       out.loadBackingTrack = function (bt) { const el = this.audioElement, r = el.playbackRate; fastEl(el, FASTWAV.has(bt.rawAudioFile) ? SPEED_CAL : 1); load.call(this, bt); el.playbackRate = r; };
+      waitBacking(out);
       return p;
     };
+  }
+  /* 음원이 악기 소리를 기다렸다가 같이 출발한다 (2026-12-25 23:37 수호: 「2 카운트가 늦게 시작하는건 괜찮아」).
+     전에는 음원이 먼저 나가고 악기 소리는 자리를 맞출 때까지 소리를 내지 않아, 마디를 눌러 시작하면 첫 박 킥이 빠졌다(녹음해서 잼: 0%).
+     둘 다 그 자리에 준비되면 출발하고, 0.7초가 지나도 안 되면 그냥 출발한다. 합주는 기기끼리 시각을 맞추므로 기다리지 않는다. 재생 중에 다른 마디로 옮기는 것은 원래 첫 킥이 나므로 손대지 않는다 */
+  function waitBacking(out) {
+    const play0 = out.play, pause0 = out.pause; let job = null;
+    const cancel = () => { if (job) { clearTimeout(job.t); job = null; } };
+    const need = ae => { try { if (!ae || ENS.on) return false; SYN.bind(false); return SYN.ae === ae && !!SYN.el && !!SYN.url && !SYN.nx && !SYN.fadeT && SYN.vol() > 0; } catch (e) { return false; } };
+    const hold = (ae, go) => {
+      cancel(); const me = job = { t: 0 }, t0 = performance.now();
+      const fire = () => { job = null; go(); try { SYN.sync(true); } catch (e) { /* 무시 */ } };
+      const look = () => {
+        if (job !== me) return;
+        let ok = true;
+        try {
+          if (need(ae)) {
+            const el = SYN.el; ok = !ae.seeking && ae.readyState >= 3;
+            if (ok && ae.paused) { if (!el.paused) el.pause(); if (!el.seeking) SYN.primeCount(); }
+            ok = ok && el.paused && !el.seeking && el.readyState >= 3 && Math.abs(el.currentTime - ae.currentTime) <= 0.003;
+          }
+        } catch (e) { ok = true; }
+        if (ok || performance.now() - t0 > 700) fire(); else me.t = setTimeout(look, 8);
+      };
+      look();
+    };
+    out.play = function () { const ae = this.audioElement; if (!need(ae) || !ae.paused) { cancel(); return play0.call(this); } hold(ae, () => play0.call(this)); };
+    out.pause = function () { cancel(); return pause0.call(this); };
   }
   function spd() { return ((typeof S !== 'undefined' && S && S.speed) || 1) * SPEED_CAL; }
   const S = {
@@ -5668,18 +5696,26 @@ const GPV_BOOST = (() => {
     let beat = (metMs(at + step) - metMs(at)) / sp / 1000;
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     MET.counting = true; MET.ciNodes = [];
-    // 세는 동안 악보 악기를 첫 박에 미리 둔다. 시작 순간의 탐색과 음량 억제를 피한다.
-    if (!ENS.on && S.sound==='mix' && !isMuted()) {
-      try { SYN.bind(false); SYN.primeCount(); } catch (_) {}
-    }
-    const t0 = ctx.currentTime + 0.1;
-    for (let k = 0; k < num; k++) metClick(t0 + k * beat, k === 0, MET.ciVol * CI_K, MET.ciNodes, true);
     el.btnPlay.classList.add('is-playing');
     el.posBar.textContent = '카운트인 ' + num + '박';
-    MET.ciTimer = setTimeout(() => {
-      MET.counting = false; MET.ciNodes = [];
-      if (S.score===score) ciStartPlayback();
-    }, (0.1 + num * beat) * 1000 - 60);   // 오디오가 막 출발할 때 조금 늦는 만큼 미리 누른다
+    const begin = () => {
+      const t0 = ctx.currentTime + 0.1;
+      for (let k = 0; k < num; k++) metClick(t0 + k * beat, k === 0, MET.ciVol * CI_K, MET.ciNodes, true);
+      MET.ciTimer = setTimeout(() => {
+        MET.counting = false; MET.ciNodes = [];
+        if (S.score===score) ciStartPlayback();
+      }, (0.1 + num * beat) * 1000 - 60);   // 오디오가 막 출발할 때 조금 늦는 만큼 미리 누른다
+    };
+    /* 악기 소리가 첫 박 자리에 준비된 뒤에 세기 시작한다 (2026-12-25 23:38 수호: 「악기소리를 기다렸다가 카운트 시작해」, 23:37 「카운트가 늦게 시작하는건 괜찮아」).
+       합주는 정한 시각에 세야 하므로 기다리지 않는다. 10초가 지나도 준비되지 않으면 센다. 기다리는 동안 다시 누르면 전처럼 취소된다 */
+    const w0 = performance.now();
+    const wait = () => {
+      if (!MET.counting) return;
+      if (S.score !== score) { metCancelCount(); return; }
+      let ok = true; try { ok = ENS.on || S.sound !== 'mix' || isMuted() || SYN.countReady(); } catch (_) { ok = true; }
+      if (ok || performance.now() - w0 > 10000) begin(); else MET.ciTimer = setTimeout(wait, 30);
+    };
+    wait();
     return true;
   }
 
@@ -29416,6 +29452,17 @@ const GPV_BOOST = (() => {
     loud() { const el = this.el; if (!el || this.nx && this.fadeT) return; const v = this.vol(); el.volume = v * Math.max(0.001, this.gain); el.muted = v <= 0; },   // 0 으로 끄면 크롬이 다시 켤 때 자리가 0.06초 튄다(12-24 녹음해서 잼) → 들리지 않는 천분의 일만 남긴다
     open() { this.waitT = 0; this.openT = performance.now(); this.lateN = 0; const t0 = performance.now(); clearInterval(this.fastT); this.fastT = setInterval(() => { this.gain = this.waitT ? 0 : Math.min(1, (performance.now() - t0) / 80); this.loud(); if (this.gain >= 1) { clearInterval(this.fastT); this.fastT = 0; } }, 20); },
     calm() { if (this.fastT) { clearInterval(this.fastT); this.fastT = 0; } this.waitT = 0; if (this.gain !== 1) { this.gain = 1; this.loud(); } },
+    // 카운트 전에: 새 악기 소리로 바꾸는 중이거나 첫 박 자리로 옮기는 중이면 아직
+    countReady() {
+      this.bind(false);
+      const el = this.el, ae = this.ae;
+      if (this.nx || this.fadeT) return false;
+      if (!el || !this.url) return !prepBusy();
+      if (!ae || this.off || this.vol() <= 0 || !ae.paused) return true;
+      if (ae.seeking || ae.readyState < 3 || el.seeking || el.readyState < 3) return false;
+      if (Math.abs(el.currentTime - ae.currentTime) <= 0.003) { this.calm(); this.mainEl = null; return true; }
+      this.primeCount(); return false;
+    },
     primeCount() {
       const el=this.el, ae=this.ae;
       if (!el || !ae || !ae.paused || !el.paused || this.off || this.fadeT || !this.url || !Number.isFinite(ae.currentTime)) return;

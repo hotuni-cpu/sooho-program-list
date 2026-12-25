@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-25 13:00">
+  <meta name="sooho-upgrade" content="2026-12-25 14:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5068,8 +5068,9 @@ const GPV_BOOST = (() => {
     STP.mode = link ? 'link' : (ok && mode === 'help') ? 'help' : '';
     if (link) {
       if ((S.sound === 'audio' || S.sound === 'mix') && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
-      const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1;
-      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
+      /* 일꾼의 소리는 넘긴 뒤 출력 지연만큼 늦게 들린다. 화면 재생기의 currentTime 은 지금 들리는 자리라, 그만큼 앞을 넘겨야 악기 소리와 같이 난다 (2026-12-25 13:38 수호: 「드럼 악기와 음원 서로 안맞는게 또있네」 — 녹음해서 0.040초 → 0.003초) */
+      const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
+      stpPost({ at: ctx.currentTime, src: m[0] + lat * m[1] * rate, ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
     }
     stpUnmute(ae);

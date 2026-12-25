@@ -6,8 +6,8 @@
 <script src="noprog.js?v=1"></script><script src="pchelper.js?v=5"></script><script src="astra-link.js?v=f0df3884d5be"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<title>수호의 프로그램 리스트 v2026-12-25 23:01</title>
-<meta name="sooho-list" content="2026-12-25 23:01">
+<title>수호의 프로그램 리스트 v2026-12-25 23:05</title>
+<meta name="sooho-list" content="2026-12-25 23:05">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -107,16 +107,16 @@ var ON_PC = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fin
   } catch (e) { /* 목록을 그대로 보여 준다 */ }
 })();
 if (ON_CLAUDE) try { window.claude.use('desktop').then(function (d) { DESK_APP = !!(d && d.fs); }).catch(function () {}); } catch (e) { /* 무시 */ }
-// 노랑앱은 Chrome --app으로 실행된다. 1번은 현재 창에 열어 홈과 뒤로 가기를 유지한다.
-function yellowViewer(p) {
-  return ON_GITHUB && p.url === 'viewer.html' && (
+// 노랑앱은 Chrome --app으로 실행된다. 모든 프로그램을 현재 창에 열어 홈과 뒤로 가기를 유지한다 (2026-12-25 23:05 수호: 「이거 왜 노란앱안에서 안열리고 새창으로 열려?」).
+function inYellowApp() {
+  return ON_GITHUB && (
     matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)').matches ||
     (window.toolbar && !window.toolbar.visible && window.locationbar && !window.locationbar.visible) ||
     / SoohoEmbedded\//.test(navigator.userAgent) || /[#&]soohoapp\b/.test(location.hash)
   );
 }
 function openInNew(a, p) {
-  if (!ON_PC || a.target || yellowViewer(p) || !/^[a-z0-9]+\.html$/.test(p.url)) return;
+  if (!ON_PC || a.target || inYellowApp() || !/^[a-z0-9]+\.html$/.test(p.url)) return;
   a.addEventListener('click', function (e) {
     if (DESK_APP || !e.isTrusted) return;
     var here = a.getAttribute('href');

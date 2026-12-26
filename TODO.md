@@ -58,6 +58,11 @@
 - 실제 PC에서 원곡 재생, Guitar Pro 8, 설치형 HOMR, 기기 간 합주, 탭 공유 및 두 안드로이드 앱은 수호가 직접 확인한다. 실행 시험을 자동으로 시작하지 않는다.
 
 ### 다 한 것
+- **2026-12-26 12시 작업 · [Claude] 만든 것 없음 · 새로고침 함 · 판 2026-12-26 07:19(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠.
+  - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 받아 learned.json·learned-fixes.json 을 다시 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 두 파일은 그대로 둠.
+  - 올린 것: main 기준으로 sooho-work 의 자습 결과만 파일째 옮김 — study-reports.json(12-26 0시·6시 자습 보고 2건), 자습 시험 tests/bass-split-tail-holdout.cjs·bass-split-tail-trace.cjs·bass-ghost-stage-holdout.cjs, TODO.md·ai-journal 합침. 인식 엔진은 두 가지가 이미 같았음. guitar-lab·stems·pc-helper·android 는 규칙대로 옮기지 않음.
+  - 클로드 창이 main 보다 옛 판(12-26 00:37 무렵)이어서 main 과 다른 8개 파일(viewer.html·index.html·capture7.html·capture13.html·drum-score.js·docs/viewer-options.md·study-reports.json·TODO.md)을 올려 같은 판으로 맞춤.
+  - 확인: 문법 검사·stamp --check·bench·gpbench 4 모두 통과(gpbench 전체 음 924/924).
 - **2026-12-25 12시 작업 · [Claude] 만든 것 없음 · 새로고침 못 함 · 판 2026-12-25 10:58(sooho-work·main 둘 다 viewer 같은 판)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠.
   - 확인: sooho-work(a98ec2e)에서 문법 검사·stamp --check·bench 모두 통과.
   - 새로고침을 멈춘 까닭: main 과 sooho-work 는 여전히 공통 조상이 없는 따로 된 이력(sooho-work 에만 1732개, main 에만 51개 커밋). 「겹치면 억지로 풀지 않는다」 규칙대로 main 과 클로드 창은 건드리지 않음. 다른 파일 47개 — sooho-work 에만: 12-20~12-25 자습(score-v3.js·score-v4.js·tabscan.js·베이스 시험들, viewer 의 엔진 주소 `?v=` 두 곳), guitar-lab.js·guitar_roformer.py·tools/tab-train/, 뮤직런 연결. main 에만: 게임 시험(GamesActivity.java·games-smoke) 등.

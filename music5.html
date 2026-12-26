@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 06:18">
+<meta name="sooho-upgrade" content="2026-12-27 06:26">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -87,7 +87,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 #time { position: relative; overflow-x: auto; overflow-y: hidden; min-width: 0; scrollbar-width: thin; } #wide { position: relative; min-width: 100%; }
 #ruler { height: 58px; position: relative; border-bottom: 1px solid var(--line); touch-action: pan-x; cursor: pointer; } #rulerC { position: absolute; left: 0; bottom: 0; }
 .sec { position: absolute; top: 5px; height: 22px; padding: 0 7px; border-radius: 5px; background: var(--btn2); color: var(--txt2); font-size: 12px; text-align: left; overflow: hidden; white-space: nowrap; border-left: 3px solid var(--cyan); } .sec.on { background: var(--cyan-bg); color: var(--cy2); }
-.wv { height: 80px; border-bottom: 1px solid var(--line); background: #000; cursor: pointer; } .wv.off canvas { opacity: .3; } .wv canvas { display: block; } .wv.met.off canvas { opacity: 1; }
+.wv { height: 80px; border-bottom: 1px solid var(--line); background: #000; cursor: pointer; } .wv.off canvas { opacity: .3; } .wv canvas { display: block; image-rendering: pixelated; } .wv.met.off canvas { opacity: 1; }
 /* 파동(수호 2026-12-27): 하늘색 바탕은 눈이 아프다. 검은 바탕에 밝고 가는 선으로, 화면 색이 밝을 때도 같다. 악기 색은 3번 프로그램을 따른다 */
 .wv { color: #dff6ff; }
 #loopBox { position: absolute; top: 0; bottom: 0; background: #ffffff24; border: solid #fff; border-width: 0 2px; pointer-events: none; }
@@ -697,17 +697,17 @@ function buildTracks() { fill($('tracks'), ALL.filter(has).map(track)); fill($('
 // 파동 자료: 저장된 것(1,200칸)은 굵게 뭉쳐 보여서, 곡을 열 때 소리에서 240,000칸(약 1천분의 1초씩)을 새로 뽑는다. 저장하지 않으니 이미 넣은 곡도 그대로 된다
 const FINE = 240000; function fine(a) { const n = a.length >> 1, lo = new Int16Array(FINE), hi = new Int16Array(FINE), st = Math.max(1, Math.floor(n / FINE / 220)) * 2; let top = 0; for (let k = 0; k < FINE; k++) { let p = 0, q = 0; for (let i = Math.floor(k * n / FINE) * 2, z = Math.floor((k + 1) * n / FINE) * 2; i < z; i += st) { const v = (a[i] + a[i + 1]) / 2; if (v < p) p = v; else if (v > q) q = v; } lo[k] = p; hi[k] = q; top = Math.max(top, q, -p); } return { lo, hi, top }; }
 function drawTime() {
-  if (!P.meta || $('play').hidden || phone.matches) return; const w = Math.max(200, Math.floor($('time').clientWidth * O.zoom)), dpr = Math.min(2, devicePixelRatio || 1); $('wide').style.width = w + 'px';
-  const size = (c, h) => { c.width = Math.round(w * dpr); c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.scale(dpr, dpr); return g; }, pk = P.meta.peaks || {}, top = Math.max(8, ...TR.map(n => Math.max(0, ...(pk[n] || [0]))));
+  if (!P.meta || $('play').hidden || phone.matches) return; const w = Math.max(200, Math.floor($('time').clientWidth * O.zoom)), dpr = Math.min(3, devicePixelRatio || 1); $('wide').style.width = w + 'px';
+  // 화면 배율이 125% 같은 소수일 때 그림 칸 수가 실제 화면 칸 수와 하나라도 다르면 늘려 그려져 선이 두 칸으로 번진다. 놓인 자리를 재서 꼭 맞춘다
+  const size = (c, h) => { c.style.width = w + 'px'; c.style.height = h + 'px'; const b = c.getBoundingClientRect(), n = (p, q) => Math.max(1, Math.round(q * dpr) - Math.round(p * dpr)); c.width = n(b.left, b.right); c.height = n(b.top, b.bottom); const g = c.getContext('2d'); g.scale(dpr, dpr); return g; }, pk = P.meta.peaks || {}, top = Math.max(8, ...TR.map(n => Math.max(0, ...(pk[n] || [0]))));
   $('waves').querySelectorAll('.wv').forEach(e => { const n = e.dataset.n, g = size(e.firstChild, 79);
     if (n === 'metro') { g.fillStyle = '#4a5057'; if (P.d) P.d.beats.forEach(t => g.fillRect(t / P.dur * w, 24, 1, 32)); return; }
-    // 아주 촘촘한 물결: 화면 점 하나에 드는 물결(약 1천분의 1초씩)을 모두 겹친다. 소리가 자주 지나간 높이는 밝게, 드물게 솟은 끝은 옅게 칠해 단색 덩어리로 뭉치지 않는다
-    const F5 = P.fine && P.fine.key === P.key && P.fine[n], a = pk[n] || [0], len = F5 ? FINE : a.length, c = e.firstChild, W = c.width, H = c.height, mid = H / 2, z = mid * 0.94 / (F5 ? P.fine.top : top), lo = F5 ? F5.lo : a, hi = F5 ? F5.hi : a, dn = F5 ? 1 : -1, im = g.createImageData(W, H), px = new Uint32Array(im.data.buffer), on = new Int32Array(H + 2);
-    for (let x = 0; x < W; x++) { const from = Math.floor(x / W * len), to = Math.min(len, Math.max(from + 1, Math.floor((x + 1) / W * len))); on.fill(0);
-      for (let i = from; i < to; i++) { on[Math.max(0, Math.round(mid - hi[i] * z))]++; on[Math.min(H, Math.round(mid - lo[i] * dn * z) + 1)]--; }
-      for (let y = 0, k = 0; y < H; y++) { k += on[y]; if (k > 0) px[y * W + x] = 0xfff6df | Math.round(255 * Math.pow(k / (to - from), 0.55)) << 24; }
-      // 가운데 줄은 모든 물결이 지나가 혼자 하얗게 빛나므로 바로 위아래 밝기에 맞춘다
-      const m = Math.round(mid), al = y => px[y * W + x] >>> 24; for (const [y, w] of [[m - 1, m - 2], [m, m - 2], [m + 1, m + 2]]) if (al(y)) px[y * W + x] = 0xfff6df | Math.min(al(y), Math.max(y === m ? 90 : 0, al(w), al(m + 2))) << 24; }
+    // 색이 일정한 가는 선: 화면 점 한 칸 너비의 선을 한 칸 건너 하나씩 세우고(두 칸 사이의 가장 큰 소리), 사이 칸에는 보통 크기를 같은 색으로 아주 옅게 깔아 결이 보이게 한다. 밝기는 두 가지뿐이라 가운데가 하얗게 뭉치지 않는다
+    const F5 = P.fine && P.fine.key === P.key && P.fine[n], a = pk[n] || [0], len = F5 ? FINE : a.length, c = e.firstChild, W = c.width, H = c.height, mid = H / 2, z = mid * 0.94 / (F5 ? P.fine.top : top), lo = F5 ? F5.lo : a, hi = F5 ? F5.hi : a, dn = F5 ? 1 : -1, im = g.createImageData(W, H), px = new Uint32Array(im.data.buffer);
+    const N = 16, up = new Float32Array(N), dw = new Float32Array(N), m = Math.round(mid);
+    for (let x = 0; x < W; x++) { const odd = x % 2, from = Math.floor((x - odd) / W * len), to = Math.min(len, Math.max(from + 1, Math.floor((x + 1) / W * len))), q = (to - from) / N, r = odd ? N - 1 : 4; up.fill(0); dw.fill(0);
+      for (let i = from; i < to; i++) { const j = Math.min(N - 1, Math.floor((i - from) / q)); if (hi[i] > up[j]) up[j] = hi[i]; if (-lo[i] * dn > dw[j]) dw[j] = -lo[i] * dn; } up.sort(); dw.sort();
+      const h = Math.round(up[r] * z), d = Math.round(dw[r] * z), color = 0xfff6df | (odd && h + d ? 170 : 60) << 24; for (let y = Math.max(0, m - h), e = Math.min(H - 1, m + d); y <= e; y++) px[y * W + x] = color; if (!(h + d)) px[m * W + x] = 0xfff6df | 90 << 24; }
     g.putImageData(im, 0, 0); });
   const g = size($('rulerC'), 30); g.fillStyle = '#6b727a'; g.font = '600 11px system-ui'; const every = [1, 2, 4, 8, 16, 32].find(s => w / Math.max(1, P.bars.length) * s > 34) || 64; P.bars.forEach((b, i) => { if (i % every && (every < 2 || i % (every / 2))) return; const x = P.d.beats[b.at] / P.dur * w; g.fillRect(x, 17, 1, 11); if (i % every === 0) g.fillText(i + 1, x + 1, 12); }); drawSecs(); paint(); }
 const JUMP = [['bar', '한 마디'], ['sec', '한 구간'], ['5', '5초'], ['10', '10초']];

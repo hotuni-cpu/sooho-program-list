@@ -38,10 +38,11 @@ async function send(file,{models,signal,say,receive,hint}){
   if(version>=2)fields.push(encodeURIComponent(hint||''));
   const {id}=file.resume?file:await request('run',fields.join(':'),file,signal);
   if(!id)throw Error('영상 작업을 시작하지 못했습니다.');
+  const startedAt=file.resume?file.startedAt:Date.now();
   const pending='score4.waiting';
   const waiting=new Set(models);
   function persist(){
-    if(waiting.size)localStorage.setItem(pending,JSON.stringify({id,models:[...waiting],name:file.name}));
+    if(waiting.size)localStorage.setItem(pending,JSON.stringify({id,models:[...waiting],name:file.name,startedAt}));
     else if(JSON.parse(localStorage.getItem(pending)||'null')?.id===id)localStorage.removeItem(pending);
   }
   persist();
@@ -73,7 +74,7 @@ async function send(file,{models,signal,say,receive,hint}){
           gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
         const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
         if(count>revision){
-          await receive(parts,{ai,label:names[ai],folder:data.folder,id});
+          await receive(parts,{ai,label:names[ai],folder:data.folder,id,startedAt});
           revision=count;
         }
         if(data.pending){

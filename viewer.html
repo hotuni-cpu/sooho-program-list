@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 22:57">
+  <meta name="sooho-upgrade" content="2026-12-26 23:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6652,6 +6652,12 @@ const GPV_BOOST = (() => {
         if (L.length !== 1 || L[0].ratioPosition > 0 || Math.abs(L[0].value - first[0].value) > 1e-6 || L[0].text && L[0].text !== first[0].text) return; mb[i].tempoAutomations = []; } } catch (e) { console.warn('빠르기 표시 정리', e); }
   }
   function loadScore(score, fileName, isSample, restoring = false) {
+    if(score.artist && AT.model.ScoreStyle && AT.model.HeaderFooterStyle){
+      const key=AT.model.ScoreSubElement.Artist;
+      const style=score.style??=new AT.model.ScoreStyle();
+      const artist=style.headerAndFooter.get(key)||AT.model.ScoreStyle.defaultHeaderAndFooter.get(key);
+      style.headerAndFooter.set(key,Object.assign(new AT.model.HeaderFooterStyle(),artist,{textAlign:AT.platform.TextAlign.Right}));
+    }
     tempoOnce(score);
     // 따로 내려받은 파트는 합치기 전에 빈 자리를 빼면 다른 악기와 박자가 어긋난다.
     // 공유 파트는 다시 열 때도 원본 마디 수로 음원과 싱크를 조회한다.
@@ -16130,12 +16136,6 @@ const GPV_BOOST = (() => {
         ends.set(track,last);
       }
       const end=ends.get(track),y=sy.y+(allPartsOn()?0:sy.dy||0)+bottom.y;
-      const label=document.createElement('span');
-      label.dataset.lastNote=end;
-      label.textContent=end?'끝 '+end:'쉼표';
-      label.title=track.name+' · '+(end?'마지막 음표 '+end+'마디':'음표 없음');
-      label.style.cssText='position:absolute;white-space:nowrap;color:#30485d;font:bold '+size+'px/1.1 system-ui;left:'+Math.max(0,first.x-3.6*size)+'px;top:'+(y+bottom.h+4*scale)+'px';
-      box.appendChild(label);
       if(!allPartsOn()||sy.staffs.find(st=>!st.lyricsOnly)===bottom)continue;
       for(const bb of sy.barBounds){
         if(bb.index>=end)continue;

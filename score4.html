@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-27 01:55">
+<meta name="sooho-upgrade" content="2026-12-27 01:58">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -251,8 +251,8 @@
 
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=5"></script>
-<script src="score4-ai.js?v=1"></script>
-<script src="score4.js?v=3"></script>
+<script src="score4-ai.js?v=4"></script>
+<script src="score4.js?v=4"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -655,6 +655,35 @@
       "PC 도우미 연결을 확인하세요. 수호 프로그램 바로가기를 다시 열고 브라우저의 로컬 네트워크 접근을 허용해 주세요." : e.message);
   }
   $("openFolder").onclick=()=>helper("/open").catch(failure);
+  async function handoff4(id,name,models){
+    const send=async()=>{
+      if(JSON.parse(localStorage.getItem('score4.download'))?.id!==id)return;
+      if(localStorage.getItem('score4.waiting'))return;
+      await Score4.completed(id,name,models);
+    };
+    if(navigator.locks)await navigator.locks.request('score4.download.'+id,send);
+    else await send();
+  }
+  async function resumeDownload4(){
+    const previous=JSON.parse(localStorage.getItem('score4.download'));
+    if(!previous?.id||localStorage.getItem('score4.waiting'))return;
+    $('go').disabled=$('local4').disabled=true;
+    try{
+      show('run','이전 다운로드 상태를 확인하고 있습니다.');
+      const state=await helper('/status?id='+encodeURIComponent(previous.id));
+      if(state.state==='done'){
+        show('done','저장 완료 · '+state.file);
+        await handoff4(previous.id,state.file,previous.models);
+      }else if(state.state==='running'){
+        setTimeout(resumeDownload4,2000);return;
+      }else throw Error('다운로드한 원본 파일을 선택해 주세요.');
+    }catch(e){
+      show('err','이전 다운로드를 확인하지 못했습니다. 저장된 영상이 있다면 파일 선택으로 열어 주세요.');
+      localStorage.removeItem('score4.download');
+    }
+    $('go').disabled=$('local4').disabled=Score4.busy();
+  }
+  if(device==='pc')resumeDownload4();
   async function pcDownload(url){
     if($("go").disabled)return;
     $("go").disabled=true;$("local4").disabled=true;
@@ -669,6 +698,7 @@
         throw new Error("이 PC의 다운로드 도우미를 음질 선택 지원 버전으로 업데이트해 주세요.");
       const job=await helper("/dl",request);
       if(!job.id)throw new Error("다운로드 작업 번호를 받지 못했습니다.");
+      if(request.kind==='video')localStorage.setItem('score4.download',JSON.stringify({id:job.id,models}));
       helper("/folder").then(d=>{if(d.path)$("folder").textContent="저장 위치 · "+d.path;}).catch(()=>{});
       show("run","이 PC에서 다운로드 중입니다.");
       for(let n=0;n<3600;n++){
@@ -676,9 +706,9 @@
         const state=await helper("/status?id="+encodeURIComponent(job.id));
         if(state.state==="done"){
           Object.assign(entry,{state:"done",file:state.file});
-          if(request.kind==="video")Score4.completed(job.id,state.file,models);
+          if(request.kind==="video")handoff4(job.id,state.file,models);
           show("done","저장 완료 · "+(state.file||"저장 폴더를 확인하세요."));return;}
-        if(state.state==="error")throw new Error(state.error||"다운로드에 실패했습니다.");
+        if(state.state==="error"){localStorage.removeItem('score4.download');throw new Error(state.error||"다운로드에 실패했습니다.");}
       }
       entry.state="unknown";
       show("err","상태 확인 시간이 지났습니다. 저장 폴더를 확인해 주세요.");

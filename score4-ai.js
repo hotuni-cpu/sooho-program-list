@@ -13,24 +13,39 @@ async function request(path,key,body,signal){
     throw Object.assign(Error('이 PC의 AI 도우미에 연결할 수 없습니다. 도우미 실행과 로컬 네트워크 권한을 확인하세요.'),{offline:true});
   }
   const data=await r.json().catch(()=>({}));
-  if(!r.ok||data.error)throw Error(data.error||'4번을 지원하는 PC AI 도우미가 필요합니다.');
+  if(!r.ok||data.error)throw Object.assign(Error(data.error||'4번을 지원하는 PC AI 도우미가 필요합니다.'),{status:r.status});
   return data;
 }
 const decode=(s,type)=>new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],{type});
-async function send(file,{models,signal,say,receive}){
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function connect(signal,say,retry){
+  while(true){
+    signal.throwIfAborted();
+    try{return await request('open','connect',{},signal);}
+    catch(e){
+      if(!retry||!e.offline)throw e;
+      say('저장된 작업이 있습니다. PC 도우미가 다시 연결되면 이어서 받습니다.');
+      await pause(3000);
+    }
+  }
+}
+async function send(file,{models,signal,say,receive,hint}){
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['mp4','webm','mkv','m4v','mov'].includes(ext))throw Error('MP4, WebM, MKV, M4V, MOV 영상을 선택하세요.');
-  const {key}=await request('open','connect',{},signal);
+  let {key,version}=await connect(signal,say,file.resume);
   if(!key)throw Error('AI 도우미를 업데이트하세요.');
-  const {id}=file.resume?file:await request('run',[key,models.join(','),ext,encodeURIComponent(file.name.replace(/\.[^.]+$/,''))].join(':'),file,signal);
+  const fields=[key,models.join(','),ext,encodeURIComponent(file.name.replace(/\.[^.]+$/,''))];
+  if(version>=2)fields.push(encodeURIComponent(hint||''));
+  const {id}=file.resume?file:await request('run',fields.join(':'),file,signal);
   if(!id)throw Error('영상 작업을 시작하지 못했습니다.');
   const pending='score4.waiting';
   const waiting=new Set(models);
   function persist(){
     if(waiting.size)localStorage.setItem(pending,JSON.stringify({id,models:[...waiting],name:file.name}));
-    else localStorage.removeItem(pending);
+    else if(JSON.parse(localStorage.getItem(pending)||'null')?.id===id)localStorage.removeItem(pending);
   }
   persist();
+  localStorage.removeItem('score4.download');
   const names={astra:'아스트라 6.3',claude:'클로드 오푸스 5.6'};
   const states=new Map(models.map(m=>[m,'응답 대기 중']));
   const update=()=>say([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
@@ -44,12 +59,17 @@ async function send(file,{models,signal,say,receive}){
         try{
           data=await request('result',key,{id,ai,revision},signal);
         }catch(e){
+          if(e.status===403){
+            const session=await connect(signal,say,true);
+            if(session.key&&session.key!==key){key=session.key;continue;}
+            if(session.key===key&&version>=2){await pause(1500);continue;}
+          }
           if(!e.offline)throw e;
           states.set(ai,'PC 연결을 다시 기다리는 중');update();
           await new Promise(resolve=>setTimeout(resolve,3000));continue;
         }
         if(data.wait){if(states.get(ai)!=='응답 대기 중'){states.set(ai,'응답 대기 중');update();}await new Promise(r=>setTimeout(r,1600));continue;}
-        const parts=data.parts.map(p=>({part:p.part,title:p.title,
+        const parts=data.parts.map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
           gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
         const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
         if(count>revision){
@@ -67,8 +87,21 @@ async function send(file,{models,signal,say,receive}){
     }catch(e){states.set(ai,e.message);update();throw e;}
   }));
   signal.throwIfAborted();
-  localStorage.removeItem(pending);
+  waiting.clear();persist();
   if(results.some(r=>r.status==='rejected'))throw Error([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
 }
-window.Score4AI={send};
+async function discover(){
+  const {jobs=[]}=await request('open','connect',{},AbortSignal.timeout(7000));
+  const rows=await CoverFiles.recent();
+  const pending=[];
+  for(const job of jobs){
+    const models=job.models.filter(ai=>{
+      const count=rows.filter(i=>i.request===job.id&&i.ai===ai).reduce((n,i)=>n+!!i.gp+!!i.pdf,0);
+      return job.running.includes(ai)||count<job.counts[ai];
+    });
+    if(models.length)pending.push({...job,models,resume:true});
+  }
+  return pending;
+}
+window.Score4AI={send,discover};
 })();

@@ -1318,4 +1318,6 @@ if __name__=='__main__':
         threading.Thread(target=relay_loop,args=(relay_key(),),daemon=True).start()
     except OSError:
         print('밖에서 쓰기 준비 실패 · 이 PC에서는 그대로 쓸 수 있습니다.',flush=True)
+    import score4
+    score4.recover(score4.BASE,run_score4)
     server.serve_forever()

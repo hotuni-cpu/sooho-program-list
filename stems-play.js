@@ -138,4 +138,5 @@
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { StemStretch, StemMixer, H, N };
   else if (typeof window !== 'undefined') window.StemPlay = { StemStretch, StemMixer, H, N };   // 화면 쪽: 소리 파일로 저장할 때·일꾼을 못 쓸 때
+  else g.StemPlay = { StemStretch, StemMixer, H, N };   // 소리 일꾼 안: 5번 수호 뮤직의 재생기(music5-play.js)가 이어 쓴다
 })(typeof globalThis !== 'undefined' ? globalThis : this);

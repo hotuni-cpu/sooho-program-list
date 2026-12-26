@@ -1,0 +1,92 @@
+/* 5번 수호 뮤직 화면 시험: node tests/music5-browser.cjs [그림 둘 폴더]
+ * 만든 소리만 쓰고, 공유 서버는 이 안에서 흉내 낸다(진짜 저장소·합주 신호에는 닿지 않는다). */
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert'), root = path.resolve(__dirname, '..'), shots = process.argv[2];
+const { chromium } = require('playwright'), ORIGIN = 'http://127.0.0.1:47795', store = new Map();
+const html = fs.readFileSync(path.join(root, 'music5.html'), 'utf8').replace(/\}\)\(\);\n<\/script>\n<\/body>/, 'window.T = { V, P, X, O, E, C, M, open, play, pause, seek, setPane, setTK, setLoop, analyze, upload, pull, reload, farList, pos, secs, show, chordAt, addFiles };\n})();\n</script>\n</body>');
+assert(html.includes('window.T = '));
+const TYPE = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.txt': 'text/plain', '.wasm': 'application/wasm', '.html': 'text/html' };
+// 소리 일꾼(AudioWorklet)은 가로채기로 줄 수 없어서 이 컴퓨터 안의 작은 서버로 준다
+const server = require('node:http').createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, ORIGIN).pathname), f = path.join(root, u); if (u === '/music5.html') { r.setHeader('Content-Type', 'text/html; charset=utf-8'); return r.end(html); } if (!f.startsWith(root) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.statusCode = 404; return r.end(); } r.setHeader('Content-Type', TYPE[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); });
+async function device(browser, o) {
+  const cx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, o)), bad = [];
+  await cx.routeWebSocket('**/*', s => s.close());
+  await cx.route('**/*', async r => {
+    const q = r.request(), u = new URL(q.url()), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (u.hostname === 'sooho-sound.hotuni.workers.dev') {
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+      if (u.pathname === '/admin-room') { const ok = JSON.parse(q.postData()).key === 'test-key'; return r.fulfill({ status: ok ? 200 : 403, headers: h, json: { admin: ok } }); }
+      if (u.pathname === '/r2/music-score') return r.fulfill({ headers: h, json: { items: [...store].map(([name, v]) => ({ name, size: v.b.length, at: v.at })), cursor: null } });
+      const nm = decodeURIComponent(u.pathname.replace('/r2/music-score/', '')); if (!/^m5__/.test(nm)) return r.abort();
+      if (q.method() === 'PUT') { store.set(nm, { b: q.postDataBuffer(), at: new Date().toISOString() }); return r.fulfill({ headers: h, json: { ok: true } }); }
+      if (q.method() === 'DELETE') { store.delete(nm); return r.fulfill({ headers: h, json: { ok: true } }); }
+      return store.has(nm) ? r.fulfill({ headers: h, body: store.get(nm).b }) : r.fulfill({ status: 404, headers: h });
+    }
+    if (/\/tf\.min\.js$/.test(u.pathname) && process.env.TFJS) return r.fulfill({ path: process.env.TFJS, contentType: 'text/javascript', headers: h });
+    return u.origin === ORIGIN ? r.continue() : r.abort();
+  });
+  const page = await cx.newPage(); page.on("pageerror", e => bad.push(e.message)); if (process.env.LOG) { page.on("console", m => console.log("  [" + m.type() + "]", m.text().slice(0, 200))); page.on("requestfailed", r => console.log("  실패", r.url().slice(0, 120), r.failure().errorText)); } page.on('console', m => { if (m.type() === 'error' && !/404|Failed to load|\[W:onnxruntime/.test(m.text())) bad.push(m.text()); }); page.bad = bad; await page.goto(ORIGIN + '/music5.html'); return page;
+}
+// 32마디, ♩=120, C–G–Am–F. 앞 8마디는 노래 없음, 뒤 절반은 더 크다
+const makeSong = () => {
+  const SR = 44100, dur = 64, n = SR * dur, mk = () => [new Float32Array(n), new Float32Array(n)], S = { drums: mk(), bass: mk(), other: mk(), vocals: mk(), guitar: mk(), piano: mk() }, CH = [[48, 52, 55], [43, 47, 50], [45, 48, 52], [41, 45, 48]], hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  for (let i = 0; i < n; i++) { const t = i / SR, bar = Math.floor(t / 2), beat = Math.floor(t * 2) % 4, b = (t * 2) % 1 / 2, c = CH[bar % 4], loud = bar >= 16 && bar < 28 ? 1 : 0.5, env = Math.exp(-b * 5); let g = 0; c.forEach(m => { for (let h = 1; h < 5; h++) g += Math.sin(2 * Math.PI * hz(m + 12) * h * t) / h; });
+    const kick = beat % 2 === 0 ? Math.sin(2 * Math.PI * 55 * b) * Math.exp(-b * 22) * (beat === 0 ? 0.8 : 0.5) : (Math.sin(i * 12.9898) * 43758.5453 % 1) * Math.exp(-b * 30) * 0.4;
+    const put = (k, v) => { S[k][0][i] = v; S[k][1][i] = v; }; put('drums', kick * loud); put('bass', 0.25 * Math.sin(2 * Math.PI * hz(c[0] - 12) * t) * env); put('guitar', 0.06 * g * env * loud); put('piano', 0.02 * g); put('vocals', bar >= 8 && bar < 28 ? 0.15 * Math.sin(2 * Math.PI * hz(c[2] + 12) * t) : 0); }
+  return S;
+};
+(async () => {
+  await new Promise(ok => server.listen(47795, '127.0.0.1', ok));
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), shot = async (p, n) => { if (shots) await p.screenshot({ path: path.join(shots, n + '.png') }); };
+  try {
+    const pc = await device(browser, { viewport: { width: 1500, height: 900 } });
+    await pc.waitForSelector('#gIn:not([hidden])'); await pc.fill('#gKey', 'wrong'); await pc.click('#gate .cta'); await pc.waitForFunction(() => /맞지/.test(document.getElementById('gMsg').textContent)); await pc.fill('#gKey', 'test-key'); await pc.click('#gate .cta'); await pc.waitForSelector('#gate', { state: 'hidden' });
+    await pc.evaluate(async src => { const S = eval('(' + src + ')')(); await T.E.save({ name: '시험 노래.mp3', size: 111, dur: 64 }, S); await T.E.updateMeta('시험 노래.mp3|111', { title: '시험 노래', artist: '만든 소리', genre: '시험', lyrics: { lines: ['첫 줄 노래가 시작되고', '둘째 줄이 이어진다', '셋째 줄 후렴처럼 크게'], times: [16.1, 20, 32] } }); await T.reload(); }, makeSong.toString());
+    await shot(pc, 'pc-list'); await pc.click('.row.s'); await pc.waitForFunction(() => T.P.ready); console.log('열림');
+    await pc.waitForFunction(() => T.P.d && !T.V.busy.size, null, { timeout: 280000 });
+    const got = await pc.evaluate(() => ({ bpm: T.P.d.bpm, bars: T.P.bars.length, sec: T.P.d.sec, n: T.P.d.beats.length, first: T.P.d.beats[0], ch: T.P.ch.slice(0, 40), key: T.P.meta.keyName, has: !!T.P.d.ch })); console.log(JSON.stringify(got));
+    assert(Math.abs(got.bpm - 120) <= 1); assert(got.sec.length >= 2); assert.strictEqual(got.sec[0].name, '전주');
+    if (got.has) { const say = i => got.ch[i]; assert.deepStrictEqual([say(1), say(5), say(9), say(13)], ['C', 'G', 'Am', 'F']); }
+    else await pc.evaluate(async () => { const c = [0 * 14 + 1, 7 * 14 + 1, 9 * 14, 5 * 14 + 1]; T.P.d.ch = T.P.d.beats.map(t => c[Math.floor((t + 0.05) / 2) % 4]); await T.E.updateMeta(T.P.key, { m5: T.P.d }); T.setTK(1, 0); });
+    // 재생: 카운트 한 마디 뒤에 움직인다
+    await pc.evaluate(() => { T.seek(16); T.play(); }); await pc.waitForTimeout(1000); assert(Math.abs(await pc.evaluate(() => T.pos()) - 16) < 0.05, '세는 동안 멈춰 있어야 함'); await shot(pc, 'pc-count'); await pc.waitForTimeout(2600);
+    const at = await pc.evaluate(() => T.pos()); assert(at > 16.8 && at < 18.8, '재생 위치 ' + at); await shot(pc, 'pc-play');
+    // 반복·빠르기·조
+    await pc.evaluate(() => { T.setLoop([16, 17]); T.setTK(0.8, 2); }); await pc.waitForTimeout(2500); const lp = await pc.evaluate(() => T.pos()); assert(lp >= 15.9 && lp <= 17.1, '반복 ' + lp); assert.strictEqual(await pc.evaluate(() => document.querySelector('.bd.on') && T.P.playing), true); assert.strictEqual(await pc.evaluate(() => T.P.ch[1]), 'D');
+    await pc.evaluate(() => { T.setLoop(null); T.setTK(1, 0); T.pause(); T.seek(21); });
+    await pc.click('[data-pane=lyrics]'); await pc.waitForTimeout(300); await shot(pc, 'pc-lyrics'); assert(await pc.locator('.w.on').count() > 3);
+    await pc.click('[data-pane=chords]'); await pc.waitForTimeout(600); await shot(pc, 'pc-chords'); assert.strictEqual(await pc.locator('.ce.on').count(), 1);
+    // 코드 고치기 → 저장 → 다시 열어도 남음
+    await pc.click('#paneTop .cta'); await pc.locator('.br').nth(10).locator('.ce').first().click(); await pc.locator('#pop .gr12').first().locator('button', { hasText: /^E$/ }).click(); await pc.locator('#pop .q button', { hasText: /^7$/ }).click(); await shot(pc, 'pc-edit'); await pc.locator('#pop .cta').click(); await pc.waitForTimeout(300);
+    const fx = await pc.evaluate(async () => { const m = await T.E.get(T.P.key), b = T.P.bars[10].at; return [m.m5.fix[b], T.P.ch[b]]; }); assert.deepStrictEqual(fx, [4 * 14 + 9, 'E7']);
+    await pc.locator('#seg button').nth(1).click(); await pc.waitForTimeout(300); await shot(pc, 'pc-forms'); await pc.keyboard.press('Escape'); await pc.click('#bTK'); await shot(pc, 'pc-tk'); await pc.keyboard.press('Escape');
+    // 메트로놈 창
+    await pc.click('#bMetV'); await pc.click('.met5 [aria-label="강박 사운드 강조"]'); await pc.click('.met5 .sg button:last-child'); await pc.selectOption('.met5 select', 'wood'); await shot(pc, 'pc-metro'); assert.deepStrictEqual(await pc.evaluate(() => [T.O.acc, T.O.rate, T.O.snd]), [true, 2, 'wood']);
+    await pc.click('.met5 [aria-label="메트로놈 트랙 표시"]'); assert.strictEqual(await pc.locator('.wv.met').count(), 0); await pc.click('.met5 [aria-label="메트로놈 트랙 표시"]'); await pc.click('.met5 .sg button:nth-child(2)'); await pc.keyboard.press('Escape'); await pc.click('#bSecs'); await shot(pc, 'pc-secs'); await pc.keyboard.press('Escape');
+    // 악보 (TFJS=tf.min.js 자리를 주면 진짜 엔진으로)
+    if (process.env.TFJS) {
+      await pc.click('[data-pane=tab]'); await pc.click('#paneIn .cta'); await pc.waitForSelector('.tr', { timeout: 400000 });
+      const bass = await pc.evaluate(() => { const b = T.P.d.tab.bass.filter(x => x[0] >= 64 && x[0] < 128 && x[0] % 4 === 0), want = [36, 31, 33, 29]; return b.filter(x => x[1] === want[Math.floor(x[0] / 16) % 4]).length + '/' + b.length; });
+      console.log('베이스 맞은 음', bass, await pc.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(T.P.d.tab).map(([k, v]) => [k, v.length])))));
+      await shot(pc, 'pc-tab');
+      for (const [i, n] of [[1, 'bass'], [2, 'vocal']]) { await pc.locator('#seg button').nth(i).click(); await pc.waitForTimeout(300); await shot(pc, 'pc-tab-' + n); }
+      await pc.locator('#seg button').nth(0).click();
+    }
+    // 다른 기기로
+    await pc.evaluate(() => T.upload(T.P.key)); assert.strictEqual(store.size, 6, '빈 악기(그 외)는 올리지 않는다'); console.log('올린 크기', [...store.values()].reduce((s, v) => s + v.b.length, 0)); await pc.evaluate(() => T.show('lib')); await shot(pc, 'pc-list2');
+    const ph = await device(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await ph.waitForSelector('#gIn:not([hidden])'); await ph.fill('#gKey', 'test-key'); await ph.click('#gate .cta'); await ph.waitForFunction(() => T.V.far.length === 1); await shot(ph, 'ph-list'); await ph.click('.row.s'); await ph.waitForFunction(() => T.P.ready, null, { timeout: 60000 });
+    const src = await pc.evaluate(async () => Array.from((await T.E.stemInt16('시험 노래.mp3|111', 'drums')).slice(44100 * 40, 44100 * 40 + 8000))), dst = await ph.evaluate(async () => Array.from((await T.E.stemInt16('시험 노래.mp3|111', 'drums')).slice(44100 * 40 - 400, 44100 * 40 + 8400)));
+    let best = 0, bs = -1; for (let d = 0; d <= 800; d += 2) { let c = 0; for (let i = 0; i < 8000; i += 2) c += src[i] * dst[i + d]; if (c > bs) { bs = c; best = d; } } console.log('받은 뒤 밀림(표본)', (best - 400) / 2); assert(Math.abs(best - 400) <= 4);
+    assert.strictEqual(await ph.evaluate(() => T.P.ch[T.P.bars[10].at]), 'E7'); await ph.evaluate(() => { T.seek(20); }); await ph.waitForTimeout(400); await shot(ph, 'ph-play'); await ph.tap('[data-pane=lyrics]'); await ph.waitForTimeout(400); await shot(ph, 'ph-lyrics'); await ph.tap('[data-pane=chords]'); await ph.waitForTimeout(400); await shot(ph, 'ph-chords');
+    // 밝은 화면 · 휴지통에 넣고 되돌리기
+    await pc.evaluate(() => { document.documentElement.dataset.theme = 'light'; T.open('시험 노래.mp3|111'); }); await pc.waitForTimeout(600); await shot(pc, 'pc-light');
+    await pc.evaluate(() => T.show('lib')); await pc.click('.row.s .ib:last-child'); await shot(pc, 'pc-menu'); await pc.click('#pop :text("휴지통")'); await pc.waitForFunction(() => !document.querySelector('.row.s'));
+    assert(await pc.evaluate(async () => (await T.E.get('시험 노래.mp3|111')).trash > 0)); await pc.click('#side :text("휴지통")'); await pc.waitForSelector('.row.s'); await shot(pc, 'pc-trash'); await pc.click('.row.s'); await pc.click('#pop :text("되돌리기")'); await pc.waitForFunction(() => !document.querySelector('.row.s'));
+    assert(!(await pc.evaluate(async () => (await T.E.get('시험 노래.mp3|111')).trash)));
+    // 악기별 zip 넣기: 제목에 Bass 가 들어 있어도, 기타가 두 개여도 제자리에
+    const zip = await pc.evaluate(async () => { const K = '시험 노래.mp3|111', E = T.E, w = n => E.stemWav(K, n), g = await w('guitar'), t = 'Bass Song-'; const files = [[t + 'vocals-C major-120bpm.wav', await w('vocals')], [t + 'drums-C major-120bpm.wav', await w('drums')], [t + 'bass-C major-120bpm.wav', await w('bass')], [t + 'lead guitar-C major-120bpm.wav', g], [t + 'rhythm guitar-C major-120bpm.wav', g], [t + 'metronome-C major-120bpm.wav', await w('drums')]];
+      const f = new File([E.makeZip(files)], 'Bass Song.zip'); await T.addFiles([f]); for (let i = 0; i < 600; i++) { const m = await E.get(E.keyOf(f)); if (m.state !== 'wait') break; await new Promise(r => setTimeout(r, 100)); }
+      const k = E.keyOf(f), m = await E.get(k), out = { state: m.state, err: m.err, dur: m.dur }; if (m.state !== 'ready') return out; for (const n of ['vocals', 'drums', 'bass', 'guitar']) { const a = await E.stemInt16(K, n), b = await E.stemInt16(k, n); let x = 0, y = 0; for (let i = 44100 * 60; i < 44100 * 80; i++) { x += a[i] * b[i]; y += a[i] * a[i]; } out[n] = Math.round(x / y * 100) / 100; } return out; });
+    console.log('zip', JSON.stringify(zip)); assert.deepStrictEqual([zip.state, zip.vocals, zip.drums, zip.bass, zip.guitar], ['ready', 1, 1, 1, 2]);
+    assert.strictEqual(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); assert.strictEqual(pc.bad.concat(ph.bad).join('\n'), ''); console.log('수호 뮤직 화면 통과');
+  } finally { await browser.close(); server.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

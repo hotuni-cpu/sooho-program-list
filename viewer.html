@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 05:17">
+  <meta name="sooho-upgrade" content="2026-12-27 06:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -37303,10 +37303,10 @@ const GPV_BOOST = (() => {
               if(opened)coverPending.delete(opened);
             }
         }
-          async function apply4Parts(ids,score,current,confirmedTarget){
+          async function apply4Parts(ids,score,current,confirmedTarget,newSong=false){
             const fresh=()=>!score||S.isSample||!S.fileName;
             if(!current()||S.readingScore||PART.reading||PART.busy)return false;
-            if(fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
+            if(!newSong&&fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
             if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)return false;
             applying4=PART.reading=true;
             try{
@@ -37316,12 +37316,19 @@ const GPV_BOOST = (() => {
                   throw Error('같은 작업에서 받은 파트 파일을 선택하세요.');
                 return {from4:true,confirmedTarget,part:item.part,bytes:new Uint8Array(await item.gp.arrayBuffer()),pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
               }));
-              if(!current()||fresh())return false;
+              if(!current()||(!newSong&&fresh()))return false;
+              if(newSong){
+                const title=String(records[0].title||'새 악보').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim()||'새 악보';
+                items[0].name=title+' - '+Date.now()+'.gp';
+                for(const i of items)i.confirmedTarget=true;
+                if(score&&!S.isSample)await S.libFlush?.();
+                if(!current())return false;
+              }
               const audio=AUX.bytes,sync=AUX.sync;
               const stable=()=>current()&&audio===AUX.bytes&&sync===AUX.sync;
-              await alignGuitars4(items,score,stable);
+              if(!newSong)await alignGuitars4(items,score,stable);
               if(!stable())return false;
-              const ok=await placePreparedParts(items,{current:stable,score,newSong:false,part:items.length===1?items[0].part:''});
+              const ok=await placePreparedParts(items,{current:stable,score:newSong?null:score,newSong,part:items.length===1?items[0].part:''});
               if(ok){
                 const appliedFile=S.curFiles?.[0];
                 const pdfs=items.filter(i=>i.pdf).map(i=>({name:i.pdf.name,type:'application/pdf',part:i.part,blob:i.pdf}));
@@ -37363,10 +37370,47 @@ const GPV_BOOST = (() => {
           };
         }
         let active4;
-        function openScore4(pending){
+        function droppedVideo4(data){
+          if(!data)return '';
+          const links=['text/uri-list','text/x-moz-url','text/plain'].flatMap(k=>data.getData(k).split(/\r?\n/));
+          for(const m of data.getData('text/html').matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi))links.push(m[1].replace(/&amp;/gi,'&'));
+          for(const line of links){
+            let u;try{u=new URL(line.trim());}catch{continue;}
+            if(u.protocol!=='https:'||u.port||u.username||u.password)continue;
+            let id='';
+            if(/^(?:www\.)?youtu\.be$/i.test(u.hostname))id=u.pathname.slice(1).replace(/\/$/,'');
+            else if(/^(?:(?:www|m|music)\.)?(?:youtube\.com|youtube-nocookie\.com)$/i.test(u.hostname))
+              id=u.pathname==='/watch'?u.searchParams.get('v'):u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})\/?$/)?.[1];
+            else if(/^(?:i\d*\.ytimg\.com|img\.youtube\.com)$/.test(u.hostname))id=u.pathname.match(/^\/vi(?:_webp)?\/([\w-]{11})\//)?.[1];
+            if(/^[\w-]{11}$/.test(id||''))return 'https://youtu.be/'+id;
+          }
+          return '';
+        }
+        function videoDrag4(e){
+          return !e.target.closest?.('input,textarea,[contenteditable=true],#auxPad,#viewAsk,dialog')&&
+            Array.from(e.dataTransfer?.types||[]).some(t=>['text/uri-list','text/x-moz-url','text/plain','text/html'].includes(t));
+        }
+        window.addEventListener('dragover',e=>{
+          if(videoDrag4(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';}
+        },true);
+        window.addEventListener('drop',e=>{
+          if(!videoDrag4(e))return;
+          const url=droppedVideo4(e.dataTransfer);
+          if(!url)return;
+          e.preventDefault();e.soohoLink=true;
+          if(PART.cover||PART.busy||PART.reading||S.readingScore||ENS.on||MET.counting)
+            return toast('진행 중인 작업이나 합주를 마친 뒤 다시 놓아 주세요.');
+          if(active4?.busy()||localStorage.getItem('score4.download')||localStorage.getItem('score4.waiting'))
+            return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.',4500);
+          if(!confirm('새 악보를 만들겠습니까?\n\n'+url+'\n4번에서 영상을 다운로드하고 선택한 AI에 원본을 보냅니다.\n현재 악보에는 추가하지 않습니다.'))return;
+          openScore4(null,url);
+        },true);
+        function openScore4(pending,videoURL=''){
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
+          if(active4&&videoURL&&!active4.busy())active4.dispose();
           if(active4){active4.show();return;}
+          let newSong=!!videoURL;
           let score=S.score,original=S.curFiles?.[0],applying=false;
           const win=document.createElement('dialog'),frame=document.createElement('iframe'),ctl=new AbortController();
           win.id='score4Window';
@@ -37378,21 +37422,22 @@ const GPV_BOOST = (() => {
           function close(){
             if(applying)return;
             win.close();PART.cover=false;$('openScore4').focus();
-            if(!frame.contentWindow.Score4?.busy()){ctl.abort();win.remove();active4=null;}
+            if(!frame.contentWindow.Score4?.busy()&&!newSong&&!localStorage.getItem("score4.download")){ctl.abort();win.remove();active4=null;}
           }
           async function apply(ids,confirmedTarget){
             if(applying||!current())return false;
             applying=true;
             try{
-              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName);
-              if(ok){score=S.score;original=S.curFiles?.[0];}
+              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong);
+              if(ok){newSong=false;score=S.score;original=S.curFiles?.[0];}
               return ok;
             }finally{applying=false;}
           }
           const fallback=document.createElement('button');
           fallback.textContent='1번으로 돌아가기';fallback.className='btn';fallback.onclick=close;
           const shortcut=$('openScore4'),normal=shortcut.textContent;
-          active4={show(){
+          active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying),
+            dispose(){ctl.abort();win.remove();active4=null;},show(){
             score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
             frame.contentWindow.Score4?.target();shortcut.textContent=normal;
           }};
@@ -37401,9 +37446,9 @@ const GPV_BOOST = (() => {
             shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={apply,close,notify,signal:ctl.signal,pending,target:()=>fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
+          frame.score4={apply,close,notify,videoURL,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?'새 악보 · 영상에서 만들기':fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=8';
+          frame.src='score4.html?viewer=1&v=9';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         $('openScore4').onclick=()=>openScore4();

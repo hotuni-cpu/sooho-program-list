@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-27 02:28">
+<meta name="sooho-upgrade" content="2026-12-27 06:24">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -253,7 +253,7 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-ai.js?v=8"></script>
-<script src="score4.js?v=8"></script>
+<script src="score4.js?v=9"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -684,7 +684,8 @@
     }
     $('go').disabled=$('local4').disabled=Score4.busy();
   }
-  if(device==='pc')resumeDownload4();
+  const incoming4=window.frameElement?.score4?.videoURL;
+  if(!incoming4&&device==='pc')resumeDownload4();
   async function pcDownload(url){
     if($("go").disabled)return;
     $("go").disabled=true;$("local4").disabled=true;
@@ -734,6 +735,11 @@
       goApp("sooho://download11?"+(kind==="mp4"?"from=4&":"")+"url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id)+"&format="+(kind==="audio"?"mp3":kind)+"&quality="+(kind==="audio"?bitrate():$("q").value));
     }
   };
+  if(incoming4&&videoId(incoming4)){
+    $("url").value=incoming4;
+    preview();
+    $("go").click();
+  }
   $("iosSetup").onclick = function(){ goApp(ashell(SETUP)); };
   $("seg").onclick = function(e){
     var b = e.target.closest("button"); if (!b) return;

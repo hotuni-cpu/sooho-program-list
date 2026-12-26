@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const bridge=window.frameElement?.score4;
 const status=$('state4'),results=$('results4'),stop=$('stop4');
-let job,applying=false;
+let job,applying=false,newRequest4='';
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
 for(const c of choices)c.checked=true;
@@ -101,6 +101,7 @@ try{selected=new Set(JSON.parse(bridge?.pending||sessionStorage.getItem('score4.
 function remember(){sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 async function apply(items){
   if(applying||!items.length)return;
+  if(bridge?.isNew?.()&&(!newRequest4||items.some(i=>i.request!==newRequest4)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
   applying=true;
   try{
@@ -116,7 +117,7 @@ async function apply(items){
     }else{
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
-      if(unknown&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
+      if(unknown&&!bridge.isNew?.()&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
       if(!await bridge.apply(ids,unknown?name:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const id of ids){applied.add(id);selected.delete(id);}
@@ -265,6 +266,7 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
   }
   signal.throwIfAborted();
   await CoverFiles.putBatch(items);
+  if(bridge?.isNew?.())newRequest4=id;
   await draw(batch);
   if(arrivals.length)notify(label,arrivals);
   say(label+' · 받은 파일을 저장했습니다.');
@@ -334,7 +336,7 @@ async function reconnect(){
     if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);
   }
 }
-reconnect();
+if(!bridge?.videoURL)reconnect();
 draw().then(()=>{
   if(bridge?.pending){
     const active=results.querySelector('[aria-pressed=true]');

@@ -101,6 +101,31 @@
     }catch(e){if(signal.aborted)throw e;return 'offline';}
     finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
   }
+  // 파일 하나가 늦거나 실패했다고 서버 전체를 옮기지 않는다 (2026-12-26 20:18: 악보 정보 하나가 20초 걸려
+  // 멀쩡한 주 서버를 두고 예비로 넘어갔고, 예비가 암호 없는 요청을 틀린 암호로 세어 수호의 암호까지 막았다).
+  async function primaryAlive(signal) {
+    const ac = new AbortController(), abort = () => ac.abort();
+    if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, 4000);
+    try { return (await nativeFetch(PRIMARY + '/band/time', { signal: ac.signal, credentials: 'omit', cache: 'no-store' })).ok; }
+    catch (_) { return false; }
+    finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
+  }
+  // 잘못 넘어갔어도 되게 (2026-12-26 20:20 수호: 「예비서버가 잘못넘어가도 되야지」): 예비가 거절하거나 고장이면 주 서버로 되돌린다.
+  const refused = r => r.status === 401 || r.status === 403 || unhealthy(r);
+  async function viaBackup(req, url, method, path) {
+    let reply, err;
+    try {
+      reply = await fetchOne(req, url, method, path, true);
+      if (!refused(reply) && (path !== '/check' || (await reply.clone().json()).role)) return reply;
+    } catch (e) { if (req.signal.aborted) throw e; err = e; }
+    try {
+      const main = await fetchOne(req, url, method, path, false);
+      if (!refused(main)) { until = 0; bandBackup = false; return main; }
+    } catch (e) { if (req.signal.aborted) throw e; }
+    if (reply) return reply;
+    throw err;
+  }
   root.fetch = async function (input, init) {
     let url; try { url = new URL(input instanceof Request ? input.url : String(input), root.location.href); } catch (_) { return nativeFetch(input, init); }
     const method = String(init?.method || (input instanceof Request && input.method) || 'GET').toUpperCase();
@@ -118,17 +143,25 @@
         return response;
       }catch(e){if(!useBackup&&!req.signal.aborted)fail(path);throw e;}
     }
-    if (usingBackup(path)) {
+    // 암호가 없는 기기의 악보 요청은 예비 서버가 받지 않고 틀린 암호로 세므로 보내지 않는다.
+    const canBackup = path === '/check' || isBand(path) || !!key() || req.headers.has('Authorization');
+    if (usingBackup(path) && canBackup) {
       if (isBand(path) && band) bandBackup = true;
-      return fetchOne(req, url, method, path, true);
+      return viaBackup(req, url, method, path);
     }
     let first;
     try {
       first = await fetchOne(req, url, method, path, false);
       if (!unhealthy(first)) return first; // 401/403/404 및 정상 암호 실패는 예비 서버로 보내지 않음
     } catch (e) { if (req.signal.aborted) throw e; }
+    if (!isBand(path) && first?.status !== 429 && await primaryAlive(req.signal)) return fetchOne(req, url, method, path, false);
+    if (req.signal.aborted) throw req.signal.reason;
+    if (!canBackup) { if (first) return first; throw new TypeError('공유 서버에 접속하지 못했어요'); }
     fail(path);
-    try { return await fetchOne(req, url, method, path, true); }
+    try {
+      const second = await fetchOne(req, url, method, path, true);
+      return first && refused(second) ? first : second;
+    }
     catch (e) { if (first && !req.signal.aborted) return first; throw e; }
   };
 })(typeof window === 'undefined' ? globalThis : window);

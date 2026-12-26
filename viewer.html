@@ -37419,7 +37419,7 @@ const GPV_BOOST = (() => {
           }catch(e){toast(e.name==='TypeError'?'PC 다운로드 도우미 실행과 로컬 네트워크 권한을 확인해 주세요.':e.message,8000);}
           finally{linkingMP3=false;}
         }
-        async function askLink4(url,canAttach){
+        async function askLink4(url,canAttach,dragTitle=''){
           if(!canAttach)return confirm('새 악보를 만들겠습니까?\n\n'+url+'\n기존 재생을 멈추고 빈 화면에서 4번 작업을 시작합니다.')?'new':null;
           let title='',artist='';
           try{
@@ -37430,6 +37430,12 @@ const GPV_BOOST = (() => {
           const audio=!sheet&&(/(?:^|\s)- Topic$/i.test(artist)||/공식\s*음원|오디오|음원|가사|\b(?:official\s+(?:audio|music video|mv)|lyrics?|audio|ost|m\/v)\b/i.test(title));
           const a={label:'음원 연결 · MP3 저장',value:'audio',main:audio};
           const b={label:'새 악보 만들기 · 4번',value:'new',main:sheet};
+          const label=title||dragTitle;
+          if(/드럼|\bdrum(?:s|mer|ming|cover|cam|kit|set|less)?\b/i.test(label)&&!/(?:드럼\s*(?:없는|제거|제외)|\b(?:drum[- ]?less|no drums|without drums)\b)/i.test(label)){
+            a.main=b.main=false;
+            return viewAsk('현재 악보에 드럼 파트를 추가하시겠습니까?\n'+label+'\n\n현재 악보 · '+S.fileName+'\n4번에서 드럼 악보를 받은 뒤 최종 적용할 수 있습니다.\n저장 권한이 있는 영상만 이용해 주세요.',
+              [{label:'드럼 파트 추가',value:'drums',main:true},b,a],'취소');
+          }
           return viewAsk((audio?'음원에 연결하겠습니까?':sheet?'새 악보를 만들겠습니까?':'이 링크로 무엇을 할까요?')+'\n'+(title||url)+'\n\n현재 악보 · '+S.fileName+'\n음원 연결 시 D:\\다운로드에 저장합니다.\n새 악보는 현재 재생을 멈추고 빈 화면에서 시작합니다.\n저장 권한이 있는 영상만 이용해 주세요.',sheet?[b,a]:[a,b],'취소');
         }
         function videoDrag4(e){
@@ -37448,11 +37454,16 @@ const GPV_BOOST = (() => {
             return toast('진행 중인 작업이나 합주를 마친 뒤 다시 놓아 주세요.');
           if(linkingMP3||AUX.busy||AUX.sep)return toast('진행 중인 음원 작업이 끝난 뒤 다시 놓아 주세요.');
           const score=S.score;
-          const choice=await askLink4(url,score&&!S.isSample&&S.mode!=='doc'&&S.fileName);
+          const choice=await askLink4(url,score&&!S.isSample&&S.mode!=='doc'&&S.fileName,
+            (e.dataTransfer.getData('text/x-moz-url').split(/\r?\n/)[1]||e.dataTransfer.getData('text/plain').replace(/https?:\/\/\S+/g,'')).trim().slice(0,200));
           if(!choice||score!==S.score||PART.cover||ENS.on||S.readingScore||linkingMP3)return;
           if(choice==='audio')return attachLinkMP3(url,score);
           if(active4?.busy()||await Score4State.get('score4.download')||await Score4State.get('score4.waiting'))
             return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.',4500);
+          if(choice==='drums'){
+            if(score!==S.score||S.readingScore||PART.cover||PART.busy||PART.reading||ENS.on||linkingMP3)return;
+            return openScore4(null,url,true);
+          }
           if(S.playing)togglePlay();
           try{
             await S.libFlush?.();
@@ -37461,12 +37472,12 @@ const GPV_BOOST = (() => {
             location.reload();
           }catch{toast('기존 악보 저장 상태를 확인한 뒤 다시 시도해 주세요.',6000);}
         },true);
-        function openScore4(pending,videoURL=''){
+        function openScore4(pending,videoURL='',appendToCurrent=false){
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
           if(active4&&videoURL&&!active4.busy())active4.dispose();
           if(active4){active4.show();return;}
-          let newSong=!!videoURL;
+          let newSong=!!videoURL&&!appendToCurrent;
           let score=S.score,original=S.curFiles?.[0],applying=false;
           const win=document.createElement('dialog'),frame=document.createElement('iframe'),ctl=new AbortController();
           win.id='score4Window';

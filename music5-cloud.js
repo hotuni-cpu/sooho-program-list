@@ -123,6 +123,8 @@
   const slim = m => { const o = Object.assign({}, m); ['lists', 'state', 'stems'].forEach(k => delete o[k]); return o; };
   const putMeta = async (i, m) => on(at(i), 'PUT', file(i, 'meta.json'), JSON.stringify(slim(m)), 'application/json');
   const silent = (m, n) => !!(m.peaks && m.peaks[n] && Math.max(...m.peaks[n]) < 1);   // 그 악기가 없는 곡: 올리지 않고 받을 때 빈 소리로 채운다
+  /* 1번 악보에서 나눈 곡인가: 1번은 보관함에 먼저 넣지 않고 나눈 것을 바로 저장해서 넣은 때와 저장한 때가 같다(3번·5번은 먼저 넣는다). 이런 곡은 늘 원래 저장소로(수호 2026-12-27) */
+  const fromOne = m => !!m && !m.m5add && (m.backend === 'shared' || m.originalKey != null || (!!m.added && m.added === m.at));
   async function push(k, tell) {
     const i = await id(k), names = E.SOURCES, m0 = await E.get(k), out = []; let fit = null, done = 0, size = 0;
     for (const n of names) {
@@ -130,7 +132,7 @@
       if (a && !silent(m0, n)) { const q = loudest(a); if (!fit || q.top > fit.top) fit = { stem: n, at: q.at, top: q.top, pcm: Array.from(mono(a, q.at, FIT)) }; const b = await toMp3(a, RATE[n]); size += b.size; out.push([n, b]); }
       if (tell) tell(++done / names.length * 0.6);
     }
-    const to = where.get(i) || target(); await room(to, size); where.set(i, to);
+    const to = where.get(i) || (fromOne(m0) ? 1 : target()); await room(to, size); where.set(i, to);
     for (let j = 0; j < out.length; j++) { await on(to, 'PUT', file(i, out[j][0] + '.mp3'), out[j][1], 'audio/mpeg'); used[to].n += out[j][1].size; if (tell) tell(0.6 + 0.4 * (j + 1) / out.length); }
     const m = await E.updateMeta(k, { cloud: i, m5at: Date.now(), fit }); await putMeta(i, m); return m;
   }
@@ -184,5 +186,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, id, list, getMeta, putMeta, space, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

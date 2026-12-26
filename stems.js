@@ -246,15 +246,16 @@
       peaks[nm] = Array.from(peaksOf(st[0], st[1], 1200));
       await idbPut('pcm', key + '#' + nm, new Blob([pcm.buffer]));
     }
+    return inLine(async function () {
     var old = null; try { old = await idbGet('songs', key); } catch (e0) { old = null; }
     var meta = { key: key, name: info.name || '이름 없는 곡', size: info.size || 0, dur: info.dur || (stems[SOURCES[0]][0].length / SR), sr: SR, at: Date.now(), ms: info.ms || 0, backend: info.backend || '', overlap: info.overlap == null ? 0.25 : info.overlap, peaks: peaks, bytes: bytes, engine: VERSION };
-    if (old) ['title', 'title0', 'artist', 'named', 'pick', 'lists', 'lyrics', 'bpm', 'keyName', 'added'].forEach(function (k) { if (old[k] != null && meta[k] == null) meta[k] = old[k]; });
+    if (old) ['title', 'title0', 'artist', 'named', 'pick', 'file5', 'lists', 'lyrics', 'bpm', 'keyName', 'added'].forEach(function (k) { if (old[k] != null && meta[k] == null) meta[k] = old[k]; });
     meta.state = 'ready'; if (!meta.added) meta.added = meta.at;
     await idbPut('songs', key, meta);
     try { await idbDel('pcm', key + '#src'); } catch (e1) { /* 무시 */ }
     try { localStorage.setItem('sooho.stems.last', key); } catch (e) { /* 무시 */ }
     announce('saved', { key: key, name: meta.name });
-    return meta;
+    return meta; });
   }
   function list() { return idbAll('songs').then(function (a) { return (a || []).sort(function (x, y) { return (y.at || 0) - (x.at || 0); }); }).catch(function () { return []; }); }
   function get(key) { return idbGet('songs', key).catch(function () { return null; }); }
@@ -269,7 +270,10 @@
   async function remove(key) { for (var i = 0; i < SOURCES.length; i++) await idbDel('pcm', key + '#' + SOURCES[i]); await idbDel('pcm', key + '#src'); await idbDel('songs', key); await idbDel('kv','guitar.v1.'+key); try{choices=new WeakMap();localStorage.removeItem('sooho.guitar.v1.'+key);}catch(_){} announce('removed', { key: key }); }
   async function usage() { var all = await list(), b = 0; all.forEach(function (m) { b += m.bytes || 0; }); var q = null; try { if (navigator.storage && navigator.storage.estimate) q = await navigator.storage.estimate(); } catch (e) { q = null; } return { songs: all.length, bytes: b, quota: q && q.quota || 0, used: q && q.usage || 0 }; }
   /* ---------- 보관함: 곡 정보 고치기·대기 곡·세트리스트 ---------- */
-  async function updateMeta(key, patch) { var m = await idbGet('songs', key); if (!m) return null; Object.keys(patch || {}).forEach(function (k) { m[k] = patch[k]; }); await idbPut('songs', key, m); announce('meta', { key: key }); return m; }
+  // 읽고 고쳐 쓰는 일은 한 줄로 세운다: 나누기가 끝날 때 제목 찾기가 옛 정보를 덮어써 「대기」로 되돌아가던 것을 막는다(2026-12-27)
+  var metaLine = Promise.resolve(); function inLine(fn) { var p = metaLine.then(fn); metaLine = p.catch(function () { /* 다음 차례로 */ }); return p; }
+  function updateMeta(key, patch) { return inLine(function () { return updateNow(key, patch); }); }
+  async function updateNow(key, patch) { var m = await idbGet('songs', key); if (!m) return null; Object.keys(patch || {}).forEach(function (k) { m[k] = patch[k]; }); await idbPut('songs', key, m); announce('meta', { key: key }); return m; }
   /* 노래를 보관함에 넣어 두기만 한다(나누기는 차례가 오면). 원래 파일은 나눌 때까지만 보관한다 */
   async function addSong(file) {
     var key = keyOf({ name: file.name, size: file.size }), had = await get(key);

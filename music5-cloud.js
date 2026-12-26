@@ -110,18 +110,24 @@
     // 목록을 끝까지 읽었고 우리 밴드 폴더가 보일 때만 「없는 것은 지운 것」이라고 믿는다(서버가 잠깐 비어 보일 수 있다)
     if (!full.more && F.has(OURS)) { out.ok.add('sc'); out.ids = new Set(all.map(x => x.id)); } else out.miss++;
     await Promise.all([...G].map(async ([k, g]) => {
-      const at = g.title + '|' + g.L.map(x => x.id + x.at).join(); let v = memo[k] && memo[k].at === at ? memo[k] : null;
+      const at = g.title + '|' + g.L.map(x => x.id + x.at).join(); let v = memo[k] && memo[k].at === at && !(memo[k].song && !memo[k].song.names) ? memo[k] : null;
       if (!v) { v = { at, song: null }; for (const x of g.L) { const d = await get('/s/' + x.id + '.json'); if (!d.audioHash) continue; const h = root.SoohoBand.name(d.audioHash.slice(0, 24), root.SoohoBand.is(x.id)), man = await get('/s/stm1-' + h + '.json').catch(e => { if (/ 404$/.test(e.message)) return null; throw e; }), old = !man && (d.stems || []).length;
-        if (man || old) { v.song = { h, base: man ? 'stm1-' + h : d.audioId, stems: man ? man.stems : d.stems, name: (man && man.name) || d.name, added: d.created || d.at }; break; } } }
+        if (man || old) { v.song = { h, base: man ? 'stm1-' + h : d.audioId, stems: man ? man.stems : d.stems, name: (man && man.name) || d.name, names: [d.name, man && man.name].filter(Boolean), audio: d.audioId, added: d.created || d.at }; break; } } }
       now[k] = v; if (!v.song) return; const i = 'sc.' + v.song.h, m = Object.assign({ key: i, title: g.title, artist: g.band.title, ours: g.band.id === OURS, ids: g.L.map(x => x.id), folder: k === g.L[0].id ? '' : k }, v.song); shared.set(i, m); out.set(i, { parts: v.song.stems, at, n: 1, ours: m.ours });
     })).catch(e => { out.ok.delete('sc'); throw e; }); await kv.set('scores', now);
+  }
+  // 보관함의 노래가 공유악보의 노래와 같은 파일인가: 이름과 원래 파일 크기가 모두 같을 때만 그렇다고 한다 → 번호 또는 ''
+  async function twin(m) {
+    for (const [i, s] of shared) { if (!s.ours || !s.audio || !m.size || !(s.names || []).includes(m.name)) continue;
+      if (s.bytes == null) { const c = new AbortController(), r = await fetch(HOST + '/s/' + s.audio + '.audio', { credentials: 'omit', signal: c.signal }); if (!r.ok) continue; s.bytes = +r.headers.get('content-length') || 0; c.abort(); } if (s.bytes === m.size) return i; }
+    return '';
   }
   // 파일 하나를 읽고 쓰는 단 하나의 길
   function io(i, method, part, body, type) {
     const t = tail(i); if (!t) return on(at(i), method, file(i, part), body, type); if (t[1] !== 'sc') return door(method, 'f/' + t[1] + '/' + PRE + t[2] + '__' + part, body, type || undefined);
     const n = part.replace(/\.mp3$/, ''); return fetch(HOST + '/s/' + shared.get(i).base + '.s-' + (SHORT[n] || n) + '.mp3', { credentials: 'omit' }).then(r => { if (!r.ok) throw new Error('공유악보 ' + r.status); return r; });
   }
-  function sort(out, L, at) { L.forEach(o => { let a = at, n = o.name; const u = /^(u-[0-9a-f]{16})\/(.*)$/.exec(n); if (u) { a = u[1]; n = u[2]; } const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(n); if (!m) return; const i = a + '.' + m[1], v = out.get(i) || { parts: [], at: '', n: 1 }; if (m[2] === 'meta') v.at = o.at; else v.parts.push(m[2]); out.set(i, v); }); }
+  function sort(out, L, at) { L.forEach(o => { let a = at, n = o.name; const u = /^(u-[0-9a-f]{16})\/(.*)$/.exec(n); if (u) { a = u[1]; n = u[2]; } const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(n); if (!m) return; const i = a + '.' + m[1], v = out.get(i) || { parts: [], at: '', n: 1, size: 0 }; v.size += o.size || 0; if (m[2] === 'meta') v.at = o.at; else v.parts.push(m[2]); out.set(i, v); }); }
   async function others(out, L) {
     let dead = null; await Promise.all(L.map(async a => { try { sort(out, (await (await door('GET', 'list/' + a)).json()).items, a === 'all' ? '' : a); out.ok.add(a === 'all' ? 'u' : a); } catch (e) { if (e.status === 401 || e.status === 403) dead = e; else if (e.status !== 503) out.miss++; } }).concat(scores(out).catch(e => { console.warn('공유악보', e); out.miss++; })));
     if (dead && me) throw Object.assign(dead, { out: true });
@@ -144,7 +150,7 @@
     const out = new Map(); out.miss = 0; out.ok = new Set(); if (me) { await others(out, ['me', 's1', 's2']); return out; } await join();
     for (const n of two ? [1, 2] : [1]) {
       let L; try { L = await items(n, PRE); } catch (e) { if (!two) throw e; console.warn('저장소 ' + n, e); out.miss++; if (out.miss === 2) throw e; continue; }
-      L.forEach(o => { const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(o.name); if (!m) return; const v = out.get(m[1]) || { parts: [], at: '', n: 0 }; if (m[2] === 'meta') { v.at = o.at; v.n = n; } else v.parts.push(m[2]); out.set(m[1], v); });
+      L.forEach(o => { const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(o.name); if (!m) return; const v = out.get(m[1]) || { parts: [], at: '', n: 0, size: 0 }; v.size += o.size || 0; if (m[2] === 'meta') { v.at = o.at; v.n = n; } else v.parts.push(m[2]); out.set(m[1], v); });
     }
     out.forEach((v, i) => { if (v.n) where.set(i, v.n); });
     try { await admin(two && !(guests && guests.two) ? { action: 'keys', two } : { action: 'status' }); } catch (e) { console.warn('멤버 문', e); if (e.status !== 503) out.miss++; }
@@ -261,5 +267,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, me, knock, enter, leave, admin, secret, lib, named, index, publish, sets, locked, renew, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, me, knock, enter, leave, admin, secret, lib, named, index, publish, sets, locked, renew, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, twin, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

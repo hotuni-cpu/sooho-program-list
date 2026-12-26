@@ -116,6 +116,10 @@
   .head4{justify-content:space-between}.head4 h2{font-size:20px;margin:0}
   .input4{margin-top:15px;font-size:13px}.input4 label{margin:0;font-weight:700}
   #local4{max-width:100%;font-size:14px;width:220px}.input4 label{display:none}
+  .task4{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dae6cd;padding:10px 2px;overflow-wrap:anywhere;font-size:14px}
+  .task4>div{min-width:0}.task4 button{flex:none}.task4 strong{display:block;margin-bottom:4px}
+  #audioStart4 audio{display:block;width:100%;height:40px;margin:8px 0}
+  #drop4{border:2px dashed #69904c;border-radius:14px;padding:14px;background:#f4fbe9;color:#274722;font-weight:bold}
   #models4{border:1px solid var(--line);padding:10px 14px;border-radius:12px}
   #models4 label{display:flex;align-items:center;gap:7px;min-height:38px;cursor:pointer}
   #models4 input{width:20px;height:20px;accent-color:#366740}
@@ -147,6 +151,9 @@
   <nav><a class="home" id="return4" href="index.html">홈으로</a></nav>
   <h1><span class="no">4</span>AI 영상 악보</h1>
   <p class="sub" id="route"></p>
+  <div id="audioStart4" hidden></div>
+  <div id="drop4">영상 링크나 파일을 이 창에 놓으세요. AI 응답을 기다리는 동안에도 추가할 수 있습니다.</div>
+  <div id="queue4" aria-live="polite"></div>
   <div id="target4" style="margin:12px 0;font-size:16px;font-weight:bold" aria-live="polite"></div>
   <section class="card hero">
     <h2>영상에서 파트별 악보 받기</h2>
@@ -197,7 +204,7 @@
   <div class="status" id="status" role="status"><span class="dot"></span><span id="msg">저장 권한이 있는 영상의 주소를 넣고 다운로드를 누르세요.</span></div>
 
   <section class="card ai4">
-    <div class="head4"><h2>AI가 보낸 악보 · 최근 도착순</h2><button class="home" id="stop4" hidden>대기 중지</button></div>
+    <div class="head4"><h2>받은 악보 · 이번 작업 먼저</h2><button class="home" id="stop4" hidden>대기 중지</button></div>
     <div id="state4" role="status">영상이 준비되면 선택한 AI가 PC에서 원본 파일을 분석합니다.</div>
     <div class="path4">GP는 연주 파트에 적용하고 같은 AI가 보낸 PDF는 원본 악보에 보관합니다.</div>
     <div id="arrival4" role="alert" hidden style="padding:12px;background:#e6f6cc;border-radius:10px;font-weight:bold"></div>
@@ -253,8 +260,8 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=10"></script>
-<script src="score4.js?v=10"></script>
+<script src="score4-ai.js?v=11"></script>
+<script src="score4.js?v=11"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -665,38 +672,103 @@
       "PC 도우미 연결을 확인하세요. 수호 프로그램 바로가기를 다시 열고 브라우저의 로컬 네트워크 접근을 허용해 주세요." : e.message);
   }
   $("openFolder").onclick=()=>helper("/open").catch(failure);
-  async function handoff4(id,name,models){
-    const send=async()=>{
-      if((await Score4State.get('score4.download'))?.id!==id)return;
-      if(await Score4State.get('score4.waiting'))return;
-      await Score4.completed(id,name,models);
-    };
-    if(navigator.locks)await navigator.locks.request('score4.download.'+id,send);
-    else await send();
-  }
-  async function resumeDownload4(){
-    const previous=(await Score4State.get('score4.download'));
-    if(!previous?.id||await Score4State.get('score4.waiting'))return;
-    $('go').disabled=$('local4').disabled=true;
+  const bridge4=window.frameElement?.score4;
+  const incoming4=bridge4?.videoURL;
+  const downloads=Score4.downloads;
+  const prefix4='score4.pendingDownload.';
+  function forget4(id){try{localStorage.removeItem(prefix4+id);}catch{}}
+  async function videoJob4(url,models,previous){
+    if(!models.length)return show('err','AI를 한 명 이상 선택하세요.');
+    const key=url||previous.id;
+    if(downloads.has(key))return show('err','이미 내려받고 있는 영상입니다.');
+    downloads.add(key);Score4.refresh();
+    let id=previous?.id,cancelled=false;
+    const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;if(id)forget4(id);ui.row.remove();});
+    ui.state.textContent='영상 다운로드 중';
     try{
-      show('run','이전 다운로드 상태를 확인하고 있습니다.');
-      const state=await helper('/status?id='+encodeURIComponent(previous.id));
-      if(state.state==='done'){
+      if(!id){
+        id=(await helper('/dl',{url,source:4,kind:'video',quality:$('q').value})).id;
+        if(!id)throw Error('작업 번호가 없습니다.');
+        if(cancelled)return;
+        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url}));}catch{}
+      }
+      for(let n=0;n<3600&&!cancelled;n++){
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        if(cancelled)return;
+        const state=await helper('/status?id='+encodeURIComponent(id));
+        if(cancelled)return;
+        if(state.state==='error')throw Error(state.error||'영상 다운로드 실패');
+        if(state.state!=='done')continue;
+        ui.row.remove();
         show('done','저장 완료 · '+state.file);
-        await handoff4(previous.id,state.file,previous.models);
-      }else if(state.state==='running'){
-        setTimeout(resumeDownload4,2000);return;
-      }else throw Error('다운로드한 원본 파일을 선택해 주세요.');
-    }catch(e){
-      show('err','이전 다운로드를 확인하지 못했습니다. 저장된 영상이 있다면 파일 선택으로 열어 주세요.');
-      await Score4State.set('score4.download',null);
-    }
-    $('go').disabled=$('local4').disabled=Score4.busy();
+        void loadHistory();
+        await Score4.completed(id,state.file,models,()=>forget4(id));
+        return;
+      }
+      if(!cancelled)throw Error('다운로드 확인 시간이 지났습니다.');
+    }catch(e){show('err',e.message);}
+    finally{if(id)forget4(id);ui.row.remove();downloads.delete(key);Score4.refresh();}
   }
-  const incoming4=window.frameElement?.score4?.videoURL;
-  if(!incoming4&&device==='pc')resumeDownload4();
+  async function resumeVideos4(){
+    const old=await Score4State.get('score4.download');
+    if(old?.id){await Score4State.set('score4.download',null);void videoJob4('',old.models,old);}
+    for(const k of Object.keys(localStorage).filter(k=>k.startsWith(prefix4))){
+      try{
+        const task=JSON.parse(localStorage.getItem(k));
+        if(task?.id&&Array.isArray(task.models))void videoJob4(task.url,task.models,task);
+      }catch{}
+    }
+  }
+  if(device==='pc')void resumeVideos4();
+  const audioBox=$('audioStart4');
+  function displayAudio4(file){
+    if(audioBox.firstChild){audioBox.firstChild.pause();URL.revokeObjectURL(audioBox.firstChild.src);}
+    audioBox.replaceChildren();audioBox.hidden=!file;
+    if(!file)return;
+    const player=document.createElement('audio');player.controls=true;player.src=URL.createObjectURL(file);
+    audioBox.append(player,document.createTextNode('기준 음원 · '+file.name+' · 첫 파트를 적용하면 악보에 연결됩니다.'));
+  }
+  displayAudio4(bridge4?.audio);
+  window.Score4.clearAudio=()=>displayAudio4(null);
+  function addVideo4(url,file){
+    const id=videoId(url);
+    if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
+    if(id){$('url').value='https://youtu.be/'+id;preview();}
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='border:0;border-radius:18px;padding:22px;width:min(420px,92vw);color:#24381f';
+    const title=document.createElement('h3');title.textContent='파트를 맡길 AI 선택';
+    const note=document.createElement('p');note.textContent=file?.name||$('url').value;
+    const group=$('models4').cloneNode(true);group.removeAttribute('id');
+    const options=[...group.querySelectorAll('input')];
+    options.forEach(c=>{c.checked=Score4.models().includes(c.value);c.parentElement.style.cssText='display:block;padding:10px';});
+    const submit=document.createElement('button'),cancel=document.createElement('button');
+    submit.className='go';submit.textContent='작업 추가';cancel.className='home';cancel.textContent='취소';
+    cancel.onclick=()=>dialog.close();
+    submit.onclick=()=>{
+      const providers=options.filter(c=>c.checked).map(c=>c.value);
+      if(!providers.length){note.textContent='AI를 한 명 이상 선택하세요.';return;}
+      dialog.close();
+      if(file)void Score4.run(()=>file,providers,file.name);
+      else void videoJob4('https://youtu.be/'+id,providers);
+    };
+    dialog.append(title,note,group,submit,cancel);document.body.append(dialog);
+    dialog.onclose=()=>dialog.remove();dialog.showModal();
+  }
+  Score4.addVideo=addVideo4;
+  window.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';});
+  window.addEventListener('drop',e=>{
+    e.preventDefault();
+    if(document.querySelector('dialog[open]'))return;
+    const d=e.dataTransfer;
+    const url=bridge4?.parseDrop(d)||['text/uri-list','text/plain','text/x-moz-url'].flatMap(k=>d.getData(k).split(/\r?\n/)).find(videoId);
+    if(url)return addVideo4(url);
+    const files=[...d.files].filter(f=>/\.(mp4|webm|mkv|m4v|mov)$/i.test(f.name));
+    if(files.length===1)return addVideo4('',files[0]);
+    show('err','영상 파일 한 개 또는 유튜브 링크를 놓아 주세요.');
+  });
   async function pcDownload(url){
     if($("go").disabled)return;
+    if(kind==="mp4")return videoJob4(url,Score4.models());
     $("go").disabled=true;$("local4").disabled=true;
     const entry=record(videoId(url));
     const controls=document.querySelectorAll("#seg button,#q,#rate,#url,#pasteBtn");
@@ -709,7 +781,6 @@
         throw new Error("이 PC의 다운로드 도우미를 음질 선택 지원 버전으로 업데이트해 주세요.");
       const job=await helper("/dl",request);
       if(!job.id)throw new Error("다운로드 작업 번호를 받지 못했습니다.");
-      if(request.kind==='video')await Score4State.set('score4.download',{id:job.id,models});
       helper("/folder").then(d=>{if(d.path)$("folder").textContent="저장 위치 · "+d.path;}).catch(()=>{});
       show("run","이 PC에서 다운로드 중입니다.");
       for(let n=0;n<3600;n++){
@@ -717,22 +788,20 @@
         const state=await helper("/status?id="+encodeURIComponent(job.id));
         if(state.state==="done"){
           Object.assign(entry,{state:"done",file:state.file});
-          if(request.kind==="video"){show('done','저장 완료 · '+state.file);await handoff4(job.id,state.file,models);return;}
           show("done","저장 완료 · "+(state.file||"저장 폴더를 확인하세요."));return;}
-        if(state.state==="error"){if(request.kind==="video")await Score4State.set('score4.download',null);throw new Error(state.error||"다운로드에 실패했습니다.");}
+        if(state.state==="error"){throw new Error(state.error||"다운로드에 실패했습니다.");}
       }
       entry.state="unknown";
       show("err","상태 확인 시간이 지났습니다. 저장 폴더를 확인해 주세요.");
     }catch(e){
       failure(e);
       entry.state="failed";entry.note=$("msg").textContent;
-    }finally{$("go").disabled=$("local4").disabled=Score4.busy();controls.forEach(b=>b.disabled=false);save();if(entry.state==="done")void loadHistory();}
+    }finally{$("go").disabled=$("local4").disabled=false;controls.forEach(b=>b.disabled=false);save();if(entry.state==="done")void loadHistory();}
   }
   $("go").onclick = function(){
     var id = videoId($("url").value);
     if (!id) { show("err", "유튜브 주소를 넣어 주세요."); return; }
     if(kind==="mp4"&&!Score4.models().length){show("err","영상을 보낼 AI를 선택하세요.");return;}
-    if(kind==="mp4"&&Score4.busy()){show("err","현재 AI 작업이 끝난 뒤 다음 영상을 받으세요.");return;}
     if(device==="pc")return pcDownload("https://www.youtube.com/watch?v="+id);
     record(id);
     if(kind==="mp4")Score4.mobile(device);
@@ -747,7 +816,7 @@
   if(incoming4&&videoId(incoming4)){
     $("url").value=incoming4;
     preview();
-    $("go").click();
+    addVideo4(incoming4);
   }
   $("iosSetup").onclick = function(){ goApp(ashell(SETUP)); };
   $("seg").onclick = function(e){

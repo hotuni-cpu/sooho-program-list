@@ -29,24 +29,35 @@ async function connect(signal,say,retry){
     }
   }
 }
-async function send(file,{models,signal,say,receive,hint}){
+async function send(file,{models,signal,say,receive,hint,registered}){
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['mp4','webm','mkv','m4v','mov'].includes(ext))throw Error('MP4, WebM, MKV, M4V, MOV 영상을 선택하세요.');
-  let {key,version}=await connect(signal,say,file.resume);
+  let {key,version,jobs}=await connect(signal,say,file.resume);
+  while(!file.resume&&version===2&&jobs?.some(j=>j.running?.length)){
+    say('이전 PC 도우미의 작업이 완료되면 자동으로 시작합니다.');
+    await pause(5000);
+    ({key,version,jobs}=await connect(signal,say,true));
+  }
   if(!key)throw Error('AI 도우미를 업데이트하세요.');
   const fields=[key,models.join(','),ext,encodeURIComponent(file.name.replace(/\.[^.]+$/,''))];
   if(version>=2)fields.push(encodeURIComponent(hint||''));
-  const {id}=file.resume?file:await request('run',fields.join(':'),file,signal);
-  if(!id)throw Error('영상 작업을 시작하지 못했습니다.');
-  const startedAt=file.resume?file.startedAt:Date.now();
-  const pending='score4.waiting';
-  const waiting=new Set(models);
-  async function persist(){
-    if(waiting.size)await Score4State.set(pending,{id,models:[...waiting],name:file.name,startedAt});
-    else if((await Score4State.get(pending))?.id===id)await Score4State.set(pending,null);
+  let id=file.resume?file.id:null;
+  while(!id){
+    signal.throwIfAborted();
+    try{
+      const result=await request('run',fields.join(':'),file,signal);
+      id=result.id;
+      if(!id)throw Error('영상 작업을 시작하지 못했습니다.');
+    }catch(e){
+      if(!e.message.includes('4번 AI 작업이 진행 중'))throw e;
+      say('이전 도우미가 작업 중입니다. 연결되면 자동으로 시작합니다.');
+      await pause(8000);
+      const session=await connect(signal,say,true);
+      key=session.key;fields[0]=key;
+    }
   }
-  await persist();
-  await Score4State.set('score4.download',null);
+  const startedAt=file.resume?file.startedAt:Date.now();
+  await registered?.(id);
   const names={astra:'아스트라 6.3',claude:'클로드 오푸스 5.6'};
   const states=new Map(models.map(m=>[m,'응답 대기 중']));
   const update=()=>say([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
@@ -69,7 +80,7 @@ async function send(file,{models,signal,say,receive,hint}){
           states.set(ai,'PC 연결을 다시 기다리는 중');update();
           await new Promise(resolve=>setTimeout(resolve,3000));continue;
         }
-        if(data.wait){if(states.get(ai)!=='응답 대기 중'){states.set(ai,'응답 대기 중');update();}await new Promise(r=>setTimeout(r,1600));continue;}
+        if(data.wait){const state=data.queued?'실행 순서 대기':'응답 대기 중';if(states.get(ai)!==state){states.set(ai,state);update();}await new Promise(r=>setTimeout(r,1600));continue;}
         const parts=data.parts.map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
           gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
         const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
@@ -81,14 +92,12 @@ async function send(file,{models,signal,say,receive,hint}){
           states.set(ai,count+'개 파일 도착 · 계속 받는 중');update();
           await new Promise(resolve=>setTimeout(resolve,1000));continue;
         }
-        waiting.delete(ai);await persist();
         states.set(ai,count+'개 파일 저장 완료'+(data.note?' · '+data.note:''));
         update();return;
       }
     }catch(e){states.set(ai,e.message);update();throw e;}
   }));
   signal.throwIfAborted();
-  waiting.clear();await persist();
   if(results.some(r=>r.status==='rejected'))throw Error([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
 }
 async function discover(){

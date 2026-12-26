@@ -32135,6 +32135,9 @@ const GPV_BOOST = (() => {
       if(e.target.closest?.('#auxPad')||files.some(media)){
         if(files.length!==1||!media(files[0]))return toast('음원 또는 동영상 한 개만 놓아 주세요. 악보는 음원 창 밖에 놓으세요.');
         if(AUX.busy||AUX.sep||S.readingScore)return toast('현재 작업이 끝나면 음원을 놓아 주세요.');
+        if(!auxIsVideo(files[0])&&S.startAudio4){
+          S.startAudio4(files[0]);return;
+        }
         auxAttach(files[0]);return;
       }
       openFiles(e.dataTransfer.files);
@@ -37388,7 +37391,7 @@ const GPV_BOOST = (() => {
           return '';
         }
         let linkingMP3=false;
-        async function attachLinkMP3(url,score){
+        async function attachLinkMP3(url,score,startNew=false){
           const revision=S.mediaRev, prior=AUX.bytes;
           linkingMP3=true;
           async function helper(path,data){
@@ -37411,6 +37414,7 @@ const GPV_BOOST = (() => {
               if(!blob.size||blob.type!=='audio/mpeg')throw Error('저장한 MP3를 확인해 주세요.');
               if(S.score!==score||revision!==S.mediaRev||prior!==AUX.bytes||S.readingScore||AUX.busy||AUX.sep||ENS.on||PART.cover)
                 return toast('D:\\다운로드에 저장했습니다. 악보나 작업 상태가 바뀌어 연결하지 않았습니다.',7000);
+              if(startNew)return await stageAudio4(new File([blob],state.file,{type:blob.type}));
               toast('D:\\다운로드 저장 완료 · 음원 연결 중',3500);
               await auxAttach(new File([blob],state.file,{type:blob.type}));
               return;
@@ -37420,7 +37424,7 @@ const GPV_BOOST = (() => {
           finally{linkingMP3=false;}
         }
         async function askLink4(url,canAttach,dragTitle=''){
-          if(!canAttach)return confirm('새 악보를 만들겠습니까?\n\n'+url+'\n기존 재생을 멈추고 빈 화면에서 4번 작업을 시작합니다.')?'new':null;
+          if(!canAttach)return 'start';
           let title='',artist='';
           try{
             const res=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(url),{signal:AbortSignal.timeout(2800),credentials:'omit'});
@@ -37430,15 +37434,47 @@ const GPV_BOOST = (() => {
           const audio=!sheet&&(/(?:^|\s)- Topic$/i.test(artist)||/공식\s*음원|오디오|음원|가사|\b(?:official\s+(?:audio|music video|mv)|lyrics?|audio|ost|m\/v)\b/i.test(title));
           const a={label:'음원 연결 · MP3 저장',value:'audio',main:audio};
           const b={label:'새 악보 만들기 · 4번',value:'new',main:sheet};
+          const start={label:'음원으로 새 악보 시작',value:'start'};
           const label=title||dragTitle;
           if(/드럼|\bdrum(?:s|mer|ming|cover|cam|kit|set|less)?\b/i.test(label)&&!/(?:드럼\s*(?:없는|제거|제외)|\b(?:drum[- ]?less|no drums|without drums)\b)/i.test(label)){
             a.main=b.main=false;
             return viewAsk('현재 악보에 드럼 파트를 추가하시겠습니까?\n'+label+'\n\n현재 악보 · '+S.fileName+'\n4번에서 드럼 악보를 받은 뒤 최종 적용할 수 있습니다.\n저장 권한이 있는 영상만 이용해 주세요.',
-              [{label:'드럼 파트 추가',value:'append',main:true},b,a],'취소');
+              [{label:'드럼 파트 추가',value:'append',main:true},b,a,start],'취소');
           }
           b.main=false;
           const append={label:'현재 악보에 파트 추가',value:'append',main:!audio};
-          return viewAsk((audio?'음원에 연결하겠습니까?':'현재 악보에 파트를 추가하시겠습니까?')+'\n'+(label||url)+'\n\n현재 악보 · '+S.fileName+'\n파트 추가 시 현재 악보를 유지합니다.\n저장 권한이 있는 영상만 이용해 주세요.',audio?[a,append,b]:[append,a,b],'취소');
+          return viewAsk((audio?'음원에 연결하겠습니까?':'현재 악보에 파트를 추가하시겠습니까?')+'\n'+(label||url)+'\n\n현재 악보 · '+S.fileName+'\n파트 추가 시 현재 악보를 유지합니다.\n저장 권한이 있는 영상만 이용해 주세요.',audio?[a,start,append,b]:[append,a,start,b],'취소');
+        }
+        async function stageAudio4(file){
+          if(active4?.busy()||PART.cover||S.readingScore||AUX.busy||AUX.sep)
+            return toast('진행 중인 작업은 4번에서 확인하세요.');
+          if(S.playing)togglePlay();
+          await S.libFlush?.();
+          openScore4(null,'',false,file);
+        }
+        S.startAudio4=async file=>{
+          if(S.score&&!S.isSample&&S.mode!=='doc'){
+            const action=await viewAsk('음원을 어떻게 사용할까요?',[{label:'현재 악보에 연결',value:'attach',main:true},{label:'음원으로 새 악보 시작',value:'start'}],'취소');
+            if(action==='attach')return auxAttach(file);
+            if(!action)return;
+          }
+          if(await viewAsk('이 음원으로 새 악보를 만드시겠습니까?\n'+file.name,[{label:'예 · 이 음원으로 시작',value:true,main:true}],'취소'))
+            await stageAudio4(file);
+        };
+        async function startFromLink4(url,score){
+          if(!await viewAsk('새 악보를 만드시겠습니까?\n'+url,[{label:'예',value:true,main:true}],'취소'))return;
+          const how=await viewAsk('새 악보에 사용할 음원을 선택하세요.\n저장 권한이 있는 영상만 이용해 주세요.',[
+            {label:'이 링크의 음원 · MP3',value:'audio',main:true},
+            {label:'PC 음원 파일 선택',value:'local'},
+            {label:'음원 없이 영상으로 시작',value:'video'}],'취소');
+          if(active4?.busy())return toast('진행 중인 작업이 있습니다. 4번에서 추가하세요.');
+          if(score!==S.score||!how||linkingMP3)return;
+          if(how==='audio')return attachLinkMP3(url,score,true);
+          if(how==='video')return openScore4(null,url);
+          const picker=document.createElement('input');
+          picker.type='file';picker.accept='audio/*,.mp3,.wav,.flac,.m4a,.ogg';
+          picker.onchange=()=>{if(picker.files[0]&&score===S.score)stageAudio4(picker.files[0]);};
+          picker.click();
         }
         function videoDrag4(e){
           return !e.target.closest?.('input,textarea,[contenteditable=true],#viewAsk,dialog')&&
@@ -37456,16 +37492,17 @@ const GPV_BOOST = (() => {
             return toast('진행 중인 작업이나 합주를 마친 뒤 다시 놓아 주세요.');
           if(linkingMP3||AUX.busy||AUX.sep)return toast('진행 중인 음원 작업이 끝난 뒤 다시 놓아 주세요.');
           const score=S.score;
+          if(active4?.creating())return active4.show(url);
           const choice=await askLink4(url,score&&!S.isSample&&S.mode!=='doc'&&S.fileName,
             (e.dataTransfer.getData('text/x-moz-url').split(/\r?\n/)[1]||e.dataTransfer.getData('text/plain').replace(/https?:\/\/\S+/g,'')).trim().slice(0,200));
           if(!choice||score!==S.score||PART.cover||ENS.on||S.readingScore||linkingMP3)return;
           if(choice==='audio')return attachLinkMP3(url,score);
-          if(active4?.busy()||await Score4State.get('score4.download')||await Score4State.get('score4.waiting'))
-            return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.',4500);
+          if(choice==='start')return startFromLink4(url,score);
           if(choice==='append'){
             if(score!==S.score||S.readingScore||PART.cover||PART.busy||PART.reading||ENS.on||linkingMP3)return;
             return openScore4(null,url,true);
           }
+          if(active4?.busy())return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.');
           if(S.playing)togglePlay();
           try{
             await S.libFlush?.();
@@ -37474,12 +37511,12 @@ const GPV_BOOST = (() => {
             location.reload();
           }catch{toast('기존 악보 저장 상태를 확인한 뒤 다시 시도해 주세요.',6000);}
         },true);
-        function openScore4(pending,videoURL='',appendToCurrent=false){
+        function openScore4(pending,videoURL='',appendToCurrent=false,audio=null){
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
-          if(active4&&videoURL&&!active4.busy())active4.dispose();
-          if(active4){active4.show();return;}
-          let newSong=!!videoURL&&!appendToCurrent;
+          if(active4&&(audio||videoURL&&!appendToCurrent)&&!active4.busy())active4.dispose();
+          if(active4){active4.show(videoURL);return;}
+          let newSong=!!audio||!!videoURL&&!appendToCurrent;
           let score=S.score,original=S.curFiles?.[0],applying=false;
           const win=document.createElement('dialog'),frame=document.createElement('iframe'),ctl=new AbortController();
           win.id='score4Window';
@@ -37490,15 +37527,31 @@ const GPV_BOOST = (() => {
           const fresh=()=>!score||S.isSample||!S.fileName;
           function close(){
             if(applying)return;
+            frame.contentDocument.querySelector('#audioStart4 audio')?.pause();
             win.close();PART.cover=false;$('openScore4').focus();
-            if(!frame.contentWindow.Score4?.busy()&&!newSong&&!frame.contentDocument?.getElementById("go")?.disabled){ctl.abort();win.remove();active4=null;}
+            if(!audio&&!frame.contentWindow.Score4?.busy()&&!newSong&&!frame.contentDocument?.getElementById("go")?.disabled){ctl.abort();win.remove();active4=null;}
           }
           async function apply(ids,confirmedTarget){
             if(applying||!current())return false;
             applying=true;
             try{
               const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong);
-              if(ok){newSong=false;score=S.score;original=S.curFiles?.[0];}
+              if(ok){
+                newSong=false;score=S.score;original=S.curFiles?.[0];
+                if(audio){
+                  win.close();PART.cover=false;
+                  frame.contentDocument.querySelector('#audioStart4 audio')?.pause();
+                  AUX.freshSync=true;
+                  try{await auxAttach(audio);}
+                  finally{
+                    AUX.freshSync=false;
+                    if(AUX.name===audio.name&&AUX.bytes?.length){
+                      audio=null;frame.score4.audio=null;frame.contentWindow.Score4.clearAudio();
+                    }else toast('악보는 적용됐어요. 4번에서 기준 음원을 다시 확인해 주세요.',6000);
+                    if(current()){PART.cover=true;win.showModal();}
+                  }
+                }
+              }
               return ok;
             }finally{applying=false;}
           }
@@ -37506,18 +37559,22 @@ const GPV_BOOST = (() => {
           fallback.textContent='1번으로 돌아가기';fallback.className='btn';fallback.onclick=close;
           const shortcut=$('openScore4'),normal=shortcut.textContent;
           active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying),
-            dispose(){ctl.abort();win.remove();active4=null;},show(){
+            creating:()=>newSong,
+            dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url){
+            if(applying)return;
+            if(!current()&&!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요?'))return;
             score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
             frame.contentWindow.Score4?.target();shortcut.textContent=normal;
+            if(url)frame.contentWindow.Score4?.addVideo(url);
           }};
           function notify(message){
             if(win.open)return;
             shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={apply,close,notify,videoURL,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?'새 악보 · 영상에서 만들기':fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
+          frame.score4={apply,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=10';
+          frame.src='score4.html?viewer=1&v=11';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

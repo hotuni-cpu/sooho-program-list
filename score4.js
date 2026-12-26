@@ -4,7 +4,10 @@
 const $=id=>document.getElementById(id);
 const bridge=window.frameElement?.score4;
 const status=$('state4'),results=$('results4'),stop=$('stop4');
-let job,applying=false,newRequest4='';
+let applying=false;
+const jobs=new Map(), sessionRequests=new Set(), downloads=new Set();
+const busy=()=>jobs.size>0||downloads.size>0;
+const queue=$('queue4');
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
 for(const c of choices)c.checked=true;
@@ -32,7 +35,7 @@ let lastArrival=0;
 const say=(text,error=false)=>{
   status.textContent=text;
   status.toggleAttribute('data-error',error);
-  status.toggleAttribute('data-busy',!!job&&!error);
+  status.toggleAttribute('data-busy',busy()&&!error);
 };
 function node(tag,text,cls){
   const n=document.createElement(tag);
@@ -101,7 +104,7 @@ try{selected=new Set(JSON.parse(bridge?.pending||sessionStorage.getItem('score4.
 function remember(){sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 async function apply(items){
   if(applying||!items.length)return;
-  if(bridge?.isNew?.()&&(!newRequest4||items.some(i=>i.request!==newRequest4)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
+  if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
   applying=true;
   try{
@@ -122,7 +125,8 @@ async function apply(items){
     }
     for(const id of ids){applied.add(id);selected.delete(id);}
     remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
-    bridge?.close();
+    if(!busy()&&sessionRequests.size<=1)bridge?.close();
+    else await draw();
   }finally{applying=false;}
 }
 async function downloadParts(items){
@@ -168,6 +172,11 @@ async function draw(arrived){
   const items=await CoverFiles.recent();
   if(rev!==drawId)return;
   const groups=new Map();
+  const arrival=i=>i.gpAt||i.at;
+  items.sort((a,b)=>{
+    const rank=i=>sessionRequests.has(i.request)?(i.appliedAt||applied.has(i.id)?2:i.gp?0:1):3;
+    return rank(a)-rank(b)||(rank(a)<3?arrival(a)-arrival(b):b.at-a.at);
+  });
   for(const item of items){
     if(item.source!==4||(!item.gp?.size&&!item.pdf?.size))continue;
     if(!groups.has(item.batch))groups.set(item.batch,[]);
@@ -266,77 +275,85 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
   }
   signal.throwIfAborted();
   await CoverFiles.putBatch(items);
-  if(bridge?.isNew?.())newRequest4=id;
+
   await draw(batch);
   if(arrivals.length)notify(label,arrivals);
   say(label+' · 받은 파일을 저장했습니다.');
 }
-function waitingButton(active){
-  const go=$('go');
-  go.disabled=active;
-  go.textContent=active?'AI 응답 대기 중':'다운로드';
-  go.setAttribute('aria-busy',String(active));
-  document.querySelectorAll('[data-retry4]').forEach(b=>b.disabled=active);
+function refresh(){
+  stop.hidden=!jobs.size;
+  stop.textContent='전체 대기 중지';
+  status.toggleAttribute('data-busy',busy());
 }
-async function run(getFile,providers=models()){
-  if(!providers.length)return say('영상을 보낼 AI를 선택하고 다시 시도하세요.',true);
-  if(job)return say('이미 작업 중입니다. 현재 작업이 끝난 뒤 다시 시도하세요.',true);
-  job=new AbortController();
-  waitingButton(true);
-  const {signal}=job;
-  $('models4').disabled=true;stop.hidden=false;$('local4').disabled=true;
+function taskRow(title,cancel){
+  const row=node('div','','task4'),info=node('div',''),name=node('strong',title),state=node('div','준비 중');
+  info.append(name,state);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
+  return {row,name,state};
+}
+async function run(getFile,providers=models(),title='영상 준비 중',registered){
+  if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
+  const ctl=new AbortController(),{signal}=ctl;
+  const ui=taskRow(title,()=>ctl.abort());
+  jobs.set(ctl,providers);refresh();
+  const report=text=>ui.state.textContent=text;
   try{
-    say('저장된 영상을 준비하고 있습니다.');
     const file=await getFile(signal);
     if(!file?.resume&&!file?.size)throw Error('비어 있는 영상 파일입니다.');
     signal.throwIfAborted();
-    say(file.name+(file.resume?' · 이전 작업에 다시 연결 중':' · 영상 원본 전송 중'));
+    ui.name.textContent=file.name;
+    report(file.resume?'이전 작업 연결 중':'PC 도우미에 영상 전달 중');
     const name=bridge?.target()||viewers.get(chosenViewer)?.title||'';
     const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
-    await Score4AI.send(file,{models:providers,signal,say,hint,receive:(parts,meta)=>store(file,parts,signal,meta)});
-  }catch(e){say(signal.aborted?'대기를 중지했습니다.':e.message,true);}
-  finally{$('models4').disabled=false;job=null;waitingButton(false);status.removeAttribute('data-busy');stop.hidden=true;$('local4').disabled=false;}
+    await Score4AI.send(file,{models:providers,signal,say:report,hint,
+      registered:async id=>{
+        if(!file.resume)sessionRequests.add(id);
+        await registered?.(id);
+      },receive:(parts,meta)=>store(file,parts,signal,meta)});
+    ui.row.remove();
+  }catch(e){
+    report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);
+    ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
+  }finally{jobs.delete(ctl);refresh();}
 }
 let stopped=false;
-stop.onclick=()=>{stopped=true;job?.abort();};
+const stopAll=()=>{stopped=true;for(const ctl of jobs.keys())ctl.abort();};
+stop.onclick=stopAll;
 $('local4').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
-  if(file)run(()=>file);
+  if(file)run(()=>file,models(),file.name);
 };
 window.Score4={
-  target,models,busy:()=>!!job,
-  mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다. 휴대폰에서는 이 기기의 파일을 저장할 수 있습니다.'),
-  completed:(id,name,providers)=>run(async signal=>{
+  target,models,busy,run,downloads,refresh,taskRow,
+  mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
+  completed:(id,name,providers,registered)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:id})});
     if(!r.ok||!r.headers.get('Content-Type')?.startsWith('video/'))throw Error('PC 도우미에서 원본을 받지 못했습니다. 내 영상 선택으로 불러오세요.');
     const blob=await r.blob();
     return new File([blob],name||'영상.mp4',{type:blob.type});
-  },providers)
+  },providers,name,registered)
 };
 if(bridge){
   const back=$('return4');back.textContent='1번으로 돌아가기';
   back.onclick=e=>{e.preventDefault();bridge.close();};
-  bridge.signal.addEventListener('abort',()=>job?.abort(),{once:true});
+  bridge.signal.addEventListener('abort',stopAll,{once:true});
   bridge.ready();
 }
 target();
 async function reconnect(){
   try{
-    const old=await Score4State.get('score4.waiting');
-    if(!old&&await Score4State.get('score4.download'))return;
-    if(old?.id&&old.models?.length&&!job)await run(()=>({...old,resume:true}),old.models);
-    if(stopped||job||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
+    if(stopped||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
     const missing=await Score4AI.discover();
+    if(stopped)return;
+    await Score4State.set('score4.waiting',null);
     for(const item of missing){
-      if(stopped||job)return;
-      await run(()=>item,item.models);
+      if(!sessionRequests.has(item.id))void run(()=>item,item.models,item.name);
     }
   }catch(e){
     if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);
   }
 }
-if(!bridge?.videoURL)reconnect();
+reconnect();
 draw().then(()=>{
   if(bridge?.pending){
     const active=results.querySelector('[aria-pressed=true]');

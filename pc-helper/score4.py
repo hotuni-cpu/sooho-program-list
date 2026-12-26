@@ -70,7 +70,7 @@ from concurrent.futures import ThreadPoolExecutor
 KEY=secrets.token_urlsafe(32)
 JOBS={}
 LOCK=threading.Lock()
-POOL=ThreadPoolExecutor(max_workers=2)
+POOL=ThreadPoolExecutor(max_workers=3)
 
 class Delivery:
     def __init__(self,folder):
@@ -219,8 +219,8 @@ def start(stream,size,models,ext,base,execute,filename='video',originals=None,hi
     key=secrets.token_hex(16)
     now=time.monotonic()
     with LOCK:
-        check(not any(not tasks or not all(t.done() for t in tasks.values()) for _,tasks in JOBS.values()),
-              '4번 AI 작업이 진행 중입니다. 완료 후 다시 시도하세요.')
+        active=sum(1 for _,tasks in JOBS.values() if not tasks or any(not t.done() for t in tasks.values()))
+        check(active<12,'현재 등록된 영상이 12개입니다. 하나가 끝나면 추가하세요.')
         JOBS[key]=(now,{})
     temp=None
     try:
@@ -259,7 +259,7 @@ def result(key,ai,revision=0):
     check(task is not None,'작업을 찾지 못했습니다. PC 보관 폴더를 확인하세요.')
     pending=not task.done()
     if pending and len(task.delivery.sent)<=revision:
-        return dict(wait=True)
+        return dict(wait=True,queued=True) if not task.running() else dict(wait=True)
     if not pending: task.result()
     try:
         return dict(task.delivery.snapshot(),pending=pending,note=task.delivery.error)
@@ -273,7 +273,7 @@ def handle(h,execute,base):
             size=int(h.headers.get('Content-Length','0'))
             if size>512 or size<0:return h.reply(400,{})
             if size:h.rfile.read(size)
-            return h.reply(200,dict(key=KEY,version=2,jobs=inventory()))
+            return h.reply(200,dict(key=KEY,version=3,jobs=inventory()))
         if not secrets.compare_digest(fields[0],KEY):
             return h.reply(403,{})
         size=int(h.headers['Content-Length'])

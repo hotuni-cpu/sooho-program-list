@@ -88,7 +88,7 @@ if(channel){
 function applyRemote(v,ids){
   return new Promise((resolve,reject)=>{
     const request=crypto.randomUUID();
-    const timer=setTimeout(()=>{pendingApply.delete(request);reject(Error('1번 응답을 확인할 수 없습니다. 적용 상태를 확인하세요.'));},60000);
+    const timer=setTimeout(()=>{pendingApply.delete(request);reject(Error('1번 응답을 확인할 수 없습니다. 적용 상태를 확인하세요.'));},300000);
     pendingApply.set(request,r=>{
       clearTimeout(timer);pendingApply.delete(request);
       if(r.ok)resolve();else reject(Error(r.error||'1번 악보에 적용하지 못했습니다. 곡과 파트를 확인하세요.'));
@@ -178,7 +178,7 @@ async function draw(arrived){
     const feedback=node('div','','feedback4');
     feedback.setAttribute('role','alert');
     const finish=button('최종 적용',async()=>{
-      feedback.textContent='1번 악보와 선택한 GP를 확인하고 있습니다…';
+      feedback.textContent='1번 악보와 선택한 GP를 확인하고 있습니다. 연결된 음원이 있으면 기타별 첫 연주 위치를 찾습니다…';
       try{
         await apply(chosen());
         feedback.textContent=chosen().length?'적용을 취소했습니다.':'1번 악보에 적용했습니다.';

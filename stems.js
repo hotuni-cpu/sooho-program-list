@@ -328,8 +328,8 @@
     var any = d || b || o || v; if (!any) return null; var n = any.length >> 1;
     var loud = function (a) { if (!a) return 0; var s = 0, st = Math.max(2, Math.floor(a.length / 20000) * 2); for (var i = 0; i < a.length; i += st) s += Math.abs(a[i]); return s / (a.length / st); };
     var rhythm = [d, b].filter(Boolean); if (loud(d) < 60) rhythm = [d, b, o, v].filter(Boolean);
-    var tonal = [o, b, v].filter(Boolean); if (!tonal.length) tonal = [any];
-    var out = { bpm: bpmOf(rhythm, n), keyName: keyOfStems(tonal, n) };
+    var g = await stemInt16(key, 'guitar'), p = await stemInt16(key, 'piano'), tonal = [o, b, v, g, p].filter(Boolean);   // 여섯으로 나눈 곡은 화음이 기타·건반에 있다 if (!tonal.length) tonal = [any];
+    var out = { bpm: bpmOf(rhythm, n), keyName: keyOfStems(tonal, n), kv: 2 };
     await updateMeta(key, out); return out;
   }
 

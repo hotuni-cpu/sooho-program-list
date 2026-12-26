@@ -119,6 +119,22 @@
     return best;
   }
 
-  const api = { VERSION, UNKNOWN, NONE, QUALITY, SUFFIX, TONES, SHARP, FLAT, TUNE, listen, chordsAt, nameOf, usesFlat, sections, shape, stop: () => { if (worker) { worker.terminate(); worker = null; } } };
+  /* 노래의 조: 박마다의 코드로 찾는다. 그 조에 들어가는 코드가 많고, 으뜸 코드가 자주·처음·끝·딸림 코드 뒤에 나오는 조를 고른다 → 'F' · 'Am' · '' */
+  const MAJ = { '0M': 1.35, '2m': 1, '4m': 1, '5M': 1.1, '7M': 1.1, '9m': 1, '11d': 0.8, '10M': 0.2, '5m': 0.2, '2M': 0.1, '4M': 0.1 }, MIN = { '0m': 1.35, '2d': 0.8, '3M': 1, '5m': 1.1, '7m': 0.8, '7M': 1.1, '8M': 1, '10M': 1, '11d': 0.5, '5M': 0.2 };
+  const KEYS = [['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm']];
+  function keyOf(ch) {
+    const run = []; (ch || []).forEach(c => { if (c == null || c >= UNKNOWN) return; const q = QUALITY[c % 14], x = { r: Math.floor(c / 14), k: q.indexOf('dim') >= 0 ? 'd' : easyQ(c % 14) ? 'M' : 'm', n: 1 }, l = run[run.length - 1]; if (l && l.r === x.r && l.k === x.k) l.n++; else run.push(x); });
+    const all = run.reduce((s, x) => s + x.n, 0); if (all < 8) return ''; let best = '', top = -1e9;
+    for (let m = 0; m < 2; m++) for (let t = 0; t < 12; t++) {
+      const T = m ? MIN : MAJ, w = x => T[mod(x.r - t, 12) + x.k], home = x => x.r === t && x.k === (m ? 'm' : 'M'); let s = 0;
+      run.forEach((x, i) => { const v = w(x); s += x.n * (v == null ? -0.6 : v); const p = run[i - 1]; if (home(x) && p && mod(p.r - t, 12) === 7 && p.k === 'M') s += 0.6 * Math.min(4, x.n); });
+      s /= all; if (home(run[0])) s += 0.04; if (home(run[run.length - 1])) s += 0.08; if (s > top) { top = s; best = KEYS[m][t]; }
+    }
+    return best;
+  }
+  /* 빠르기: 박 간격은 0.02초 눈금이라 가운데값은 1쯤 틀린다. 가운데값에 가까운 간격의 평균을 쓴다 */
+  function bpmOf(beats) { const g = (beats || []).slice(1).map((t, i) => t - beats[i]); if (!g.length) return 0; const m = g.slice().sort((a, b) => a - b)[g.length >> 1], k = g.filter(x => Math.abs(x - m) < m * 0.12); return Math.round(60 * k.length / k.reduce((a, b) => a + b, 0)); }
+
+  const api = { keyOf, bpmOf, VERSION, UNKNOWN, NONE, QUALITY, SUFFIX, TONES, SHARP, FLAT, TUNE, listen, chordsAt, nameOf, usesFlat, sections, shape, stop: () => { if (worker) { worker.terminate(); worker = null; } } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Music5 = api;
 })(typeof window !== 'undefined' ? window : globalThis);

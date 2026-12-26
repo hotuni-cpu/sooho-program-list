@@ -1576,7 +1576,7 @@
   }
 
 
-  root.Mp3Tab = { SAMPLE_RATE, AUDIO_N_SAMPLES, STANDARD_TUNING, INSTRUMENTS, timeToUnit, unitToTime, refineBeats, extendBeats, inferDownbeat, tapBarInterval, downbeatPhase, beatGridFromTaps, barGridFromTaps, barGridFromMusic, trackBeats, octaveFix, windowAudio, unwrap, decodeNotes, cleanEvents,
+  root.Mp3Tab = { assignFrets, SAMPLE_RATE, AUDIO_N_SAMPLES, STANDARD_TUNING, INSTRUMENTS, timeToUnit, unitToTime, refineBeats, extendBeats, inferDownbeat, tapBarInterval, downbeatPhase, beatGridFromTaps, barGridFromTaps, barGridFromMusic, trackBeats, octaveFix, windowAudio, unwrap, decodeNotes, cleanEvents,
     buildTab, estimateBpm, estimateTempo, detectInstrument, analyzeHarmony, toAscii, writeMidi, buildGpif, writeGp, makeZip,
     isPiano, pianoStaff, spell, buildMusicXml,
     parseMidi, midiTickToSec, midiBeatGrid, midiEvents, instrumentForTrack, alignMidiToAudio,

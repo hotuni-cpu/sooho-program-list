@@ -35,6 +35,19 @@ const assert=require('node:assert/strict');
  assert.equal(await picker.element().getAttribute('id'),'auxInput');
  await p.evaluate(()=>{viewerTest.AUX.pad.hidden=true;document.getElementById('btnSheetUp').click();});
  await p.waitForSelector('.sheetDrop',{timeout:3000});
+ assert.deepEqual(await p.evaluate(()=>{
+   const z=document.querySelector('.sheetDrop'),input=document.querySelector('#sheetYoutube input');
+   window.dropLink=(el,type,text)=>{
+     const dt=new DataTransfer();dt.setData(type,text);
+     el.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+     return input.value;
+   };
+   return [dropLink(z,'text/uri-list','# link\r\nhttps://youtu.be/abcdefghijk'),
+     dropLink(input,'text/plain','https://www.youtube.com/watch?v=abcdefghijk'),
+     dropLink(z,'text/html','<a href="https://youtu.be/abcdefghijk">video</a>'),
+     dropLink(z,'text/uri-list','https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'),
+     dropLink(z,'text/plain','https://youtube.com.invalid/watch?v=abcdefghijk')];
+ }),['https://youtu.be/abcdefghijk','https://www.youtube.com/watch?v=abcdefghijk','https://youtu.be/abcdefghijk','https://youtu.be/abcdefghijk','']);
  const files=await p.evaluate(()=>{
    const z=document.querySelector('.sheetDrop');
    simDrop(z,['one.pdf','two.gp']);
@@ -47,6 +60,12 @@ const assert=require('node:assert/strict');
  await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
  await p.waitForSelector('#coverVideo',{timeout:3000});
  assert.equal(await p.evaluate(()=>document.querySelector('#coverVideo iframe').soohoCover.quick.file.name),'cover.mp4');
- console.log('PASS audio, invalid files, click, photos, video');
+ await p.evaluate(()=>{document.querySelector('#coverVideo iframe').soohoCover.close(true);});
+ await p.waitForSelector('#coverVideo',{state:'detached',timeout:4000});
+ await p.click('#btnSheetUp');
+ await p.locator('#viewAsk').getByRole('button',{name:'베이스',exact:true}).evaluate(el=>dropLink(el,'text/uri-list','https://www.youtube.com/watch?v=abcdefghijk&t=3'));
+ await p.waitForSelector('#coverVideo',{timeout:4000});
+ assert.deepEqual(await p.evaluate(()=>{const c=document.querySelector('#coverVideo iframe').soohoCover;return [c.part,c.quick.youtube]}),['베이스','https://youtu.be/abcdefghijk']);
+ console.log('PASS audio, files, links, thumbnails and direct part drop');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

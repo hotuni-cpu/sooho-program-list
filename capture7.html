@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-26 23:53">
+<meta name="sooho-upgrade" content="2026-12-27 00:00">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -313,7 +313,7 @@
 <script src="capture7-core.js?v=60bfd4bc998e"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=33f2b8a50271"></script>
+<script src="upload-proof.js?v=343c967c0ae9"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=54fb5fcda381"></script>
@@ -934,7 +934,7 @@ async function videoPreview(job,current){
   const {url,name}=job;
   const part=cover?.part||$('astraPart').value,title=name;
   const call=async(path,key,body)=>{
-    const res=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(280000)});
+    const res=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:cover?.signal?AbortSignal.any([cover.signal,AbortSignal.timeout(280000)]):AbortSignal.timeout(280000)});
     if(!res.ok)throw Error('AI 연결 '+res.status);
     const data=await res.json();
     if(!data.ok || !SoohoAstra.good(data.model))throw Error('AI 응답 오류');
@@ -996,7 +996,7 @@ async function coverOriginal(){
   const pages=S.pages,job=coverJob;
   if(coverResult?.pages===pages && coverResult.job===job)return coverResult.work;
   const role=cover.part||videoInstrument(S.systems.filter(x=>x.on));
-  const valid=()=>pages===S.pages&&job===coverJob&&S.finished&&!S.busy;
+  const valid=()=>!cover.signal?.aborted&&pages===S.pages&&job===coverJob&&S.finished&&!S.busy;
   const work=(async()=>{
     const file=new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
     if(!valid())return null;
@@ -1274,8 +1274,10 @@ function makeSource(player, signal){
   player = player || vid;
   var grabC = {}, source = activeVideo;
   return { width: player.videoWidth, height: player.videoHeight, duration: player.duration, grab: async function(t, R, ow, oh){
+    cover?.signal?.throwIfAborted();
     if(signal) signal.throwIfAborted();
     await seekTo(t, player);
+    cover?.signal?.throwIfAborted();
     if(signal) signal.throwIfAborted();
     if(!signal && source !== activeVideo) throw new Error('영상이 바뀌었습니다.');
     R = R || { x: 0, y: 0, w: player.videoWidth, h: player.videoHeight };
@@ -3524,6 +3526,10 @@ if(cover){
   $('btnHome').removeAttribute('href');$('btnHome').tabIndex=0;$('btnHome').role='button';
   $('btnHome').title='악보로 돌아가기';$('btnHome').style.cursor='pointer';
   $('btnHome').addEventListener('click',()=>cover.close());
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+    e.preventDefault();cover.close();
+  });
   $('btnHome').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')cover.close()});
   setSt('영상 파일을 고르거나 주소를 입력하세요.',0);
   document.title='악보가 있는 커버 동영상';
@@ -3532,15 +3538,26 @@ if(cover){
   $('coverActions').hidden=false;
   apply.textContent=cover.newSong?'새 악보로 열기':(part?part+' 파트에 적용':'현재 악보에 적용');
   let sending=false, applyMessage='';
+  cover.working=()=>!!(!S.coverRestored||S.busy||sending||urlJob||watchSession||activeStitch?.drawing);
+  cover.stop=()=>{
+    clearTimeout(saveT);
+    coverJob=null;coverResult=null;activeVideo=null;
+    ++rebuildN;
+    if(watchSession)cancelShare(watchSession);
+    cancelUrl();
+    vid.pause();vid.removeAttribute('src');vid.load();
+    if(S.url?.startsWith('blob:'))URL.revokeObjectURL(S.url);
+  };
   cover.flush=async(duringApply=false)=>{
     await initialRestore;
-    if(S.busy||(sending&&!duringApply)||urlJob||watchSession){setSt('작업이 진행 중입니다. 끝나면 닫아 주세요.',0);return false;}
+    if(cover.signal?.aborted || S.busy || (sending&&!duringApply) || urlJob || watchSession)return false;
     if(S.reviewOnly||(!S.systems.length&&!activeVideo&&!urlInput.value.trim()))return true;
     clearTimeout(saveT);
     const limit=Date.now()+15000;
     while(saveBusy&&Date.now()<limit)await new Promise(r=>setTimeout(r,100));
     if(saveBusy){setSt('작업 저장 중입니다. 잠시 뒤 다시 닫아 주세요.',0);return false;}
     if(activeVideo?.saving)await activeVideo.saving;
+    if(cover.signal?.aborted)return false;
     const saved=await doSave();if(saved!==true){setSt('이 기기에 작업을 저장하지 못했습니다. 저장 공간을 확인해 주세요.',0);return false;}
     return true;
   };
@@ -3583,6 +3600,7 @@ if(cover){
       const pdf=prepared?.file || (result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'}));
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
       if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
+      if(cover.signal?.aborted)return;
       await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,clock:prepared?.clock,proof:result.proof,printedBpm:result.printedBpm,drumOnce:result.drumOnce});
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}

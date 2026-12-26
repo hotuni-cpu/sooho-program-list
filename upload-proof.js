@@ -575,7 +575,17 @@ async function pdfOnce(a,file,part,current,options={}){
   d.dataset.npSkip='';d.style.cssText='max-width:90vw;border:1px solid #aecba3;border-radius:15px;padding:22px';
   text.textContent='원본 PDF를 보낼 PC 도우미를 확인합니다.';
   stop.type='button';stop.textContent='중지';stop.onclick=()=>{ctl.abort();d.close();};
-  d.oncancel=()=>ctl.abort();d.append(text,stop);document.body.append(d);d.showModal();
+  if(options.signal?.aborted)return;
+  d.oncancel=()=>ctl.abort();d.append(text,stop);
+  if(options.close){
+    const exit=document.createElement('button');
+    exit.type='button';exit.textContent='캡처 창 닫기';exit.style.marginLeft='10px';
+    exit.onclick=()=>{stop.click();options.close();};
+    d.append(exit);
+  }
+  const cancel=()=>{ctl.abort();d.close();};
+  options.signal?.addEventListener('abort',cancel,{once:true});
+  document.body.append(d);d.showModal();
   const alive=()=>!ctl.signal.aborted&&current();
   try{
     const raw=new Uint8Array(await file.arrayBuffer());
@@ -649,7 +659,7 @@ async function pdfOnce(a,file,part,current,options={}){
   }catch(e){
     if(!alive())return;
     throw e;
-  }finally{d.close();d.remove();}
+  }finally{options.signal?.removeEventListener('abort',cancel);d.close();d.remove();}
 }
 function choosePart(part,words={}){
   return new Promise(resolve=>{

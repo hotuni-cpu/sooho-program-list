@@ -6,12 +6,14 @@
  *   GET  /g/f/<곳>/<파일>
  *   POST /g/start {song, files:{이름:크기}}  자리를 먼저 잡는다(한 사람 몫과 전체 한도를 여기서 막는다) → PUT /g/f/me/<파일> · DELETE /g/song/<곳>/<노래>
  *   GET  /g/b · GET·PUT /g/b/<파일> · DELETE /g/b/<번호>   다른 밴드의 공유악보(band-store.js). 공유악보 서버와 같은 약속: 받기와 올리기는 누구나, 지우기는 수호만
+ *   POST /g/lists[/names] {lists}                            내가 만든 세트리스트를 내 기기끼리 맞춘다(사람마다 따로)
+ *   POST /g/code {code}                                    입장 번호가 바뀐 뒤 새 번호 넣기(그 전에는 모든 요청이 428)
  *   POST /g/admin {action}                수호만: status · keys · mode · cap · off · on · pw
  * 기록은 R2 guest/v1/ 에 둔다(기존 /r2/ 주소로는 닿지 않는 자리). 저장소 열쇠는 이 Worker 의 비밀값으로 잠가서만 저장한다.
  * 공유악보 서버(sooho-sound)와 따로 도는 Worker 「sooho-guest」 다. 설정은 worker/wrangler-guest.toml */
 const PRE = 'guest/v1/', PARTS = ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano'];
 const NAME = /^m5__([0-9a-f]{16})__(?:(?:vocals|bass|drums|other|guitar|piano)\.mp3|meta\.json)$/, SONG = /^[0-9a-f]{16}$/, UID = /^[0-9a-f]{16}$/;
-export const LIMIT = { total: 9.5e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wait: 10 * 60e3, stay: 90 * 864e5 };
+export const LIMIT = { total: 9.5e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wrong: 100, wait: 10 * 60e3, stay: 90 * 864e5 };
 const enc = t => new TextEncoder().encode(t), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc(t))), rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -84,22 +86,42 @@ async function owner(env, key) {
   try { const r = await env.SOUND.fetch('https://sooho-sound/admin-room', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://hotuni-cpu.github.io' }, body: JSON.stringify({ key, action: 'access' }) }); if (r.status >= 500) throw 0; ok = r.ok && (await r.json()).admin === true; } catch (e) { throw new No(503, '관리자 확인을 잠시 할 수 없어요'); }
   if (ok) { seen.clear(); seen.set(h, Date.now() + 6e5); } return ok;
 }
-async function who(env, key) {
+async function who(env, key, late) {   // late: 새 입장 번호를 넣으러 온 때
   const p = key.split('.'); if (key && !(p.length === 4 && UID.test(p[0])) && await owner(env, key)) return { admin: true };
   if (p.length !== 4 || !UID.test(p[0]) || !(+p[1] > Date.now()) || !same(p[3], hex(await hmac(env.GUEST_SECRET, 'guest|' + p.slice(0, 3).join('.'))))) throw new No(401, '다시 로그인하세요');
   const u = await read(env, 'u/' + p[0]); if (!u || String(u.ver) !== p[2]) throw new No(401, '다시 로그인하세요'); if (u.off) throw new No(403, '수호가 막아 둔 아이디예요'); if (u.wait) throw new No(403, '수호의 허락을 기다리고 있어요');
+  // 수호가 입장 번호를 바꾸면 이미 로그인한 기기도 새 번호를 넣을 때까지 아무것도 받지 못한다
+  if (!late && (u.cv || 0) !== (((await read(env, 'state')) || {}).cv || 0)) throw new No(428, '입장 번호가 바뀌었어요. 새 번호를 넣으세요.');
   return { uid: p[0], id: u.id };
 }
-const today = (st, day) => { if (st.day !== day) { st.day = day; st.joins = 0; st.ips = {}; st.sent = {}; } };
+const today = (st, day) => { if (st.day !== day) { st.day = day; st.joins = 0; st.ips = {}; st.sent = {}; st.bad = {}; st.wrong = 0; } };
+/* 입장 번호(수호 2026-12-27: 공유악보처럼 번호를 아는 사람만). 아이디를 만들 때 묻고, 수호가 번호를 바꾸면 모든 멤버에게 다시 한 번 묻는다. 처음에는 공유악보를 여는 번호와 같고(그 서버에 물어본다), 수호가 정하면 그것만 받는다.
+   번호는 코드에도 기록에도 적지 않고 잠근 값만 둔다. 짧은 번호라 대 보기 전에 횟수부터 센다: 한 곳에서 5번 틀리면 10분, 모두 합쳐 하루 100번이면 그날 가입을 멈춘다 */
+const codeOf = async (env, code) => hex(await hmac(env.GUEST_SECRET, 'code|' + code));
+async function pass(env, code, mark, day) {
+  code = String(code || '').normalize('NFC').trim(); if (!code || code.length > 40) throw new No(403, '입장 번호를 넣으세요. 수호에게 물어보세요.');
+  const own = await edit(env, 'state', blank(), st => {
+    today(st, day); st.bad = st.bad || {}; const b = st.bad[mark] || (st.bad[mark] = { n: 0, until: 0 }); if (b.until > Date.now()) throw new No(429, '입장 번호를 여러 번 틀려서 잠시 잠갔어요. 10분 뒤 다시 하세요.');
+    if ((st.wrong || 0) >= LIMIT.wrong) throw new No(429, '틀린 입장 번호가 너무 많이 들어와서 오늘은 가입을 멈췄어요. 수호에게 말해 주세요.'); st.wrong = (st.wrong || 0) + 1; if (++b.n >= LIMIT.tries) { b.n = 0; b.until = Date.now() + LIMIT.wait; } return st.code || '';
+  });
+  let ok; if (own) ok = same(own, await codeOf(env, code)); else try { const r = await env.SOUND.fetch('https://sooho-sound/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: code }) }); if (!r.ok) throw 0; ok = (await r.json()).role === 'member'; } catch (e) { throw new No(503, '입장 번호를 잠시 확인할 수 없어요. 조금 뒤 다시 하세요.'); }
+  if (!ok) throw new No(403, '입장 번호가 맞지 않아요. 수호에게 물어보세요.');
+}
+// 번호가 바뀐 뒤 이미 가입한 멤버가 새 번호를 넣기
+async function renew(env, me, code, ip) {
+  const day = new Date().toISOString().slice(0, 10), mark = hex(await hmac(env.GUEST_SECRET, 'ip|' + day + '|' + ip)).slice(0, 12); if (me.admin) return { ok: true }; const was = ((await read(env, 'state')) || {}).cv || 0;
+  await pass(env, code, mark, day); await edit(env, 'state', blank(), st => clear(st, mark)); await edit(env, 'u/' + me.uid, null, u => { u.cv = was; }); return { ok: true };
+}
+const clear = (st, mark) => { if (st.bad && st.bad[mark]) { delete st.bad[mark]; st.wrong = Math.max(0, (st.wrong || 0) - 1); } };   // 맞게 넣은 것은 틀린 횟수에서 뺀다
 async function join(env, o, ip) {
   const id = tidy(o.id); if (!/^[\p{L}\p{N}._-]{2,20}$/u.test(id)) throw new No(400, '아이디는 글자와 숫자로 2~20자예요'); if (!/^[0-9a-f]{64}$/.test(o.pw || '')) throw new No(400, '비밀번호를 확인하세요');
   const uid = await uidOf(id), day = new Date().toISOString().slice(0, 10), from = (await hmac(env.GUEST_SECRET, 'ip|' + day + '|' + ip)); const mark = hex(from).slice(0, 12);
-  if (await env.MODELS.head(PRE + 'u/' + uid)) throw new No(409, '이미 있는 아이디예요');
-  const mode = await edit(env, 'state', blank(), st => {
-    today(st, day); if (st.members >= LIMIT.members) throw new No(429, '더는 가입할 수 없어요. 수호에게 말해 주세요.');
-    if (st.joins >= LIMIT.day || (st.ips[mark] || 0) >= LIMIT.ip) throw new No(429, '오늘은 가입이 너무 많아요. 내일 다시 하세요.'); st.joins++; st.members++; st.ips[mark] = (st.ips[mark] || 0) + 1; return st.mode;
+  await pass(env, o.code, mark, day); if (await env.MODELS.head(PRE + 'u/' + uid)) { await edit(env, 'state', blank(), st => clear(st, mark)); throw new No(409, '이미 있는 아이디예요'); }
+  const { mode, cv } = await edit(env, 'state', blank(), st => {
+    today(st, day); clear(st, mark); if (st.members >= LIMIT.members) throw new No(429, '더는 가입할 수 없어요. 수호에게 말해 주세요.');
+    if (st.joins >= LIMIT.day || (st.ips[mark] || 0) >= LIMIT.ip) throw new No(429, '오늘은 가입이 너무 많아요. 내일 다시 하세요.'); st.joins++; st.members++; st.ips[mark] = (st.ips[mark] || 0) + 1; return { mode: st.mode, cv: st.cv || 0 };
   });
-  const u = { id, salt: rnd(16), ver: 1, at: Date.now(), fail: 0 }; u.hash = await proof(u, o.pw); if (mode === 'ask') u.wait = true;
+  const u = { id, salt: rnd(16), ver: 1, at: Date.now(), fail: 0, cv }; u.hash = await proof(u, o.pw); if (mode === 'ask') u.wait = true;
   if (!await env.MODELS.put(PRE + 'u/' + uid, JSON.stringify(u), { onlyIf: { etagDoesNotMatch: '*' } })) throw new No(409, '이미 있는 아이디예요');
   return u.wait ? { id, wait: true } : { id, token: await token(env, uid, 1) };
 }
@@ -139,6 +161,7 @@ async function admin(env, o) {
       const G = all.guests || (all.guests = []), i = G.findIndex(x => x.url === g.url && x.bucket === g.bucket); if (i < 0) G.push(g); else G[i] = g; }   // 같은 버킷이면 열쇠만 바꾼다
     if (o.two) { const t = o.two; if (!/^https:\/\/[0-9a-f]{32}(\.(eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(t.url || '')) throw new No(400, '개인곡 저장소 주소가 맞지 않아요'); all.two = { url: t.url, bucket: String(t.bucket), id: String(t.id), secret: String(t.secret) }; }
     await keepStores(env, all);
+  } else if (o.action === 'code') { const c = String(o.code || '').normalize('NFC').trim(); if (c.length < 4 || c.length > 40) throw new No(400, '입장 번호는 4자 이상이어야 해요'); const v = await codeOf(env, c); await edit(env, 'state', blank(), st => { if (st.code !== v) st.cv = (st.cv || 0) + 1; st.code = v; st.bad = {}; st.wrong = 0; });
   } else if (o.action === 'mode') await edit(env, 'state', blank(), st => { st.mode = o.mode === 'ask' ? 'ask' : 'open'; });
   else if (o.action === 'cap') await edit(env, 'state', blank(), st => { const n = +o.cap; if (!(n >= 50e6 && n <= LIMIT.total)) throw new No(400, '50MB부터 정할 수 있어요'); st.cap = n; });
   else if (o.action === 'off') await user(u => { u.off = true; u.ver++; });
@@ -147,7 +170,7 @@ async function admin(env, o) {
   else if (o.action !== 'status') throw new No(400, '모르는 요청이에요');
   const st = Object.assign(blank(), await read(env, 'state')), all = await stores(env), members = []; let cursor;
   do { const r = await env.MODELS.list({ prefix: PRE + 'u/', cursor }); for (const x of r.objects) { const uid = x.key.slice((PRE + 'u/').length), u = await read(env, 'u/' + uid); if (u) members.push({ uid, id: u.id, at: u.at, off: !!u.off, wait: !!u.wait, used: sum(st.songs[uid]), songs: Object.keys(st.songs[uid] || {}).length }); } cursor = r.truncated ? r.cursor : null; } while (cursor);
-  return { mode: st.mode, cap: st.cap, limit: LIMIT.total, two: !!all.two, stores: (all.guests || []).map((g, i) => ({ bucket: g.bucket, used: total(st, i), band: bands(st, i) })), members };
+  return { mode: st.mode, code: !!st.code, cap: st.cap, limit: LIMIT.total, two: !!all.two, stores: (all.guests || []).map((g, i) => ({ bucket: g.bucket, used: total(st, i), band: bands(st, i) })), members };
 }
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' };
@@ -160,7 +183,8 @@ async function bandRoute(env, request, name, CORS, json) {
   if (!name && m === 'GET') return json({ items: Object.entries(st.items).map(([id, d]) => { const k = Object.keys(st.band).filter(n => n.startsWith(id + '.')).map(n => n.slice(25)); return Object.assign({ id }, d, { sound: k.includes('audio'), files: { gp: k.includes('gp'), pdf: k.includes('pdf'), image: k.includes('jpg') || k.includes('png'), stems: k.filter(x => x.startsWith('s-')).map(x => x.slice(2, -4)) } }); }).sort((x, y) => y.at - x.at) });
   if (m === 'DELETE') {
     if (!/^b2b2b2[0-9a-f]{18}$/.test(name || '')) throw new No(400, '잘못된 주소예요'); if (!(await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''))).admin) throw new No(403, '삭제할 수 없어요. 관리자 암호로 공유악보를 열어 주세요.');
-    const L = Object.entries(st.band).filter(([n]) => n.startsWith(name + '.')); for (const s of new Set(L.map(x => x[1].s))) if (!await s3Wipe(G[s], b + name + '.')) throw new No(503, '아직 지울 것이 남았어요. 다시 눌러 주세요.');
+    // 음원을 지우면 그 음원을 나눈 소리(stm1-)도 함께 지운다. 번호 뒷부분이 같다
+    const both = [name + '.', 'stm1-' + name + '.'], L = Object.entries(st.band).filter(([n]) => both.some(p => n.startsWith(p))); for (const s of new Set(L.map(x => x[1].s))) for (const p of both) if (!await s3Wipe(G[s], b + p)) throw new No(503, '아직 지울 것이 남았어요. 다시 눌러 주세요.');
     await edit(env, 'state', blank(), v => { L.forEach(([n]) => { delete v.band[n]; }); if (v.items) delete v.items[name]; }); return json({ ok: true, removed: L.length });
   }
   const f = BAND.exec(name || ''); if (!f) throw new No(404, '없어요');
@@ -181,6 +205,15 @@ async function bandRoute(env, request, name, CORS, json) {
   if (d && /^b2/.test(name)) await edit(env, 'state', blank(), v => { v.items = v.items || {}; v.items[f[1]] = { title: s(d.title), at: +d.at || 0, fromVideo: !!d.fromVideo, hasOptions: !!d.opts, kind: d.kind === 'folder' ? 'folder' : 'score', folder: s(d.folder), gpName: s(d.gpName) }; });
   if (old.was) await s3Wipe(G[old.s], b + name, true).catch(() => {}); return json({ ok: true, name, size: n });
 }
+/* ---------- 직접 만든 세트리스트 ----------
+   기기가 가진 것을 보내면 세트리스트마다 나중에 고친 쪽을 남기고, 합친 것을 돌려준다. 지운 것은 gone 으로 석 달 남겨 다른 기기에서도 사라지게 한다 */
+async function lists(env, me, sent, names) {   // names: 수호가 알아보기 쉽게 고친 제목(번호 → 제목). 같은 방법으로 맞춘다
+  const now = Date.now(), most = names ? 4000 : 500, bad = () => { throw new No(400, '잘못된 요청이에요'); }; if (!Array.isArray(sent) || sent.length > most) bad();
+  const mine = sent.map(l => { if (!l || !/^[\w.-]{1,60}$/.test(l.id || '') || !(l.at >= 0) || (!l.gone && (!Array.isArray(l.keys) || l.keys.length > 2000))) bad(); const at = Math.min(+l.at, now); return l.gone ? { id: l.id, at, gone: true } : { id: l.id, at, name: String(l.name || '').slice(0, 100), keys: l.keys.map(k => String(k).slice(0, 300)) }; });
+  const merge = old => { const M = new Map((old || []).map(l => [l.id, l])); mine.forEach(l => { const o = M.get(l.id); if (!o || l.at > o.at) M.set(l.id, l); }); const L = [...M.values()].filter(l => !l.gone || now - l.at < 90 * 864e5); if (L.length > most) throw new No(413, '세트리스트가 너무 많아요'); return L; };
+  const key = (names ? 't/' : 'l/') + (me.admin ? 'owner' : me.uid), old = await read(env, key); if (old && JSON.stringify(merge(old.lists)) === JSON.stringify(old.lists)) return old;
+  return edit(env, key, { lists: [] }, v => { v.lists = merge(v.lists); return { lists: v.lists }; });
+}
 export async function guestRoute(request, env) {
   const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -190,7 +223,9 @@ export async function guestRoute(request, env) {
     if (m === 'POST' && act === 'join') return json(await join(env, await body(), request.headers.get('cf-connecting-ip') || ''));
     if (m === 'POST' && act === 'login') return json(await login(env, await body()));
     if (act === 'b') return await bandRoute(env, request, at, CORS, json);
+    if (act === 'code' && m === 'POST') { const o = await body(); return json(await renew(env, await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), true), o.code, request.headers.get('cf-connecting-ip') || '')); }
     const me = await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
+    if (act === 'lists' && m === 'POST') { const t = await request.text(); if (t.length > 1e6) throw new No(413, '너무 커요'); let o; try { o = JSON.parse(t); } catch (e) { throw new No(400, '잘못된 요청이에요'); } return json(await lists(env, me, o && o.lists, at === 'names')); }
     if (act === 'admin' && m === 'POST') { if (!me.admin) throw new No(403, '수호만 할 수 있어요'); return json(await admin(env, await body())); }
     if (act === 'me' && m === 'GET') { if (me.admin) return json({ admin: true }); const st = (await read(env, 'state')) || blank(), used = sum(st.songs[me.uid]); return json({ id: me.id, used, cap: st.cap, left: Math.max(0, Math.min(st.cap - used, room(st, ((await stores(env)).guests || []).length))) }); }
     /* 수호의 노래 차례표(제목·그림만). 수호의 화면이 올려 두고 멤버는 이것부터 읽는다: 처음 열 때 노래마다 정보를 받지 않게 */

@@ -90,25 +90,30 @@
   async function door(method, path, body, type, open) {
     const h = open ? {} : { Authorization: 'Bearer ' + (me ? me.token : key()) }; if (body != null) h['Content-Type'] = type || 'application/json';
     let r; try { r = await fetch(DOOR + path, { method, headers: h, body: body != null && !type ? JSON.stringify(body) : body, cache: 'no-store', credentials: 'omit' }); } catch (e) { throw new Error('인터넷 연결을 확인하세요.'); }
+    if (r.status === 428 && me) { localStorage.setItem(LOCK, me.uid); root.dispatchEvent(new Event('m5lock')); }
     if (!r.ok) { let t = ''; try { t = (await r.json()).error; } catch (e) { /* 글이 아님 */ } throw Object.assign(new Error(t || '저장소 오류 ' + r.status), { status: r.status, full: r.status === 507 }); } return r;
   }
   // 비밀번호는 이 기기에서 바꾼 값만 보낸다
   async function secret(id, pw) { return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc('sooho-music|' + id.normalize('NFC').trim().toLowerCase()), iterations: 200000 }, await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveBits']), 256)); }
-  async function enter(id, pw, fresh) { const r = await (await door('POST', fresh ? 'join' : 'login', { id, pw: await secret(id, pw) }, '', true)).json(); if (r.token) localStorage.setItem(GUEST, JSON.stringify({ id: r.id, token: r.token })); return r; }
-  const leave = () => localStorage.removeItem(GUEST), admin = async o => (guests = await (await door('POST', 'admin', o)).json());
+  async function enter(id, pw, fresh, code) { const r = await (await door('POST', fresh ? 'join' : 'login', { id, pw: await secret(id, pw), code }, '', true)).json(); if (r.token) localStorage.setItem(GUEST, JSON.stringify({ id: r.id, token: r.token })); return r; }
+  // 입장 번호가 바뀐 기기는 인터넷이 없어도 새 번호를 넣을 때까지 잠가 둔다
+  const LOCK = 'sooho.m5.lock', locked = () => !!me && localStorage.getItem(LOCK) === me.uid, renew = async code => { await door('POST', 'code', { code }); localStorage.removeItem(LOCK); };
+  const leave = () => { localStorage.removeItem(GUEST); localStorage.removeItem(LOCK); }, admin = async o => (guests = await (await door('POST', 'admin', o)).json());
   let guests = null;   // 수호: 멤버와 게스트 저장소 형편
   /* 공유악보의 노래: 1번에서 올린 악보 폴더마다 하나. 나눈 소리는 stm1-<음원 해시> 또는 <음원 번호> 로 이미 올라가 있다(받기는 누구나) */
   const OURS = '183e7aebe913404165213cb4', SHORT = { vocals: 'vocal' }, shared = new Map();
   async function scores(out) {
-    const get = async p => { const r = await fetch(HOST + p, { credentials: 'omit' }); if (!r.ok) throw new Error('공유악보 ' + r.status); return r.json(); }, all = (await get('/list')).items, F = new Map(all.filter(x => x.kind === 'folder').map(x => [x.id, x])), memo = (await kv.get('scores')) || {}, now = {}, G = new Map();
+    const get = async p => { const r = await fetch(HOST + p, { credentials: 'omit' }); if (!r.ok) throw new Error('공유악보 ' + r.status); return r.json(); }, full = await (async () => { for (let k = 0; ; k++) { const d = await get('/list'); if (!d.more || k > 5) return d; } })(), all = full.items, F = new Map(all.filter(x => x.kind === 'folder').map(x => [x.id, x])), memo = (await kv.get('scores')) || {}, now = {}, G = new Map();
     const topOf = id => { let f = F.get(id), n = 0; while (f && F.get(f.folder) && n++ < 9) f = F.get(f.folder); return f; };
     all.filter(x => x.kind !== 'folder' && topOf(x.folder)).forEach(x => { const top = topOf(x.folder), k = x.folder === top.id ? x.id : x.folder; (G.get(k) || G.set(k, { title: x.folder === top.id ? x.title : F.get(x.folder).title, band: top, L: [] }).get(k)).L.push(x); });
+    // 목록을 끝까지 읽었고 우리 밴드 폴더가 보일 때만 「없는 것은 지운 것」이라고 믿는다(서버가 잠깐 비어 보일 수 있다)
+    if (!full.more && F.has(OURS)) { out.ok.add('sc'); out.ids = new Set(all.map(x => x.id)); } else out.miss++;
     await Promise.all([...G].map(async ([k, g]) => {
       const at = g.title + '|' + g.L.map(x => x.id + x.at).join(); let v = memo[k] && memo[k].at === at ? memo[k] : null;
       if (!v) { v = { at, song: null }; for (const x of g.L) { const d = await get('/s/' + x.id + '.json'); if (!d.audioHash) continue; const h = root.SoohoBand.name(d.audioHash.slice(0, 24), root.SoohoBand.is(x.id)), man = await get('/s/stm1-' + h + '.json').catch(e => { if (/ 404$/.test(e.message)) return null; throw e; }), old = !man && (d.stems || []).length;
         if (man || old) { v.song = { h, base: man ? 'stm1-' + h : d.audioId, stems: man ? man.stems : d.stems, name: (man && man.name) || d.name, added: d.created || d.at }; break; } } }
-      now[k] = v; if (!v.song) return; const i = 'sc.' + v.song.h, m = Object.assign({ key: i, title: g.title, artist: g.band.title, ours: g.band.id === OURS }, v.song); shared.set(i, m); out.set(i, { parts: v.song.stems, at, n: 1, ours: m.ours });
-    })); await kv.set('scores', now);
+      now[k] = v; if (!v.song) return; const i = 'sc.' + v.song.h, m = Object.assign({ key: i, title: g.title, artist: g.band.title, ours: g.band.id === OURS, ids: g.L.map(x => x.id), folder: k === g.L[0].id ? '' : k }, v.song); shared.set(i, m); out.set(i, { parts: v.song.stems, at, n: 1, ours: m.ours });
+    })).catch(e => { out.ok.delete('sc'); throw e; }); await kv.set('scores', now);
   }
   // 파일 하나를 읽고 쓰는 단 하나의 길
   function io(i, method, part, body, type) {
@@ -117,18 +122,25 @@
   }
   function sort(out, L, at) { L.forEach(o => { let a = at, n = o.name; const u = /^(u-[0-9a-f]{16})\/(.*)$/.exec(n); if (u) { a = u[1]; n = u[2]; } const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(n); if (!m) return; const i = a + '.' + m[1], v = out.get(i) || { parts: [], at: '', n: 1 }; if (m[2] === 'meta') v.at = o.at; else v.parts.push(m[2]); out.set(i, v); }); }
   async function others(out, L) {
-    let dead = null; await Promise.all(L.map(async a => { try { sort(out, (await (await door('GET', 'list/' + a)).json()).items, a === 'all' ? '' : a); } catch (e) { if (e.status === 401 || e.status === 403) dead = e; else if (e.status !== 503) out.miss++; } }).concat(scores(out).catch(e => { console.warn('공유악보', e); out.miss++; })));
+    let dead = null; await Promise.all(L.map(async a => { try { sort(out, (await (await door('GET', 'list/' + a)).json()).items, a === 'all' ? '' : a); out.ok.add(a === 'all' ? 'u' : a); } catch (e) { if (e.status === 401 || e.status === 403) dead = e; else if (e.status !== 503) out.miss++; } }).concat(scores(out).catch(e => { console.warn('공유악보', e); out.miss++; })));
     if (dead && me) throw Object.assign(dead, { out: true });
   }
   async function publish(seen) {   // 수호의 노래 차례표 올리기: 바뀐 때만
     if (me || !guests) return; const o = {}; Object.entries(seen).forEach(([i, q]) => { if (!tail(i) && !q.m.trash) o['s' + at(i) + '.' + i] = q; }); const t = JSON.stringify(o), h = await hash(t); if (await kv.get('index') === h) return; await door('PUT', 'index', t, 'application/json'); await kv.set('index', h);
+  }
+  /* 직접 만든 세트리스트를 내 기기끼리 맞추기. 지난번에 맞춘 것과 견주어 바뀐 것과 지운 것을 찾으므로, 3번 프로그램에서 고쳐도 알아챈다.
+     → { lists, done }: 부른 쪽이 lists 를 저장한 뒤에 done() 을 불러야 한다(먼저 적으면 저장하지 못한 것을 지운 것으로 잘못 안다) */
+  async function sets(L, names) {
+    const sig = l => JSON.stringify([l.name, l.keys]), now = Date.now(); const slot = names ? 'sets.names' : 'sets'; let seen = (await kv.get(slot)) || {}; if (!names && !L.length && !(await E.list()).length) seen = {};   // 보관함이 통째로 비었으면 지운 것이 아니다
+    const out = L.map(l => ({ id: l.id, name: l.name, keys: l.keys, at: seen[l.id] && seen[l.id].h === sig(l) ? seen[l.id].at : now })), have = new Set(L.map(l => l.id)); Object.entries(seen).forEach(([i, s]) => { if (!have.has(i)) out.push({ id: i, gone: true, at: s.h ? now : s.at }); });
+    const R = (await (await door('POST', names ? 'lists/names' : 'lists', { lists: out })).json()).lists; return { lists: R.filter(l => !l.gone).map(l => ({ id: l.id, name: l.name, keys: l.keys })), done: () => kv.set(slot, Object.fromEntries(R.map(l => [l.id, { at: l.at, h: l.gone ? '' : sig(l) }]))) };
   }
   const index = () => door('GET', 'index').then(r => r.json());
   let to = 2; const target = n => { if (n) { to = n; kv.set('to', n); } return two ? to : 1; };
 
   const id = async k => (await hash(k)).slice(0, 16), file = (i, part) => '/' + encodeURIComponent(PRE + i + '__' + part);
   async function list() {   // → Map(번호 → { parts, at, n }). 한 저장소를 못 읽으면 miss 에 적고 나머지는 보여 준다
-    const out = new Map(); out.miss = 0; if (me) { await others(out, ['me', 's1', 's2']); return out; } await join();
+    const out = new Map(); out.miss = 0; out.ok = new Set(); if (me) { await others(out, ['me', 's1', 's2']); return out; } await join();
     for (const n of two ? [1, 2] : [1]) {
       let L; try { L = await items(n, PRE); } catch (e) { if (!two) throw e; console.warn('저장소 ' + n, e); out.miss++; if (out.miss === 2) throw e; continue; }
       L.forEach(o => { const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(o.name); if (!m) return; const v = out.get(m[1]) || { parts: [], at: '', n: 0 }; if (m[2] === 'meta') { v.at = o.at; v.n = n; } else v.parts.push(m[2]); out.set(m[1], v); });
@@ -207,8 +219,17 @@
     if (order.some(s => !saved.peaks[s])) { await E.remove(m.key); throw new Error('노래를 다 받지 못했어요'); }
     const keep = slim(m); ['key', 'peaks', 'bytes', 'at'].forEach(k => delete keep[k]); if (lib(i)) Object.assign(keep, { cloud: i, lib: lib(i) }); if (lib(i) === 'sc') delete keep.m5at; return E.updateMeta(m.key, keep);
   }
+  /* 다른 밴드의 노래 지우기(수호만): 1번 공유악보의 그 악보와 음원까지 지운다. 남는 악보가 같은 음원을 쓰면 음원은 둔다. 하나라도 확인하지 못하면 아무것도 지우지 않는다 */
+  async function unshare(i) {
+    const s = shared.get(i), B = root.SoohoBand; if (me || !s || s.ours || !s.ids.length || !s.ids.every(B.is)) throw new Error('여기서 지울 수 없는 노래예요');
+    const get = async p => { const r = await fetch(HOST + p, { cache: 'no-store', credentials: 'omit' }); if (!r.ok) throw new Error('확인하지 못했어요 (' + r.status + ')'); return r.json(); }, L = (await get('/list')).items.filter(x => B.is(x.id)), gone = new Set(s.ids), sound = new Set(), used = new Set();
+    for (const x of L) if (x.kind !== 'folder') { const a = (await get('/s/' + x.id + '.json')).audioId; if (a) (gone.has(x.id) ? sound : used).add(a); }
+    const dir = s.folder && B.is(s.folder) && !L.some(x => x.folder === s.folder && !gone.has(x.id)) ? [s.folder] : [];
+    for (const n of [...gone, ...[...sound].filter(a => B.is(a) && !used.has(a) && !L.some(x => x.id === a && !gone.has(a))), ...dir]) for (let k = 0; ; k++) try { await door('DELETE', 'b/' + n); break; } catch (e) { if (e.status !== 503 || k > 8) throw e; }
+    shared.delete(i);
+  }
   async function remove(i) {
-    const t = tail(i); if (t) { while ((await (await door('DELETE', 'song/' + t[1] + '/' + t[2])).json()).more); return; }
+    const t = tail(i); if (t && t[1] === 'sc') return unshare(i); if (t) { while ((await (await door('DELETE', 'song/' + t[1] + '/' + t[2])).json()).more); return; }
     for (const s of E.SOURCES) await on(at(i), 'DELETE', file(i, s + '.mp3')); await on(at(i), 'DELETE', file(i, 'meta.json')); used[at(i)] = null; }
 
   /* ---------- 노래 파일 안의 제목·가수·장르·그림 (mp3 ID3v2, m4a) ---------- */
@@ -239,5 +260,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, me, enter, leave, admin, secret, lib, named, index, publish, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, me, enter, leave, admin, secret, lib, named, index, publish, sets, locked, renew, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

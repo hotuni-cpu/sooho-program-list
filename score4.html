@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-27 01:31">
+<meta name="sooho-upgrade" content="2026-12-27 01:45">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -43,6 +43,9 @@
     border:none; border-radius:12px; background:var(--green); color:#fff; cursor:pointer
   }
   .go:disabled{opacity:.6; cursor:default}
+  @keyframes waiting4{0%,100%{opacity:1}50%{opacity:.68}}
+  .go[aria-busy="true"]{opacity:1;font-size:16px;white-space:nowrap;cursor:wait;animation:waiting4 2.6s ease-in-out infinite}
+  @media(prefers-reduced-motion:reduce){.go[aria-busy="true"]{animation:none}}
   .status{
     min-height:48px; display:flex; align-items:center; gap:10px;
     padding:12px 14px; border-radius:12px; background:#f4fae9; border:1px solid var(--line);
@@ -173,7 +176,7 @@
       </div>
     </div>
 
-      <button class="go" id="go">다운로드</button>
+      <button class="go" id="go" aria-live="polite">다운로드</button>
     </div>
     <fieldset id="models4" class="input4">
       <legend>영상을 보낼 AI · 둘 다 선택 가능</legend>
@@ -247,7 +250,7 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=5"></script>
 <script src="score4-ai.js?v=1"></script>
-<script src="score4.js?v=1"></script>
+<script src="score4.js?v=2"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -523,7 +526,7 @@
       if(r.state!=="active"){
         if(validId(r.id)&&r.kind!=="file"){
           const retry=node("button","다시 받기");
-          retry.disabled=$("go").disabled;
+          retry.disabled=$("go").disabled;retry.dataset.retry4="";
           retry.onclick=()=>{
             $("url").value="https://youtu.be/"+r.id;preview();
             const option=document.querySelector('[data-kind="'+r.kind+'"]');
@@ -652,7 +655,7 @@
   $("openFolder").onclick=()=>helper("/open").catch(failure);
   async function pcDownload(url){
     if($("go").disabled)return;
-    $("go").disabled=true;
+    $("go").disabled=true;$("local4").disabled=true;
     const entry=record(videoId(url));
     const controls=document.querySelectorAll("#seg button,#q,#rate,#url,#pasteBtn");
     controls.forEach(b=>b.disabled=true);
@@ -680,7 +683,7 @@
     }catch(e){
       failure(e);
       entry.state="failed";entry.note=$("msg").textContent;
-    }finally{$("go").disabled=false;controls.forEach(b=>b.disabled=false);save();if(entry.state==="done")void loadHistory();}
+    }finally{$("go").disabled=$("local4").disabled=Score4.busy();controls.forEach(b=>b.disabled=false);save();if(entry.state==="done")void loadHistory();}
   }
   $("go").onclick = function(){
     var id = videoId($("url").value);

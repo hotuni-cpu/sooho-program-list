@@ -248,7 +248,7 @@
     }
     var old = null; try { old = await idbGet('songs', key); } catch (e0) { old = null; }
     var meta = { key: key, name: info.name || '이름 없는 곡', size: info.size || 0, dur: info.dur || (stems[SOURCES[0]][0].length / SR), sr: SR, at: Date.now(), ms: info.ms || 0, backend: info.backend || '', overlap: info.overlap == null ? 0.25 : info.overlap, peaks: peaks, bytes: bytes, engine: VERSION };
-    if (old) ['title', 'lists', 'lyrics', 'bpm', 'keyName', 'added'].forEach(function (k) { if (old[k] != null && meta[k] == null) meta[k] = old[k]; });
+    if (old) ['title', 'title0', 'artist', 'named', 'pick', 'lists', 'lyrics', 'bpm', 'keyName', 'added'].forEach(function (k) { if (old[k] != null && meta[k] == null) meta[k] = old[k]; });
     meta.state = 'ready'; if (!meta.added) meta.added = meta.at;
     await idbPut('songs', key, meta);
     try { await idbDel('pcm', key + '#src'); } catch (e1) { /* 무시 */ }

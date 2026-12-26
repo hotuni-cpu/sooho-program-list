@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 21:57">
+  <meta name="sooho-upgrade" content="2026-12-26 22:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3602,11 +3602,10 @@ const GPV_BOOST = (() => {
         { let pb = pr; while (pb && !Object.prototype.hasOwnProperty.call(pb, 'beginRender')) pb = Object.getPrototypeOf(pb); if (pb && !pb.__gpvOcc) { const b0 = pb.beginRender; pb.__gpvOcc = 1; pb.beginRender = function () { this.__occ = []; this.__tabX = null; this.__chq = []; return b0.apply(this, arguments); }; } }   /* 그림 조각마다 음표 높이 기록을 새로 */
         /* 겹치는 코드 이름은 겹치지 않을 만큼 글자를 작게 (2026-12-10 18:07 수호: 「코드가 이렇게 겹치면 코드 글자 크기를 자동으로 안 겹칠 만큼 줄여 줘」, 18:08 「070」):
            코드 글자는 바로 그리지 않고 그림 조각(줄)이 끝날 때 모아서, 같은 높이에서 옆 코드와 겹치는 두 코드만 겹치지 않을 만큼 줄여 그린다(가장 작게는 원래의 50%). 안 겹치는 코드는 원래 크기 */
-        { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { if (this.__lyPending) lyCanvasNext(this, t0); try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
+        { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
         pr.fillText = function (t, x, y) { if (typeof t === 'string' && /^ = \d/.test(t) && !this.__inkOn && this.__tempoInk) { this.__inkOn = 1; const rest = arguments; try { return this.__tempoInk(this, () => this.fillText(...rest)); } finally { this.__inkOn = 0; } }
           if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
-          if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
           if (this.__fretCenter != null && fam.includes('GpvTab') && /^\(?\d+\)?$/.test(t)) {
             // 가운데 정렬에서 마지막 글자 뒤에도 음수 자간이 붙으므로 그 절반을 보정한다.
@@ -6844,27 +6843,6 @@ const GPV_BOOST = (() => {
   /* 가사 표시(U+2061 + 정렬 글자 N/L/C/R): 가사 글자 앞에 붙여 두고, 그릴 때 떼어 내면서 색·크기·정렬을 입힌다 (2026-12-01 수호 요청: 가사 고치기) */
   const LY_MARK = '\u2061', LY_END = '\u2062';
   const lySyllable = txt => /^[가-힣]$/.test(txt);
-  /* 캔버스는 다음 음표 위치가 정해질 때까지 한 음절만 보류한다. 마지막 음절은 그림 조각이 끝날 때 그린다. */
-  let lyCanvasRoom = Infinity;
-  function lyCanvasNext(cv, draw, t, x, y) {
-    const p = t && lyParse(t), prev = cv.__lyPending;
-    const { font, textAlign, textBaseline, color } = cv;
-    const centered = p && (p.code === 'C' || (p.code === 'N' && (textAlign === 1 || textAlign === 'center')));
-    const next = centered && !p.dx && lySyllable(p.txt) ? { t, x, y, font, textAlign, textBaseline, color, room: Infinity } : null;
-    cv.__lyPending = next;
-    if (prev) {
-      if (next && x - prev.x > 4 && Math.abs(y - prev.y) < font.size * 0.6) next.room = x - prev.x - 2;
-      try {
-        cv.font = prev.font; cv.textAlign = prev.textAlign; cv.textBaseline = prev.textBaseline; cv.color = prev.color;
-        lyCanvasRoom = Math.min(prev.room, next ? next.room : Infinity);
-        draw.call(cv, prev.t, prev.x, prev.y);
-      } finally {
-        lyCanvasRoom = Infinity;
-        cv.font = font; cv.textAlign = textAlign; cv.textBaseline = textBaseline; cv.color = color;
-      }
-    }
-    return !!next;
-  }
   /* 가사 표시 풀기: 표시 + 정렬 글자 + (좌우 옮김 숫자) + 끝 표시 + 글.  예전 표시(숫자·끝 표시 없음)도 읽는다 */
   function lyParse(t) {
     const code = t.charAt(1), e = t.indexOf(LY_END);
@@ -8499,11 +8477,7 @@ const GPV_BOOST = (() => {
         if (code === 'L') this.textAlign = 'left'; else if (code === 'R') this.textAlign = 'right'; else if (code === 'C') this.textAlign = 'center';
         /* 가사끼리 겹치지 않게: 같은 줄(같은 높이)에서 앞 가사의 오른쪽 끝보다 왼쪽에서 시작하면 그만큼 오른쪽으로 밀어 그린다 (2026-12-01 수호 보고: 원래 가사가 겹쳐 있음) */
         try {
-          let txt2 = t.slice(2), tw = this.measureText(txt2).width;
-          if (tw > lyCanvasRoom) {
-            this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (_, n) => (n * lyCanvasRoom / tw).toFixed(2) + 'px');
-            tw = this.measureText(txt2).width;
-          }
+          const txt2 = t.slice(2); let tw = this.measureText(txt2).width;
           const al = this.textAlign, left = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
           const row = this.__lyRow, syllable = al === 'center' && code !== 'T' && !pz.dx && lySyllable(txt2);
           // 폭을 맞춘 음절 사이에는 이미 2px을 비웠다. 글꼴의 정수 반올림으로 다시 밀리지 않게 1px 여유를 둔다.
@@ -8646,22 +8620,12 @@ const GPV_BOOST = (() => {
         L.items.sort((a, b) => (a.r.left + a.r.right) - (b.r.left + b.r.right)); let right = -1e9;   // 순서는 글자 가운데(= 음표 자리)로
         /* 한 줄 가사가 종이 폭보다 길면(가사 2배 뒤 긴 가사 줄) 그 줄만 글자를 줄여 맞춤 — 밀다 보면 오른쪽 밖으로 나가거나 앞 가사와 겹쳤다. 글자 자리(가운데·왼쪽·오른쪽 기준)는 그대로 (2026-12-02) */
         L.items.forEach(o => { o.gap = o.sent ? Math.max(14, o.r.height * 1.4) : Math.max(5, o.r.height * 0.5); });   // 새 문장의 첫 낱말 앞은 글자 하나 반만큼 더 띄운다(「step You」가 한 문장처럼 보이던 것)   // 다른 음표의 가사끼리는 반 글자만큼 띄운다 (전에는 「stepYou」처럼 붙어 보였음)
-        /* 한 음표에 한글 한 음절인 경우 반 글자씩 띄우면 뒤로 갈수록 음표에서 멀어진다.
-           간격을 먼저 좁히고, 그래도 겹치는 음절만 양옆 음표 사이에 맞춰 가운데를 유지한다. */
+        // 가까운 음절은 글자 크기를 유지하고 아래의 묶음 배치로 양쪽에 나눠 놓는다.
         L.items.forEach((o, i) => {
           const t = o.t, prev = L.items[i - 1];
           o.syllable = t.dataset.lySlot == null && !+t.dataset.lyDx && t.getAttribute('text-anchor') === 'middle' && lySyllable(t.textContent);
           if (!o.syllable || !prev || !prev.syllable) return;
-          const room = (o.r.left + o.r.right - prev.r.left - prev.r.right) / 2;
-          if (room <= 4) return;
           o.gap = 2;
-          const factor = (room - o.gap) * 2 / (prev.r.width + o.r.width);
-          if (factor < 1) for (const item of [prev, o]) item.fit = Math.min(item.fit || 1, factor);
-        });
-        L.items.forEach(o => {
-          if (!o.fit) return;
-          const r = o.r, width = r.width * o.fit, left = (r.left + r.right - width) / 2;
-          o.r = { left, right: left + width, width, height: r.height * o.fit, top: r.top, bottom: r.bottom };
         });
         /* 제 음표 자리에 그대로 두면 뒤 가사와 겹치는 정도: (두 가사 가운데 사이 거리) ÷ (두 가사 폭의 절반씩 + 틈). 1 보다 작으면 겹침 → 그만큼 글자를 줄여야 제자리에 다 들어간다 */
         /* 마디를 아는 가사(자동 맞추기)는 마디 단위로 잰다: 그 마디 가사의 폭 합(틈 포함)이 마디 폭보다 넓을 때만 「한 마디 안에서 타협이 안 되는」 것 → 마디 폭 ÷ 가사 폭 합 */

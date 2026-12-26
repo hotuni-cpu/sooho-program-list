@@ -599,7 +599,14 @@ async function pdfOnce(a,file,part,current,options={}){
       text.textContent=SoohoAstra.name(info.model)+' · '+part+' · 원본 PDF를 열고 GP 파일을 만드는 중입니다.';
       let binary='';
       for(let i=0;i<raw.length;i+=32768)binary+=String.fromCharCode(...raw.subarray(i,i+32768));
-      result=await call({whole:'pdf-gp',part,pdf:btoa(binary)},info.session,ctl.signal);
+      const request={whole:'pdf-gp',part,pdf:btoa(binary)};
+      if(info.videoInfo&&/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(options.url))request.video={url:options.url,part};
+      if(info.videoSheet&&options.frames&&/claude/i.test(model)){
+        const sheet=await Promise.race([options.frames,new Promise(resolve=>setTimeout(resolve,1200))]);
+        if(sheet&&sheet.length<1400000)request.frames=sheet;
+      }
+      if(!alive())return;
+      result=await call(request,info.session,ctl.signal);
       if(!alive())return;
       if(part==='보컬+베이스'){
         if(result.model!==model||result.parts?.length!==2)throw Error('보컬·베이스를 지원하는 최신 PC 도우미가 필요합니다.');

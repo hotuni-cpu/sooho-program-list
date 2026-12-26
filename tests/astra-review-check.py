@@ -86,11 +86,14 @@ for fn,args in [(api['validate_score'],(dict(body,part='드럼'),)),
 print('PASS seven pitched parts, image and verdict checks')
 song=dict(name='인사 - 범진 기타 커버',images=[])
 api['validate_song'](song)
+video=dict(url='https://www.youtube.com/watch?v=abcdefghijk',part='자동')
+api['validate_song'](dict(song,video=video))
+assert video['url'] in api['video_note'](dict(video=video))
 answer=dict(title='인사',artist='범진',sure=True,source='name')
 assert api['song_answer'](song,answer)['sure']
 assert not api['song_answer'](song,dict(answer,artist='미상'))['sure']
 assert not api['song_answer'](song,dict(answer,source='score'))['sure']
-for bad in [dict(song,name='C:/test.mp4'),dict(song,images=['bad']),dict(song,extra=1)]:
+for bad in [dict(song,video=dict(video,url=video['url']+'&token=x')),dict(song,video=dict(video,part='a\nb')),dict(song,name='C:/test.mp4'),dict(song,images=['bad']),dict(song,extra=1)]:
     try:api['validate_song'](bad)
     except ValueError:continue
     raise AssertionError(bad)

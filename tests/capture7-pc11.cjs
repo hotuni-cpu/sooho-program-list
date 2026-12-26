@@ -17,6 +17,15 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     const result=await p.evaluate(async()=>{
       const calls=[],files=[];
       let ready=false;
+      const prompts=[],links=[];
+      window.confirm=msg=>{prompts.push(msg);return prompts.length===2};
+      window.SoohoAstra.fetch=async(path,opts)=>{
+        const model='claude-opus-5-6';
+        if(path==='status')return Response.json({model,ok:true,songReview:true,videoInfo:true,session:'stub'});
+        if(path!=='song-review')throw Error(path);
+        links.push(JSON.parse(opts.body).video.url);
+        return Response.json({model,ok:true,sure:false});
+      };
       const {openVideoUrl,urlInput,$,collect}=window.test11;collect(files);
       window.fetch=async(raw,opts)=>{
         const u=new URL(raw),data=JSON.parse(opts.body||'{}');
@@ -34,14 +43,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       if(urlInput.value!==link || $('go').disabled || calls.length)throw Error('paste');
       urlInput.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}));
       if($('go').disabled || calls.length)throw Error('Ctrl+V');
+      window.__cap7.systems=[{}];
       $('go').click();
       for(let i=0;!files.length && i<60;i++)await new Promise(r=>setTimeout(r,50));
       urlInput.value='https://youtu.be/abcdefghijk';
+      if(prompts.length||files.length!==1||links[0]!==link.split('&')[0])throw Error('new capture');
+      await openVideoUrl();
+      if(files.length!==1||prompts.length!==1||!prompts[0].includes('test TAB.mp4'))throw Error('cancel');
+      urlInput.value='https://youtu.be/abcdefghijk';
+      await openVideoUrl();
+      if(files.length!==2||prompts.length!==2)throw Error('accept');
+      urlInput.value='https://youtu.be/12345678901';
       window.fetch=async()=>{throw Error('offline')};
       await openVideoUrl();
       return {calls,files,fallback:!$('watchTools').hidden,retry:!$('go').disabled};
     });
-    assert.deepEqual(result,{calls:[['/capture7','gNzAYH_5kU8'],['/dl','https://youtu.be/gNzAYH_5kU8'],['/status','?id=abc'],['/capture7','gNzAYH_5kU8']],files:['test TAB.mp4'],fallback:true,retry:true});
+    assert.deepEqual(result,{calls:[['/capture7','gNzAYH_5kU8'],['/dl','https://youtu.be/gNzAYH_5kU8'],['/status','?id=abc'],['/capture7','gNzAYH_5kU8'],['/capture7','abcdefghijk'],['/capture7','abcdefghijk']],files:['test TAB.mp4','test TAB.mp4'],fallback:true,retry:true});
     assert.deepEqual(errors,[]);
     console.log('capture7-pc11 OK');
   }finally{await b.close()}

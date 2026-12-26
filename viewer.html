@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 23:20">
+  <meta name="sooho-upgrade" content="2026-12-26 23:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -30983,7 +30983,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -31049,7 +31049,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -31135,7 +31135,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -31856,6 +31856,7 @@ const GPV_BOOST = (() => {
     });
     window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) resetDrop(); });
     window.addEventListener('drop', e => {
+      if(e.soohoLink){resetDrop();return;}
       if (!hasFiles(e)) return;
       e.preventDefault();
       resetDrop();
@@ -34360,7 +34361,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -35733,7 +35734,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -36887,48 +36888,20 @@ const GPV_BOOST = (() => {
           }:null;
           // 캡처 영상별 원본과 AI 결과를 저장한다. 적용 전에는 기존 파트의 원본을 교체하지 않는다.
           const work=new Map();
-          function preview({id,url,name}){
+          function preview({id,url,name},run){
             if(!current() || work.has(id))return;
             const task={id,url,name,part,at:Date.now()}, key='cover-ai:'+id;
             const ready=(async()=>{
-              await LAST.putKey(key,task);
-              let title=name;
-              if(url.startsWith('https://www.youtube.com/watch?v=')){
-                try{
-                  const res=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(url),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(4000)});
-                  if(res.ok)title=(await res.json()).title||title;
-                }catch(_){}
-              }
-              if(!current())return;
-              const call=async(path,key,body)=>{
-                const res=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(280000)});
-                if(!res.ok)throw Error('AI 연결 '+res.status);
-                const data=await res.json();
-                if(!data.ok || !SoohoAstra.good(data.model))throw Error('AI 응답 오류');
-                return data;
-              };
-              const info=await call('status','connect',{});
-              if(!info.songReview || !info.session || !current())return;
-              const body={name:String(title||part||'영상').replace(/[/\\\x00-\x1f]/g,' ').slice(0,250),images:[]};
-              if(url){
-                if(info.videoInfo)body.video={url,part:part||'자동'};
-                else{
-                  // 기존 도우미도 지원하는 표지 이미지로 주소와 곡 정보를 전달한다.
-                  const card=document.createElement('canvas');card.width=1500;card.height=240;
-                  const c=card.getContext('2d');c.fillStyle='white';c.fillRect(0,0,1500,240);c.fillStyle='black';c.font='28px sans-serif';
-                  [body.name,part||'자동',url].forEach((t,i)=>c.fillText(t,20,55+i*70,1450));
-                  body.images.push(card.toDataURL('image/jpeg',.95));
-                }
-              }
-              const meta=await call('song-review',info.session,body);
+              const [meta]=await Promise.all([run(),LAST.putKey(key,task)]);
+              if(!current()||!meta)return;
               task.metadata={title:meta.title,artist:meta.artist,model:meta.model,sure:!!meta.sure};
               await LAST.putKey(key,task);
               return task.metadata;
-            })().catch(e=>{console.warn('영상 정보 먼저 검토',e);});
+            })().catch(e=>console.warn('영상 정보 먼저 확인',e));
             work.set(id,{task,ready});
             return ready;
           }
-          async function capturePdf(id,input,role,valid,clock){
+          async function capturePdf(id,input,role,valid,clock,frames){
             const file=new File([input],input.name,{type:'application/pdf'});
             const entry=work.get(id), live=()=>current()&&valid();
             const hash=await shHash(new Uint8Array(await file.arrayBuffer()));
@@ -36951,9 +36924,9 @@ const GPV_BOOST = (() => {
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
             if(!live())return;
-            const result=await UploadProof.pdfOnce(AT,file,role,live,{capture:true});
+            const result=await UploadProof.pdfOnce(AT,file,role,live,{capture:true,frames,url:data.url});
             if(!live()||!result)return;
             const saved=await LAST.putKey(key,{...data,gp:result.bytes,gpName:result.name,count:result.count});
             if(!saved)toast('원본 PDF는 저장됐지만 AI 결과 저장 공간이 부족합니다.',5000);
@@ -37000,7 +36973,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -37098,10 +37071,41 @@ const GPV_BOOST = (() => {
                   }catch{input.focus();tip.textContent='주소 칸에 직접 붙여넣어 주세요.';}
                 };
                 add.onclick=useLink;
+                // A thumbnail may carry a file as well as a URL. Prefer a verified YouTube ID.
+                const linkDrag=e=>Array.from(e.dataTransfer?.types||[]).some(t=>['text/uri-list','text/plain','text/html','text/x-moz-url'].includes(t));
+                box.addEventListener('dragover',e=>{
+                  if(!linkDrag(e))return;
+                  e.preventDefault();e.dataTransfer.dropEffect='copy';zone.classList.add('over');
+                });
+                box.addEventListener('drop',e=>{
+                  if(!linkDrag(e))return;
+                  const data=e.dataTransfer;
+                  const html=data.getData('text/html');
+                  const links=['text/uri-list','text/x-moz-url','text/plain'].flatMap(t=>data.getData(t).split(/\r?\n/))
+                    .concat(Array.from(html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),m=>m[1].replace(/&amp;/gi,'&')));
+                  let link='';
+                  for(const text of links){
+                    let u;try{u=new URL(text.trim());}catch{continue;}
+                    if(u.protocol!=='https:'||u.username||u.password||u.port)continue;
+                    if(/^(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname)){
+                      link=u.href;break;
+                    }
+                    const thumb=/^(?:i\d*\.ytimg\.com|img\.youtube\.com)$/.test(u.hostname)&&u.pathname.match(/^\/vi(?:_webp)?\/([\w-]{11})\//);
+                    if(thumb)link='https://youtu.be/'+thumb[1];
+                  }
+                  if(!link&&data.files.length)return;
+                  e.preventDefault();e.soohoLink=true;zone.classList.remove('over');
+                  input.value=link;input.oninput();
+                  if(!pending){tip.textContent='영상 주소를 읽지 못했습니다. 브라우저 주소창의 링크를 끌어 놓으세요.';return;}
+                  delete zone.dataset.error;
+                  const button=e.target.closest('button');
+                  const part=options[Array.from(box.querySelectorAll(':scope > button')).indexOf(button)]?.value;
+                  if(PART_ORDER.includes(part))w.finishAsk(part);
+                });
               }
               const draw=()=>{
-                msg.textContent=pending?.kind==='youtube'?'유튜브 주소 선택됨':pending?pending.files[0].name+(pending.files.length>1?' 외 '+(pending.files.length-1)+'장':''):'여기에 악보 파일을 끌어다 놓으세요';
-                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
+                msg.textContent=pending?.kind==='youtube'?'유튜브 주소 선택됨':pending?pending.files[0].name+(pending.files.length>1?' 외 '+(pending.files.length-1)+'장':''):first?'악보 파일이나 유튜브 링크를 끌어다 놓으세요':'여기에 악보 파일을 끌어다 놓으세요';
+                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':first?'주소나 썸네일을 파트 버튼에 놓으면 바로 시작합니다':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
                 box.querySelectorAll(':scope > button').forEach((button,i)=>{
                   const key=options[i]?.value;
                   if(key==='quickVideo')button.hidden=!!pending;
@@ -37340,7 +37344,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=9a1267e2c9c9','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=33f2b8a50271','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

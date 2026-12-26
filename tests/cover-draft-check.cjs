@@ -76,35 +76,25 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const inspect=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return [s.masterBars.length,s.masterBars[0].tempoAutomations[0]?.value]});assert.equal(inspect[0],after.count);assert.equal(inspect[1],135);
   // 저해상도 영상의 불안정한 판독은 미리보기에서 바로 적용할 수 없다.
   assert.equal(await f.evaluate(()=>__cap7.drumGP.verification.partReady),false);
-  await f.locator('#coverApply').click();
-  await f.locator('dialog.gpBrief[open] button[data-mode=smart]').click();
-  await f.locator('#workTray').waitFor({timeout:30000});await f.locator('#workTray').click();
-  await f.locator('dialog.gpBrief[open] .work').waitFor({timeout:30000});
-  assert.deepEqual(await p.evaluate(()=>testCover.S.score.tracks.map(t=>t.name)),['Bass']);
-  await f.locator('dialog.gpBrief[open] .top button').first().click();
-  // 대조가 끝난 경우를 모의해 같은 전달 경로의 정상 동작도 검증한다.
-  await f.evaluate(()=>{
-    const D=SoohoDrums,inspect=D.inspectDraft,fetch0=window.fetch;
-    window.rounds=0;
-    window.fetch=async(url,o)=>{
-      if(!String(url).startsWith('http://127.0.0.1:47863/'))return fetch0(url,o);
-      const body=JSON.parse(o.body);
-      if(body.bars){
-        if(!body.paired||!body.images?.length)throw Error('missing GP comparison');
-        window.rounds++;
-      }
-      return Response.json({ok:true,model:'gpt-6.3-astra',session:'test',pairedReview:true,
-        bars:body.bars?.map(({bar})=>({bar,sure:true,same:window.rounds>1,edits:[]}))});
-    };
-    D.inspectDraft=async(m,work)=>{
-      await inspect(m,work);
-      m.audit=m.bars.map(b=>({tries:14,valid:14,agree:14,conflict:false,ref:b.map(s=>s.slice())}));
+  // Route the offline fixture through the whole-PDF path. Never ask for individual bars.
+  await p.evaluate(async()=>{
+    if(!window.UploadProof)await new Promise((ok,no)=>{const script=document.createElement('script');script.src='upload-proof.js';script.onload=ok;script.onerror=no;document.head.append(script);});
+    window.requests=[];
+    UploadProof.pdfOnce=async(at,file,part,current,options)=>{
+      requests.push([part,file.type,current(),options.capture]);
+      const draft=document.querySelector('#coverVideo iframe').contentWindow.__cap7.drumGP;
+      return {bytes:draft.bytes,name:'fixture draft.gp',count:draft.count};
     };
   });
   await f.locator('#coverApply').click();
-  await f.locator('dialog.gpBrief[open] button[data-mode=smart]').click();
-  await f.waitForFunction(()=>window.rounds>=2,null,{timeout:25000});
-  await p.waitForSelector('#coverVideo',{state:'detached',timeout:30000});
+  await p.waitForFunction(()=>requests.length);
+  assert.deepEqual(await p.evaluate(()=>requests),[['드럼','application/pdf',true,true]]);
+  await p.waitForFunction(()=>!document.querySelector('#coverVideo')||document.querySelector('#viewAsk'),null,{timeout:8000});
+  if(await p.locator('#viewAsk').count()){
+    assert.match(await p.locator('#viewAsk').innerText(),/드럼 초안/);
+    await p.locator('#viewAsk').getByText('그래도 넣기').click({timeout:1500});
+  }
+  await p.waitForSelector('#coverVideo',{state:'detached',timeout:8000});
   const result=await p.evaluate(async()=>{const {S,gpExtractSrc}=testCover;const src=await gpExtractSrc(new Uint8Array(await S.curFiles[0].arrayBuffer()));return {tracks:S.score.tracks.map(t=>t.name),pdf:src.length,playing:S.playing}});
   assert(result.tracks.includes('드럼')&&result.tracks.includes('Bass')&&result.pdf>=1,JSON.stringify(result));
   console.log('PASS isolated drafts, lossless captured page, final GP restore, 135 BPM, direct apply',result);

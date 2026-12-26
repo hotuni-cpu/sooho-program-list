@@ -115,8 +115,8 @@ async function apply(items){
       return;
     }else{
       const name=bridge.target();
-      const unknown=items.some(i=>/^source(?:\.mp4)?$/i.test(i.title.trim()));
-      if(unknown&&!confirm('AI 파일의 곡명이 임시 이름 ‘source’입니다.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
+      const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
+      if(unknown&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
       if(!await bridge.apply(ids,unknown?name:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const id of ids){applied.add(id);selected.delete(id);}
@@ -232,7 +232,7 @@ async function store(file,parts,signal,{ai,label,folder,id}){
   if(!Array.isArray(parts)||!parts.length)throw Error('AI에서 반환한 악보 파일이 없습니다.');
   const batch=id+'-'+ai,items=[],arrivals=[],seen=new Set();
   const at=lastArrival=Math.max(Date.now(),lastArrival+1);
-  for(const {part,gp,pdf,title} of parts){
+  for(const {part,gp,pdf,title,gpAt:gpTime,pdfAt:pdfTime} of parts){
     if(!part||seen.has(part)||(!gp?.size&&!pdf?.size))throw Error('중복 파트 또는 누락된 파일이 있습니다.');
     seen.add(part);
     if(pdf&&await pdf.slice(0,5).text()!=='%PDF-'||gp&&await gp.slice(0,4).text()!=='PK\u0003\u0004')
@@ -245,7 +245,7 @@ async function store(file,parts,signal,{ai,label,folder,id}){
     const key=batch+':'+part,prev=await CoverFiles.get(key);
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
-    const gpAt=prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
+    const gpAt=gpTime||prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=pdfTime||prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
     items.push({...prev,ai,label,folder,request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
@@ -274,12 +274,15 @@ async function run(getFile,providers=models()){
     const file=await getFile(signal);
     if(!file?.resume&&!file?.size)throw Error('비어 있는 영상 파일입니다.');
     signal.throwIfAborted();
-    say(file.name+' · 영상 원본 전송 중');
-    await Score4AI.send(file,{models:providers,signal,say,receive:(parts,meta)=>store(file,parts,signal,meta)});
+    say(file.name+(file.resume?' · 이전 작업에 다시 연결 중':' · 영상 원본 전송 중'));
+    const name=bridge?.target()||viewers.get(chosenViewer)?.title||'';
+    const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
+    await Score4AI.send(file,{models:providers,signal,say,hint,receive:(parts,meta)=>store(file,parts,signal,meta)});
   }catch(e){say(signal.aborted?'대기를 중지했습니다.':e.message,true);}
   finally{$('models4').disabled=false;job=null;waitingButton(false);status.removeAttribute('data-busy');stop.hidden=true;$('local4').disabled=false;}
 }
-stop.onclick=()=>{localStorage.removeItem('score4.waiting');job?.abort();};
+let stopped=false;
+stop.onclick=()=>{stopped=true;job?.abort();};
 $('local4').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
   if(file)run(()=>file);
@@ -302,10 +305,22 @@ if(bridge){
   bridge.ready();
 }
 target();
-try{
-  const old=JSON.parse(localStorage.getItem('score4.waiting'));
-  if(old?.id&&old?.models?.length)run(()=>({...old,resume:true}),old.models);
-}catch{}
+async function reconnect(){
+  try{
+    const old=JSON.parse(localStorage.getItem('score4.waiting'));
+    if(!old&&localStorage.getItem('score4.download'))return;
+    if(old?.id&&old.models?.length&&!job)await run(()=>({...old,resume:true}),old.models);
+    if(stopped||job||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
+    const missing=await Score4AI.discover();
+    for(const item of missing){
+      if(stopped||job)return;
+      await run(()=>item,item.models);
+    }
+  }catch(e){
+    if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);
+  }
+}
+reconnect();
 draw().then(()=>{
   if(bridge?.pending){
     const active=results.querySelector('[aria-pressed=true]');

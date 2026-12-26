@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 05:58">
+<meta name="sooho-upgrade" content="2026-12-27 06:05">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -89,7 +89,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 .sec { position: absolute; top: 5px; height: 22px; padding: 0 7px; border-radius: 5px; background: var(--btn2); color: var(--txt2); font-size: 12px; text-align: left; overflow: hidden; white-space: nowrap; border-left: 3px solid var(--cyan); } .sec.on { background: var(--cyan-bg); color: var(--cy2); }
 .wv { height: 80px; border-bottom: 1px solid var(--line); background: #000; cursor: pointer; } .wv.off canvas { opacity: .3; } .wv canvas { display: block; } .wv.met.off canvas { opacity: 1; }
 /* 파동(수호 2026-12-27): 하늘색 바탕은 눈이 아프다. 검은 바탕에 밝고 가는 선으로, 화면 색이 밝을 때도 같다. 악기 색은 3번 프로그램을 따른다 */
-.wv[data-n=vocals] { color: #ffd27a; } .wv[data-n=drums] { color: #cdbaff; } .wv[data-n=bass] { color: #9dbdff; } .wv[data-n=guitar] { color: #ffaba6; } .wv[data-n=piano] { color: #ffb0d4; } .wv[data-n=other] { color: #86e6da; }
+.wv { color: #dff6ff; }
 #loopBox { position: absolute; top: 0; bottom: 0; background: #ffffff24; border: solid #fff; border-width: 0 2px; pointer-events: none; }
 #head { position: absolute; top: 30px; bottom: 0; left: 0; width: 2px; background: var(--ink); pointer-events: none; will-change: transform; } #head::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 9px solid var(--ink); border-bottom: 0; }
 #zoom { position: absolute; right: 8px; top: 82px; z-index: 3; width: 34px; height: 34px; }
@@ -695,10 +695,11 @@ function drawTime() {
   const size = (c, h) => { c.width = Math.round(w * dpr); c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.scale(dpr, dpr); return g; }, pk = P.meta.peaks || {}, top = Math.max(8, ...TR.map(n => Math.max(0, ...(pk[n] || [0]))));
   $('waves').querySelectorAll('.wv').forEach(e => { const n = e.dataset.n, g = size(e.firstChild, 79);
     if (n === 'metro') { g.fillStyle = '#4a5057'; if (P.d) P.d.beats.forEach(t => g.fillRect(t / P.dur * w, 24, 1, 32)); return; }
-    const F5 = P.fine && P.fine.key === P.key ? P.fine : null; if (F5 && F5[n]) {   // 화면 점마다 그 사이의 가장 큰 소리는 옅게, 한순간의 실제 소리는 밝게 겹쳐 그어 가늘고 들쭉날쭉하게 보인다(위아래가 다르다)
-      const { lo, hi } = F5[n], W = e.firstChild.width, mid = e.firstChild.height / 2, z = mid * 0.94 / F5.top; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = getComputedStyle(e).color; g.globalAlpha = 0.35; g.fillRect(0, Math.floor(mid), W, 1);
-      for (let x = 0; x < W; x++) { const a = Math.floor(x / W * FINE), b = Math.min(FINE, Math.max(a + 1, Math.floor((x + 1) / W * FINE))); let p = 0, q = 0; for (let i = a; i < b; i++) { if (lo[i] < p) p = lo[i]; if (hi[i] > q) q = hi[i]; } g.globalAlpha = 0.3; g.fillRect(x, mid - q * z, 1, (q - p) * z); g.globalAlpha = 0.85; g.fillRect(x, mid - hi[a] * z, 1, (hi[a] - lo[a]) * z); } g.globalAlpha = 1; return; }
-    const a = pk[n]; g.fillStyle = getComputedStyle(e).color; for (let x = 0; x < w; x++) { let m = 0; for (let i = Math.floor(x / w * a.length); i <= Math.min(a.length - 1, Math.floor((x + 1) / w * a.length)); i++) m = Math.max(m, a[i]); const h = m / top * 66; g.fillRect(x, 39.5 - h / 2, 1, Math.max(0.5, h)); } });
+    // 물결치는 한 줄 선: 화면 5점마다 그 자리의 가장 큰 소리를 위, 아래로 번갈아 찍어 잇는다. 굵기는 화면 점 반 칸이고, 확대해도 그대로다. 안을 채우거나 막대를 세우지 않는다
+    const F5 = P.fine && P.fine.key === P.key && P.fine[n], a = pk[n] || [0], len = F5 ? FINE : a.length, c = e.firstChild, mid = c.height / 2, z = mid * 0.94 / (F5 ? P.fine.top : top), step = 5 * dpr;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = getComputedStyle(e).color; g.lineWidth = 0.5; g.lineJoin = 'bevel'; g.beginPath(); g.moveTo(0, mid);
+    for (let k = 0; k * step < c.width; k++) { const h = F5 ? k % 2 ? F5.lo : F5.hi : a, from = Math.floor(k * step / c.width * len), to = Math.min(len, Math.max(from + 1, Math.floor((k + 1) * step / c.width * len))); let v = 0; for (let i = from; i < to; i++) v = Math.max(v, Math.abs(h[i])); g.lineTo((k + 0.5) * step, mid + (k % 2 ? v : -v) * z); }
+    g.lineTo(c.width, mid); g.stroke(); });
   const g = size($('rulerC'), 30); g.fillStyle = '#6b727a'; g.font = '600 11px system-ui'; const every = [1, 2, 4, 8, 16, 32].find(s => w / Math.max(1, P.bars.length) * s > 34) || 64; P.bars.forEach((b, i) => { if (i % every && (every < 2 || i % (every / 2))) return; const x = P.d.beats[b.at] / P.dur * w; g.fillRect(x, 17, 1, 11); if (i % every === 0) g.fillText(i + 1, x + 1, 12); }); drawSecs(); paint(); }
 const JUMP = [['bar', '한 마디'], ['sec', '한 구간'], ['5', '5초'], ['10', '10초']];
 const secs = () => (P.d && P.d.sec || []).map((s, i, a) => ({ i, name: s.name, a: barTime(s.bar), b: a[i + 1] ? barTime(a[i + 1].bar) : P.dur }));

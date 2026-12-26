@@ -7,7 +7,10 @@
   'use strict';
   const HOST = 'https://sooho-sound.hotuni.workers.dev', DIR = '/r2/music-score', PRE = 'm5__', OK = 'sooho.m5.owner', E = root.StemEngine, FIT = 4096, REACH = 3000;
   /* 작은 저장 칸(IndexedDB). localStorage 는 이 주소의 모든 프로그램이 5MB 를 나눠 써서 가득 찰 수 있다(2026-12-27 수호의 PC 에서 연결 정보 저장 실패). 수호 뮤직 것은 모두 여기에 둔다 */
-  const kv = (() => { let db = null; const open = () => db || (db = new Promise((ok, no) => { const q = indexedDB.open('sooho-m5', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }).catch(e => { db = null; throw e; }));
+  /* 멤버로 들어온 기기면 me = { id, token, uid }. 보관함과 설정을 멤버마다 따로 쓴다 */
+  const GUEST = 'sooho.m5.guest'; let me = null; try { me = JSON.parse(localStorage.getItem(GUEST) || 'null'); if (me) me.uid = me.token.split('.')[0]; } catch (e) { me = null; }
+  if (me) E.useDb('sooho-stems-' + me.uid);
+  const kv = (() => { let db = null; const open = () => db || (db = new Promise((ok, no) => { const q = indexedDB.open('sooho-m5' + (me ? '-' + me.uid : ''), 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }).catch(e => { db = null; throw e; }));
     const run = async (mode, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); };
     return { get: k => run('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => run('readwrite', s => s.put(v, k)).then(() => true, e => { console.warn('저장', k, e); return false; }),
       all: async () => { const o = {}; try { const d = await open(); await new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(); o[c.key] = c.value; c.continue(); }; r.onerror = () => no(r.error); }); } catch (e) { console.warn('저장 칸', e); } return o; } }; })();
@@ -80,18 +83,61 @@
     if (x) try { const c = await open(x); if (JSON.stringify(c) !== JSON.stringify(two)) { two = c; used[2] = null; } if (!mine || mine.d !== x.d) await kv.set('box', x); return; } catch (e) { console.warn('개인곡 저장소 열쇠', e); }
     if (mine && !two) try { two = await open(mine); } catch (e) { console.warn('개인곡 저장소 열쇠', e); } if (none && mine && two) await share(mine);
   }
+  /* ---------- 멤버 문 (worker/guest.js) ----------
+     남의 자리에 있는 노래의 번호는 「곳.번호」: me 내 노래(멤버) · s1 s2 수호의 노래 · u-<멤버> 게스트 곡(수호만) · band 그 외의 밴드 · sc 공유악보. 점이 없는 번호는 수호 자신의 노래다 */
+  const DOOR = 'https://sooho-guest.hotuni.workers.dev/g/', tail = i => /^(me|s1|s2|band|sc|u-[0-9a-f]{16})\.([0-9a-f]{16,24})$/.exec(i || '');
+  const lib = i => { const t = tail(i); return t && t[1] !== 'me' ? t[1] : ''; }, named = (i, k) => lib(i) ? lib(i) + ':' + k : k;
+  async function door(method, path, body, type, open) {
+    const h = open ? {} : { Authorization: 'Bearer ' + (me ? me.token : key()) }; if (body != null) h['Content-Type'] = type || 'application/json';
+    let r; try { r = await fetch(DOOR + path, { method, headers: h, body: body != null && !type ? JSON.stringify(body) : body, cache: 'no-store', credentials: 'omit' }); } catch (e) { throw new Error('인터넷 연결을 확인하세요.'); }
+    if (!r.ok) { let t = ''; try { t = (await r.json()).error; } catch (e) { /* 글이 아님 */ } throw Object.assign(new Error(t || '저장소 오류 ' + r.status), { status: r.status, full: r.status === 507 }); } return r;
+  }
+  // 비밀번호는 이 기기에서 바꾼 값만 보낸다
+  async function secret(id, pw) { return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc('sooho-music|' + id.normalize('NFC').trim().toLowerCase()), iterations: 200000 }, await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveBits']), 256)); }
+  async function enter(id, pw, fresh) { const r = await (await door('POST', fresh ? 'join' : 'login', { id, pw: await secret(id, pw) }, '', true)).json(); if (r.token) localStorage.setItem(GUEST, JSON.stringify({ id: r.id, token: r.token })); return r; }
+  const leave = () => localStorage.removeItem(GUEST), admin = async o => (guests = await (await door('POST', 'admin', o)).json());
+  let guests = null;   // 수호: 멤버와 게스트 저장소 형편
+  /* 공유악보의 노래: 1번에서 올린 악보 폴더마다 하나. 나눈 소리는 stm1-<음원 해시> 또는 <음원 번호> 로 이미 올라가 있다(받기는 누구나) */
+  const OURS = '183e7aebe913404165213cb4', SHORT = { vocals: 'vocal' }, shared = new Map();
+  async function scores(out) {
+    const get = async p => { const r = await fetch(HOST + p, { credentials: 'omit' }); if (!r.ok) throw new Error('공유악보 ' + r.status); return r.json(); }, all = (await get('/list')).items, F = new Map(all.filter(x => x.kind === 'folder').map(x => [x.id, x])), memo = (await kv.get('scores')) || {}, now = {}, G = new Map();
+    const root = id => { let f = F.get(id), n = 0; while (f && F.get(f.folder) && n++ < 9) f = F.get(f.folder); return f; };
+    all.filter(x => x.kind !== 'folder' && root(x.folder)).forEach(x => { const top = root(x.folder), k = x.folder === top.id ? x.id : x.folder; (G.get(k) || G.set(k, { title: x.folder === top.id ? x.title : F.get(x.folder).title, band: top, L: [] }).get(k)).L.push(x); });
+    await Promise.all([...G].map(async ([k, g]) => {
+      const at = g.title + '|' + g.L.map(x => x.id + x.at).join(); let v = memo[k] && memo[k].at === at ? memo[k] : null;
+      if (!v) { v = { at, song: null }; for (const x of g.L) { const d = await get('/s/' + x.id + '.json'); if (!d.audioHash) continue; const h = d.audioHash.slice(0, 24), man = await get('/s/stm1-' + h + '.json').catch(e => { if (/ 404$/.test(e.message)) return null; throw e; }), old = !man && (d.stems || []).length;
+        if (man || old) { v.song = { h, base: man ? 'stm1-' + h : d.audioId, stems: man ? man.stems : d.stems, name: (man && man.name) || d.name, added: d.created || d.at }; break; } } }
+      now[k] = v; if (!v.song) return; const i = 'sc.' + v.song.h, m = Object.assign({ key: i, title: g.title, artist: g.band.title, ours: g.band.id === OURS }, v.song); shared.set(i, m); out.set(i, { parts: v.song.stems, at, n: 1, ours: m.ours });
+    })); await kv.set('scores', now);
+  }
+  // 파일 하나를 읽고 쓰는 단 하나의 길
+  function io(i, method, part, body, type) {
+    const t = tail(i); if (!t) return on(at(i), method, file(i, part), body, type); if (t[1] !== 'sc') return door(method, 'f/' + t[1] + '/' + PRE + t[2] + '__' + part, body, type || undefined);
+    const n = part.replace(/\.mp3$/, ''); return fetch(HOST + '/s/' + shared.get(i).base + '.s-' + (SHORT[n] || n) + '.mp3', { credentials: 'omit' }).then(r => { if (!r.ok) throw new Error('공유악보 ' + r.status); return r; });
+  }
+  function sort(out, L, at) { L.forEach(o => { let a = at, n = o.name; const u = /^(u-[0-9a-f]{16})\/(.*)$/.exec(n); if (u) { a = u[1]; n = u[2]; } const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(n); if (!m) return; const i = a + '.' + m[1], v = out.get(i) || { parts: [], at: '', n: 1 }; if (m[2] === 'meta') v.at = o.at; else v.parts.push(m[2]); out.set(i, v); }); }
+  async function others(out, L) {
+    let dead = null; await Promise.all(L.map(async a => { try { sort(out, (await (await door('GET', 'list/' + a)).json()).items, a === 'all' ? '' : a); } catch (e) { if (e.status === 401 || e.status === 403) dead = e; else if (e.status !== 503) out.miss++; } }).concat(scores(out).catch(e => { console.warn('공유악보', e); out.miss++; })));
+    if (dead && me) throw Object.assign(dead, { out: true });
+  }
+  async function publish(seen) {   // 수호의 노래 차례표 올리기: 바뀐 때만
+    if (me || !guests) return; const o = {}; Object.entries(seen).forEach(([i, q]) => { if (!tail(i) && !q.m.trash) o['s' + at(i) + '.' + i] = q; }); const t = JSON.stringify(o), h = await hash(t); if (await kv.get('index') === h) return; await door('PUT', 'index', t, 'application/json'); await kv.set('index', h);
+  }
+  const index = () => door('GET', 'index').then(r => r.json());
   let to = 2; const target = n => { if (n) { to = n; kv.set('to', n); } return two ? to : 1; };
 
   const id = async k => (await hash(k)).slice(0, 16), file = (i, part) => '/' + encodeURIComponent(PRE + i + '__' + part);
   async function list() {   // → Map(번호 → { parts, at, n }). 한 저장소를 못 읽으면 miss 에 적고 나머지는 보여 준다
-    const out = new Map(); out.miss = 0; await join();
+    const out = new Map(); out.miss = 0; if (me) { await others(out, ['me', 's1', 's2', 'band']); return out; } await join();
     for (const n of two ? [1, 2] : [1]) {
       let L; try { L = await items(n, PRE); } catch (e) { if (!two) throw e; console.warn('저장소 ' + n, e); out.miss++; if (out.miss === 2) throw e; continue; }
       L.forEach(o => { const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(o.name); if (!m) return; const v = out.get(m[1]) || { parts: [], at: '', n: 0 }; if (m[2] === 'meta') { v.at = o.at; v.n = n; } else v.parts.push(m[2]); out.set(m[1], v); });
     }
-    out.forEach((v, i) => { if (v.n) where.set(i, v.n); }); return out;
+    out.forEach((v, i) => { if (v.n) where.set(i, v.n); });
+    try { await admin(two && !(guests && guests.two) ? { action: 'keys', two } : { action: 'status' }); } catch (e) { console.warn('멤버 문', e); if (e.status !== 503) out.miss++; }
+    await others(out, guests && guests.stores.length ? ['all', 'band'] : []); return out;
   }
-  const getMeta = async i => (await on(at(i), 'GET', file(i, 'meta.json'))).json();
+  const getMeta = async i => { if (lib(i) === 'sc') { const s = shared.get(i); return { key: i, name: s.name, title: s.title, artist: s.artist, added: s.added, size: 1, peaks: Object.fromEntries(s.stems.map(n => [n, [255]])), m5at: 1 }; } return (await io(i, 'GET', 'meta.json')).json(); };
 
   /* ---------- 무료 공간 ----------
      저장소마다 전체(1번은 공유악보·학습 기록·엔진 파일까지)가 무료 10GB 를 넘기 전에 올리기를 멈춘다(수호와 약속, 2026-12-27). 1번에서 목록을 볼 수 없는 엔진 폴더는 잰 값(1.03GB)에 여유를 두어 더한다 */
@@ -121,16 +167,20 @@
   // 맞춰 볼 토막: 앞 1분 안에서 소리가 가장 큰 곳
   function loudest(a) { let top = 0, at = REACH; for (let i = REACH; i + FIT < Math.min(a.length / 2 - REACH, E.SR * 60); i += FIT) { let s = 0; for (let k = 0; k < FIT; k += 7) s += Math.abs(a[(i + k) * 2]); if (s > top) { top = s; at = i; } } return { at, top }; }
   const slim = m => { const o = Object.assign({}, m); ['lists', 'state', 'stems'].forEach(k => delete o[k]); return o; };
-  const putMeta = async (i, m) => on(at(i), 'PUT', file(i, 'meta.json'), JSON.stringify(slim(m)), 'application/json');
+  const putMeta = async (i, m) => io(i, 'PUT', 'meta.json', JSON.stringify(slim(m)), 'application/json');
   const silent = (m, n) => !!(m.peaks && m.peaks[n] && Math.max(...m.peaks[n]) < 1);   // 그 악기가 없는 곡: 올리지 않고 받을 때 빈 소리로 채운다
   /* 1번 악보에서 나눈 곡인가: 1번은 보관함에 먼저 넣지 않고 나눈 것을 바로 저장해서 넣은 때와 저장한 때가 같다(3번·5번은 먼저 넣는다). 이런 곡은 늘 원래 저장소로(수호 2026-12-27) */
   const fromOne = m => !!m && !m.m5add && (m.backend === 'shared' || m.originalKey != null || (!!m.added && m.added === m.at));
   async function push(k, tell) {
-    const i = await id(k), names = E.SOURCES, m0 = await E.get(k), out = []; let fit = null, done = 0, size = 0;
+    const i = (me ? 'me.' : '') + await id(k), names = E.SOURCES, m0 = await E.get(k), out = []; let fit = null, done = 0, size = 0;
     for (const n of names) {
       const a = await E.stemInt16(k, n);
       if (a && !silent(m0, n)) { const q = loudest(a); if (!fit || q.top > fit.top) fit = { stem: n, at: q.at, top: q.top, pcm: Array.from(mono(a, q.at, FIT)) }; const b = await toMp3(a, RATE[n]); size += b.size; out.push([n, b]); }
       if (tell) tell(++done / names.length * 0.6);
+    }
+    if (me) {
+      await door('POST', 'start', { song: tail(i)[2], files: Object.fromEntries(out.map(([n, b]) => [n, b.size])) }); for (let j = 0; j < out.length; j++) { await io(i, 'PUT', out[j][0] + '.mp3', out[j][1], 'audio/mpeg'); if (tell) tell(0.6 + 0.4 * (j + 1) / out.length); }
+      const m = await E.updateMeta(k, { cloud: i, m5at: Date.now(), fit }); await putMeta(i, m); return m;
     }
     const to = where.get(i) || (fromOne(m0) ? 1 : target()); await room(to, size); where.set(i, to);
     for (let j = 0; j < out.length; j++) { await on(to, 'PUT', file(i, out[j][0] + '.mp3'), out[j][1], 'audio/mpeg'); used[to].n += out[j][1].size; if (tell) tell(0.6 + 0.4 * (j + 1) / out.length); }
@@ -147,16 +197,19 @@
     return best;
   }
   async function pull(i, tell) {
-    const m = await getMeta(i), n = Math.round(m.dur * E.SR), get = async s => { const r = await on(at(i), 'GET', file(i, s + '.mp3')); return E.decode(await r.arrayBuffer()); };
+    const m = await getMeta(i), get = async s => E.decode(await (await io(i, 'GET', s + '.mp3')).arrayBuffer()); m.key = named(i, m.key);
     const order = E.SOURCES.filter(s => m.peaks && m.peaks[s]); let shift = 0, done = 0, first = null;
     if (m.fit) { const a = await get(m.fit.stem); shift = shiftOf(a.left, a.right, m.fit); first = [m.fit.stem, a]; if (tell) tell(1 / (order.length + 1)); }
+    if (!m.dur) { const s = order[0], a = await get(s); first = [s, a]; m.dur = a.left.length / E.SR; } const n = Math.round(m.dur * E.SR);
     const cut = x => { const o = new Float32Array(n); if (shift >= 0) o.set(x.subarray(shift, shift + n)); else o.set(x.subarray(0, n + shift), -shift); return o; };
     const stems = {}; order.forEach(s => { stems[s] = async () => { if (silent(m, s)) { done++; return [new Float32Array(n), new Float32Array(n)]; } const a = first && first[0] === s ? first[1] : await get(s); if (first && first[0] === s) first = null; if (tell) tell((++done + 1) / (order.length + 1)); return [cut(a.left), cut(a.right)]; }; });
     const saved = await E.save({ key: m.key, name: m.name, size: m.size, dur: m.dur, ms: m.ms, backend: m.backend, overlap: m.overlap }, stems);
     if (order.some(s => !saved.peaks[s])) { await E.remove(m.key); throw new Error('노래를 다 받지 못했어요'); }
-    const keep = slim(m); ['key', 'peaks', 'bytes', 'at'].forEach(k => delete keep[k]); return E.updateMeta(m.key, keep);
+    const keep = slim(m); ['key', 'peaks', 'bytes', 'at'].forEach(k => delete keep[k]); if (lib(i)) Object.assign(keep, { cloud: i, lib: lib(i) }); if (lib(i) === 'sc') delete keep.m5at; return E.updateMeta(m.key, keep);
   }
-  async function remove(i) { for (const s of E.SOURCES) await on(at(i), 'DELETE', file(i, s + '.mp3')); await on(at(i), 'DELETE', file(i, 'meta.json')); used[at(i)] = null; }
+  async function remove(i) {
+    const t = tail(i); if (t) { while ((await (await door('DELETE', 'song/' + t[1] + '/' + t[2])).json()).more); return; }
+    for (const s of E.SOURCES) await on(at(i), 'DELETE', file(i, s + '.mp3')); await on(at(i), 'DELETE', file(i, 'meta.json')); used[at(i)] = null; }
 
   /* ---------- 노래 파일 안의 제목·가수·장르·그림 (mp3 ID3v2, m4a) ---------- */
   async function tags(f) {
@@ -186,5 +239,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, me, enter, leave, admin, secret, lib, named, index, publish, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

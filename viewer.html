@@ -26915,8 +26915,8 @@ const GPV_BOOST = (() => {
   }
   const lyTokens = line => { const out = []; String(line || '').split(/\s+/).forEach(w => { w = w.replace(/^[\s"'“”‘’()\[\],.!?~…·-]+|[\s"'“”‘’()\[\],.!?~…·-]+$/g, ''); if (!w) return; if (/[가-힣]/.test(w)) { for (const ch of w) if (/[가-힣A-Za-z0-9]/.test(ch)) out.push(ch); } else out.push(w); }); return out; };
   /* 보컬 줄기(악기별로 나누기)에서 10ms 마다 소리 크기(dB) — 노래가 새로 시작되는 자리(음절)를 찾는 데 쓴다 (2026-12-02 수호: 「가사를 찾는 방법으로 보컬 음원을 이용하면 돼」) */
-  async function vocalEnv() {
-    try { let m = null; if (window.__gpvVocalTest) m = window.__gpvVocalTest(); else { if (!STEM() || !AUX.stem || !AUX.stem.key) return null; m = await STEM().stemMono(AUX.stem.key, 'vocals'); } if (!m || !m.length) return null;
+  async function vocalEnv(input=null) {
+    try { let m = input; if(!m){if (window.__gpvVocalTest) m = window.__gpvVocalTest(); else { if (!STEM() || !AUX.stem || !AUX.stem.key) return null; m = await STEM().stemMono(AUX.stem.key, 'vocals'); }} if (!m || !m.length) return null;
       const hop = 441, n = Math.floor(m.length / hop), env = new Float32Array(n);
       for (let f = 0; f < n; f++) { let s2 = 0; const o = f * hop; for (let i = 0; i < hop; i++) { const v = m[o + i]; s2 += v * v; } env[f] = 10 * Math.log10(s2 / hop + 1e-12); }
       const srt = Array.from(env).sort((a, b) => a - b), floor = srt[Math.floor(n * 0.2)] || -90, top = srt[Math.floor(n * 0.97)] || 0;
@@ -27067,7 +27067,7 @@ const GPV_BOOST = (() => {
       } catch (e) { console.warn('가사 다시 붙이기', e); } finally { lyRedoIfStale.on = 0; }
     }, 300);
   }
-  async function lySyncApply(text,guard=null) {
+  async function lySyncApply(text,guard=null,prepared=null) {
     S.apOk = 0; if (S.pendingSeek && S.pendingSeek.done) S.pendingSeek.play = false;   // 가사 일 중에는 저절로 재생 안 함 (12-15 00:04)
     if (!S.score || !S.score.backingTrack) { toast('먼저 소리를 연결해 주세요.'); return; }
     /* 재생 중이면 마디 고치기(neEdit)가 「연주를 멈춘 뒤에」 하고 모두 거절해 가사가 한 글자도 안 붙는다 → 멈춘 뒤에 붙인다 (12-14 02:25 수호: 「자동완성을 했는데 가사가 안 나와」) */
@@ -27089,7 +27089,7 @@ const GPV_BOOST = (() => {
       if (bar != null) { forced.set(key, bar); if (!first) contT.add(key); }
       return hm[0] + ' ' + body.replace(rx, ' ').replace(/\s+/g, ' ').trim(); }).join('\n');
     const L0 = lrcParse(text), L = lyClean(L0); if (!L.lines.length && !spoken.length) { toast('가사가 비어 있어요.'); return; }
-    const V = await vocalEnv();
+    const V = prepared?prepared.env:await vocalEnv();
     if(guard&&!guard())return;
     if (S.playing) togglePlay();
     const es = entries(); if (!es.length) return;
@@ -27199,7 +27199,7 @@ const GPV_BOOST = (() => {
           const tot = cum[cum.length - 1]; if (tot >= 20 && tot >= (i1 - i0) * 0.25) fracMs = fr => { const want = fr * tot; let q = 0; while (q + 1 < cum.length && cum[q + 1] <= want) q++; return (i0 + q) * V.ms; }; }
         toks.forEach((tk, k) => { const at = Math.max(t0 + tol, Math.min(t0 + tol + span, o2t(fracMs(wat[k])))); let pick = pool[0]; for (const o of pool) { if (o.tick <= at + 120) pick = o; else break; } place(at, tk, k === 0, pick, false); });
       });
-      try { await lyQueueFix(lyQ, firstE, o2t); } catch (e) { console.warn('가사 줄 손보기', e); }
+      try { if(!prepared)await lyQueueFix(lyQ, firstE, o2t); } catch (e) { console.warn('가사 줄 손보기', e); }
       if(guard&&!guard())return;
       lyQ.forEach(a => placeNow.apply(null, a));
       meta.forEach((g, b) => put.set(b, lyJoin(g.toks)));
@@ -33449,12 +33449,12 @@ const GPV_BOOST = (() => {
     return scoped.length?scoped:files.filter(f=>!f.part);
   }
   // A delayed PDF belongs only to the exact AI batch that supplied this part.
-  let applying4=false,latePDFBusy=false,latePDFAgain=false;
+  let applying4=false,latePDFBusy=false,latePDFAgain=false,lyricsWriting4=false;
   async function checkLatePDF(){
     const file=S.curFiles?.[0],meta=file?.cover4,score=S.score;
     if(!meta?.waiting||!Object.keys(meta.waiting).length)return;
     if(latePDFBusy){latePDFAgain=true;return;}
-    if(S.readingScore||applying4){setTimeout(checkLatePDF,500);return;}
+    if(S.readingScore||applying4||lyricsWriting4){setTimeout(checkLatePDF,500);return;}
     latePDFBusy=true;
     const current=()=>S.curFiles?.[0]===file&&S.score===score&&file.cover4===meta&&!S.readingScore;
     try{
@@ -33471,7 +33471,8 @@ const GPV_BOOST = (() => {
       const prior=(await currentOriginal(file.name))?.files||[];
       const rec={ver:'(파일 안 원본)',at:Date.now(),embedded:true,files:mergeOriginals(prior,arrived)};
       const next={...meta,waiting};
-      const data=await gpAddSrc(writeScoreRecord(new Uint8Array(await file.arrayBuffer()),next,coverRecord),rec.files);
+      const marked=writeScoreRecord(new Uint8Array(await file.arrayBuffer()),next,coverRecord);
+      const data=await gpAddSrc(writeWordClock(marked,score.__wordClock),rec.files);
       if(!current())return;
       const saved=new File([data],file.name,{type:file.type});
       const ok=await LAST.putKey('cover-score:'+file.name,{file:saved,at:Date.now()});
@@ -37231,6 +37232,9 @@ const GPV_BOOST = (() => {
               const goal=Math.max(oldLength,...items.map(i=>i.bars||0));
               const extend=(bytes,count)=>partRelay(bytes,Array.from({length:goal},(_,i)=>i<count?i:-1));
               const base=read(before&&goal>oldLength?extend(before,oldLength):before||items[0].bytes);
+              // The backing track is shared. Preserve its word times when adding tracks or trailing bars.
+              const clock4=before&&items[0]?.from4&&score.__wordClock?.n===oldLength&&score.__wordClock.rows?.length
+                ?{...score.__wordClock,n:base.masterBars.length}:null;
               if(before&&goal>oldLength){
                 for(const item of items){
                   const count=read(item.bytes).masterBars.length;
@@ -37259,6 +37263,8 @@ const GPV_BOOST = (() => {
                 if(!newSong&&k>=0&&lockIds().includes(k))throw Error(role+' 파트가 잠겨 있습니다.');
                 if(k<0)k=base.tracks.length;
                 t.score=base;t.index=k;base.tracks[k]=t;
+                if(clock4&&!t.staves[0].isPercussion&&!t.staves.some(st=>st.bars.some(b=>b.voices.some(v=>v.beats.some(scoreLyric)))))
+                  useExistingLyrics(base,t,clock4);
                 if(item.pdf)sources.push({name:item.pdf.name,type:'application/pdf',part:role,blob:item.pdf});
               }
               const channels=new Set([9]);
@@ -37294,6 +37300,7 @@ const GPV_BOOST = (() => {
                 if(i.from4&&!i.pdf)waiting[i.part]=i.coverId+':'+i.part;
               }
               bytes=writeScoreRecord(bytes,{v:1,id:items[0].coverId,parts:[...used],waiting},coverRecord);
+              if(clock4)bytes=writeWordClock(bytes,clock4);
               const keepSources=prior.filter(f=>!f.part||!items.some(i=>i.from4&&i.part===f.part));
               bytes=await gpAddSrc(bytes,mergeOriginals(keepSources,sources));
               const checked=read(bytes);
@@ -37587,16 +37594,24 @@ const GPV_BOOST = (() => {
           }
           // Transcribe one audio source independently of GP downloads. Only the
           // short score edit is serialized with the viewer's part transactions.
-          let lyricJob=null,writingLyrics=false;
+          let lyricJob=null;
           const hasWords=t=>t?.staves?.some(st=>st.bars.some(bar=>bar.voices.some(v=>v.beats.some(b=>
-            b.__ly?.some(w=>String(w||'').trim())||b.lyrics?.some(w=>String(w||'').trim())))));
-          const lyricsBusy=()=>!!(writingLyrics||lyricJob?.running||lyricJob?.timer);
+            scoreLyric(b)||b.__ly?.some(w=>String(w||'').trim())))));
+          const lyricParts=new Set();
+          function sharedLyrics(job){
+            const clock=score?.__wordClock;
+            if(!clock?.rows?.length||clock.n!==score.masterBars.length)return false;
+            const parts=score.tracks.filter(t=>lyricParts.has(t.name)).map(t=>t.name);
+            lyricNote([job?.review,'공통 가사 싱크 연결',parts.join(' · ')].filter(Boolean).join(' · '));
+            return true;
+          }
+          const lyricsBusy=()=>!!(lyricsWriting4||lyricJob?.running||lyricJob?.timer);
           function lyricNote(text){
             const box=frame.contentDocument?.getElementById('lyrics4');
             if(box){box.hidden=false;box.textContent='가사 · '+text;}
           }
           function resetLyrics(){
-            clearTimeout(lyricJob?.timer);lyricJob=null;
+            clearTimeout(lyricJob?.timer);lyricJob=null;lyricParts.clear();
           }
           function planLyrics(job){
             if(!job||job!==lyricJob||!job.text||newSong||ctl.signal.aborted)return;
@@ -37612,30 +37627,48 @@ const GPV_BOOST = (() => {
                  (job.bytes&&AUX.bytes!==job.bytes))return lyricNote('음원 또는 악보가 변경되어 보류했습니다.');
               const track=score?.tracks[S.trackIndex],bytes=AUX.bytes;
               if(!track||!score.backingTrack)return lyricNote('음원 연결 확인 필요');
+              if(sharedLyrics(job))return;
               if(hasWords(track)||lyDone())return lyricNote('기존 가사 유지');
               const draft=()=>localStorage.getItem(lyDraftKey())||'';
               const editing=()=>{const panel=document.getElementById('lySyncDlg');return panel&&!panel.hidden;};
               const valid=()=>current()&&job===lyricJob&&AUX.bytes===bytes&&!S.playing&&
                 score.tracks[S.trackIndex]===track&&!editing()&&!hasWords(track)&&!lyDone()&&(!draft()||draft()===job.text);
-              writingLyrics=true;
+              lyricsWriting4=true;
               try{
                 if(!valid())return lyricNote('수정한 가사를 유지했습니다.');
                 if(job.meta&&!AUX.stem){AUX.stem=job.meta;AUX.stemKey=job.meta.key;}
                 lyricNote('보컬 시각을 악보에 맞추는 중');
-                await lySyncApply(job.text,valid);
+                const oldTrack=neTrack();
+                try{
+                  neUseTrack(S.trackIndex);
+                  await lySyncApply(job.text,valid,{env:job.env});
+                  if(current()&&hasWords(track))neSave(null,true);
+                }finally{if(current())neUseTrack(oldTrack);}
                 if(!current()||job!==lyricJob||!hasWords(track))return lyricNote('가사 칸과 음원 싱크 확인 필요');
                 if(!draft())localStorage.setItem(lyDraftKey(),job.text);
                 const panel=document.getElementById('lySyncDlg'),ta=panel?.querySelector('#lySyncText');
                 if(panel?.hidden&&ta&&!ta.value.trim()&&panel.dataset.song===songKey(S.fileName))ta.value=job.text;
+                const clock=score.__wordClock;
+                if(clock?.rows?.length&&original?.cover4){
+                  const key='cover-score:'+original.name;
+                  const prior=await LAST.getKey(key);
+                  if(!current())return;
+                  const saved=prior?.file?.name===original.name?prior.file:original;
+                  const bytes=writeWordClock(new Uint8Array(await saved.arrayBuffer()),clock);
+                  if(!current())return;
+                  if(!await LAST.putKey(key,{file:new File([bytes],original.name,{type:original.type}),at:Date.now()}))
+                    throw Error('가사 시각 저장 실패 · GP 파일로 저장하세요.');
+                }
                 await S.libFlush?.();
-                lyricNote(job.review+' · 가사 적용 완료');
+                if(!sharedLyrics(job))lyricNote(job.review+' · 가사 적용 완료');
               }catch(e){lyricNote('적용 보류 · '+e.message);}
-              finally{writingLyrics=false;}
+              finally{lyricsWriting4=false;}
             },600);
           }
           async function prepareLyrics(){
             if(lyricJob){planLyrics(lyricJob);return;}
             if(!current()||(!audio&&(newSong||!AUX.bytes||!score)))return;
+            if(!audio&&sharedLyrics(null))return;
             if(!audio&&(lyDone()||score.tracks.some(hasWords)&&!localStorage.getItem(lyDraftKey())))return lyricNote('기존 가사 유지');
             const file=audio||new File([AUX.bytes],AUX.name,{type:AUX.type});
             const job=lyricJob={running:true,name:file.name,size:file.size,bytes:audio?null:AUX.bytes};
@@ -37671,6 +37704,7 @@ const GPV_BOOST = (() => {
                 if(!window.WhisperEngine)await loadJs('whisper.js?v=9');
                 while(valid()&&(STT.busy||WhisperEngine.busy()))await new Promise(r=>setTimeout(r,800));
                 if(!valid())return;
+                job.env=await vocalEnv(mono);
                 const result=await WhisperEngine.transcribe(mono,engine.SR,{lang,onStatus:note,
                   onProgress:m=>note('보컬 받아쓰기 '+Math.round(m.f*100)+'%')});
                 if(!valid())return;
@@ -37704,7 +37738,7 @@ const GPV_BOOST = (() => {
             finally{job.running=false;planLyrics(job);}
           }
           function autoState(part){
-            if(writingLyrics||STT.busy||applying||applying4||latePDFBusy||S.renderingSong||S.readingScore||PART.reading||PART.busy||PART.choosing||
+            if(lyricsWriting4||STT.busy||applying||applying4||latePDFBusy||S.renderingSong||S.readingScore||PART.reading||PART.busy||PART.choosing||
                AUX.busy||AUX.sep||S.connecting||S.restoringSound||ENS.on||MET.counting||S.playing||
                document.getElementById('viewAsk')||(!newSong&&score&&!S.layoutReady))return 'wait';
             if(!current())return '보류 · 대상 악보 변경';
@@ -37717,7 +37751,7 @@ const GPV_BOOST = (() => {
           }
           async function apply(ids,confirmedTarget,autoPart=null){
             if(autoPart&&autoState(autoPart)!=='ready')return false;
-            if(applying||writingLyrics||!current())return false;
+            if(applying||lyricsWriting4||!current())return false;
             applying=true;
             try{
               const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart);
@@ -37739,8 +37773,10 @@ const GPV_BOOST = (() => {
                 }
               }
               if(ok){
+                if(autoPart)lyricParts.add(autoPart);
+                else if(score.tracks[S.trackIndex])lyricParts.add(score.tracks[S.trackIndex].name);
                 if(lyricJob)planLyrics(lyricJob);
-                else void prepareLyrics();
+                else if(!sharedLyrics(null))void prepareLyrics();
               }
               return ok;
             }finally{applying=false;}

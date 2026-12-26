@@ -15,6 +15,7 @@ const logic=common+gp+section('  function auxKey(fileName','\n  ').trim()+'\n'+
 const records=new Map(), files=new Map(), writes=[];
 let bad=0, partial=false;
 const env={
+  PCF:{uploaded:async(id,d,gp)=>{assert.equal(records.get(id).at,d.at);assert.deepEqual(files.get(id+'.gp'),gp);}},
   window:{}, S:{fileName:'퇴사할게여_멜로디싱크(베이스).gp',score:{masterBars:[1,2],tracks:[{name:'베이스'}]},api:{}},
   AUX:{bytes:Uint8Array.of(2,7),name:'원곡(베이스).mp3',sync:{off:2}}, SOUND_MAX:1e6,SOUND_HOST:'https://mock.invalid',
   UPB:{batch:{}},UPB_MB:1048576,upbLen:b=>b.length,upbShow(){},shtMark(){},BOX:{get:async()=>null},LAST:{getKey:async()=>null},

@@ -125,7 +125,39 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     await p.waitForSelector('#coverVideo',{state:'detached'});
     assert.equal(await p.evaluate(()=>testCover.S.score.tracks.length),1);
   }
-  console.log('PASS cover menu order, presets, cancel and reopen');
+  for(const key of ['click','Escape']){
+    const f=await open('드럼');
+    await f.waitForFunction(()=>__cap7.coverRestored);
+    await f.evaluate(()=>{
+      __cap7.busy=true;
+      const child=frameElement.soohoCover;
+      parent.pendingCapture=child;
+      child.flush=()=>{throw Error('must not wait for active capture');};
+    });
+    if(key==='click')await f.locator('#btnHome').click();
+    else await f.locator('#btnHome').press('Escape');
+    await p.waitForSelector('#coverVideo',{state:'detached',timeout:2000});
+    assert.deepEqual(await p.evaluate(async()=>{
+      let rejected=false;
+      try{await pendingCapture.apply({});}catch(e){rejected=true;}
+      return [pendingCapture.signal.aborted,rejected,testCover.S.score.tracks.length];
+    }),[true,true,1]);
+  }
+  await open('드럼');
+  await p.addScriptTag({url:'/upload-proof.js'});
+  await p.evaluate(()=>{
+    const child=document.querySelector('#coverVideo iframe').soohoCover;
+    window.pendingCapture=child;
+    window.previousAI=window.SoohoAstra;
+    window.SoohoAstra={...window.previousAI,fetch:(_,opt)=>new Promise((resolve,reject)=>{
+      opt.signal.addEventListener('abort',()=>reject(new Error('stopped')),{once:true});
+    })};
+    child.capturePdf('close-test',new File(['%PDF-test'],'test.pdf'),'드럼',()=>true).catch(()=>{});
+  });
+  await p.getByRole('button',{name:'캡처 창 닫기',exact:true}).click();
+  await p.waitForSelector('#coverVideo',{state:'detached',timeout:3000});
+  assert(await p.evaluate(()=>{window.SoohoAstra=window.previousAI;return pendingCapture.signal.aborted}));
+  console.log('PASS cover menu order, presets, busy close, Escape, late result rejection and reopen');
   for(const [part,file] of [['드럼',process.env.COVER_DRUM],['일렉기타 1',process.env.COVER_GUITAR]]){
     if(!file)continue;
     const f=await open(part==='드럼' && process.env.AUTO_DRUM ? '여러 파트 (자동 분리 PDF)' : part);

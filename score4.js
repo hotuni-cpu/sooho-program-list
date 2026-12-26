@@ -152,6 +152,16 @@ async function saveOnly(items){
   if(dialog.returnValue==='yes')await downloadParts(items);
 }
 let drawId=0;
+// Older local results carry the PC job creation time in their archive directory.
+function archiveStart(folder){
+  const m=String(folder||'').match(/(?:^|[\\/])(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-[a-f0-9]{10}(?: |[\\/])/i);
+  return m?new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime():0;
+}
+function duration4(start,end){
+  if(!start||!Number.isFinite(end)||end<start-1000)return '기록 없음';
+  const sec=Math.max(0,Math.round((end-start)/1000)),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;
+  return (h?h+'시간 ':'')+(h||m?m+'분 ':'')+(sec%60)+'초';
+}
 async function draw(arrived){
   const rev=++drawId;
   const items=await CoverFiles.recent();
@@ -171,6 +181,10 @@ async function draw(arrived){
     box.dataset.batch=first.batch;
     box.open=first.batch===arrived||openBatches.has(first.batch)||(!arrived&&!results.childElementCount);
     head.append(node('span',String(results.childElementCount+1),'rank4'),node('strong',(first.label?first.label+' · ':'')+first.title),node('small',group.length+'파트 · '+group.reduce((n,i)=>n+!!i.gp+!!i.pdf,0)+'개 파일 · 최근 도착 '+new Date(latest(first)).toLocaleString('ko-KR')));
+    const start=first.startedAt||archiveStart(first.folder);
+    const elapsed=node('span','작업 시간 '+duration4(start,latest(first)),'elapsed4');
+    elapsed.title=start?'시작 '+new Date(start).toLocaleString('ko-KR')+'부터 마지막 파일 도착까지':'시작 시각이 남아 있지 않습니다.';
+    head.append(elapsed);
     box.append(head);
     if(first.folder)box.append(node('small','PC 보관 위치 · '+first.folder,'path4'));
     const chosen=()=>group.filter(i=>selected.has(i.id));
@@ -228,7 +242,7 @@ async function draw(arrived){
   }
   if(!groups.size)results.append(node('div','받은 파일이 여기에 파트별로 표시됩니다.','empty'));
 }
-async function store(file,parts,signal,{ai,label,folder,id}){
+async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
   if(!Array.isArray(parts)||!parts.length)throw Error('AI에서 반환한 악보 파일이 없습니다.');
   const batch=id+'-'+ai,items=[],arrivals=[],seen=new Set();
   const at=lastArrival=Math.max(Date.now(),lastArrival+1);
@@ -246,7 +260,7 @@ async function store(file,parts,signal,{ai,label,folder,id}){
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
     const gpAt=gpTime||prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=pdfTime||prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
-    items.push({...prev,ai,label,folder,request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
+    items.push({...prev,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
   signal.throwIfAborted();

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 04:32">
+  <meta name="sooho-upgrade" content="2026-12-27 05:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7259,6 +7259,12 @@ const GPV_BOOST = (() => {
       if (typeof o.addPreBeatGlyph === 'function') {   // 마디 그리개: 박자표 글자를 만드는 메서드(이름은 압축돼 바뀌므로 내용으로 찾음)를 막는다
         let pr = Object.getPrototypeOf(o);
         while (pr && pr !== Object.prototype) {
+          if(!TS_SEEN.has(pr) && Object.hasOwn(pr,'getScoreY')){
+            const gap=Object.getOwnPropertyDescriptor(pr,'lineSpacing');
+            if(gap?.configurable&&gap.get)Object.defineProperty(pr,'lineSpacing',{
+              ...gap,get(){return gap.get.call(this)*(this.bar?.staff?.standardNotationLineCount===5?1.2:1);}
+            });
+          }
           if (!TS_SEEN.has(pr)) { TS_SEEN.add(pr); Object.getOwnPropertyNames(pr).forEach(nm => { let fn; try { fn = pr[nm]; } catch (e) { return; } if (typeof fn !== 'function' || nm === 'constructor') return; let src = ''; try { src = Function.prototype.toString.call(fn); } catch (e) { return; }
             if (src.length < 900 && /timeSignatureCommon/.test(src) && /addPreBeatGlyph/.test(src) && !/createStartSpacing/.test(src)) { pr[nm] = function () { if (timeSigOn()) return fn.apply(this, arguments); }; TS_N++; } }); }
           pr = Object.getPrototypeOf(pr);
@@ -7311,12 +7317,12 @@ const GPV_BOOST = (() => {
         }finally{res.tablatureFont=font;}
       };
       TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
-      // 전체 줄 간격 설정 위에서 6현 기타의 선 사이만 줄인다. 혼합 악보에서도 폰트와 다른 보표는 유지한다.
+      // 기존 6현 기타 간격에서 20% 넓힌다. 혼합 악보에서도 폰트와 다른 보표는 유지한다.
       const spacing = Object.getOwnPropertyDescriptor(TAB_PROTO, 'lineSpacing');
       if (spacing?.configurable && spacing.get) Object.defineProperty(TAB_PROTO, 'lineSpacing', {
         ...spacing, get() {
           const gap=spacing.get.call(this);
-          return guitarTab(this)?gap*guitarRatio:gap;
+          return guitarTab(this)?gap*guitarRatio*1.2:gap;
         }
       });
       /* 휴대폰: TAB 글자와 박자표(4/4)를 뺀다 (2026-12-02 수호: 「휴대폰 버전에서는 tab 와 4/4 박자 표시를 뺀다」) — 좁은 화면에 음표 자리를 더.
@@ -13384,7 +13390,7 @@ const GPV_BOOST = (() => {
       if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < .5) return;
       if (S.hz && S.layoutReady && !P.classList.contains('is-rendering')) hzHoldPosition(); }, { passive: true });
     P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return;
-      if (S.hzPin && P.scrollHeight > P.clientHeight && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); hzHoldPosition(); P.scrollLeft += 2 * (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
+      if (S.hzPin && P.scrollHeight > P.clientHeight && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if(ENS.on)return; if (S.hzView) hzFinish(); hzHoldPosition(); P.scrollLeft += 2 * (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
   function a4Layout(surface) {
     if (!surface) return false;
     // alphaTab은 페이지의 그림 조각을 한 줄 모드에서 다시 쓴다. 종이별 세로 이동을 먼저 지운다.
@@ -28907,7 +28913,7 @@ const GPV_BOOST = (() => {
       let previous = from;
       const step = now => {
         coastFrame = 0;
-        if (!S.hz || !S.hzManual || S.score !== score || !S.layoutReady || paper.scrollLeft !== previous) return;
+        if (ENS.on || !S.hz || !S.hzManual || S.score !== score || !S.layoutReady || paper.scrollLeft !== previous) return;
         const t = clamp((now - began) / duration, 0, 1);
         paper.scrollLeft = from + travel * (1 - (1 - t) ** 3);
         previous = paper.scrollLeft;
@@ -28919,6 +28925,9 @@ const GPV_BOOST = (() => {
     const cancelPress = () => {
       stopCoast();
       clearTimeout(SEL.timer);
+      if(start?.didPan && start.touchSeek){
+        S.hzManual=false;S.hzSelf=paper.scrollLeft;hzFinish(false);
+      }
       if (start?.mq) neMqCancel();
       if (SEL.active) endSel(false);
       start = null;
@@ -28929,13 +28938,14 @@ const GPV_BOOST = (() => {
         start.moved = true;
         start.horizontal = Math.abs(dx) >= Math.abs(dy);
       }
-      if (!start.horizontal) return;
+      if (!start.horizontal || ENS.on || start.ensemble) return;
       // 재생 중 손끝이 살짝 흔들려도 악보와 커서의 자동 이동을 끊지 않는다.
       // 의도적으로 길게 밀기 시작한 뒤에는 다시 출발점으로 돌아와도 계속 끈다.
       if (start.followTouch && !start.panning) {
         if (Math.abs(dx) < 36 / (window.GPV_ZOOMFIX || 1)) return;
         start.panning = true;
       }
+      start.didPan=true;
       hzHoldPosition();
       paper.scrollLeft = start.left - dx;
       const samples = start.samples;
@@ -28974,8 +28984,9 @@ const GPV_BOOST = (() => {
         }
       }
       cancelPress();
-      const followTouch = hz && S.playing && !S.hzManual && !NE.on && e.pointerType === 'touch';
-      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false, followTouch,
+      const touchSeek=hz && !NE.on && !ENS.on && e.pointerType==='touch';
+      const followTouch=touchSeek && S.playing;
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false, followTouch, touchSeek, ensemble:ENS.on, score:S.score,
         mixHit:e.target.closest?.(".part-hit"), hz, left: S.hzView?.glide ? hzSample(S.hzView.glide,'scroll',document.timeline.currentTime) : S.hzView?.goal ?? paper.scrollLeft, blank: e.target === paper,
         slop: scoreTapSlop(e), point: hz && !followTouch && !ENS.on && !NE.on ? hzTapPoint(e.clientX, e.clientY) : null };
       if (hz) {
@@ -29036,6 +29047,25 @@ const GPV_BOOST = (() => {
       const point = start.point;
       const moved = start.moved || e.__noTap || Math.hypot(dx, dy) > start.slop;
       // 한 번 스친 곳으로 재생 위치를 옮기지 않는다. 두 번·세 번 누름은 setupDoubleTap에서 처리.
+      if(start.hz && moved && (ENS.on || start.ensemble || start.touchSeek)){
+        const drag=start;start=null;stopCoast();
+        if(!drag.didPan)return;
+        // 관성 이동과 지연된 scroll 이벤트가 다시 수동 보기로 바꾸지 않도록 먼저 추적을 복구한다.
+        hzFinish(false); S.hzManual=false; S.hzSelf=paper.scrollLeft;
+        if(ENS.on||drag.ensemble||NE.on||!S.hz||S.score!==drag.score||!S.layoutReady||MET.counting)return;
+        const x=paper.scrollLeft+paper.clientWidth*.30-el.clip.offsetLeft;
+        let target=null, distance=Infinity;
+        for(const system of S.systems||[])for(const bar of system.barBounds||[]){
+          const d=Math.max(bar.x-x,x-bar.x-bar.w,0);
+          if(d<distance || (d===0 && bar.x===x)){target=bar.index;distance=d;}
+        }
+        if(target!=null){
+          if(paper.scrollLeft<=.5 && dx>0)target=0;
+          if(Math.abs(dx)<drag.slop)return;
+          playFromBar(target,0);
+        }
+        return;
+      }
       if (start.hz && moved) coast(e);
       const panOnly = start.braking || start.mixHit || start.followTouch || (start.hz && (moved || start.blank));
       start = null;

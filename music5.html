@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 05:42">
+<meta name="sooho-upgrade" content="2026-12-27 05:58">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -38,6 +38,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 #app { height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs { display: flex; background: var(--s1); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 #tabs > * { flex: none; height: 39px; padding: 0 14px; border-radius: 0; border-right: 1px solid var(--line); display: flex; align-items: center; gap: 8px; color: var(--soft); text-decoration: none; font-size: 14px; }
+#tabs #btnBack:disabled { opacity: .35; } #tabs #btnBack svg { width: 18px; height: 18px; }
 #tabs .cur { background: var(--bg); color: var(--ink); }
 #tabs .tab { width: 200px; cursor: pointer; } #tabs .tab .t1 { flex: 1; } #tabs .tab button { width: 28px; height: 28px; }
 
@@ -229,11 +230,11 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <input type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.flac,.ogg,.zip" multiple hidden>
 <div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg" role="status"></p><div id="gUs" hidden><input type="text" id="gId" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="아이디" placeholder="아이디"><input type="password" id="gPw" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><input type="password" id="gPw2" autocomplete="new-password" aria-label="비밀번호 한 번 더" placeholder="비밀번호 한 번 더" hidden><input type="password" id="gCode" autocomplete="off" aria-label="입장 번호" placeholder="입장 번호" hidden><button class="cta" id="gGo">로그인</button><button type="button" class="ln" id="gNew">처음이에요. 아이디 만들기</button></div><div id="gIn" hidden><input type="password" id="gKey" autocomplete="off" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><button type="button" class="ln" id="gWho" hidden>수호로 들어가기</button><p><a href="index.html">🏠 홈</a></p></form></div>
 <script src="band-store.js?v=1"></script>
-<script src="stems.js?v=5m4"></script>
+<script src="stems.js?v=5m5"></script>
 <script src="chords5.js?v=3"></script>
 <script src="downbeat.js?v=5m1"></script>
-<script src="music5-cloud.js?v=12"></script>
-<script src="songname.js?v=1"></script>
+<script src="music5-cloud.js?v=13"></script>
+<script src="songname.js?v=2"></script>
 <script>
 (async () => {
 'use strict';
@@ -280,10 +281,10 @@ const V = { songs: [], lists: [], cloud: new Map(), far: [], list: '', q: '', ta
 const inOne = m => { const n = m.cloud ? C.where.get(m.cloud) : 0; return n ? n === 1 : C.fromOne(m); };
 /* 멤버(수호 2026-12-27): 첫 화면은 자기 노래만. 수호의 노래와 다른 밴드의 노래는 저절로 차는 세트리스트에서 듣고 연습만 한다. 수호는 「게스트 곡」에서 멤버가 넣은 노래를 모두 본다 */
 const auto = (id, name, note, test) => ({ id, auto: true, name: '◆ ' + name, note, test, get keys() { return V.songs.concat(V.far).filter(test).sort((a, b) => val(b, 'added') - val(a, 'added')).map(m => m.key); } });
-const ONE = auto('one', '더노리 밴드', ME ? '더노리 밴드가 함께 쓰는 노래예요. 듣고 연습할 수 있어요.' : '공유악보의 노래, 1번 악보에서 나눈 노래, 원래 저장소의 노래가 저절로 모여요.', m => m.lib === 'sc' ? m.ours : m.lib === 's1' || (!m.lib && !ME && inOne(m)));
+const ONE = auto('one', '더노리 밴드', ME ? '더노리 밴드가 함께 쓰는 노래예요. 듣고 연습할 수 있어요.' : '공유악보의 노래, 1번 악보에서 나눈 노래, 원래 저장소의 노래가 저절로 모여요.', m => m.lib === 'sc' ? m.ours : m.lib === 's1' || (!m.lib && !ME && (!!m.sc || inOne(m))));
 const AUTO = [ME ? auto('two', '수호의 세트리스트', '수호가 넣은 노래예요. 듣고 연습할 수 있어요.', m => m.lib === 's2') : auto('guest', '게스트 곡', '멤버가 넣은 노래가 모두 보여요.', m => /^u-/.test(m.lib)), ONE, auto('band', '그 외의 밴드', '다른 밴드가 올린 노래가 모여요.', m => m.lib === 'band' || (m.lib === 'sc' && !m.ours))], allLists = () => AUTO.concat(V.lists);
 /* 다이아몬드(◆) 세트리스트의 노래(수호 2026-12-27): 첫 목록에는 나오지 않고 그 세트리스트에서만 보이며, 지울 수 없다. 저장소가 하나뿐일 때는 직접 넣은 노래까지 숨지 않게 한다 */
-const gem = m => !!m.lib || (!ME && (C.two() ? inOne(m) : C.fromOne(m))), inMain = m => V.list === 'trash' ? !m.lib : !gem(m);
+const gem = m => !!m.lib || (!ME && (!!m.sc || (C.two() ? inOne(m) : C.fromOne(m)))), inMain = m => V.list === 'trash' ? !m.lib : !gem(m);
 // 수호는 「게스트 곡」과 「그 외의 밴드」의 노래를 목록에서 바로 지운다. 멤버는 자기 노래만 지운다(수호 2026-12-27)
 const wipeable = m => !ME && (/^u-/.test(m.lib) || (m.lib === 'sc' && !m.ours));
 const held = m => { if (!m || !m.lib) return false; toast(/^u-/.test(m.lib) ? '멤버의 노래라 듣기만 할 수 있어요.' : '이 노래는 듣고 연습만 할 수 있어요.'); return true; };
@@ -315,7 +316,7 @@ function rowOf(m) {
   r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === r) go(); }); return r;
 }
 function renderTabs() {
-  fill($('tabs'), Object.assign(el('a', { href: 'index.html', id: 'btnHome' }, '🏠 홈')), el('button', { cls: V.view === 'lib' ? 'cur' : '', on: () => show('lib') }, el('span', { svg: 'play5', style: 'display:grid;color:var(--cyan)' }), '곡 목록'),
+  fill($('tabs'), Object.assign(el('a', { href: 'index.html', id: 'btnHome' }, '🏠 홈')), Object.assign(btn('', 'back', '', () => history.back(), '뒤로'), { id: 'btnBack', disabled: !canBack() }), el('button', { cls: V.view === 'lib' ? 'cur' : '', on: () => show('lib') }, el('span', { svg: 'play5', style: 'display:grid;color:var(--cyan)' }), '곡 목록'),
     V.tabs.map(k => V.songs.find(m => m.key === k && !m.trash)).filter(Boolean).map(m => { const t = el('div', { cls: 'tab' + (V.view === 'play' && P.key === m.key ? ' cur' : ''), role: 'button', tabindex: 0, on: () => open(m.key) }, el('span', { cls: 't1' }, titleOf(m)), btn('', 'x', titleOf(m) + ' 닫기', e => { e.stopPropagation(); closeTab(m.key); })); t.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === t) open(m.key); }); return t; }),
     btn('', 'plus', '노래 추가', () => $('file').click()));
 }
@@ -404,17 +405,18 @@ function addMenu(at, L) {
 function songMenu(at, m) {
   if (m.trash) return pop(at, [cap(Math.max(1, Math.ceil(30 - (Date.now() - m.trash) / 864e5)) + '일 뒤에 완전히 지워져요'), mi('되돌리기', () => restore(m)), sure('지금 완전히 지우기', '정말 지우기 (되돌릴 수 없어요)', () => drop(m, true))]);
   const L = curList(), i = L ? L.keys.indexOf(m.key) : -1, move = d => async () => { L.keys.splice(i, 1); L.keys.splice(i + d, 0, m.key); await saveLists(); };
+  const big = [m.cloud && (V.cloud.get(m.cloud) || {}).size ? '저장소 ' + MB(V.cloud.get(m.cloud).size) : '', !m.far && m.bytes ? '이 기기 ' + MB(m.bytes) : ''].filter(Boolean).join(' · ');
   pop(at, [
-    m.lib ? cap(/^u-/.test(m.lib) ? '멤버 「' + (m.by || '') + '」의 노래' : '듣고 연습하는 노래') : mi('파일 정보', () => info(m), { off: m.far }),
+    big ? cap(big) : null, m.lib ? cap(/^u-/.test(m.lib) ? '멤버 「' + (m.by || '') + '」의 노래' : '듣고 연습하는 노래') : mi('파일 정보', () => info(m), { off: m.far }),
     ME && m.lib ? null : mi('제목과 가수 고치기', () => rename(m)), cap('세트리스트'), V.lists.map(l => { const on = l.keys.includes(m.key); return mi((on ? '✓ ' : '') + l.name, async () => { if (on) l.keys = l.keys.filter(k => k !== m.key); else l.keys.push(m.key); await saveLists(); }, { on }); }), mi('+ 새 세트리스트', () => newList(m.key)),
     L && !L.auto && !LS.get('sortL', ['', 1])[0] && i >= 0 ? [hr(), mi('위로 옮기기', move(-1), { off: i === 0 }), mi('아래로 옮기기', move(1), { off: i === L.keys.length - 1 })] : null, hr(),
     m.lib ? [m.far ? mi('이 기기로 받기', () => pull(m)) : sure('받아 둔 것 비우기', '비우기 (노래는 남고, 다시 받을 수 있어요)', () => drop(m, false)), wipeable(m) ? sure('지우기', /^u-/.test(m.lib) ? '정말 지우기 (멤버도 다시 받을 수 없어요)' : '정말 지우기 (1번 공유악보의 악보도 지워져요)', () => drop(m, true)) : null] : [m.state === 'fail' ? mi('다시 나누기', () => queue(m.key)) : null, isReady(m) ? mi('코드와 구간 다시 찾기', () => { analyze(m.key, true); }) : null,
     isReady(m) && !(m.cloud && V.cloud.has(m.cloud)) ? mi('다른 기기에서도 쓰기', () => upload(m.key)) : null, m.far ? mi('이 기기로 받기', () => pull(m)) : null, C.two() && m.cloud && V.cloud.has(m.cloud) ? mi(STORE[3 - C.at(m.cloud)] + '로 옮기기', () => moveTo(m, 3 - C.at(m.cloud)), { off: V.busy.has(m.key) }) : null,
-    m.cloud && V.cloud.has(m.cloud) && !m.far ? sure(gem(m) ? '받아 둔 것 비우기' : '이 기기에서만 지우기', gem(m) ? '비우기 (노래는 남고, 다시 받을 수 있어요)' : '정말 지우기 (다시 받을 수 있어요)', () => drop(m, false)) : null, gem(m) ? null : mi('휴지통에 넣기', () => toTrash(m))]]);
+    m.cloud && V.cloud.has(m.cloud) && !m.far ? sure(gem(m) ? '받아 둔 것 비우기' : '이 기기에서만 지우기', gem(m) ? '비우기 (노래는 남고, 다시 받을 수 있어요)' : '정말 지우기 (다시 받을 수 있어요)', () => drop(m, false)) : null, gem(m) && !m.sc ? null : mi('휴지통에 넣기', () => toTrash(m))]]);
 }
 const TRASH = 30 * 864e5;
 async function mark(m, trash) { if (m.far) { const q = Object.assign(await C.getMeta(m.cloud), { trash, m5at: Date.now() }); await C.putMeta(m.cloud, q); m.trash = trash; } else await patch(m.key, { trash }); }
-async function toTrash(m) { if (gem(m)) return toast('◆ 세트리스트의 노래는 지울 수 없어요.'); try { if (V.run === m.key) { V.stop = true; E.stop(); if (V.abort) V.abort.abort(); } await mark(m, Date.now()); if (V.tabs.includes(m.key)) closeTab(m.key); await reload(); toast('휴지통에 넣었어요. 30일 안에 되돌릴 수 있어요.'); } catch (e) { toast('휴지통에 넣지 못했어요. 인터넷 연결을 확인하세요.'); } }
+async function toTrash(m) { if (gem(m) && !m.sc) return toast('◆ 세트리스트의 노래는 지울 수 없어요.'); try { if (V.run === m.key) { V.stop = true; E.stop(); if (V.abort) V.abort.abort(); } await mark(m, Date.now()); if (V.tabs.includes(m.key)) closeTab(m.key); await reload(); toast('휴지통에 넣었어요. 30일 안에 되돌릴 수 있어요.'); } catch (e) { toast('휴지통에 넣지 못했어요. 인터넷 연결을 확인하세요.'); } }
 async function restore(m) { try { await mark(m, 0); await reload(); queue(); } catch (e) { toast('되돌리지 못했어요. 인터넷 연결을 확인하세요.'); } }
 async function empty() { for (const m of V.songs.concat(V.far)) if (m.trash && !m.lib && Date.now() - m.trash > TRASH && (!m.cloud || V.cloud.has(m.cloud) || (!V.cloud.size && !V.cloud.miss))) await drop(m, true); }
 async function drop(m, all, quiet) {
@@ -430,7 +432,7 @@ function show(v) { if (v === 'lib' && V.view === 'play') renderLib(); V.view = v
 async function addFiles(files) {
   for (const f of files) {
     const k = E.keyOf({ name: f.name, size: f.size }), old = await E.get(k); if (old && old.trash) await patch(k, { trash: 0 }); if (old && old.state === 'fail') await E.remove(k);
-    if (!old || old.state === 'fail') { await E.addSong(f); await E.updateMeta(k, Object.assign({ m5add: 1 }, await C.tags(f))); nameNew(k, f); }
+    if (!old || old.state === 'fail') { await E.addSong(f); await E.updateMeta(k, Object.assign({ m5add: 1 }, await C.tags(f))); await fromName(await E.get(k)); nameNew(k, f); }
     const L = curList(); if (L && !L.auto && !L.keys.includes(k)) { L.keys.push(k); await keepLists(); }
   }
   await reload(); queue(); if (ME) toast('넣은 노래는 나와 수호만 볼 수 있어요.', 5000);
@@ -464,12 +466,12 @@ async function byZip(m, f) {
   if (!/\.zip$/i.test(m.name)) return false; const all = await unzip(f), low = all.map(x => x.name.toLowerCase().replace(/\.[^.]+$/, ''));
   // 노래 제목에 든 낱말(예: Bass)에 속지 않게, 모든 파일 이름에 똑같이 든 앞부분은 빼고 본다
   let p = 0; while (low.length > 1 && low.every(x => x[p] && x[p] === low[0][p])) p++; while (p && /[a-z가-힣]/.test(low[0][p - 1])) p--;
-  const S = {}; let dur = 0, used = 0;
-  for (let i = 0; i < all.length; i++) { const t = TRACK.find(x => x[1].test(low[i].slice(p))), k = t ? t[0] : 'other'; if (!k) continue; busy(m.key, '악기 읽기', i / all.length); const a = await E.decode(await all[i].blob()); dur = Math.max(dur, a.dur); used++;
-    if (!S[k]) S[k] = [a.left, a.right]; else { const L = S[k][0].length >= a.left.length ? S[k] : [a.left, a.right], x = L === S[k] ? [a.left, a.right] : S[k]; for (let c = 0; c < 2; c++) for (let j = 0; j < x[c].length; j++) L[c][j] += x[c][j]; S[k] = L; } }
-  if (used < 2) throw new Error('zip 안에 악기별 소리 파일이 두 개 이상 있어야 해요'); const n = Math.max(...Object.values(S).map(x => x[0].length));
-  E.SOURCES.forEach(k => { const x = S[k] || [new Float32Array(0), new Float32Array(0)]; S[k] = x.map(y => { if (y.length === n) return y; const z = new Float32Array(n); z.set(y); return z; }); });
-  await E.save({ key: m.key, name: m.name, size: m.size, dur, backend: 'zip' }, S); return true;
+  // 악기 하나씩 풀어 저장한다(여섯을 한꺼번에 풀면 한 곡에 500MB가 넘는다). 길이는 파일 정보에서 먼저 재고, 모자라면 빈 소리로 채운다
+  const G = {}; let used = 0, dur = 0, n = 0; for (let i = 0; i < all.length; i++) { const t = TRACK.find(x => x[1].test(low[i].slice(p))), k = t ? t[0] : 'other'; if (!k) continue; (G[k] = G[k] || []).push(all[i]); used++; }
+  if (used < 2) throw new Error('zip 안에 악기별 소리 파일이 두 개 이상 있어야 해요');
+  for (const L of Object.values(G)) for (const x of L) { x.b = await x.blob(); dur = Math.max(dur, await lenOf(x.b)); } const first = Object.values(G)[0][0]; let one = await E.decode(first.b); dur = Math.max(dur, one.dur); n = Math.ceil(dur * SR); let done = 0, bad = null; const S = {};
+  E.SOURCES.forEach(k => { S[k] = async () => { const o = [new Float32Array(n), new Float32Array(n)]; try { for (const x of G[k] || []) { busy(m.key, '악기 읽기', done / used); const a = x === first ? one : await E.decode(x.b); if (x === first) one = null; [a.left, a.right].forEach((y, c) => { const z = Math.min(n, y.length); for (let j = 0; j < z; j++) o[c][j] += y[j]; }); x.b = null; done++; } } catch (e) { bad = e; } return o; }; });
+  await E.save({ key: m.key, name: m.name, size: m.size, dur, backend: 'zip' }, S); if (bad) { await E.updateMeta(m.key, { state: 'fail' }); throw bad; } return true;
 }
 // PC 도우미의 더 좋은 모델. 도우미에 연결되지 않으면 null → 수호에게 묻는다. 기타가 없는 곡은 도우미가 받지 않으므로 false → 브라우저에서 나눈다
 function ask(title, text, choices) { return new Promise(ok => { const d = $('dlg'); let v = 'later'; fill(d, el('h2', {}, title), el('p', { cls: 'soft' }, text), choices.map(([k, t], i) => el('button', { cls: 'cta' + (i ? ' dark' : ''), style: 'width:100%;justify-content:center;margin-top:8px', on: () => { v = k; d.close(); } }, t))); d.addEventListener('close', () => ok(v), { once: true }); d.showModal(); }); }
@@ -501,13 +503,28 @@ async function makeTab(k, again) {
 const load = src => new Promise((ok, no) => { const s = el('script', { src }); s.onload = ok; s.onerror = () => no(new Error('불러오지 못했어요: ' + src)); document.head.append(s); });
 let reading = Promise.resolve();
 function analyze(k, again) { return (reading = reading.catch(() => {}).then(() => read(k, again)).catch(e => { console.error(e); toast('코드와 구간을 찾지 못했어요. ' + (e.message || '')); }).then(() => busy(k))); }
-const tuneOf = m5 => { const n = M.keyOf(m5.ch); return Object.assign({ m5 }, n ? { keyName: n, kv: 2 } : null); };
+/* 모이세스 ZIP 이름에 적힌 조와 빠르기(m.file5): 조는 적힌 것을 쓴다. 빠르기는 직접 찾은 박자에서 재되, 꼭 두 배나 절반으로 잘못 셌을 때만 적힌 것에 맞춰 박을 솎거나 채운다 */
+const keyFix = k => { const m = /^([A-G])([b#]?)(m?)$/.exec(k || ''); if (!m) return ''; const n = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] ? 11 : 0)) % 12; return E.shiftKey(m[3] ? 'Cm' : 'C', n); };
+const tuneOf = (m5, m) => { const n = (m && m.file5 && keyFix(m.file5.key)) || M.keyOf(m5.ch); return Object.assign({ m5 }, n ? { keyName: n, kv: 2 } : null); };
+function retime(d, bpm) {
+  const r = bpm ? M.bpmOf(d.beats) / bpm : 1, half = Math.abs(r - 2) < 0.1, twice = Math.abs(r - 0.5) < 0.025; if ((!half && !twice) || d.beats.length < 8) return d; const old = barsOf(d), at = d.beats, n = at.length, from = [], beats = [];
+  if (half) { const p = (old[1] || old[0]).at % 2; for (let i = p; i < n; i += 2) { from.push(i); beats.push(at[i]); } } else for (let i = 0; i < n; i++) { from.push(i); beats.push(at[i]); if (i + 1 < n) { from.push(i); beats.push((at[i] + at[i + 1]) / 2); } }
+  let downs = (d.downs || []).slice(); if (half) { downs = downs.filter(t => Math.abs(beats[near(beats, t)] - t) < 0.02); const g = downs.slice(1).map((t, i) => near(beats, t) - near(beats, downs[i])).sort((a, b) => a - b)[downs.length >> 1]; if (g === 2) downs = downs.filter((_, i) => i % 2 === 0); }
+  else downs = downs.flatMap((t, i) => { const a = near(beats, t), b = i + 1 < downs.length ? near(beats, downs[i + 1]) : a + 8; return b - a === 8 && a + 4 < beats.length ? [t, beats[a + 4]] : [t]; });
+  const out = Object.assign({}, d, { beats, downs, bpm: M.bpmOf(beats), ch: d.ch && from.map(i => d.ch[i]), fix: {}, tab: d.tab }); Object.entries(d.fix || {}).forEach(([i, c]) => { out.fix[near(beats, at[i])] = c; });
+  if (d.sec) { const nb = barsOf(out).map(b => beats[b.at]); out.sec = d.sec.map(s => Object.assign({}, s, { bar: near(nb, at[(old[s.bar] || old[old.length - 1]).at]) })).filter((s, i, a) => !i || s.bar > a[i - 1].bar); } return out;
+}
+// 이름에 조와 빠르기가 적힌 노래: 새로 넣은 것도 이미 넣은 것도 여기서 맞춘다
+async function fromName(m) {
+  if (m.lib || m.file5) return false; const t = N.mark(String(m.name || '').replace(/\.[^.]+$/, '')); if (!t || !t.title) return false; const p = { file5: { key: t.key, bpm: t.bpm, hz: t.hz } }, full = titleOf(m); if (keyFix(t.key)) Object.assign(p, { keyName: keyFix(t.key), kv: 2 }); if (N.mark(full)) Object.assign(p, { title: N.mark(full).title, title0: m.title0 || full });
+  if (m.m5 && m.m5.beats) p.m5 = retime(m.m5, t.bpm); await patch(m.key, p); return true;
+}
 /* 조와 BPM 이 빈 곡(3번에서 나눈 노래 등)과 예전 방법으로 찾은 곡을, 듣거나 나누지 않는 동안 하나씩 채운다 */
 async function tidy() {
   for (const { key } of V.songs.slice()) {
     let m = await E.get(key); if (!m || !isReady(m) || m.trash || (m.m5 && m.m5.beats ? m.m5.v === 2 : m.kv === 2)) continue;
     while (P.playing || V.run || V.busy.size) await new Promise(r => setTimeout(r, 4000)); m = await E.get(key); if (!m) continue;
-    try { if (m.m5 && m.m5.beats) await patch(key, tuneOf(Object.assign(m.m5, { v: 2, bpm: M.bpmOf(m.m5.beats) }))); else { await E.analyze(key); if (!(await E.get(key)).kv) continue; } if (P.key === key) { P.meta = await E.get(key); paintHead(); } if (V.view === 'lib') await reload(); } catch (e) { console.warn('조와 빠르기', e); }
+    try { if (m.m5 && m.m5.beats) await patch(key, tuneOf(Object.assign(m.m5, { v: 2, bpm: M.bpmOf(m.m5.beats) }), m)); else { await E.analyze(key); if (!(await E.get(key)).kv) continue; } if (P.key === key) { P.meta = await E.get(key); paintHead(); } if (V.view === 'lib') await reload(); } catch (e) { console.warn('조와 빠르기', e); }
     await new Promise(r => setTimeout(r, 800));
   }
 }
@@ -523,7 +540,7 @@ async function read(k, again) {
   m5.sec = old.secEdit ? old.sec : M.sections(heard, bars.map(b => beats[b.at]), m.peaks, m.dur); m5.secEdit = old.secEdit;
   // 박 자리가 달라졌으면 직접 고친 코드는 가장 가까운 박으로 옮긴다
   if (again && old.beats) { m5.fix = {}; Object.entries(old.fix || {}).forEach(([i, c]) => { m5.fix[near(beats, old.beats[i])] = c; }); }
-  const now = await patch(k, tuneOf(m5)); if (P.key === k) { P.meta = now; setSong5(); paintHead(); } if (V.view === 'lib') await reload(); if (again && old.tab) await makeTab(k);
+  const now = await patch(k, tuneOf(retime(m5, m.file5 && m.file5.bpm), m)); if (P.key === k) { P.meta = now; setSong5(); paintHead(); } if (V.view === 'lib') await reload(); if (again && old.tab) await makeTab(k);
 }
 const near = (a, t) => { let lo = 0, hi = a.length - 1; while (lo < hi) { const c = (lo + hi) >> 1; if (a[c] < t) lo = c + 1; else hi = c; } return lo > 0 && t - a[lo - 1] < a[lo] - t ? lo - 1 : lo; };
 function barsOf(d) { const at = [], s = new Set((d.downs || []).map(t => near(d.beats, t))); d.beats.forEach((_, i) => { if (i === 0 || s.has(i)) at.push(i); }); return at.map((i, k) => ({ at: i, n: (at[k + 1] || d.beats.length) - i })); }
@@ -531,6 +548,7 @@ function barsOf(d) { const at = [], s = new Set((d.downs || []).map(t => near(d.
 /* 고친 것 저장. 다른 기기에도 둔 곡이면 잠시 뒤 정보만 올린다 */
 const later = new Map();
 async function patch(k, p) { const had = await E.get(k), own = !(had && had.lib), m = await E.updateMeta(k, Object.assign(own ? { m5at: Date.now() } : {}, p)); if (own && m && m.cloud && V.cloud.has(m.cloud)) { clearTimeout(later.get(k)); later.set(k, setTimeout(async () => { try { await C.putMeta(m.cloud, await E.get(k)); } catch (e) { console.warn('정보 올리기', e); } }, 2500)); } return m; }
+const MB = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'GB' : Math.max(1, Math.round(n / 1e6)) + 'MB';
 const GB = n => (n / 1e9).toFixed(1) + 'GB';
 // 남은 무료 공간. 창을 열 때 재어 글자만 채운다
 function spaceText(n) { const e = el('span', {}, '확인하는 중'); C.space(n).then(s => { e.textContent = GB(s.used) + ' 사용 · ' + (s.left ? GB(s.left) + ' 남음 (약 ' + s.songs + '곡)' : '가득 참'); }).catch(() => { e.textContent = '지금은 알 수 없어요'; }); return e; }
@@ -582,6 +600,8 @@ async function upload(k, quiet) {
 async function pull(m) { if (V.busy.has(m.key)) return; try { busy(m.key, '받기', 0); await C.pull(m.cloud, f => busy(m.key, '받기', f)); if (m.lib) await E.updateMeta(m.key, { by: m.by, ours: m.ours, artist: m.artist, ids: m.ids }); busy(m.key); await reload(); open(m.key); } catch (e) { console.warn(e); busy(m.key); renderLib(); toast('노래를 받지 못했어요. ' + (e.message || '')); } }
 async function farList() {
   try { const L = await C.list(), seen = LS.get('far', {}), out = [], fresh = new Map(), by = new Map(((C.guests() || {}).members || []).map(u => ['u-' + u.uid, u.id])); if (ME) Object.assign(seen, await C.index().catch(() => ({})));
+    // 1번에서 나눠 보관함에 있는 노래가 공유악보의 노래와 똑같은 파일이면 「◆ 더노리 밴드」의 것으로 본다(m.sc)
+    if (!ME && L.ok.has('sc')) { let hit = false; for (const m of V.songs) { if (m.lib) continue; let i = m.sc || ''; try { i = m.sc && L.has(m.sc) ? m.sc : await C.twin(m); } catch (e) { continue; } if (i !== (m.sc || '')) { m.sc = i; await E.updateMeta(m.key, { sc: i }); hit = true; } } if (hit) await reload(); }
     // 정보는 여섯 개씩 함께 받는다
     { const todo = [...L].filter(([i, v]) => v.at && v.parts.length && !(seen[i] && seen[i].at === v.at)).map(x => x[0]); await Promise.all(Array.from({ length: 6 }, async () => { for (let i; (i = todo.shift());) try { fresh.set(i, await C.getMeta(i)); } catch (e) { console.warn('노래 정보', i, e); } })); } V.cloud = L; LS.set('at', Object.fromEntries(C.where)); const mine = new Map(V.songs.filter(m => m.cloud).map(m => [m.cloud, m]));
     for (const [i, v] of L) { if (!v.at || !v.parts.length) continue; let q = seen[i]; if (!q || q.at !== v.at) { const m = fresh.get(i); if (!m) { L.miss++; continue; } q = { at: v.at, m: { key: m.key, name: m.name, title: m.title, title0: m.title0, artist: m.artist, named: m.named, genre: m.genre, cover: m.cover, dur: m.dur, keyName: m.keyName, bpm: bpmOf(m), added: m.added, trash: m.trash || 0 } }; seen[i] = q;
@@ -589,7 +609,7 @@ async function farList() {
       put(i, q); }
     Object.keys(seen).forEach(i => { if (L.has(i)) return; if (!L.miss) delete seen[i]; else put(i, seen[i]); }); LS.set('far', seen); V.far = out; await reload(); await sweep(L).then(reload); C.publish(seen).catch(e => console.warn('차례표', e)); await empty();
     // 공유악보의 노래를 1번에서 이미 받아 나눠 두었으면(같은 이름) 두 번 보이지 않게 한다
-    function put(i, q) { const lib = C.lib(i), k = C.named(i, q.m.key); if (lib && q.m.trash) return; if (lib === 'sc' && !ME && V.songs.some(s => !s.lib && s.name === q.m.name)) return; if (!V.songs.some(s => s.key === k)) out.push(farOf(i, q, by)); }
+    function put(i, q) { const lib = C.lib(i), k = C.named(i, q.m.key); if (lib && q.m.trash) return; if (lib === 'sc' && !ME && V.songs.some(s => !s.lib && !s.trash && (s.sc === i || s.name === q.m.name))) return; if (!V.songs.some(s => s.key === k)) out.push(farOf(i, q, by)); }
   } catch (e) { if (e.out) { C.leave(); return location.reload(); } console.warn('다른 기기 목록', e); const seen = LS.get('far', {}); V.far = Object.entries(seen).filter(([i, q]) => !(C.lib(i) && q.m.trash) && !V.songs.some(s => s.key === C.named(i, q.m.key))).map(([i, q]) => farOf(i, q)); await reload(); }
 }
 function farOf(i, q, by) { const lib = C.lib(i), m = Object.assign({ far: true, cloud: i }, q.m, { key: C.named(i, q.m.key) }); if (lib) m.lib = lib; if (lib === 'sc') { const s = C.shared.get(i); m.ours = s ? s.ours : q.m.ours !== false; if (s) m.ids = s.ids; } if (by && by.get(lib)) { m.by = by.get(lib); } return m; }
@@ -668,16 +688,16 @@ function paintTrack(t) { const n = t.dataset.n, r = t.querySelector('input'); r.
 const SND = [['click', '딱'], ['wood', '나무'], ['beep', '삐'], ['bell', '카우벨']];
 const has = n => n === 'metro' ? O.mTrk : (P.meta.peaks && P.meta.peaks[n]);
 function buildTracks() { fill($('tracks'), ALL.filter(has).map(track)); fill($('waves'), ALL.filter(has).map(n => { const w = el('div', { cls: 'wv' + (n === 'metro' ? ' met' : '') }, el('canvas')); w.dataset.n = n; w.addEventListener('click', e => { const r = $('wide').getBoundingClientRect(); seek((e.clientX - r.left) / r.width * P.dur); }); return w; })); mixed(); }
-// 파동 자료: 저장된 것(1,200칸)은 굵게 뭉쳐 보여서, 곡을 열 때 소리에서 24,000칸을 새로 뽑는다. 저장하지 않으니 이미 넣은 곡도 그대로 된다
-const FINE = 24000; function fine(a) { const n = a.length >> 1, lo = new Int16Array(FINE), hi = new Int16Array(FINE), st = Math.max(1, Math.floor(n / FINE / 220)) * 2; let top = 0; for (let k = 0; k < FINE; k++) { let p = 0, q = 0; for (let i = Math.floor(k * n / FINE) * 2, z = Math.floor((k + 1) * n / FINE) * 2; i < z; i += st) { const v = (a[i] + a[i + 1]) / 2; if (v < p) p = v; else if (v > q) q = v; } lo[k] = p; hi[k] = q; top = Math.max(top, q, -p); } return { lo, hi, top }; }
+// 파동 자료: 저장된 것(1,200칸)은 굵게 뭉쳐 보여서, 곡을 열 때 소리에서 240,000칸(약 1천분의 1초씩)을 새로 뽑는다. 저장하지 않으니 이미 넣은 곡도 그대로 된다
+const FINE = 240000; function fine(a) { const n = a.length >> 1, lo = new Int16Array(FINE), hi = new Int16Array(FINE), st = Math.max(1, Math.floor(n / FINE / 220)) * 2; let top = 0; for (let k = 0; k < FINE; k++) { let p = 0, q = 0; for (let i = Math.floor(k * n / FINE) * 2, z = Math.floor((k + 1) * n / FINE) * 2; i < z; i += st) { const v = (a[i] + a[i + 1]) / 2; if (v < p) p = v; else if (v > q) q = v; } lo[k] = p; hi[k] = q; top = Math.max(top, q, -p); } return { lo, hi, top }; }
 function drawTime() {
   if (!P.meta || $('play').hidden || phone.matches) return; const w = Math.max(200, Math.floor($('time').clientWidth * O.zoom)), dpr = Math.min(2, devicePixelRatio || 1); $('wide').style.width = w + 'px';
   const size = (c, h) => { c.width = Math.round(w * dpr); c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.scale(dpr, dpr); return g; }, pk = P.meta.peaks || {}, top = Math.max(8, ...TR.map(n => Math.max(0, ...(pk[n] || [0]))));
   $('waves').querySelectorAll('.wv').forEach(e => { const n = e.dataset.n, g = size(e.firstChild, 79);
     if (n === 'metro') { g.fillStyle = '#4a5057'; if (P.d) P.d.beats.forEach(t => g.fillRect(t / P.dur * w, 24, 1, 32)); return; }
-    const F5 = P.fine && P.fine.key === P.key ? P.fine : null; if (F5 && F5[n]) {   // 화면 점 하나 너비의 선을 한 점씩 띄어 긋는다
-      const { lo, hi } = F5[n], W = e.firstChild.width, H = 79 * dpr, mid = Math.floor(H / 2), z = H * 0.46 / F5.top; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = getComputedStyle(e).color; g.globalAlpha = 0.35; g.fillRect(0, mid, W, 1); g.globalAlpha = 1;
-      for (let x = 0; x < W; x += 2) { let p = 0, q = 0; for (let i = Math.floor(x / W * FINE), y = Math.min(FINE, Math.max(i + 1, Math.floor((x + 2) / W * FINE))); i < y; i++) { if (lo[i] < p) p = lo[i]; if (hi[i] > q) q = hi[i]; } const u = Math.round(q * z), d = Math.round(-p * z); if (u + d) g.fillRect(x, mid - u, 1, u + d + 1); } return; }
+    const F5 = P.fine && P.fine.key === P.key ? P.fine : null; if (F5 && F5[n]) {   // 화면 점마다 그 사이의 가장 큰 소리는 옅게, 한순간의 실제 소리는 밝게 겹쳐 그어 가늘고 들쭉날쭉하게 보인다(위아래가 다르다)
+      const { lo, hi } = F5[n], W = e.firstChild.width, mid = e.firstChild.height / 2, z = mid * 0.94 / F5.top; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = getComputedStyle(e).color; g.globalAlpha = 0.35; g.fillRect(0, Math.floor(mid), W, 1);
+      for (let x = 0; x < W; x++) { const a = Math.floor(x / W * FINE), b = Math.min(FINE, Math.max(a + 1, Math.floor((x + 1) / W * FINE))); let p = 0, q = 0; for (let i = a; i < b; i++) { if (lo[i] < p) p = lo[i]; if (hi[i] > q) q = hi[i]; } g.globalAlpha = 0.3; g.fillRect(x, mid - q * z, 1, (q - p) * z); g.globalAlpha = 0.85; g.fillRect(x, mid - hi[a] * z, 1, (hi[a] - lo[a]) * z); } g.globalAlpha = 1; return; }
     const a = pk[n]; g.fillStyle = getComputedStyle(e).color; for (let x = 0; x < w; x++) { let m = 0; for (let i = Math.floor(x / w * a.length); i <= Math.min(a.length - 1, Math.floor((x + 1) / w * a.length)); i++) m = Math.max(m, a[i]); const h = m / top * 66; g.fillRect(x, 39.5 - h / 2, 1, Math.max(0.5, h)); } });
   const g = size($('rulerC'), 30); g.fillStyle = '#6b727a'; g.font = '600 11px system-ui'; const every = [1, 2, 4, 8, 16, 32].find(s => w / Math.max(1, P.bars.length) * s > 34) || 64; P.bars.forEach((b, i) => { if (i % every && (every < 2 || i % (every / 2))) return; const x = P.d.beats[b.at] / P.dur * w; g.fillRect(x, 17, 1, 11); if (i % every === 0) g.fillText(i + 1, x + 1, 12); }); drawSecs(); paint(); }
 const JUMP = [['bar', '한 마디'], ['sec', '한 구간'], ['5', '5초'], ['10', '10초']];
@@ -928,17 +948,20 @@ click('pMet', metroSheet); click('pKey', keySheet); click('pSec', () => { const 
 /* ---------- 뒤로 가기 ----------
    브라우저와 휴대폰의 뒤로·앞으로가 첫 목록, 세트리스트, 곡, 가사·코드·악보를 따라 움직인다(수호 2026-12-27). 창이 열려 있으면 그 창부터 닫는다 */
 let moving = true, spot = 0; const D5 = $('dlg'), snap = () => JSON.stringify([V.view === 'play' ? P.key : '', V.view === 'play' && P.key ? V.pane : '', V.list, phone.matches ? tab5 : '']);
-function trail(over) { if (moving) return; const c = history.state || { n: 0 }, s = snap(); if (over ? c.over : c.s === s) return; if (c.over) history.replaceState({ n: c.n, s }, ''); else history.pushState({ n: spot = c.n + 1, s, over: over ? 1 : 0 }, ''); }
+// 앱으로 설치한 창에는 브라우저의 뒤로 단추가 없어서 「홈」 옆에 둔다. 돌아갈 곳이 없으면 흐리다
+function canBack() { const c = history.state || {}; return (c.n || 0) - (c.over ? 1 : 0) > 0; } const backOn = () => { const b = $('btnBack'); if (b) b.disabled = !canBack(); };
+function trail(over) { mark5(over); backOn(); }
+function mark5(over) { if (moving) return; const c = history.state || { n: 0 }, s = snap(); if (over ? c.over : c.s === s) return; if (c.over) history.replaceState({ n: c.n, s }, ''); else history.pushState({ n: spot = c.n + 1, s, over: over ? 1 : 0 }, ''); }
 { const open5 = D5.showModal.bind(D5); D5.showModal = () => { open5(); trail(true); }; }
 addEventListener('popstate', async e => {
-  const st = e.state; if (!st || !st.s) return; const on = st.n > spot; spot = st.n; if (D5.open || !$('pop').hidden) { if (D5.open) D5.close(); closePop(); return; } if (!$('gate').hidden) return;
+  const st = e.state; if (!st || !st.s) return; const on = st.n > spot; spot = st.n; backOn(); if (D5.open || !$('pop').hidden) { if (D5.open) D5.close(); closePop(); return; } if (!$('gate').hidden) return;
   if (st.s === snap()) { if (!on) history.back(); return; }   // 이미 닫은 창의 자리는 건너뛴다
   const [key, pane, list, tab] = JSON.parse(st.s); moving = true; try {
     V.list = list; if (list && list !== 'trash' && !curList()) V.list = ''; if (tab) tab5 = tab; if (key) { if (P.key !== key) open(key).catch(x => console.warn(x)); await E.get(key); await new Promise(ok => setTimeout(ok)); if (P.key === key) { if (V.view !== 'play') show('play'); if (V.pane !== pane) setPane(pane); } else show('lib'); } else { show('lib'); renderSide(); renderLib(); }
-  } finally { moving = false; } });
+  } finally { moving = false; backOn(); } });
 
 /* ---------- 시작 ---------- */
-async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); nick = LS.get('names', {}); mixed(); paintCount(); await reload(); spot = (history.state && history.state.n) || 0; history.replaceState({ n: spot, s: snap() }, ''); moving = false; farList().then(() => { syncLists(); syncNames(); return tidy(); }); queue(); }
+async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); nick = LS.get('names', {}); mixed(); paintCount(); await reload(); { let hit = 0; for (const m of V.songs) try { if (await fromName(m)) hit++; } catch (e) { console.warn('이름의 조와 빠르기', e); } if (hit) await reload(); } spot = (history.state && history.state.n) || 0; history.replaceState({ n: spot, s: snap() }, ''); moving = false; backOn(); farList().then(() => { syncLists(); syncNames(); return tidy(); }); queue(); }
 /* 들어오기: 수호는 관리자 암호, 멤버는 자기 아이디와 비밀번호. 멤버로 들어온 기기는 다음부터 바로 열린다 */
 let making = 0; function face(owner) { $('gate').dataset.who = owner ? 'owner' : 'guest'; $('gIn').hidden = !owner; $('gUs').hidden = owner; $('gWho').hidden = false; $('gWho').textContent = owner ? '멤버로 들어가기' : '수호로 들어가기'; }
 /* 처음 온 사람: 입장 번호가 맞은 뒤에만 아이디를 만든다(수호 2026-12-27: 「입장 번호를 먼저 물어봐야지」). making 0 로그인, 1 입장 번호, 2 아이디 만들기 */

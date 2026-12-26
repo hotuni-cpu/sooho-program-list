@@ -1,4 +1,4 @@
-// 싱크는 곡에 하나: 어느 악기에서 맞춰도 모든 악기가 같은 시각을 쓴다 (2026-12-24 20:01 수호). 구독 AI는 가짜 답.
+// 전체 싱크 회귀 시험. 악기별 잠금과 보정은 part-lock.cjs에서 검사한다.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab'));
 (async()=>{const b=await chromium.launch({args:['--no-sandbox']});
@@ -40,7 +40,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    Object.assign(AUX,{bytes:new Uint8Array(Core.synthToWav(x,x,1,sr)),name:'test.wav',type:'audio/wav',stem:null});S.sound='audio';
    const choose=i=>{localStorage.setItem('gpv.myInst',i<0?'모든 파트':i?'드럼':'베이스');S.trackIndex=Math.max(0,i);T.drumSyncPanel();};
    const near=(o,tol=.03)=>AUX.sync.pts.every((v,j)=>Math.abs(v-o-j*2)<=tol);
-   for(const [i,name] of [[0,'베이스'],[1,'드럼'],[-1,'모든 파트']])for(const off of [1.05,1.45]){
+   for(const [i,name] of [[-1,'모든 파트']])for(const off of [1.05,1.45]){
      choose(i);set(make(off));await T.syncGo();
      check(!AUX.sync.drumParts&&near(1.23),name+' '+off+' → 모두 1.23');
    }
@@ -68,11 +68,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const plain=make(1.23,{ok:5,drumParts:{1:{name:'드럼',pts:at(2)}}});T.cleanCommonSync(plain);check(plain.pts[0]===1.23&&T.syncIsOk(plain),'완료한 공통 싱크 유지');
    // 되돌리기 두 가지
    set(make(1.6));await T.syncUndo();check(near(1.23)&&T.scopeCompleted(),'직전 완료 싱크로');
+   choose(-1);
    // 첫 박 단추: 마디 안에서만. 음원의 진짜 첫 박은 1.23+2j
    const beats=Array.from({length:n*4+4},(_,k)=>1.23+k*.5),D={v:2,beats,downs:beats.filter((_,k)=>k%4===0)},exact=()=>Math.max(...AUX.sync.pts.map((v,j)=>Math.abs(v-1.23-j*2)));
    const bent=(o,f)=>{const y=make(o);y.pts=y.pts.map((v,j)=>+(v+(f?f(j):0)).toFixed(3));y.off=y.pts[0];return y;};
    for(const [db,name] of [[D,'첫 박 찾음'],[null,'첫 박 모델 없음']]){T.setBeats(db);
-     for(const [i,who] of [[0,'베이스'],[1,'드럼']])for(const [f,what] of [[null,'0.04초 늦음'],[j=>j>=5&&j<9?.5:-.02,'네 마디만 한 박 밀림'],[j=>((j*7)%5-2)*.03,'마디마다 들쭉날쭉']]){
+     for(const [i,who] of [[-1,'모든 파트']])for(const [f,what] of [[null,'0.04초 늦음'],[j=>j>=5&&j<9?.5:-.02,'네 마디만 한 박 밀림'],[j=>((j*7)%5-2)*.03,'마디마다 들쭉날쭉']]){
        choose(i);set(bent(f?1.23:1.27,f));await T.firstBeatGo(false);
        check(exact()<=(db?.012:.03),name+' · '+who+' · '+what+' → 가장 큰 차이 '+(exact()*1000).toFixed(0)+'ms');
      }
@@ -81,7 +82,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    T.setBeats(D);const opt=k=>document.querySelector('[data-a="beat-'+k+'"]');auxPanel(true);
    check(['kick','fine'].every(k=>opt(k).getAttribute('aria-pressed')==='true'),'옵션 둘 다 켜져 있음');
    const words=[];for(const press of [[],['kick'],['fine'],['kick']]){for(const k of press)opt(k).click();
-     choose(0);set(bent(1.27));await T.firstBeatGo(false);check(exact()<=.03,'옵션 '+['kick','fine'].map(k=>opt(k).getAttribute('aria-pressed')).join('/')+' '+(exact()*1000).toFixed(0)+'ms');words.push(document.querySelector('#astraSyncStatus').textContent);}
+     choose(-1);set(bent(1.27));await T.firstBeatGo(false);check(exact()<=.03,'옵션 '+['kick','fine'].map(k=>opt(k).getAttribute('aria-pressed')).join('/')+' '+(exact()*1000).toFixed(0)+'ms');words.push(document.querySelector('#astraSyncStatus').textContent);}
    console.log(words.join('\n'));check(/(스네어|킥) [\d.]+초/.test(words[0])&&/베이스 [\d.]+초/.test(words[1])&&words.every(w=>/칼박/.test(w)),'옵션대로 잼');
    check(JSON.parse(localStorage.getItem('gpv.firstBeat.v1')).fine===false,'옵션 기억');opt('fine').click();
    // 마디 순서는 절대 안 바뀐다: 한 마디 통째로 밀린 싱크는 이 단추가 건드리지 않는다
@@ -89,7 +90,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    // AI: 가짜 구독 AI가 받아들임 / 거절 / 끊김 / 중지
    const calls=[];const fake=accept=>{window.SoohoAstra={...SoohoAstra,good:()=>true,name:()=>'아스트라 6.3',fetch:async(p,o)=>{const b=JSON.parse(o.body);calls.push([p,b]);
      return new Response(JSON.stringify(p==='status'?{ok:true,model:'m',sync:true,session:'s'}:{ok:true,model:'m',accept:accept?b.rows.map((_,k)=>k+1):[],cause:'mixed'}));}};};
-   choose(0);for(const ok of [true,false]){fake(ok);calls.length=0;set(bent(1.23,j=>j>=5&&j<9?.5:.03));await T.syncLongGo();
+   choose(-1);for(const ok of [true,false]){fake(ok);calls.length=0;set(bent(1.23,j=>j>=5&&j<9?.5:.03));await T.syncLongGo();
      check(exact()<=.012&&calls[0][0]==='status'&&calls.length>=2&&calls.length<=5,'AI '+(ok?'받아들임':'거절해도 나빠지지 않게')+' '+(exact()*1000).toFixed(0)+'ms');
      for(const [p,b] of calls.slice(1))check(b.rows.every(r=>r.length===7&&r.every(Number.isInteger)&&r[0]<=r[1]&&Math.abs(r[2])<=1000&&r[2]&&r[3]>=0&&r[3]<r[4]&&r[4]<=1000&&r[5]>=2&&r[6]>=1),'도우미가 받는 모양');}
    window.SoohoAstra.fetch=async()=>{throw Error('off')};set(bent(1.27));await T.syncLongGo();
@@ -107,7 +108,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  for(const a of ['syncgo','algolist','front-prev'])assert.match(box[a],/sync-box whole/);
  for(const a of ['firstbeat','synclong','beat-kick','beat-fine'])assert.match(box[a],/sync-box first/);
  assert.match(box.syncgo,/전체 싱크/);for(const a of ['firstbeat','synclong'])assert.match(box[a],/첫 박/);
- await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel.png'});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:'/tmp/panel-phone.png'});
+ await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:path.join(require('node:os').tmpdir(),'sooho-panel.png')});await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.querySelector('#drumSyncScope').scrollIntoView());await page.screenshot({path:path.join(require('node:os').tmpdir(),'sooho-panel-phone.png')});
  console.log('PASS one sync');
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

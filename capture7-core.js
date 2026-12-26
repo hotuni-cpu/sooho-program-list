@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.5';
+  var VERSION = '7.14.6';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -259,6 +259,15 @@
     var staves = [], cur = [lines[0]];
     for (i = 1; i < lines.length; i++) { if (lines[i] - lines[i - 1] <= g0 * 2.2) cur.push(lines[i]); else { staves.push(cur); cur = [lines[i]]; } }
     staves.push(cur);
+    // A long beam below five evenly spaced staff lines can look like a sixth line.
+    // Only discard it from the detector when a separate TAB follows. Keep all pixels.
+    for (let k=0;k+1<staves.length;k++){
+      const a=staves[k], b=staves[k+1];
+      if(a.length!==6 || b.length!==6)continue;
+      const step=(a[4]-a[0])/4;
+      if(step>=3 && a[5]-a[4]>step*1.65 &&
+         a.slice(1,4).every((y,j)=>Math.abs(y-a[0]-(j+1)*step)<=Math.max(1.5,step*.15)))a.pop();
+    }
     return { g: g0, staves: staves.filter(function (s) { return s.length >= 3; }).map(function (s) { return { top: s[0], bot: s[s.length - 1], n: s.length, lines: s }; }) };
   }
   /* 악보의 세로 테두리나 템포 기호가 영상 띠에 닿아도 행 잉크가 끊기지 않는다.
@@ -1117,11 +1126,35 @@
     return {first:numbers[0],numbers,count:bars.length,marks,samples};
   }
 
+  // Only replace a covered frame when the same notation is still visible outside
+  // a dense title block. Identical clean repeats and changes of staff stay separate.
+  function clearedTitle(old,clean){
+    if(!old || old.w!==clean.w || old.h!==clean.h || old.lines!==11 || clean.lines!==11 ||
+       old.guitar!==clean.guitar || clean.t-old.t>10)return false;
+    const {w,h}=old, a=old.data,b=clean.data;
+    const tab=scoreTabGrid(clean);
+    if(!tab)return false;
+    let removed=0,added=0,same=0,changed=0,tabChanges=0;
+    for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+      const p=(y*w+x)*4,v=lum(a,p),u=lum(b,p);
+      if(u-v>40)removed++;
+      if(v-u>40)added++;
+      if(x>w*.65){
+        if(u<165 && v<165)same++;
+        if(Math.abs(u-v)>48)changed++;
+      }
+      if(y>=tab.top+(tab.bot-tab.top)*.85 && Math.abs(u-v)>60)tabChanges++;
+    }
+    const area=w*h/4;
+    return removed>area*.022 && added<removed*.27 && same>area*.006 &&
+      changed<area*.003 && tabChanges<area*.003;
+  }
+
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
     var sections={active:opt.guitarState?.active || 0,other:0};
-    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0, aligned = 0, cursors = 0;
+    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, refreshed = 0, occluded = 0, changes = 0, pans = 0, aligned = 0, cursors = 0;
     /* 같은 화면으로 묶인 장들도 영상에 따라 한두 화소씩 옆으로 밀려 있다(천천히 흐르거나 넘어가다 멈추는 영상).
        그대로 합치면 음표 기둥 같은 가는 세로줄이 지워지고 음표가 겹쳐 보이므로, 장마다 기준 장과의 어긋남(±MAXS 화소)을 재서 맞춘 뒤 합친다. */
     var MAXS = 10, AFB = 16;
@@ -1161,6 +1194,13 @@
         for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && (multi || systems[i].multi) && sameMeasures(systems[i], s)) {
           dups++;
           if (s.n > systems[i].n && inkAmount(s) >= inkAmount(systems[i]) * 0.97) { s.t = systems[i].t; s.multi = true; systems[i] = s; }
+          return;
+        }
+        const prior=systems.at(-1);
+        if(!multi && prior?.scene===scenes-1 && !prior.multi && clearedTitle(prior,s)){
+          s.t=prior.t;s.n+=prior.n;s.multi=false;
+          systems[systems.length-1]=s;refreshed++;dups++;
+          if(systems.length===1 && opt.onPreview)opt.onPreview(s);
           return;
         }
         s.multi = multi; systems.push(s);
@@ -1212,7 +1252,7 @@
     /* 맨 처음 장면에서만 보표를 못 찾았고(제목 그림이 덮어 줄이 안 보임) 나머지는 거의 다 보표가 있으면, 그 첫 장면은 가려진 화면이라 뺀다 */
     if (systems.length >= 3 && !systems[0].lines && systems[0].n < 12 && systems.slice(1).filter(function (x) { return x.lines; }).length >= (systems.length - 1) * 0.8) { systems.shift(); occluded++; }
     if(opt.guitarState)opt.guitarState.active=sections.active;
-    return { systems: systems, info: { scenes: scenes, otherParts: sections.other, skipped: dropped, same: dups, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
+    return { systems: systems, info: { scenes: scenes, otherParts: sections.other, skipped: dropped, same: dups, refreshed, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
   }
 
   /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
@@ -1902,7 +1942,7 @@
     var selected = res.systems.filter(function(s){ return s.guitar; });
     if (selected.length || opt.guitar === 2) {
       res.info.guitar = opt.guitar;
-      res.info.missing = (sv.mode === 'page' ? res.info.scenes-(res.info.otherParts||0) : res.info.stripCount) -
+      res.info.missing = (sv.mode === 'page' ? res.info.scenes-(res.info.otherParts||0)-(res.info.refreshed||0) : res.info.stripCount) -
         (res.strips ? res.strips.filter(function(s){ return s.guitar; }).length : selected.length);
       res.systems = selected;
       if (res.strips) res.strips = res.strips.filter(function(s){ return s.guitar; });

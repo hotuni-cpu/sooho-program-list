@@ -1549,6 +1549,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
         <span class="rc-text">악보 새로 변환</span>
       </button>
+      <style>#btnLyrics[aria-busy=true]::after,#openScore4[aria-busy=true]::after{content:'●';color:#1e853e;margin-left:5px;font-size:12px}</style>
       <button class="btn" id="openScore4" type="button">4번 · AI 영상 악보</button>
       <button class="btn" id="coverLibrary" type="button">AI 악보 받기</button>
       <button class="btn score-only" id="btnOrig" type="button" hidden title="이 기타프로 악보를 만들 때 쓴 원본 PDF·사진을 열어요. 「◀ 뒤로」로 다시 기타프로 악보로 돌아와요">📄 원본 PDF·사진 보기</button>
@@ -27257,6 +27258,24 @@ const GPV_BOOST = (() => {
   /* 🎧 보컬음원으로 받아적기 (2026-12-02 수호: 「가사가 없어도 소리나는 대로 가사를 만들어 주는 것과 악보에 나와 있는 문자를 이용하는 방법 둘다 가능해야해」)
    * 보컬 줄기(악기별로 나누기 한 곡)가 있으면 그것을, 없으면 연결한 소리 전체를 Whisper large-v3-turbo 로 받아 적어 LRC 로 글 칸에 넣는다. 붙이기는 「맞추기」로. */
   const STT = { busy: false };
+  // A menu is only a view. Keep the task and its completion independent of visibility.
+  const lyricTasks=new Set();
+  async function lyricTask(label,run){
+    if(lyricTasks.size||S.autoLyricActive?.()){
+      toast('가사 작업이 이미 진행 중입니다. 창을 닫아도 계속됩니다.',4000);
+      return;
+    }
+    if(applying4||lyricsWriting4||S.readingScore){
+      const name=S.fileName;
+      while(applying4||lyricsWriting4||S.readingScore)await new Promise(done=>setTimeout(done,350));
+      if(name!==S.fileName||lyricTasks.size||S.autoLyricActive?.())return;
+    }
+    lyricTasks.add(label);
+    const b=$('btnLyrics'),old=b.title;
+    b.setAttribute('aria-busy','true');b.title=label+' · 창을 닫아도 계속 진행됩니다.';
+    try{return await run();}
+    finally{lyricTasks.delete(label);b.removeAttribute('aria-busy');b.title=old;}
+  }
   function loadJs(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('불러오지 못했어요: ' + src)); document.head.appendChild(s); }); }
   /* 🎯 글자마다 시각 재기 — 강제 정렬(align.js, MMS forced aligner) (2026-12-09 수호: 가사 싱크 개선 6번 「6번 하자」)
      가사 글을 이미 알 때 그 글자들을 보컬 소리에 줄 세워 글자마다 부르는 시각을 잰다. 받아 적기(Whisper)의 낱말 시각보다 정확하고, 고친 가사에도 맞는다.
@@ -27636,6 +27655,7 @@ const GPV_BOOST = (() => {
       p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크 시간만 다시 맞추기</button><button type="button" class="lydone" aria-pressed="false" title="가사 싱크가 다 맞으면 눌러 주세요. 가사 완성 — 이제부터 이 곡의 가사를 프로그램이 바꾸지 않아요(받아 적기·맞추기·다시 맞추기·자동완성 모두)">✅ 가사 싱크 완료</button><button type="button" class="lycheck" title="곡명과 가수로 인터넷 가사를 찾아 현재 글과 비교합니다. 음원과 받아쓴 글은 LRCLIB에 보내지 않습니다.">🔍 인터넷 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
+      p.querySelector('.x').title='닫아도 진행 중인 가사 작업은 계속됩니다.';
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
       /* 2026-12-06 수호: 「여기서 메뉴 밖을 클릭하면 닫기가 돼야 해」 → 창 밖을 누르면 닫는다(글 칸의 가사와 받아적기는 그대로 — 다시 열면 이어서). 이 창을 여는 단추는 빼고 */
       document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('#lyFind') || t.closest('#soohoChat') || t.closest('#viewAsk') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]') || t.closest('#btnLyrics'))) return; p.hidden = true; swallowTap(e); }, true);   /* #btnLyrics: 그 단추는 켜고 끄기를 스스로 함 */   /* #soohoChat: 말풍선(닫기 포함)을 누른 것은 가사 창 「밖」이 아니다 (12-12 23:42 수호: 「말풍선 닫기를 누르면 가사메뉴창이 닫히는 문제」) */
@@ -27644,7 +27664,7 @@ const GPV_BOOST = (() => {
         grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px'; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } e.preventDefault(); });
         grip.addEventListener('pointermove', e => { if (!dr || e.pointerId !== dr.id) return; const w = p.offsetWidth, h = p.offsetHeight; p.style.left = clamp(e.clientX - dr.dx, 4 - w * 0.6, innerWidth - w * 0.4) + 'px'; p.style.top = clamp(e.clientY - dr.dy, 0, Math.max(0, innerHeight - 60)) + 'px'; });
         ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; })); } }
-      p.querySelector('.stt').addEventListener('click', () => lySttRun(p));
+      p.querySelector('.stt').addEventListener('click', () => STT.busy?lySttRun(p):lyricTask('보컬 받아쓰기',()=>lySttRun(p)));
       /* ↩ 전 가사 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어」「끝났는데 아무 일도 일어나지 않아」): 글 칸이 바뀌기 전 가사들(이 기기 기록)과
          「🛠 오류 수정 완료」 때 남긴 가사(클라우드 sttFix/) 가운데 골라 되돌린다. 지금 글도 기록에 남기므로 언제든 다시 돌아올 수 있다 */
       p.querySelector('.prevback').addEventListener('click', async () => { const ta = p.querySelector('#lySyncText'), cands = [], nz = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -27683,7 +27703,7 @@ const GPV_BOOST = (() => {
           studyConfirm('timing',p.__studyBase??(priorText||null),t,null,'lyric-time');p.__studyBase=t;lySyncDocPut(t, 'done'); }
         lyDoneSet(true);
         try { b.animate([{ filter: 'brightness(1.9)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' }); } catch (e) { /* 무시 */ } });   /* 다시 눌러도 풀리지 않음 (12-15 00:14 수호: 「다시 누르면 풀려요 ← 이건 누가 하라 그랬어」 — 가사 완성, 프로그램이 바꾸지 않음) */
-      p.querySelector('.resync').addEventListener('click', () => { lyResync().catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
+      p.querySelector('.resync').addEventListener('click', () => { lyricTask('가사 싱크',lyResync).catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
       /* 🔍 틀린 가사 검사 (2026-12-12 23:04 수호: 「여기에 틀린 가사 없는지 검사하는 버튼 만들어 주고 클로드에게 검토하게 해」) — 글 칸의 가사를 Claude 가 보고 잘못 들은 낱말만 고침(줄·낱말 수·시각 그대로) */
       p.__lyCheck = async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;
         if (!ta.value.trim()) { toast('검사할 가사가 없어요.', 2500); return; }
@@ -27705,14 +27725,14 @@ const GPV_BOOST = (() => {
           toast(msg, 15000);
         } catch (e) { console.warn('틀린 가사 검사', e); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
         finally { busy(''); b.disabled = false; } };
-      p.querySelector('.lycheck').addEventListener('click', () => { p.__lyCheck(); });
+      p.querySelector('.lycheck').addEventListener('click', () => { void lyricTask('가사 대조',p.__lyCheck); });
       /* 「✏️ 악보에서 고치기」 단추는 뺌 (12-12 23:45 수호: 「없애면 안돼?」) — 악보에서 가사 고치기는 위 「수정」 단추로 */
       p.querySelector('.raw').addEventListener('click', () => { const bx = p.querySelector('#lyChips'); p.dataset.raw = bx && !bx.hidden ? '1' : '0'; lyChips(p); });
       p.querySelector('#lySyncText').addEventListener('input', () => { const rb = p.querySelector('.raw'), t2 = p.querySelector('#lySyncText'); if (rb && t2) { rb.hidden = !t2.value.trim(); if (!rb.hidden) rb.textContent = '칸으로 보기'; } });
       try { const lg = localStorage.getItem('gpv.sttLang'); if (lg) p.querySelector('#lySttLang').value = lg; } catch (e) { /* 무시 */ }
       p.querySelector('#lySttLang').addEventListener('change', () => { p.dataset.langPicked = '1'; });
       p.querySelector('#lySttLang').addEventListener('change', e => { try { localStorage.setItem('gpv.sttLang', e.target.value); } catch (x) { /* 무시 */ } });
-      p.querySelector('.go').addEventListener('click', () => { if (lyDoneStop()) return; const t = p.querySelector('#lySyncText').value; p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; toast('보컬 소리를 살펴보는 중…', 1500); lySyncApply(t).catch(e => { console.warn(e); toast('가사를 맞추지 못했어요: ' + ((e && e.message) || e)); }); });
+      p.querySelector('.go').addEventListener('click', () => { if (lyDoneStop()) return; const t = p.querySelector('#lySyncText').value; p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; toast('보컬 소리를 살펴보는 중…', 1500); lyricTask('가사 적용',()=>lySyncApply(t)).catch(e => { console.warn(e); toast('가사를 맞추지 못했어요: ' + ((e && e.message) || e)); }); });
     }
     // 음원 분리기 보관함에 이 곡 가사(싱크)가 있으면 불러온다
     const ta = p.querySelector('#lySyncText');
@@ -28801,7 +28821,7 @@ const GPV_BOOST = (() => {
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
         else if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'lyresync') { p.hidden = true; lyResync().catch(er => console.warn(er)); } else if (a === 'lykar') lyKaraokeOpen(); else if (a === 'lyfix') lyFixMode(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitre') auxFitReread(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
+        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'lyresync') { p.hidden = true; lyricTask('가사 싱크',lyResync).catch(er => console.warn(er)); } else if (a === 'lykar') lyKaraokeOpen(); else if (a === 'lyfix') lyFixMode(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitre') auxFitReread(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.closest('.sa').querySelector('.v'); if (v) v.textContent = volNo(r.value); STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
@@ -37587,10 +37607,19 @@ const GPV_BOOST = (() => {
           const current=()=>!ctl.signal.aborted&&win.isConnected&&score===S.score&&original===S.curFiles?.[0];
           const fresh=()=>!score||S.isSample||!S.fileName;
           function close(){
-            if(applying)return;
             frame.contentDocument.querySelector('#audioStart4 audio')?.pause();
             win.close();PART.cover=false;$('openScore4').focus();
-            if(!audio&&!frame.contentWindow.Score4?.busy()&&!newSong&&!frame.contentDocument?.getElementById("go")?.disabled){ctl.abort();win.remove();active4=null;}
+            // Preserve the iframe, including downloads, workers, timers and pending GP selections.
+            updateBackground();
+          }
+          function updateBackground(){
+            if(ctl.signal.aborted)return;
+            const running=!!(applying||lyricsBusy()||frame.contentWindow?.Score4?.busy());
+            if(running)shortcut.setAttribute('aria-busy','true');else shortcut.removeAttribute('aria-busy');
+            if(!win.open){
+              shortcut.textContent=running?'4번 · 작업 진행 중':normal;
+              shortcut.title=frame.contentDocument?.getElementById('lyrics4')?.textContent||normal;
+            }
           }
           // Transcribe one audio source independently of GP downloads. Only the
           // short score edit is serialized with the viewer's part transactions.
@@ -37619,7 +37648,8 @@ const GPV_BOOST = (() => {
             job.timer=setTimeout(async()=>{
               job.timer=0;
               if(job!==lyricJob||ctl.signal.aborted)return;
-              if(applying||applying4||PART.busy||PART.reading||latePDFBusy||AUX.busy||AUX.sep||STT.busy||
+              if(applying||applying4||PART.busy||PART.reading||latePDFBusy||AUX.busy||AUX.sep||STT.busy||lyricTasks.size||
+                 document.querySelector('#lySyncDlg:not([hidden])')||
                  S.readingScore||S.renderingSong||S.restoringSound||S.connecting||S.playing||!S.layoutReady){
                 planLyrics(job);return;
               }
@@ -37667,6 +37697,10 @@ const GPV_BOOST = (() => {
           }
           async function prepareLyrics(){
             if(lyricJob){planLyrics(lyricJob);return;}
+            if(lyricTasks.size||STT.busy){
+              while(!ctl.signal.aborted&&(lyricTasks.size||STT.busy))await new Promise(done=>setTimeout(done,500));
+              if(ctl.signal.aborted||lyricJob)return;
+            }
             if(!current()||(!audio&&(newSong||!AUX.bytes||!score)))return;
             if(!audio&&sharedLyrics(null))return;
             if(!audio&&(lyDone()||score.tracks.some(hasWords)&&!localStorage.getItem(lyDraftKey())))return lyricNote('기존 가사 유지');
@@ -37738,7 +37772,7 @@ const GPV_BOOST = (() => {
             finally{job.running=false;planLyrics(job);}
           }
           function autoState(part){
-            if(lyricsWriting4||STT.busy||applying||applying4||latePDFBusy||S.renderingSong||S.readingScore||PART.reading||PART.busy||PART.choosing||
+            if(lyricsWriting4||lyricTasks.size||STT.busy||applying||applying4||latePDFBusy||S.renderingSong||S.readingScore||PART.reading||PART.busy||PART.choosing||
                AUX.busy||AUX.sep||S.connecting||S.restoringSound||ENS.on||MET.counting||S.playing||
                document.getElementById('viewAsk')||(!newSong&&score&&!S.layoutReady))return 'wait';
             if(!current())return '보류 · 대상 악보 변경';
@@ -37751,7 +37785,7 @@ const GPV_BOOST = (() => {
           }
           async function apply(ids,confirmedTarget,autoPart=null){
             if(autoPart&&autoState(autoPart)!=='ready')return false;
-            if(applying||lyricsWriting4||!current())return false;
+            if(applying||lyricsWriting4||lyricTasks.size||STT.busy||!current())return false;
             applying=true;
             try{
               const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart);
@@ -37784,10 +37818,20 @@ const GPV_BOOST = (() => {
           const fallback=document.createElement('button');
           fallback.textContent='1번으로 돌아가기';fallback.className='btn';fallback.onclick=close;
           const shortcut=$('openScore4'),normal=shortcut.textContent;
-          active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying),
+          S.autoLyricActive=()=>!ctl.signal.aborted&&!!(lyricJob?.running||lyricsWriting4);
+          const monitor=setInterval(updateBackground,1000);
+          ctl.signal.addEventListener('abort',()=>{clearInterval(monitor);resetLyrics();shortcut.removeAttribute('aria-busy');},{once:true});
+          active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying||lyricsBusy()||!frame.contentWindow?.Score4),
             creating:()=>newSong,
             dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url){
-            if(applying)return;
+            if(applying){
+              if(!win.open){PART.cover=true;win.showModal();}
+              if(url)frame.contentWindow.Score4?.addVideo(url);
+              return;
+            }
+            if(!current()&&!active4.busy()){
+              active4.dispose();openScore4(null,url||'',!!url);return;
+            }
             if(!current()){
               if(!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요? 이전 결과는 수동 적용으로 전환됩니다.'))return;
               resetLyrics();frame.contentWindow.Score4?.resetAuto?.();
@@ -37803,7 +37847,7 @@ const GPV_BOOST = (() => {
           }
           frame.score4={apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{fallback.remove();if(audio)void prepareLyrics();}};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=13';
+          frame.src='score4.html?viewer=1&v=14';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

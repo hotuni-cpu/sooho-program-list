@@ -391,7 +391,7 @@ window.Score4={
   },providers,name,registered)
 };
 if(bridge){
-  const back=$('return4');back.textContent='1번으로 돌아가기';
+  const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';
   back.onclick=e=>{e.preventDefault();bridge.close();};
   bridge.signal.addEventListener('abort',stopAll,{once:true});
   bridge.ready();

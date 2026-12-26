@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 23:35">
+  <meta name="sooho-upgrade" content="2026-12-26 23:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -924,6 +924,7 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 #auxDrop small {font-size:12px;font-weight:500}
 #auxPad #auxDrop:is(:hover,.over,:focus-visible) {border-color:#367411;background:#dcf7ae}
 #viewAsk .sheetDrop{display:grid;place-items:center;gap:4px;flex:none;min-height:76px;box-sizing:border-box;border:2px dashed #78aa34;border-radius:12px;background:#f4fce8;padding:10px;color:#28541c;font-weight:700;text-align:center;overflow-wrap:anywhere}
+#viewAsk button.linkTarget{outline:3px solid #4c9e24;background:#d6f7a4;color:#204614}
 #viewAsk .sheetDrop small{font-size:12px;font-weight:500}
 #viewAsk .sheetDrop.over,#btnSheetUp.over{background:#d6f7a4;color:#204614;outline:3px solid #7fbd28}
 #viewAsk .sheetDrop[data-error]{border-color:#b85824;color:#903c12;background:#fff6e8}
@@ -37043,6 +37044,12 @@ const GPV_BOOST = (() => {
                 youtube.style.cssText='display:flex;flex-wrap:wrap;gap:6px;flex:none';
                 youtube.innerHTML='<input type="url" aria-label="유튜브 주소" placeholder="https://youtu.be/…" autocomplete="off" style="box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #b9c4d6;border-radius:8px;font-size:16px"><button type="button" class="btn" style="flex:1">링크 붙여넣기</button><button type="button" class="btn primary" style="flex:1">유튜브 주소 올리기</button>';
                 zone.after(youtube);
+                const extension=document.createElement('a');
+                extension.href='sooho-youtube-drag.zip';extension.download='sooho-youtube-drag.zip';
+                extension.textContent='재생 화면 끌기 확장 프로그램 받기 (PC)';
+                extension.style.cssText='font-size:12px;color:#14599c;padding:2px 4px';
+                extension.title='압축을 풀고 브라우저 확장 프로그램에서 폴더를 로드한 뒤 유튜브를 새로고침하세요.';
+                zone.append(extension);
                 const [input,paste,add]=youtube.children;
                 const useLink=()=>{
                   const link=input.value.trim();
@@ -37073,12 +37080,22 @@ const GPV_BOOST = (() => {
                 add.onclick=useLink;
                 // A thumbnail may carry a file as well as a URL. Prefer a verified YouTube ID.
                 const linkDrag=e=>Array.from(e.dataTransfer?.types||[]).some(t=>['text/uri-list','text/plain','text/html','text/x-moz-url'].includes(t));
+                const markPart=el=>{
+                  box.querySelectorAll('.linkTarget').forEach(b=>b.classList.remove('linkTarget'));
+                  const button=el?.closest('button');
+                  if(button?.parentElement===box&&PART_ORDER.includes(button.textContent))button.classList.add('linkTarget');
+                };
+                box.addEventListener('dragleave',e=>{
+                  if(!box.contains(e.relatedTarget)){markPart(null);zone.classList.remove('over');}
+                });
                 box.addEventListener('dragover',e=>{
                   if(!linkDrag(e))return;
+                  markPart(e.target);
                   e.preventDefault();e.dataTransfer.dropEffect='copy';zone.classList.add('over');
                 });
                 box.addEventListener('drop',e=>{
                   if(!linkDrag(e))return;
+                  markPart(null);
                   const data=e.dataTransfer;
                   const html=data.getData('text/html');
                   const links=['text/uri-list','text/x-moz-url','text/plain'].flatMap(t=>data.getData(t).split(/\r?\n/))
@@ -37105,7 +37122,7 @@ const GPV_BOOST = (() => {
               }
               const draw=()=>{
                 msg.textContent=pending?.kind==='youtube'?'유튜브 주소 선택됨':pending?pending.files[0].name+(pending.files.length>1?' 외 '+(pending.files.length-1)+'장':''):first?'악보 파일이나 유튜브 링크를 끌어다 놓으세요':'여기에 악보 파일을 끌어다 놓으세요';
-                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':first?'주소나 썸네일을 파트 버튼에 놓으면 바로 시작합니다':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
+                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':first?'유튜브 화면·링크를 악기 버튼에 놓으면 바로 시작합니다':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
                 box.querySelectorAll(':scope > button').forEach((button,i)=>{
                   const key=options[i]?.value;
                   if(key==='quickVideo')button.hidden=!!pending;

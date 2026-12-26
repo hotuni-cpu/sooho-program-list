@@ -1795,9 +1795,9 @@ async function digest(data){
 }
 /* 드럼 학습 (2026-12-23 수호: 「드럼 학습 알고리즘도 손봐야지''」)
    악보마다 악기를 적는 줄이 다르다(예: 어떤 악보는 하이햇 자리에 라이드). 프로그램은 자리마다 악기를 하나로 정해 두어 그런 악보를 통째로 틀렸다.
-   프로그램이 읽은 것과 AI·사람이 정한 답을 칸마다 견줘 「이 자리는 이 악기」를 배운다.
+   프로그램이 읽은 것과 AI가 판독한 답을 칸마다 견줘 「이 자리는 이 악기」를 배운다.
    - 한 곡 안: AI 대조에서 같은 바뀜이 여덟 번 이상, 열에 아홉 번 이상이면 그 곡 전체에 적용하고 다시 대조한다.
-   - 다른 곡: 사람이 확인한 답은 한 곡, AI 답만 있으면 두 곡에서 같게 나와야 쓴다. 반대로 나온 곡이 하나라도 있으면 쓰지 않는다.
+   - 다른 곡: AI 답이 서로 다른 두 곡에서 같게 나와야 쓴다. 반대로 나온 곡이 하나라도 있으면 쓰지 않는다.
    열기·닫기·반열림은 자리가 아니라 위의 표시로 정하므로 배우지 않는다. 곡 이름·그림은 남기지 않고 이 기기에만 저장한다. */
 const learnKey='sooho.drum.learn.v1',signs=[42,46,92,142];
 function slotEvidence(from,to,only=null){
@@ -1827,14 +1827,14 @@ function drumLessons(){
 }
 function learnedSwaps(songs=drumLessons()){
   const votes={},map={};
-  for(const r of songs)for(const id of Object.keys(r.e.seen)){
+  for(const r of songs.filter(r=>r.by==='ai'&&r.id))for(const id of Object.keys(r.e.seen)){
     if(r.e.seen[id]<8)continue;
     const to=swaps(r.e)[id]??Number(id),v=(votes[id]??={});
-    (v[to]??={ai:0,user:0})[r.by==='user'?'user':'ai']++;
+    (v[to]??=new Set()).add(r.id);
   }
   for(const [id,v] of Object.entries(votes)){
     const [to,...other]=Object.keys(v);
-    if(!other.length&&Number(to)!==Number(id)&&(v[to].user>=1||v[to].ai>=2))map[id]=Number(to);
+    if(!other.length&&Number(to)!==Number(id)&&v[to].size>=2)map[id]=Number(to);
   }
   return map;
 }
@@ -1854,12 +1854,12 @@ function applySwaps(m,map){
 }
 const swapText=map=>Object.entries(map||{}).map(([a,b])=>[a,b].map(id=>drumLabels.find(x=>x[0]===Number(id))?.[1]||id).join(' 자리 → ')).join(', ');
 async function learnDrums(m,answer,by,only=null){
+  if(by!=='ai')return {};
   const e=slotEvidence(m.raw||m.bars,answer,only);
   if(!Object.values(e.seen).some(n=>n>=8))return {};
   const pixels=await Promise.all(m.pixels||[]);
   const id=(await digest(new TextEncoder().encode(JSON.stringify(pixels.length?pixels:m.raw||m.bars)))).slice(0,24);
-  const old=drumLessons(),songs=old.filter(r=>r.id!==id||r.by==='user'&&by!=='user');
-  if(songs.length===old.length&&old.some(r=>r.id===id))return swaps(e);   // 사람이 확인한 기록을 AI 답으로 덮지 않는다
+  const old=drumLessons(),songs=old.filter(r=>r.id!==id||r.by!=='ai');
   songs.push({id,by,at:Date.now(),e});
   try{localStorage.setItem(learnKey,JSON.stringify(songs.slice(-80)));}catch(err){console.warn('드럼 학습 저장',err);}
   return swaps(e);
@@ -1877,13 +1877,7 @@ async function recall(m){
     const raw=localStorage.getItem(key),data=JSON.parse(raw||'{}');
     if(!data||typeof data!=='object'||Array.isArray(data))return mem;
     Object.assign(mem,{key,raw,data});
-    for(let i=0;i<original.length;i++){
-      const r=data[i];
-      if(r?.confirmed!==true||!Array.isArray(r.edits)||!r.edits.length||r.edits.length>16)continue;
-      if(new Set(r.edits.map(e=>e?.k)).size!==r.edits.length||!r.edits.every(e=>e&&Number.isInteger(e.k)&&e.k>=0&&e.k<16&&validSlot(e.before)&&validSlot(e.after)&&equalSlot(original[i][e.k],e.before)))continue;
-      for(const e of r.edits)m.bars[i][e.k]=e.after.slice();
-      applied.add(i);
-    }
+    // 저장한 수동 편집은 보관만 하고 새 판독에 덮어쓰지 않는다.
   }catch{mem.key='';}
   finally{m.memory=mem;}
   return mem;
@@ -2326,7 +2320,7 @@ async function review(m,options={}){
   summary.style.cssText='background:#edf6ff;padding:8px;border-radius:8px';
   summary.textContent=(options.quick?('아스트라 검토 완료 '+report.checked+'마디 · 수정안 '+report.changes.size+' · 확인 필요 '+report.uncertain.size+' · '):'')+
     '저장한 교정 '+mem.applied.size+'마디 '+report.message;
-  tools.innerHTML='<button type="button">다음 검토 마디</button> <button type="button">첫 인식으로</button> <button type="button">수정안 복원</button> <button type="button">기억 지우기</button><label style="display:block;padding:6px 0"><input type="checkbox"> 이 마디의 변경을 원본과 대조했고 정답으로 기억합니다</label><small></small>';
+  tools.innerHTML='<button type="button">다음 검토 마디</button> <button type="button">첫 인식으로</button> <button type="button">수정안 복원</button> <button type="button">기억 지우기</button><label style="display:block;padding:6px 0"><input type="checkbox"> 이 마디의 변경을 기록으로만 보관합니다 (자동 학습 제외)</label><small></small>';
   const [jump,reset,restore,forget]=tools.querySelectorAll('button'),check=tools.querySelector('input');
   tools.querySelector('small').textContent=mem.key?'체크한 마디만 이 브라우저에 저장합니다. 나머지 수정은 이번에만 반영합니다.':'원본 확인이나 기기 저장을 사용할 수 없어 이번에만 반영합니다.';
   const proposed=report.proposed||m.bars.map(cloneBar);
@@ -2448,7 +2442,7 @@ async function review(m,options={}){
   no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;
     if(options.current&&!options.current()){d.close();return;}
     if(!m.bars.some(b=>b.some(s=>s.length))){summary.textContent='모든 마디가 비어 있어요. 타격을 확인하세요.';return;}
-    try{remember(mem,m.bars,approved,remove);if(approved.size)learnDrums(m,m.bars,'user',new Set(approved)).catch(console.warn);}
+    try{remember(mem,m.bars,approved,remove);}
     catch(e){summary.textContent='기억 저장 실패 · '+e.message+' 다시 누르면 저장하지 않고 진행합니다.';approved.clear();remove.clear();check.checked=false;return;}
     if(m.bpm!==+bpm.value)m.manualBpm=+bpm.value;m.bpm=+bpm.value;d.close('ok');};
   if(!options.quick&&m.preview?.length===m.bars.length){

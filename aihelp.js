@@ -152,20 +152,6 @@
       if(Array.isArray(log))storeOwnerEdits(log.slice(-300).map(o=>ownerEditEntry(Object.assign({kind:'user-fix',src:'viewer'},o))).filter(Boolean));
     }catch(e){}
   }
-  function ownerContext(title,type) {
-    if(!gptLive()||!title)return '';
-    try{
-      const k=songKey(title),a=currentOwnerEdits();
-      const fields=type==='measure'||type==='notation'?/chord|tempo|bpm|코드|빠르기|measure|bar|rhythm|rest|tie|duration|beat|마디|박자|쉼표|붙임줄|이음표|음표|길이/i:type==='digit'?/fret|string|tab|digit|프렛|숫자|운지/i:type==='lyric'?/lyric|가사|글자/i:null;
-      const relevance=z=>fields&&fields.test(JSON.stringify(z.example))?1:0;
-      const rank=(x,y)=>relevance(y)-relevance(x)||y.at-x.at;
-      const valid=a.filter(z=>z?.example&&z.classification!=='uncertain');
-      const same=valid.filter(z=>songKey(z.example.title||z.example.song)===k).sort(rank).slice(0,12);
-      const personal=valid.filter(z=>z.classification==='preference'&&songKey(z.example.title||z.example.song)!==k&&(!fields||relevance(z))).sort(rank).slice(0,5);
-      if(!same.length&&!personal.length)return '';
-      return '\n같은 곡의 수호 수정 참고(분류 포함, 원본 판독을 덮지 말 것): '+JSON.stringify(same.map(({at,classification,example})=>({at,classification,example}))).slice(0,2500)+'\n관련 개인 취향(편집/연주 선택일 뿐이며 원본 전사 정답으로 사용하지 않음): '+JSON.stringify(personal.map(({at,classification,example})=>({at,classification,example}))).slice(0,1500)+'\n';
-    }catch(e){return '';}
-  }
   function digitPriority(it) {
     const d=it.d, score=Number(d.score), margin=Number(d.margin);
     return (d.reject || it.guess==null ? 1000 : 0) + (d.guessed||d.guess||d.inferred||d.synthetic||d.filled ? 500 : 0) + (Number.isFinite(score)?(1-Math.max(0,Math.min(1,score)))*100:100) + (Number.isFinite(margin)?(1-Math.max(0,Math.min(1,margin)))*10:10);
@@ -363,27 +349,6 @@
       return 'sha256:'+Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
     }catch(e){return null;}
   }
-  async function applyOwnerConfirmed(models,canvases,fps,opt){
-    if(!S.owner||opt.fresh||!opt.title)return [];
-    const title=songKey(opt.title),rows=currentOwnerEdits().filter(z=>z.classification==='objective'&&!z.conflict&&z.ref?.title===title&&z.ref.type==='digit'&&validProof(z.ref.proof)&&validFret(z.example?.value)!==null);
-    const changes=[];
-    for(let i=0;i<models.length;i++){
-      const m=models[i],c=canvases[i],fp=fps[i];if(!m||!c||!fp)continue;
-      const rs=rows.filter(z=>z.ref.fp===fp);
-      for(const z of rs){
-        const {ref}=z,v=z.example.value;
-        const ds=(m.digits||[]).filter(d=>!d.ignored&&!d.merged&&!d.taught&&!d.confirmed&&!d.ownerConfirmed&&Array.isArray(d.box)&&+(d.x/c.width).toFixed(4)===ref.x&&+(d.y/c.height).toFixed(4)===ref.y);
-        if(ds.length!==1)continue;
-        const d=ds[0],st=(m.staves||[]).find(s=>d.y>=s.top-1&&d.y<=s.bot+1),g=st?.gap||12;
-        if(await cropProof(c,d.box,g*1.2)!==ref.proof)continue;
-        // 개인 확인은 같은 원본 자리에서만 사용하고 다른 음/그림체 학습에 퍼뜨리지 않는다.
-        const before=d.reject?null:d.label;
-        d.label=v;d.reject=false;d.verified=true;d.ai=true;d.ownerConfirmed=true;
-        changes.push({fp,x:ref.x,y:ref.y,sourceHash:ref.proof,before,after:v});
-      }
-    }
-    return changes;
-  }
   const FIXES = {};             // 지문 -> {digits:[{x,y,label}]} (x,y 는 그림 폭·높이에 대한 비율)
   /* db 문서 이름은 200바이트까지인데 지문은 260자라 저장이 통째로 실패했음(2026-11-30 journal ai-error 78건).
      16진수 3자리를 글자 2개로 줄인 이름(약 178자)으로 저장하고, 문서 안 fp 에 원래 지문을 적는다. */
@@ -405,7 +370,7 @@
   }
   /* 같은 파일이면 전에 고친 답을 그 자리 숫자에 그대로 넣음. 넣은 개수 */
   function applyFixes(m, c, fp) {
-    const f = fp && FIXES[fp]; if (!f || !f.digits) return 0;
+    const f = fp && FIXES[fp]; if (!f || f.by !== 'Claude 검사' || !f.digits) return 0;
     let n = 0;
     f.digits.forEach(q => {
       const x = q.x * c.width, y = q.y * c.height, st = (m.staves || []).find(s => y >= s.top - s.gap && y <= s.bot + s.gap), G = st ? st.gap : 12;
@@ -484,8 +449,7 @@
     '프로그램이 붙임줄·괄호 숫자·슬라이드 빗금(＼ ／)을 놓쳤거나 숫자로 잘못 읽은 것이 보이면, 답할 칸이 있으면(notes) 어느 줄 몇째인지 꼭 적어 주세요.'
   ];
   function context(opt,type) {
-    const n = opt?.fresh?[]:notesFor(opt && opt.title);
-    return (opt?.fresh?'':ownerContext(opt && opt.title,type)) + (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + '늘 지킬 것(수호가 가르친 것):\n- ' + LESSONS.join('\n- ') + '\n' + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
+    return (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + '늘 지킬 것(수호가 가르친 것):\n- ' + LESSONS.join('\n- ') + '\n';
   }
   const toDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   /* 연결된 AI 모두에게 묻는다. 결과: [{ai:'Claude'|'ChatGPT', answers}] (실패한 AI 는 빠짐, 실패는 기록) */
@@ -889,7 +853,7 @@
         const sheet=document.createElement('canvas');sheet.width=Math.max(...q.map(e=>e.img.width));sheet.height=q.reduce((sum,e)=>sum+e.img.height+24,0);
         const ctx=sheet.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,sheet.width,sheet.height);
         let y=0;q.forEach((e,i)=>{ctx.fillStyle='#1565c0';ctx.font='bold 16px sans-serif';ctx.fillText('#'+(i+1),4,y+18);ctx.drawImage(e.img,0,y+24);y+=e.img.height+24;});
-        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 type과 파트 종류를 확인하고 원본을 독립 판독하세요. type=chord는 코드 글자, 플랫 ♭/샵 ♯/접미사/슬래시를 원문에서 읽고 value를 코드 하나로 답하세요(예 Bbmaj7/F). type=tempo는 실제 음표=숫자 표기임을 확인한 경우에만 value를 정수, unit을 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half 중 하나로 답하세요. 코드나 빠르기는 printed=true와 시각적 근거 reason이 있을 때만 sure=true. 기호가 아니면 printed=false,sure=false. 오직 실제 인쇄 글자만 답하고 임의로 조성을 맞추거나 BPM을 추정하지 마세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"},{"n":2,"sure":true,"printed":true,"value":"Bb","reason":"플랫 모양"}].\n'+(opt.fresh?'':ownerContext(opt.title,'notation'))+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,type:e.it.type,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
+        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 type과 파트 종류를 확인하고 원본을 독립 판독하세요. type=chord는 코드 글자, 플랫 ♭/샵 ♯/접미사/슬래시를 원문에서 읽고 value를 코드 하나로 답하세요(예 Bbmaj7/F). type=tempo는 실제 음표=숫자 표기임을 확인한 경우에만 value를 정수, unit을 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half 중 하나로 답하세요. 코드나 빠르기는 printed=true와 시각적 근거 reason이 있을 때만 sure=true. 기호가 아니면 printed=false,sure=false. 오직 실제 인쇄 글자만 답하고 임의로 조성을 맞추거나 BPM을 추정하지 마세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"},{"n":2,"sure":true,"printed":true,"value":"Bb","reason":"플랫 모양"}].\n'+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,type:e.it.type,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
         const blob=await new Promise(r=>sheet.toBlob(r,'image/jpeg',.82));
         if(!blob)throw Error('image');
         const result=await gptAsk(prompt,blob);res.asked=q.length;S.asked+=q.length;
@@ -928,8 +892,6 @@
       if(gptLive())gptLast=[];
       if (!opt.fresh) models.forEach((m, mi) => { if (m && canvases[mi]) fixedByMemory += applyFixes(m, canvases[mi], fps[mi]); });   // fresh: 그 그림에 전에 고친 숫자를 쓰지 않음 (12-14 01:33 수호: 「새로 변환」은 그전 정보 쓰지 마)
       if (fixedByMemory) record('fix-applied', { title: opt.title || '', n: fixedByMemory, fps: fps.filter(Boolean) });
-      const ownerChanges=await applyOwnerConfirmed(models,canvases,fps,opt);
-      if(ownerChanges.length){fixedByMemory+=ownerChanges.length;await record('owner-confirmed-reuse',{title:opt.title||'',answers:ownerChanges,n:ownerChanges.length});}
       const digits = [], lyrics = [];
       models.forEach((m, mi) => {
         if (!m || m.aiDone) return;
@@ -1011,7 +973,7 @@
           if (v == null || !/^\d{1,2}$/.test(v) || +v > 24) { it.d.reject = true; it.d.aiNo = true; return; }
           if (it.d.label !== v) res.fixed++;
           it.d.label = v; it.d.verified = true; it.d.reject = false; it.d.ai = true;
-          if (L && it.d.z) { try { L.add(it.d.z, L.ratioOf ? L.ratioOf(it.d) : 1, v); res.taught++; S.taught++; } catch (e) { /* 무시 */ } }
+          if (L && it.d.z) { try { L.add(it.d.z, L.ratioOf ? L.ratioOf(it.d) : 1, v, false, 'ai'); res.taught++; S.taught++; } catch (e) { /* 무시 */ } }
         });
         const byFp = {};
         ans.forEach(a => { const it = dq[(+a.n || 0) - 1]; if (!it || !a.sure || !it.fp) return; const v = a.fret == null ? null : String(+a.fret); (byFp[it.fp] = byFp[it.fp] || []).push({ x: +it.x.toFixed(4), y: +it.y.toFixed(4), label: v }); });
@@ -1164,7 +1126,7 @@
         if (v === String(d.label)) return;
         log.push({ row: +f.row, n: +f.n, was: d.label, now: v });
         list.push({ x: +(d.x / src.width).toFixed(4), y: +(d.y / src.height).toFixed(4), label: v });
-        if (v == null) { d.reject = true; d.ignored = true; } else { d.label = v; d.verified = true; d.reject = false; d.ai = true; if (L && d.z && v !== 'X') { try { L.add(d.z, L.ratioOf ? L.ratioOf(d) : 1, v); S.taught++; } catch (e) { /* 무시 */ } } }
+        if (v == null) { d.reject = true; d.ignored = true; } else { d.label = v; d.verified = true; d.reject = false; d.ai = true; if (L && d.z && v !== 'X') { try { L.add(d.z, L.ratioOf ? L.ratioOf(d) : 1, v, false, 'ai'); S.taught++; } catch (e) { /* 무시 */ } } }
       });
       return saveFix(fp, list).then(() => ({ fixed: list.length, log, missing: (a.missing || []).slice(0, 20), notes: String(a.notes || '').slice(0, 400) }));
     });
@@ -1265,7 +1227,7 @@
                     const ok = v === (d.guess == null ? null : String(d.guess)); if (!ok) wrong++;
                     out.push({ guess: d.guess, ai: v, ok, by: a.by });
                     if (d.fp && d.x != null) (byFp[d.fp] = byFp[d.fp] || []).push({ x: d.x, y: d.y, label: v });
-                    if (v != null && /^\d{1,2}$/.test(v) && +v <= 24 && d.z && L) { try { L.add(new Float32Array(d.z.map(x => x / 255)), d.ratio || 1, v); taught++; S.taught++; } catch (e) { /* 무시 */ } }
+                    if (v != null && /^\d{1,2}$/.test(v) && +v <= 24 && d.z && L) { try { L.add(new Float32Array(d.z.map(x => x / 255)), d.ratio || 1, v, false, 'ai'); taught++; S.taught++; } catch (e) { /* 무시 */ } }
                   });
                   reviewed++;
                   return Promise.all([doc.ref.update({ reviewed: true, reviewedAt: now(), review: out }), record('review', { from: u.id, title: it.title || '', results: out }), ...Object.keys(byFp).map(k => saveFix(k, byFp[k]))]);

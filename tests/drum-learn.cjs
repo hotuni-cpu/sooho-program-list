@@ -35,7 +35,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     console.log(JSON.stringify(r));
     assert.deepEqual(r.style,{42:51});assert.deepEqual(r.one,{});assert.deepEqual(r.same,{});assert.deepEqual(r.two,{42:51});
     assert.deepEqual(r.applied,[[51,36],[51,36],[42,36],true]);assert.deepEqual(r.against,{});
-    assert.deepEqual(r.user,{49:42});assert.deepEqual(r.keepUser,{49:42});assert.deepEqual(r.sign,{});assert.deepEqual(r.noisy,{});
+    assert.deepEqual(r.user,{});assert.deepEqual(r.keepUser,{});assert.deepEqual(r.sign,{});assert.deepEqual(r.noisy,{});
     assert.deepEqual(r.loop,[true,[51,36],'']);assert.equal(r.rounds,2);assert.deepEqual(errors,[]);
     console.log('PASS 드럼 학습');
   }finally{await b.close();}

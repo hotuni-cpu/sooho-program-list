@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 20:53">
+  <meta name="sooho-upgrade" content="2026-12-26 20:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1475,7 +1475,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span class="btn-text">소리·악기</span> <span class="badge" id="soundBadge">악기</span>
       </button>
       <!-- 음원 분리 (2026-12-04 수호: 「음원분리를 음향 메뉴 안에서 빼서 메인에 음향버튼 옆에」) -->
-      <button class="btn score-only icon-btn" id="btnStemMenu" type="button" aria-label="음원 분리" title="음원 분리 — 연결한 소리를 보컬·베이스·드럼·기타·건반·그 외로 나눠요">
+      <button class="btn score-only icon-btn" id="btnStemMenu" type="button" aria-label="음원 분리" title="음원 분리 — 싱크 완료 후 연결한 소리를 보컬·베이스·드럼·기타·건반·그 외로 나눠요">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4"/><path d="M7 12c3 0 4-6 8-6h6"/><path d="M7 12h14"/><path d="M7 12c3 0 4 6 8 6h6"/></svg>
         <span class="btn-text">음원분리</span>
       </button>
@@ -1490,7 +1490,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span class="btn-text">메트로놈</span>
       </button>
       <!-- ⚡ 자동완성 (12-13 01:25 수호: 「자동으로 모든 작업을 다 하는 키, 소리 연결됨 앞에 자동완성」) -->
-      <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 악기별로 나누기 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
+      <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
       <button class="btn score-only" id="btnAux" type="button" title="음원연결 · 이 악보에 음원 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
         <span id="btnAuxText">🎵 음원연결</span>
       </button>
@@ -5406,7 +5406,7 @@ const GPV_BOOST = (() => {
     VIEW.sentSid = it.id; VIEW.sentBar = bar; if (t === 'open') { VIEW.openAt = performance.now(); viewSongSet(partOf(it.title).base); VIEW.have[bandWho()] = { ok: true, at: performance.now(), title: it.title }; }
   }
   // 고르기 창 (단추 몇 개) — 고른 것의 값을 돌려줌, 닫으면 null
-  function viewAsk(title, opts) {
+  function viewAsk(title, opts, cancelLabel = "닫기") {
     return new Promise(res => {
       const old = document.getElementById('viewAsk'); if (old) { if (old.finishAsk) old.finishAsk(null); else old.remove(); }
       const w = document.createElement('div'); w.id = 'viewAsk';
@@ -5419,7 +5419,7 @@ const GPV_BOOST = (() => {
       const done = v => { if (settled) return; settled = true; document.removeEventListener('keydown', escape, true); w.remove(); res(v); };
       w.finishAsk = done; document.addEventListener('keydown', escape, true);
       opts.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (o.main ? ' primary' : ''); b.style.cssText = 'min-height:42px;justify-content:flex-start;text-align:left;white-space:pre-line'; b.textContent = o.label; b.addEventListener('click', () => done(o.value)); box.appendChild(b); });
-      const c = document.createElement('button'); c.type = 'button'; c.className = 'btn'; c.style.cssText = 'min-height:38px;opacity:.75'; c.textContent = '닫기'; c.addEventListener('click', () => done(null)); box.appendChild(c);
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'btn'; c.style.cssText = 'min-height:38px;opacity:.75'; c.textContent = cancelLabel; c.addEventListener('click', () => done(null)); box.appendChild(c);
       w.addEventListener('click', e => { if (e.target === w) done(null); });
       w.appendChild(box); document.body.appendChild(w);
     });
@@ -24585,14 +24585,14 @@ const GPV_BOOST = (() => {
     const k=completedKey(-1,id),sig=completedSignature(y,-1),rows=completedList(k);
     localStorage.setItem(k,JSON.stringify([{done:Date.now(),sig,sync:y},...rows.filter(r=>r.sig!==sig)].slice(0,8)));
   }
-  async function confirmScope(){
+  async function confirmScope(offer = false){
     if(!S.score||!AUX.bytes||!AUX.sync||AUX.busy||REC.busy)return;
     const score=S.score,audio=AUX.bytes,y=AUX.sync,stamp=completedSignature(y,-1);
     const id=await reviewAudioId(audio);
     if(score!==S.score||audio!==AUX.bytes||y!==AUX.sync||stamp!==completedSignature(y,-1)||AUX.busy)return;
     const next={...y,ok:Date.now(),keep:true};next.okSig=syncSigOf(next);
     try{storeCompletion(next,-1,id);}catch(e){console.warn('완료 기록',e);toast('완료 기록을 저장하지 못했어요 · '+(e?.name||'')+' '+String(e?.message||'').slice(0,80));return;}
-    AUX.sync=next;return saveCommonCompletion();
+    AUX.sync=next;return saveCommonCompletion(offer);
   }
   /* 직전 싱크 (2026-12-23 수호: 「씽크되돌리기도 2개로 만들어 그냥 직전씽크로 되돌리기와 직전 완료된씽크로 되돌리기 따로 버튼 만들어줘''」).
      싱크가 바뀌어 저장될 때마다 바로 전 것을 곡·음원별로 여섯 개까지 이 기기에 둔다. 잇달아 미는 ◀▶ 는 한 번으로 센다. */
@@ -24751,8 +24751,8 @@ const GPV_BOOST = (() => {
     } catch (e) { console.error(e); toast('마디 박자를 다시 세지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
   }
-  async function auxRecOk(){return confirmScope();}
-  async function saveCommonCompletion() {
+  async function auxRecOk(){if(!scopeCompleted())return confirmScope(true);}
+  async function saveCommonCompletion(offer) {
     if (!AUX.sync || !S.score || !AUX.bytes) return;
     try {
       const T = auxScoreTimes(S.score), sig = recSig(AUX.sync, T), bad = recBadGet(), m = String(AUX.sync.method || ''), kind = (m.indexOf('rec-') === 0 ? m.slice(4) : m || 'old') + (AUX.sync.by ? '+stem' : '');
@@ -24765,6 +24765,8 @@ const GPV_BOOST = (() => {
       try{studySync(rec);}catch(_){}
       try { localStorage.setItem('gpv.syncOk.' + savedKey, JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }
+      // 이 기기에 완료 기록을 저장한 뒤 제안한다. 서버 응답은 기다리지 않는다.
+      if (offer) offerStemAfterSync().catch(e=>console.warn('음원 분리 제안',e));
       let saved = false; const H = window.AIHelp;
       try { if (H && H.docSet) saved = await H.docSet('syncOk/' + recKey(), rec); } catch (e) { saved = false; }
       try { if (H) H.record('sync-ok', { title: rec.title, audio: rec.audio, method: m, by: rec.by, label: rec.label, off: AUX.sync.off, nudge: AUX.sync.nudge || 0, bpm: AUX.sync.bpm, scoreBpm: rec.scoreBpm, conf: AUX.sync.conf || 0, tried: bad.length, sig }); } catch (e) { /* 무시 */ }
@@ -24926,13 +24928,6 @@ const GPV_BOOST = (() => {
       if (applySaved && !STEM().isPlainMix(AUX.mix)) stemRemix(0);
       // 악기별 소리가 있는데 아직 그 소리로 맞추지 않았으면 자동으로 맞춘다 (곡마다 한 번)
       /* (뺌 12-08) 악기별 소리가 있으면 그 소리로 저절로 다시 맞추던 것 — 곡을 열 때마다 싱크가 바뀌었다(AUX.dtwTried 는 화면을 새로 열면 지워짐) */ }
-    // 아직 나눈 적 없는 소리면, 분리 모델이 이 기기에 있을 때 자동으로 나눈다 (2026-12-03 수호: 「파일을 올리면 분리도 자동으로 되게 해줘」) — 끝나면 그 소리로 싱크도 자동으로
-    // 예전 방식으로 맞춰 저장된 곡(손으로 고친 적 없는 것)은 새 방식으로 한 번 다시 맞춘다
-    /* (뺌 12-08) 예전 방식 싱크를 저절로 다시 맞추던 것 */
-    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus();
-      /* 분리 모델이 없는 기기(깃허브 버전·핸드폰)도 누가 나눠 올려 둔 것이 있으면 받는다 (2026-12-19 수호: 「음원 분리도 다 된 음원을 다운받아야 되는 거야」). 합주 중에는 받지 않는다 */
-      const ready = st.cached || (!ENS.on && SOUND_HOST && await shExists((await stemSrvName()) + '.json'));
-      if (ready && !STEM().busy() && AUX.name === name) { stemRun({ auto: true, quiet: !st.cached, only: !st.cached }); } } catch (e) { /* 무시 */ } }
     if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
   }
   /* 음원의 악기 끄기·켜기가 기기에서 어떻게 지나갔는지 프로그램 기록(stemLog/)에 남긴다 — 「꺼도 안 꺼지고 다시 켜지지도 않고」(2026-12-07 수호)를 실제 값으로 보려고. 곡마다 한 문서, 최근 30줄 */
@@ -25046,23 +25041,38 @@ const GPV_BOOST = (() => {
       return m || null;
     } catch (e) { console.warn('나눈 음원 받기', e); return null; }
   }
+  async function offerStemAfterSync() {
+    if (!STEM() || !AUX.bytes || AUX.sep || AUX.stem || !scopeCompleted()) return;
+    const score=S.score, audio=AUX.bytes, sync=AUX.sync;
+    const choice=await viewAsk('싱크를 완료했어요. 음원을 악기별로 분리할까요?',
+      [{label:'음원 분리하기',value:'split',main:true}], '나중에');
+    if (choice==='split' && score===S.score && audio===AUX.bytes && sync===AUX.sync &&
+        !AUX.stem && !AUX.sep && scopeCompleted()) await stemRun();
+  }
+  function stemSyncReady(){
+    if (scopeCompleted() && !AUX.busy && !REC.busy) return true;
+    toast('싱크를 먼저 맞추고 「✅ 싱크 완료」를 눌러 주세요.',4500);
+    return false;
+  }
   async function stemRun(opt) {
     const quiet = !!(opt && opt.quiet);   // 음원제거 단추에서 부를 때: 음원 메뉴를 열지 않고 뒤에서 나눈다 (2026-12-08 수호: 「이 버튼은 음원연결 메뉴가 아니라 베이스 끄기야」)
     if (!STEM()) { toast('악기 나누기 엔진을 불러오지 못했어요.'); return; }
     if (!AUX.bytes || AUX.sep) return;
+    if (!stemSyncReady()) { AUX.rmPending=''; return; }
     if (STEM().busy()) { toast('지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'); return; }
     AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); if (!quiet) auxPanel(true);
     try {
       /* 받기만 할 때와 진짜 나눌 때 알림 글을 따로 (12-16 14:51 수호 「3」) — 전에는 서버에서 받기만 해도 「나누는 중」이 떴다 */
       let how = 'split'; stemFromServer.onHit = () => { how = 'server'; if (opt && opt.auto) toastOff('나눠 둔 악기 소리를 공유 서버에서 받는 중이에요.', 4000); };
-      const fresh=!!opt?.guitar, source=AUX.bytes, oldMix=AUX.mix;
+      const fresh=!!opt?.guitar, source=AUX.bytes, score=S.score, sync=AUX.sync, oldMix=AUX.mix;
       let meta = null; try { if(!fresh)meta = await stemFromServer(); } finally { stemFromServer.onHit = null; }
+      if (source!==AUX.bytes || score!==S.score || sync!==AUX.sync || !scopeCompleted()) return;
       if (!meta && opt && opt.only) { stemNote(''); return; }   // 받기만: 여기서는 나누지 않는다
       if (!meta && opt && opt.auto) toastOff('악기별로 나누는 중이에요.', 4000);
       if(fresh){
         // 기존 4개 파일의 '그 외'에는 기타가 섞여 있다. 원곡에서 여섯 줄기를 함께 다시 만든다.
         const engine=STEM(), audio=await engine.decode(source);
-        if(AUX.bytes!==source)return;
+        if(AUX.bytes!==source || S.score!==score || AUX.sync!==sync || !scopeCompleted())return;
         const result=await engine.separate(audio,{overlap:0.5,onStatus:stemNote,
           onProgress:p=>stemNote('기타 포함 6악기 분리 중… '+p.done+' / '+p.total)});
         if(AUX.bytes!==source)return;
@@ -25076,7 +25086,7 @@ const GPV_BOOST = (() => {
         Object.assign(STP,{key:'',bank:null,loaded:[],loading:'',failed:'',ready:false,sticky:''});
       }else if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
       stemLogAdd({ ev: how === 'server' ? '서버에서 받음' : '새로 나눔', name, size: AUX.bytes ? AUX.bytes.length : 0, key: meta && meta.key });
-      if (AUX.name !== name) return;
+      if (AUX.name !== name || AUX.bytes !== source || S.score !== score) return;
       AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(true); stemNote(''); if(!fresh)soundStemsUpload(meta.key);
       if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
       if (fresh || !STEM().isPlainMix(AUX.mix)) stemRemix(0);
@@ -25175,6 +25185,7 @@ const GPV_BOOST = (() => {
     const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     let h = '';
     if (AUX.sep) h = '<div class="r"><span class="nm">🎚 악기별로 나누는 중</span><button type="button" data-a="sepstop">⏹ 멈춤</button></div>';
+    else if (!AUX.stem && !scopeCompleted()) h = '<div class="r">싱크 완료 후 음원을 악기별로 분리할 수 있어요.</div>';
     else if (!AUX.stem) h = '<div class="r"><button type="button" data-a="sep">🎚 악기별로 나누기</button><span class="t" style="font-weight:500;flex:1;min-width:120px">보컬·베이스·드럼·기타·건반·그 외로 나눠 따로 끄고 켜요</span></div>';
     else {
       const eff = E.effGains(AUX.mix);
@@ -26124,9 +26135,10 @@ const GPV_BOOST = (() => {
     if (AUX.name !== name) return;
     if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); return toggleStemRemoval(t); }
     // ② 처음 나누는 소리: 메뉴를 열지 않고 뒤에서 나눈 다음 끈다
+    if (!stemSyncReady()) return;
     AUX.rmPending = t; toast(nm + ' 소리를 빼려고 악기별로 나누는 중이에요. 끝나면 저절로 꺼요', 3500); stemRun({ quiet: true }); }
   /* 카운트인으로 시작할 때는 음원의 베이스와 악기 소리를 끄고 시작 (2026-12-08 23:32 수호: 「카운트인으로 시작할 때는 음원 베이스와 악기를 음소거하고 시작한다」)
-     악기: 지금 트랙 소리 끄기(🎵 단추와 같음). 음원 베이스: 나눠 둔 소리가 있으면 바로 끄고, 아직 안 나눴으면 뒤에서 나눈 뒤 저절로 끈다(🎸 음원제거 단추와 같음). 알림 없음 */
+     악기: 지금 트랙 소리 끄기(🎵 단추와 같음). 음원 베이스: 나눠 둔 소리가 있으면 바로 끄고, 없으면 원곡을 유지한다. 알림 없음 */
   async function ciMuteAll() {
     try {
       const st = S.tracks && S.tracks[S.trackIndex];
@@ -26144,7 +26156,6 @@ const GPV_BOOST = (() => {
       try { meta = await E.find({ key: AUX.stemKey || '', name, size: AUX.bytes.length }); } catch (e) { meta = null; }
       if (AUX.name !== name) return;
       if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); off(); return; }
-      if (!S.pracStem) { AUX.rmPending = 'bass'; stemRun({ quiet: true }); }   /* 연습 중에는 무거운 나누기를 새로 시작하지 않는다(재생이 멈칫하지 않게) */
     } catch (e) { console.warn('카운트: 음원 베이스 끄기', e); }
   }
   /* ---------- 🎯 연습 (2026-12-10 09:15~09:56 수호와 정함, 12시 작업으로 만듦) ----------
@@ -27727,7 +27738,7 @@ const GPV_BOOST = (() => {
   const LYA = { busy: false, tried: '' };
   /* ⚡ 자동완성 (12-13 01:24~01:25 수호: 「자동으로 모든 작업을 다 하는 키 … 순서대로 가장 적합한 방법으로 한 번에」「자동 미세조정도」「악보 가사 + 받아적기」 → 「그렇게 해 줘」)
      순서: ① 음원 확인(없으면 파일 고르기만) ② 싱크 — 전에 「✅ 싱크 완료」한 싱크가 있으면 그것, 없고 싱크도 없으면 다시 맞추기
-     ③ 박자 미세조정(완료한 싱크는 건드리지 않음 · 들쭉날쭉해지면 저절로 버림) ④ 악기별로 나누기(이미 나눴으면 건너뜀)
+     ③ 박자 미세조정(완료한 싱크는 건드리지 않음 · 들쭉날쭉해지면 저절로 버림) ④ 이미 나눈 악기 소리로 점검
      ⑤ 가사 — 악보에 가사가 있으면: 악보 가사 글자 + 보컬에서 잰 시각(싱크만 다시 맞추기) → 틀린 가사 검사 / 없고 내 악기가 보컬이면: 받아적기(검사 포함)
      ⑥ 처음부터 들려줌. 「✅ 싱크 완료」는 사람이 듣고 누른다. 게이지는 전체 기준(단계마다 1/단계 수). 단계 전 싱크는 「↩ 싱크 되돌리기」에 기억 */
   const AUTO = { busy: false };
@@ -27762,8 +27773,6 @@ const GPV_BOOST = (() => {
         let c3 = null; try { c3 = await syncCheck(); } catch (e) { c3 = null; }
         if (ck && c3 && c3.score < ck.score) { AUX.sync = keep; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); done.push('박자 미세조정(점수가 떨어져 안 씀)'); } else { if (c3) ck = c3; done.push('박자 미세조정'); } }
       step();
-      /* ④ 악기별로 나누기 */
-      if (!AUX.stem && !AUX.stemKey && STEM()) { try { await stemRun({ quiet: true }); done.push('악기별로 나누기'); } catch (e) { console.warn('자동완성: 나누기', e); } }
       /* 나눈 소리로 악기마다 시작·끝까지 보고 한 번 더 고치기 */
       if (AUX.stem && !onGrid()) { try { const fx = await syncFix(); if (fx && fx.changed) done.push('🔧 악기 시작·끝으로 고치기(' + fx.before + '→' + fx.after + '점)'); } catch (e) { console.warn('자동완성: 악기 시작·끝', e); } }
       step();

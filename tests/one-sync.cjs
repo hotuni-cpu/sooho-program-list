@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,firstBeatGo,setBeats(o){dbGet=async()=>o;},Core,auxApply,syncUndo,syncPrevBack,confirmScope,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
+    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,firstBeatGo,setBeats(o){dbGet=async()=>o;},Core,auxApply,syncUndo,syncPrevBack,confirmScope,auxRecOk,stemRun,offerStemAfterSync,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
  await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
@@ -46,7 +46,22 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    }
    // 이미 맞으면 바꾸지 않는다
    const same=JSON.stringify(AUX.sync.pts);await T.syncGo();check(JSON.stringify(AUX.sync.pts)===same,'맞은 싱크는 그대로');
-   await T.confirmScope();check(T.scopeCompleted(),'완료');choose(1);check(T.scopeCompleted(),'다른 악기에서도 완료');
+   const engine=window.StemEngine;let attempts=0;
+   window.StemEngine={busy(){attempts++;return true;}};
+   await T.stemRun();check(!attempts,'완료 전 분리 차단');
+   await T.auxRecOk();
+   const click=async label=>{
+     const b=[...document.querySelectorAll('#viewAsk button')].find(b=>b.textContent===label);
+     check(b,'분리 제안 '+label);b.click();await Promise.resolve();
+   };
+   await click('나중에');check(!attempts,'나중에 선택');
+   const stale=T.offerStemAfterSync(),original=AUX.bytes;
+   AUX.bytes=new Uint8Array(3);await click('음원 분리하기');await stale;AUX.bytes=original;
+   check(!attempts,'다른 음원');
+   const yes=T.offerStemAfterSync();await click('음원 분리하기');await yes;
+   check(attempts===1,'완료 후 선택한 경우에만 분리');
+   window.StemEngine=engine;
+   check(T.scopeCompleted(),'완료');choose(1);check(T.scopeCompleted(),'다른 악기에서도 완료');
    // 옛 파일: 공통은 완료 안 함, 베이스만 완료 → 베이스 시각이 곡의 싱크
    const part={name:'베이스',pts:at(1.23)},old=make(3,{drumParts:{0:part,1:{name:'드럼',pts:at(1.5)}},partDone:{0:T.recHash(JSON.stringify([part.name,part.pts]))}});
    T.cleanCommonSync(old);check(!old.drumParts&&!old.partDone&&old.pts[0]===1.23&&T.syncIsOk(old),'옛 파트 완료를 곡의 싱크로');

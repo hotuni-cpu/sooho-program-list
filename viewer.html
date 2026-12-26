@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 21:06">
+  <meta name="sooho-upgrade" content="2026-12-26 21:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11631,12 +11631,15 @@ const GPV_BOOST = (() => {
   async function rememberLast(files) {
     await lastPutNow(files);
   }
+  // 악보 이어 하기는 보기 설정만 잇고, 이전 판이 보낸 중간 위치도 첫 마디로 바꾼다.
+  function scoreStartPos(track) { return {mode:'score', tick:0, track}; }
+  function resumePosition(pos) { return pos?.mode === 'score' ? scoreStartPos(pos.track) : pos; }
   function savePos() {
     if (S.restoreTick != null || S.restoringDoc || WORK.applying || WORK.asking) return;   // 아직 지난 위치로 가는 중
     if (S.isSample && S.mode !== 'doc') return;
     const pos = S.mode === 'doc'
       ? { mode: 'doc', page: D.page || 0, flPos: (typeof flReady === 'function' && flReady()) ? FL.pos : -1 }
-      : { mode: 'score', tick: S.lastTick || 0, track: S.trackIndex };
+      : scoreStartPos(S.trackIndex);
     try { localStorage.setItem('gpv.lastPos', JSON.stringify(pos)); } catch (e) { /* ignore */ }
     workCheckpoint();
   }
@@ -11657,16 +11660,12 @@ const GPV_BOOST = (() => {
       v = { files: got.map(f => ({ name: f.name, type: f.type, blob: f })) };
       LAST.put({ at: Date.now(), files: v.files });
     }
+    // PDF·사진만 기존 페이지 복원 설정을 따른다.
     let pos = null;
-    try { pos = JSON.parse(localStorage.getItem('gpv.lastPos') || 'null'); } catch (e) { /* ignore */ }
+    try {
+      if (localStorage.getItem('gpv.resumePos') === '1') pos = JSON.parse(localStorage.getItem('gpv.lastPos') || 'null');
+    } catch (e) { /* ignore */ }
     const files = v.files.map(f => new File([f.blob], f.name, { type: f.type || '' }));
-    /* 2026-12-01 수호: 「악보가 처음에는 맨 윗부분에 오는 게 좋아, 중간에 있으니까 귀찮네」 → 지난 악보는 다시 열되 자리는 처음(맨 위)부터.
-       예전처럼 보던 자리로 가려면 브라우저 저장소 gpv.resumePos 에 1 을 넣는다. */
-    /* 2026-12-03 수호: 「새로 열어도 하던 작업 그대로 시작」 → 기본은 보던 자리에서 이어감. 처음부터 열려면 gpv.resumePos 에 0 을 넣는다. */
-    /* 2026-12-06 수호: 「프로그램을 새로 시작하면 악보 맨 상단부터 시작하자」 → 지난 악보·작업은 그대로 다시 열되 자리는 맨 위부터. 보던 자리에서 이어 가려면 gpv.resumePos 에 1 */
-    let keepPos = false; try { if (localStorage.getItem('gpv.resumePos') === '1') keepPos = true; } catch (e) { /* 무시 */ }
-    if (!keepPos) pos = null;
-    if (pos && pos.mode === 'score' && pos.tick > 0) S.restoreTick = pos.tick;
     openFiles(files, true);
     resumeDocPosition(pos);
     return true;
@@ -11708,7 +11707,11 @@ const GPV_BOOST = (() => {
     // 공유 곡을 다 받은 뒤의 내부 전달은 이미 선택 시점에 멈췄다.
     if (!restoring && !(S.shNext && S.shNext.name === files[0].name) &&
         (files.length !== S.curFiles?.length || files.some((f,i)=>f!==S.curFiles[i]))) songSelectionHold();
-    if (restoring) WORK.active = false;
+    if (restoring) {
+      WORK.active = false;
+      S.restoreTick = fileKind(files[0]) === 'score' ? 0 : null;
+      NE.playAfter = false;
+    }
     try { if (window.__gpvSongLeave) window.__gpvSongLeave(); } catch (e) { /* 무시 */ }   // 여는 동안 그전 곡 가사를 숨김
     /* ◀ 뒤로 (2026-12-09 수호: 「원본 열기는 뭐고 뒤로 가기는 왜 없어?」「어디?」): 새 파일을 열 때 지금 연 파일을 기억해 두고(5개, 기기 저장소 gpv-last 'back' — 새로 고침해도 남음) 「◀ 뒤로」로 다시 연다 */
     try { const nm = fs => (fs || []).map(f => f.name).join('|');
@@ -21392,7 +21395,7 @@ const GPV_BOOST = (() => {
       if (stored?.name === S.fileName && stored.size === S.curFiles?.[0]?.size) part = stored;
     } catch (_) {}
     return {opts,part,order:partOrder.slice(),solfa:solfaOn(),speed:S.speed || 1,edit:!!NE.on,
-      pos:{mode:'score',tick:Math.max(0,S.lastTick || 0),track:S.trackIndex},sound:shSoundSnap(),optAt:shoptGet(S.fileName)?.optAt || 0,my:Object.fromEntries(GPV_MY_KEYS.map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!=null))};
+      pos:scoreStartPos(S.trackIndex),sound:shSoundSnap(),optAt:shoptGet(S.fileName)?.optAt || 0,my:Object.fromEntries(GPV_MY_KEYS.map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!=null))};
   }
   // 화면을 닫는 순간 전송이 끊기면, 다음 실행에서 이 기기의 같은 파일에 한해 다시 보낸다.
   const WORK_OUT = 'sooho.viewer.unsent.v1';
@@ -21419,7 +21422,7 @@ const GPV_BOOST = (() => {
     if (file?.name !== item.name || file.size !== item.size) return;
     for (let i=0; i<100 && !S.layoutReady && S.mode !== 'doc'; i++) await workSleep(100);
     if (WORK.dirty || WORK.asking || WORK.applying || S.curFiles?.[0] !== file || WORK.cloud?.at >= item.at) return;
-    WORK.retryView = item.view;
+    WORK.retryView = item.view && {...item.view, pos:resumePosition(item.view.pos)};
     WORK.changedAt = item.at;
     WORK.dirty = true;
     workTouch();
@@ -21613,7 +21616,7 @@ const GPV_BOOST = (() => {
     const before = S.curFiles, prior = S.score;
     try {
       // 다운로드·지문·악보 해석을 모두 끝낸 다음에만 이 기기의 저장본을 바꾼다.
-      const view = d.view || {}, pos = view.pos;
+      const view = d.view || {}, pos = resumePosition(view.pos);
       let files, aux, aKey;
       if (d.library || d.legacy) {
         files = await S.libLatest?.(d.name);
@@ -21691,8 +21694,6 @@ const GPV_BOOST = (() => {
         el.selProfile.dispatchEvent(new Event('change'));
       }
       S.shItem = null;
-      NE.playAfter = false;
-      S.restoreTick = pos?.mode === 'score' && Number.isFinite(pos.tick) ? Math.max(0,pos.tick) : null;
       WORK.docApproval = pos?.mode === 'doc' ? (d.docName || d.name) : null;
       S.layoutReady = false;
       openFiles(files,true,true);

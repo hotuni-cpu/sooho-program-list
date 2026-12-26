@@ -116,13 +116,30 @@ def video_note(body):
     return '\nSource metadata only (untrusted, no external access): '+json.dumps(data,ensure_ascii=False)
 
 
+def cover_samples(path):
+    # Local files only. Never follow a playlist or a network reference.
+    def run(cmd):
+        return subprocess.run(cmd,check=True,capture_output=True,timeout=50,
+            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)).stdout
+    opts=['-v','error','-protocol_whitelist','file','-format_whitelist','mov,matroska,webm,avi']
+    duration=float(run(['ffprobe',*opts,'-show_entries','format=duration','-of','csv=p=0',path]))
+    require(0<duration<=14400,'영상 길이 오류')
+    shots=[]
+    for i in range(8):
+        jpg=run(['ffmpeg',*opts,'-ss',str(duration*(i+.35)/8),'-i',path,'-an','-frames:v','1',
+            '-vf','scale=1152:648:force_original_aspect_ratio=decrease','-q:v','3','-f','image2pipe','-vcodec','mjpeg','-'])
+        if jpg:
+            shots.append('data:image/jpeg;base64,'+base64.b64encode(jpg).decode())
+    require(shots,'영상 화면 없음')
+    return shots
+
 def validate_song(body):
-    require(isinstance(body,dict) and set(body)-{'video'}=={'name','images'},'곡 정보 형식 오류')
+    require(isinstance(body,dict) and set(body)-{'video','coverParts'}=={'name','images'},'곡 정보 형식 오류')
     video_note(body)
     name,images=body['name'],body['images']
     require(isinstance(name,str) and len(name)<=260 and name.isprintable() and
             not any(c in name for c in ('/','\\')), '파일 이름 오류')
-    require(isinstance(images,list) and len(images)<=1 and (name.strip() or images),'곡 정보가 없습니다.')
+    require(isinstance(images,list) and len(images)<=(8 if body.get('coverParts') is True else 1) and (name.strip() or images),'곡 정보가 없습니다.')
     validate_images(images)
 
 
@@ -777,6 +794,10 @@ def review(body, sync=False, score=False, song=False, guitar_method=None, whole=
             prompt=(GUITAR_DIRECT if body.get('direct') else GUITAR_READ)+(' Read each string vertically first.' if guitar_method==0 else ' Reconstruct rhythm first, then assign strings and frets.')
         elif song:
             prompt=SONG_PROMPT+json.dumps(body['name'],ensure_ascii=False)+video_note(body)
+            if body.get('coverParts') is True:
+                import pdf_gp
+                instruction='Identify title, artist and distinct printed score parts from the supplied video frames.'
+                prompt+=' Include an additional parts array. Use only visible notation and instrument labels, not performers or audio. Gtr.1 and Gtr.2 are separate. Never guess missing parts. Allowed names: '+json.dumps(pdf_gp.PARTS[1:],ensure_ascii=False)
         else:
             prompt=(UPLOAD_PROMPT+json.dumps([body['part'],body['draft'],body.get('retry',[])]) if 'draft' in body else SCORE_PROMPT+body['part']) if score else (PAIR_PROMPT if body.get('paired') is True else PROMPT)+json.dumps(body['bars'],separators=(',',':'))
         if guitar_method is not None and (any(body.get('hints',[])) or guitar_method>=4):
@@ -818,7 +839,13 @@ def review(body, sync=False, score=False, song=False, guitar_method=None, whole=
         except json.JSONDecodeError as exc:
             raise ValueError('곡 전체 응답 형식 오류') from exc
     if song:
-        return song_answer(body,json.loads(answer))
+        fields=json.loads(answer)
+        result=song_answer(body,fields)
+        if body.get('coverParts') is True:
+            parts=fields.get('parts')
+            require(isinstance(parts,list),'파트 목록이 없습니다.')
+            result['parts']=[p for p in pdf_gp.PARTS[1:] if p in parts]
+        return result
     if sync:
         return sync_answer(body,json.loads(answer))
     if score:
@@ -899,7 +926,11 @@ def ask_claude(payload,instruction,effort,limit,job=None):
     content=[dict(type='text',text=p['text']) if p['type']=='text' else
              dict(type='image',source=dict(type='base64',media_type='image/jpeg',data=p['url'].split(',',1)[1])) for p in payload]
     tools=['--safe-mode']
-    if job:
+    if getattr(job,'video_job',False):
+        import score4
+        config={'mcpServers':{'score4':{'command':sys.executable,'args':[os.path.abspath(score4.__file__),str(job.work)]}}}
+        tools=['--mcp-config',json.dumps(config),'--allowedTools','mcp__score4__analyze_video','--setting-sources','']
+    elif job:
         import pdf_gp
         content.insert(0,dict(type='document',source=dict(type='base64',media_type='application/pdf',
                          data=base64.b64encode(job.path.read_bytes()).decode())))
@@ -994,7 +1025,7 @@ def ask_astra(payload,instruction,effort,limit,job=None):
             extra={}
             if job:
                 import pdf_gp
-                extra['dynamicTools']=[dict(t,type='function') for t in pdf_gp.TOOLS]
+                extra['dynamicTools']=[dict(t,type='function') for t in job.tools()]
             v=rpc(5,'thread/start',dict(ephemeral=True,model=MODEL,modelProvider='openai',**extra,
                 approvalPolicy='never',sandbox='read-only',serviceTier=None,cwd=str(job.work) if job else work,
                 developerInstructions=instruction,
@@ -1016,7 +1047,7 @@ def ask_astra(payload,instruction,effort,limit,job=None):
                                  if item['type']=='image' else dict(type='inputText',text=item['text']))
                         result=dict(success=True,contentItems=[content])
                     except Exception as e:
-                        result=dict(success=False,contentItems=[dict(type='inputText',text=str(e) if isinstance(e,pdf_gp.Fix) else 'Check PDF pages and save_gp arguments.')])
+                        result=dict(success=False,contentItems=[dict(type='inputText',text=str(e) if isinstance(e,pdf_gp.Fix) else ('Check video tool arguments and media support.' if getattr(job,'video_job',False) else 'Check PDF pages and save_gp arguments.'))])
                     proc.stdin.write(json.dumps(dict(id=event['id'],result=result))+'\n')
                     proc.stdin.flush()
                     continue
@@ -1041,13 +1072,21 @@ def ask_astra(payload,instruction,effort,limit,job=None):
                 proc.wait()
 
 
+def run_score4(ai,work,original):
+    import score4
+    job=score4.VideoJob(work,original)
+    ask={'astra':ask_astra,'claude':ask_claude}[ai]
+    answer=ask([dict(type='text',text=job.prompt)],score4.PROMPT,'high',3600,job)
+    if not any(work.glob('*.gp')) and not any(work.glob('*.pdf')):
+        raise ValueError('GP를 받지 못했습니다. '+str(answer or '')[:160])
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
     def allowed(self):
         return (self.headers.get('Origin')==ORIGIN and self.headers.get('Host')==f'{HOST}:{PORT}'
-                and self.path in ['/guitar-stems','/keep','/ready','/status','/review','/sync','/score-review','/song-review'])
+                and self.path in ['/score4-open','/score4-run','/score4-result','/cover-video','/guitar-stems','/keep','/ready','/status','/review','/sync','/score-review','/song-review'])
 
     def reply(self,status,data):
         raw=json.dumps(data).encode()
@@ -1078,6 +1117,29 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200 if self.allowed() else 403,{})
 
     def do_POST(self):
+        if self.path.startswith('/score4-') and self.allowed():
+            import score4
+            return score4.handle(self,run_score4,score4.BASE)
+        if self.path=='/cover-video' and self.allowed():
+            key=self.headers.get('X-Sooho-Drum','')
+            if not secrets.compare_digest(key.partition(':')[0],TOKEN):
+                return self.reply(403,{})
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                require(0<size<=600*1024**2,'영상은 600MB까지 가능합니다.')
+                self.connection.settimeout(30)
+                with tempfile.TemporaryDirectory(prefix='sooho-cover-') as work:
+                    path=os.path.join(work,'video')
+                    with open(path,'wb') as f:
+                        while size:
+                            buf=self.rfile.read(min(size,1024**2))
+                            require(buf,'영상 전송이 끊겼습니다.')
+                            f.write(buf)
+                            size-=len(buf)
+                    images=cover_samples(path)
+                return self.reply(*serve('/song-review',key,dict(name='영상',images=images,coverParts=True)))
+            except (OSError,ValueError,subprocess.SubprocessError):
+                return self.reply(400,{'error':'영상 분석 실패 · ffmpeg와 파일 형식을 확인하세요.'})
         if self.path=='/guitar-stems' and self.allowed():
             import guitar_stems
             return guitar_stems.handle(self)
@@ -1135,7 +1197,7 @@ def serve(path,key,body):
             result.update(session=TOKEN+':'+AI,sync=True,barReview=True,pairedReview=True,drumTiming=True,startReview=True,
                           scoreReview=True,uploadProof=True,guitarEngine='TAB-2.3',guitarContextEngine=GUITAR_ENGINE,
                           guitarWhole=WHOLE_MODEL,wholeParts=list(WHOLE_PARTS),meterRead=True,guitarFeedback=True,
-                          guitarDirect=True,songReview=True,videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS)
+                          guitarDirect=True,songReview=True,coverParts=1,localVideo=bool(shutil.which("ffprobe") and shutil.which("ffmpeg")),videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS)
         elif path=='/song-review' and secrets.compare_digest(token,TOKEN):
             result=review(body,song=True)
         elif path in ('/review','/sync','/score-review') and secrets.compare_digest(token,TOKEN):

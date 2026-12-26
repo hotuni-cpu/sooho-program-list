@@ -30,6 +30,8 @@ VERSION = "2026-12-23"
 
 
 JOBS = {}
+# Opaque job ids only. Do not accept paths or search the download history.
+SCORE4_FILES = {}
 LOCK = threading.Lock()
 
 
@@ -240,7 +242,7 @@ def build_args(exe, url, kind, quality):
     return args + ["-f", fmt, "--merge-output-format", "mp4", url]
 
 
-def run_job(job_id, url, kind, quality):
+def run_job(job_id, url, kind, quality, score4=False):
     started = time.monotonic()
     target = SAVE_DIR
     try:
@@ -266,6 +268,11 @@ def run_job(job_id, url, kind, quality):
                          "ext": saved.suffix.lower().lstrip("."),
                          "size": saved.stat().st_size, "mtime": time.time()})
         with LOCK:
+            if score4 and kind == 'video' and saved.suffix.lower() in ('.mp4','.webm','.mkv','.mov','.m4v'):
+                SCORE4_FILES[job_id]=(saved.resolve(),(st.st_dev,st.st_ino,st.st_mtime_ns,st.st_size),time.monotonic())
+                for old in list(SCORE4_FILES):
+                    if time.monotonic()-SCORE4_FILES[old][2]>3600:
+                        del SCORE4_FILES[old]
             JOBS[job_id].update(state="done", elapsed=time.monotonic() - started,
                                 file=(saved.name if saved else "저장 완료"))
     except Exception as exc:
@@ -374,6 +381,35 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/capture7":
             return self.capture7(data)
+        if path == "/score4-source":
+            if (self.headers.get("Origin")!="https://hotuni-cpu.github.io" or
+                    self.headers.get("Host")!="127.0.0.1:47322" or
+                    self.headers.get_content_type()!="application/json" or not isinstance(data,dict)):
+                return self._json(403,{"error":"허용되지 않은 요청입니다."})
+            with LOCK:
+                source=SCORE4_FILES.get(str(data.get('job','')))
+            if not source or time.monotonic()-source[2]>3600:
+                return self._json(404,{"error":"저장한 영상 파일을 직접 선택해 주세요."})
+            file,identity,_=source
+            try:
+                stream=file.open('rb')
+            except OSError:
+                return self._json(404,{"error":"저장한 영상을 찾지 못했습니다."})
+            with stream:
+                st=os.fstat(stream.fileno())
+                if file.is_symlink() or file.resolve()!=file or (st.st_dev,st.st_ino,st.st_mtime_ns,st.st_size)!=identity:
+                    return self._json(409,{"error":"저장 후 파일이 변경되었습니다."})
+                self.send_response(200)
+                self._cors()
+                self.send_header('Content-Type',{'.webm':'video/webm','.mkv':'video/x-matroska','.mov':'video/quicktime'}.get(file.suffix.lower(),'video/mp4'))
+                self.send_header('Content-Length',str(st.st_size))
+                self.send_header('Cache-Control','no-store')
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(stream,self.wfile,262144)
+                except ConnectionError:
+                    pass
+                return
         if path == "/trash11":
             if (self.headers.get("Origin") != "https://hotuni-cpu.github.io" or
                     self.headers.get("Host") != "127.0.0.1:47322" or
@@ -403,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
             job_id = uuid.uuid4().hex
             with LOCK:
                 JOBS[job_id] = {"state": "running", "started": time.time()}
-            threading.Thread(target=run_job, args=(job_id, url, kind, quality), daemon=True).start()
+            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4), daemon=True).start()
             return self._json(200, {"id": job_id})
 
         self._json(404, {"error": "not found"})

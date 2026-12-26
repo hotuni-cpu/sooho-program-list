@@ -1516,6 +1516,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
         <span class="rc-text">악보 새로 변환</span>
       </button>
+      <button class="btn" id="openScore4" type="button">4번 · AI 영상 악보</button>
+      <button class="btn" id="coverLibrary" type="button">AI 악보 받기</button>
       <button class="btn score-only" id="btnOrig" type="button" hidden title="이 기타프로 악보를 만들 때 쓴 원본 PDF·사진을 열어요. 「◀ 뒤로」로 다시 기타프로 악보로 돌아와요">📄 원본 PDF·사진 보기</button>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
@@ -2595,6 +2597,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=f327e98a1d24"></script>
 <script src="capture7-core.js?v=f7a33a91343c"></script>
+<script src="cover-files.js?v=5"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -8869,6 +8872,9 @@ const GPV_BOOST = (() => {
       }
       if(S.readingScore!==rev)return;
       S.gpOriginal=src?{name:file.name,rec:src}:null;
+      file.cover4=readLyricRecord(bytes,coverRecord);
+      file.isCover=file.cover4?.v===1;
+      if(file.isCover&&file.cover4.waiting)setTimeout(checkLatePDF,250);
       loadScore(score, file.name, false, restoring);
       return true;
     } catch (e) {
@@ -10704,7 +10710,7 @@ const GPV_BOOST = (() => {
     if (on === FL.edit) { if (on) edUpdate(); return; }
     FL.edit = on;
     if (on) FL.dirty = false;
-    else if (how === 'done') FL.confirmed = true;            // 완료 = 확정
+    else if (how === 'done') { FL.confirmed = true;workTouch('done'); }            // 완료 = 확정
     else if (FL.dirty) FL.confirmed = false;                  // 뒤로 = 임시 수정 (완료 아님)
     $('flEdit').setAttribute('aria-pressed', String(on));
     if (on) {
@@ -16777,6 +16783,8 @@ const GPV_BOOST = (() => {
     if (!clock?.rows?.length) return bytes;
     return writeScoreRecord(bytes,clock,file);
   }
+  const coverRecord='Content/sooho-sync/cover-parts.json';
+  const coverPending=new WeakSet();
   const partGridFile='Content/sooho-sync/part-grid.json';
   function writePartGrid(bytes,n) {
     return writeScoreRecord(bytes,{v:1,n},partGridFile);
@@ -20913,7 +20921,7 @@ const GPV_BOOST = (() => {
       try { JANK.mark('공유 곡 받기 끝 (' + (fromBox ? '보관함' : '서버') + (d.hasAudio ? (audioSkip ? ', 음원 안 받음' : audioFail ? ', 음원 실패' : ', 음원') : '') + (Array.isArray(d.stems) && d.stems.length ? ', 악기별 ' + d.stems.length : '') + ')'); } catch (e) { /* 무시 */ }   // 공유 곡 재생 끊김을 찾기 위한 표시 (2026-12-12 수호: 「공유폴더 다운로드 후 재생하다 끊기는 문제」)
       PCF.put(PCF.gp(it.id, gpRev(d)), PCF.song(d, it), name, gp);   // 전에 받아 브라우저 안에만 있던 곡도 PC 폴더에 채운다
       if (d.hasAudio && d.key && /^[a-f0-9]{64}$/i.test(d.audioHash || '')) LAST.getKey(d.key).then(async v => { if (!v?.blob?.size) return;   /* 싱크를 다시 저장하면 공유 표시가 빠진다 — 실제 지문으로 확인 (12-19 21:54 「원본 음원은 왜 없어?」) */ const b = new Uint8Array(await v.blob.arrayBuffer()), h = String(d.audioHash).toLowerCase(); if (await shHash(b) === h) PCF.put('audio:' + h, PCF.song(d, it), d.name || '음원.mp3', b); }).catch(() => {});
-      S.shItem = { id: it.id, songFolder: PCF.song(d, it), audioHash:shSongs.hash(d), audioId:d.audioId || (d.hasAudio ? it.id : ''), title: shSongs.full(shSongs.parse(d.title || it.title).base+(shSongs.parse(d.title || it.title).version===2?' - 음원 2':''),shSongs.part(d)), folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
+      S.shItem = { id: it.id, gpAt:gpRev(d), songFolder: PCF.song(d, it), audioHash:shSongs.hash(d), audioId:d.audioId || (d.hasAudio ? it.id : ''), title: shSongs.full(shSongs.parse(d.title || it.title).base+(shSongs.parse(d.title || it.title).version===2?' - 음원 2':''),shSongs.part(d)), folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
       S.shNext = { id: it.id, at: d.at || 0, gpAt:gpRev(d), name };   // 내 악보함에 「공유에서 받은 것」으로 (노란 테두리·새 판 저절로)
       try { if (d.dbeat && d.key) { const r0 = await LAST.getKey(d.key); if (r0 && r0.blob) dbSeed(r0.name || d.name, r0.blob.size, d.dbeat); } } catch (e) { /* 무시 */ }   // 올린 사람이 찾아 둔 첫 박자 — 이 기기는 계산하지 않음
       if (S.readingScore !== rev) return true;
@@ -21305,7 +21313,7 @@ const GPV_BOOST = (() => {
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
     try { localStorage.setItem(shoptKey(gpName), JSON.stringify({ v: 1, optAt: meta.optAt, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
     try { shMineSet(gpName, { id, title, at: Date.now() }); if (!opt.split && songKey(state.gpName) !== songKey(gpName)) shMineSet(state.gpName, { id, title, at: Date.now() }); } catch (e) { /* 무시 */ }   // 올린 이름과 이 기기 파일 이름이 달라도 연결   // 내가 올린 곡으로 적어 둔다(자동 수정 대상)
-    return {id,title,replaced:!!hit,reused:meta.reused,audioId:meta.audioId,audioHash:meta.audioHash,stems:meta.stems};
+    return {id,title,gpAt:gpRev(meta),replaced:!!hit,reused:meta.reused,audioId:meta.audioId,audioHash:meta.audioHash,stems:meta.stems};
   }
   /* 악보 수정과 싱크를 따로 올린다 (2026-12-25 15:53 수호: 「수정완료는 씽크정보를 담지않아서 빨리」「씽크만 따로 수정」).
      정보(.json)의 gpAt = 악보를 고친 때, syncAt = 싱크를 완료한 때. 받는 기기는 둘을 따로 견줘 바뀐 것만 받는다 */
@@ -21332,7 +21340,7 @@ const GPV_BOOST = (() => {
     try { localStorage.setItem(shoptKey(meta.gpName), JSON.stringify({ v: 1, optAt: meta.optAt, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
     await PCF.uploaded(id,meta,gpBytes,state,'',null,files);
     await boxPutMeta(id, meta, gpBytes);
-    return { id, title: meta.title, replaced: true, reused: true, audioId: meta.audioId, audioHash: meta.audioHash, stems: meta.stems };
+    return { id, title: meta.title,gpAt:gpRev(meta), replaced: true, reused: true, audioId: meta.audioId, audioHash: meta.audioHash, stems: meta.stems };
   }
   // 「✅ 싱크 완료」: 싱크 정보(.json)만
   let shSyncT = 0;
@@ -21504,6 +21512,7 @@ const GPV_BOOST = (() => {
   }
   // 수정 완료 → 잠시 뒤(악보 정리가 끝난 뒤) 올리기. 그 사이에 다른 곡을 고르면 바로 지금 악보를 잡아 두고 올린다(songSelectionHold)
   function shDoneSoon() {
+    // Publish completion only after the shared GP and its metadata have both been saved.
     const go = () => { clearTimeout(t); if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true).catch(e => console.warn(e)); }, t = setTimeout(go, 800);
     SHA.flush = go;
   }
@@ -21557,10 +21566,18 @@ const GPV_BOOST = (() => {
       const parentPart=shSongs.part(meta);
       if (opt.addedPart && parentPart && !/^(공용|합주)$/.test(parentPart) &&
           shSongs.partKey(parentPart)!==shSongs.partKey(opt.addedPart)) return;
-      // 음원이 그대로면 악보만 빠르게. 음원을 바꿨으면 전처럼 모두(옛 음원의 싱크는 쓸 수 없으므로 저장된 싱크까지)
-      const fast = !opt.swap && !opt.part && !opt.addedPart && !opt.noSync && meta.gp && (!snap.bytes || !!meta.hasAudio && String(meta.audioHash || '').toLowerCase() === await shHash(snap.bytes)) ? meta : null;
+      // 수정 완료는 공유 GP만 바꾸고 기존 음원 연결을 유지한다.
+      const fast = !opt.swap && !opt.part && !opt.addedPart && !opt.noSync && meta.gp && (force&&!Object.keys(opt).length || !snap.bytes || !!meta.hasAudio && String(meta.audioHash || '').toLowerCase() === await shHash(snap.bytes)) ? meta : null;
       const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title,
         {fast,name:meta.title || gpName,part:shSongs.part(meta),swap:opt.swap,keepSrc:opt.swap ? null : meta.src,noSync:!!opt.noSync,snap,quiet:!force});
+      if(force&&!Object.keys(opt).length&&r?.id===rec.id&&r.gpAt){
+        const info={id:r.id,gpAt:r.gpAt};
+        try{localStorage.setItem('sooho.completed.'+r.id,String(r.gpAt));}catch(_){}
+        if(S.fileName===file){
+          if(S.shItem?.id===r.id)S.shItem.gpAt=r.gpAt;
+          workTouch('done',info);
+        }
+      }
       if (opt.swap && r?.id===rec.id) { try { await BOX.del(rec.id); } catch (e) {} }
       if (shDirtyAll()[songKey(file)] === mark) { if (SHA.dirty === file) SHA.dirty = ''; shDirtyMark(file, false); }   // 올리는 사이 또 고쳤으면 표시를 남긴다
       /* 성공 안내는 띄우지 않는다 (2026-12-07 수호: 「그런 안내는 안 오도록 해」) — 실패했을 때만 알림 */ void r;
@@ -21645,6 +21662,7 @@ const GPV_BOOST = (() => {
   }
   async function songCloudFlush() {
     try {
+      if(S.curFiles?.[0]?.isCover||S.curFiles?.[0]?.scoreOnly)return;
       const name = songUpName;
       if (!AUX.name || !AUX.bytes || !S.score || !name || S.fileName !== name) return;
       if (!(await cloudInit())) return;
@@ -21672,204 +21690,60 @@ const GPV_BOOST = (() => {
       try { localStorage.setItem('gpv.songUp', JSON.stringify({ song: out.song, name, sound: out.sound ? out.sound.id : '', stems: Object.values(out.stems || {}).map(x => x.id) })); } catch (e) { /* 무시 */ }
     } catch (e) { console.warn('계정에 곡 파일 저장 실패', e); }
   }
-  // 계정의 work_viewer는 파일, 수정, 음원, 보기와 위치가 같은 시점의 한 기록이다.
-  // 확인 전에는 다른 기기의 파일을 열거나 싱크·옵션을 바꾸지 않는다.
-  const WORK_R2 = {
-    key: () => { try { return localStorage.getItem('sooho.shKey') || ''; } catch (e) { return ''; } },
-    async upload(blob, opt) { const ty = (opt && opt.type) || blob.type || 'application/octet-stream', nm = 'work__' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      const r = await fetch(SoohoR2.host + '/r2/music-score/' + nm, { method: 'PUT', headers: { Authorization: 'Bearer ' + WORK_R2.key(), 'Content-Type': ty }, body: blob });
-      if (!r.ok) { const e = new Error('R2 에 넣지 못했어요 (' + r.status + ')'); e.code = r.status === 413 ? 'too_large' : String(r.status); throw e; } return { id: nm, url: '' }; },
-    async delete(id) { if (!/^work__/.test(String(id))) return; await fetch(SoohoR2.host + '/r2/music-score/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + WORK_R2.key() } }); }
-  };
-  const workFetch = id => /^work__/.test(String(id)) ? fetch(SoohoR2.host + '/r2/music-score/' + id, { headers: { Authorization: 'Bearer ' + WORK_R2.key() }, cache: 'no-store' }) : fetch('/_blob/' + id);
+  // The device handoff is a pointer only. Never upload files, media or edit buffers here.
   const WORK = { ref: null, col: null, A: null, ready: false, cloud: null, timer: 0, busy: false, again: false, applying: false, first: true, force: false, mute: false, warned: '', queued: false };
-  const workSleep = ms => new Promise(r => setTimeout(r, ms));
+
   const workDev = () => { try { let d = localStorage.getItem('sooho.workDev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('sooho.workDev', d); } return d; } catch (e) { return 'x'; } };
   const workBase = v => { try { if (v != null) localStorage.setItem('sooho.workBase', String(v)); return +localStorage.getItem('sooho.workBase') || 0; } catch (e) { return 0; } };
-  function workHashBytes(u8) { let a = 0x811c9dc5; const n = u8.length; for (let i = 0; i < n; i++) a = Math.imul(a ^ u8[i], 0x01000193) >>> 0; return n + '.' + a.toString(36); }
   const workB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const s = String(fr.result); res(s.slice(s.indexOf(',') + 1)); }; fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
-  function workUnB64(t) { const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
-  function workHist(s) {   // 다른 기기에서도 「순서대로 복구」가 되게 최근 기록을 같이 보낸다 (60KB까지)
-    if (!s || s.length <= 60000) return s || '';
-    try { const a = JSON.parse(s); let n = 0, i = a.length; while (i > 0 && (n += JSON.stringify(a[i - 1]).length + 1) < 59000) i--; return JSON.stringify(a.slice(i)); } catch (e) { return ''; }
+  function workCheckpoint(){
+    if(WORK.next&&WORK.ready&&!WORK.timer&&!WORK.busy)workPush();
   }
-  const workNe = s => String(s || '').replace(/"t":\d+,?/, '');
-  const workSig = d => d ? [d.name, JSON.stringify(d.view), d.fsig, workNe(d.ne), d.title == null ? '' : d.title, d.aux ? d.aux.sig + '|' + d.aux.sync : ''].join('\u0001') : '';
-  function workView() {
-    const opts = window.gpvOpts?.capture() || {};
-    if (S.mode === 'doc') return {opts, pos:{mode:'doc',page:D.page || 0,flPos:flReady()?FL.pos:-1}};
-    let part = null;
-    try {
-      const stored = JSON.parse(localStorage.getItem(PART_RESUME));
-      if (stored?.name === S.fileName && stored.size === S.curFiles?.[0]?.size) part = stored;
-    } catch (_) {}
-    return {opts,part,order:partOrder.slice(),solfa:solfaOn(),speed:S.speed || 1,edit:!!NE.on,
-      pos:scoreStartPos(S.trackIndex),sound:shSoundSnap(),optAt:shoptGet(S.fileName)?.optAt || 0,my:Object.fromEntries(GPV_MY_KEYS.map(k=>[k,localStorage.getItem(k)]).filter(([,v])=>v!=null))};
-  }
-  // 화면을 닫는 순간 전송이 끊기면, 다음 실행에서 이 기기의 같은 파일에 한해 다시 보낸다.
-  const WORK_OUT = 'sooho.viewer.unsent.v1';
-  function workRemember() {
-    const f = S.curFiles?.[0];
-    if (!f || !WORK.dirty || WORK.applying || !WORK.changedAt) return;
-    try {
-      const ready = S.mode === 'doc' ? !!D.count : S.layoutReady && S.fileName === f.name && !S.isSample;
-      const item = {at:WORK.changedAt,name:f.name,size:f.size,view:ready?workView():null};
-      localStorage.setItem(WORK_OUT,JSON.stringify(item));
-    } catch (_) {}
-  }
-  function workSent(at) {
-    try {
-      if (JSON.parse(localStorage.getItem(WORK_OUT))?.at <= at) localStorage.removeItem(WORK_OUT);
-    } catch (_) {}
-  }
-  async function workRetryLast() {
-    await WORK.boot;
-    let item;
-    try { item = JSON.parse(localStorage.getItem(WORK_OUT)); } catch (_) {}
-    if (!item || item.at <= workBase() || WORK.dirty || WORK.asking || WORK.applying || WORK.cloud?.at >= item.at) return;
-    const file = S.curFiles?.[0];
-    if (file?.name !== item.name || file.size !== item.size) return;
-    for (let i=0; i<100 && !S.layoutReady && S.mode !== 'doc'; i++) await workSleep(100);
-    if (WORK.dirty || WORK.asking || WORK.applying || S.curFiles?.[0] !== file || WORK.cloud?.at >= item.at) return;
-    WORK.retryView = item.view && {...item.view, pos:resumePosition(item.view.pos)};
-    WORK.changedAt = item.at;
-    WORK.dirty = true;
-    workTouch();
-  }
-  function workCheckpoint(flush = false) {
-    if (WORK.applying || WORK.mute || WORK.asking || !S.curFiles?.length || ENS.on ||
-        (S.mode !== 'doc' && (S.isSample || !S.layoutReady || !S.score))) return;
-    const sig = JSON.stringify(workView());
-    if (WORK.localFile !== S.curFiles) {
-      WORK.localFile = S.curFiles; WORK.localView = sig;
-      if (WORK.active && !WORK.dirty) workTouch('view');
-    } else if (sig !== WORK.localView) {
-      WORK.localView = sig;
-      if (WORK.active || S.playing) workTouch('view');
-    }
-    if (flush && WORK.dirty && WORK.ready) { clearTimeout(WORK.timer); workPush(true); }
-  }
-  for (const ev of ['pointerdown','keydown','input','wheel']) {
-    document.addEventListener(ev,e=>{
-      if (e.isTrusted && !WORK.asking && !WORK.applying) WORK.active = true;
-    },true);
-  }
-  const flushWork = () => {
-    if (WORK.applying || WORK.asking || ENS.on) return;
-    if (NE.dirty && S.score && NE.on) { clearTimeout(neDraftT); neSave(null,true); }
-    workCheckpoint(true);
-    workRemember();
-  };
-  window.addEventListener('pagehide',flushWork);
-  document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) { flushWork(); WORK.skippedSession = ''; }
-    else if (WORK.pendingOffer) workOffer(WORK.pendingOffer);
-  });
-  window.addEventListener('online',()=>{ if (WORK.dirty) workTouch(); });
-  /* 이 기기의 지금 상태 */
-  async function workLocal() {
-    if (S.mode === 'doc') {
-      if (!S.curFiles?.length || !D.count) return null;
-      const list = S.curFiles.map(f=>[f.name,f.size]);
-      return {st:{name:S.curFiles[0].name, library:list, docName:D.name, fsig:JSON.stringify(list),view:workView()}};
-    }
-    if (!S.score || !S.fileName || S.isSample) return null;
-    const f = S.curFiles && S.curFiles.length === 1 ? S.curFiles[0] : null; if (!f || f.name !== S.fileName || f.size > 10 * 1048576) return null;
-    const owner = S.score, bytes = new Uint8Array(await f.arrayBuffer());
-    if (S.score !== owner || f !== S.curFiles?.[0]) return null;
-    const tracks = owner.tracks.length, h = neHash(S.fileName + '|' + tracks);
-    const g = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-    const st = { name: S.fileName, view:workView(), type: f.type || '', tracks, bars: S.score.masterBars.length, fsig: workHashBytes(bytes), ne: g('gpvne2.' + h) || '', title: g('gpvne2.title.' + h), hist: workHist(g('gpvne2.hist.' + h)), aux: null };
-    let rec = null; try { rec = await LAST.getKey(auxKey(S.fileName, S.score)); } catch (e) { rec = null; }   // 음원은 기기 저장소의 기록이 기준(마디를 고친 뒤의 싱크까지 들어 있다)
-    if (rec && rec.blob && rec.sync && rec.name) st.aux = { name: rec.name, type: rec.type || '', fromVideo: !!rec.fromVideo, size: rec.blob.size, sig: rec.name + '|' + rec.blob.size, sync: JSON.stringify(rec.sync) };
-    if (S.score !== owner || f !== S.curFiles?.[0]) return null;
-    return { st, bytes, auxBlob: rec && rec.blob };
-  }
-  function workTouch(kind) {
-    if (WORK.applying || WORK.mute || WORK.asking) return;
-    if (kind) {
-      WORK.revision = (WORK.revision || 0)+1;
-      WORK.active = WORK.dirty = true;
-      WORK.changedAt = Date.now();
-      WORK.retryView = null;
-      workRemember();
-      try { localStorage.setItem('gpv.lastAt',String(WORK.changedAt)); } catch (_) {}
-    }
-    if (kind === 'file') WORK.force = true;
-    if (!WORK.ready || WORK.asking) { WORK.queued = true; return; }
+  function workTouch(kind,completed){
+    if(!['file','done'].includes(kind)||WORK.applying||!S.curFiles?.length)return;
+    const f=S.curFiles[0];
+    if(coverPending.has(f))return;
+    const at=Date.now();
+    const shared=completed||(S.shItem?.fileName===f.name?S.shItem:null);
+    const id=shared?.id||(!f.isCover&&!/\.pdf$/i.test(f.name)&&shMineAll()[songKey(f.name)]?.id)||'';
+    let done=0;
+    if(id)try{done=Number(localStorage.getItem('sooho.completed.'+id))||0;}catch(_){}
+    WORK.next={k:'scoreVisit',v:2,name:f.name,dev:workDev(),at,id,
+      done:completed?.gpAt||done||(kind==='done'?at:0),gpAt:shared?.gpAt||done};
+    try{localStorage.setItem('gpv.lastAt',String(at));}catch(_){}
     clearTimeout(WORK.timer);
-    WORK.timer = setTimeout(() => {
-      const force = WORK.force;
-      WORK.timer = 0; WORK.force = false; workPush(force);
-    },1200);
+    WORK.timer=setTimeout(()=>{WORK.timer=0;workPush();},kind==='done'?0:900);
   }
-  async function workPush(fileOpened) {
-    if (!WORK.ready || WORK.applying || WORK.asking || !WORK.dirty) return;
-    if ((S.playing || MET.counting) && !fileOpened) {
-      if (!WORK.playWait) {
-        WORK.playWait = true;
-        afterPlay(()=>{ WORK.playWait = false; workPush(); },500);
-      }
+  async function workPush(){
+    const item=WORK.next;
+    if(!item||!WORK.ready||!WORK.ref||WORK.busy||WORK.applying||WORK.db!==CLOUD.db)return;
+    if(item.name!==S.curFiles?.[0]?.name){WORK.next=null;return;}
+    if(S.readingScore||S.mode!=='doc'&&(!S.layoutReady||S.fileName!==item.name)){
+      if(!WORK.timer&&Date.now()-item.at<30000)WORK.timer=setTimeout(()=>{WORK.timer=0;workPush();},500);
       return;
     }
-    if (WORK.busy) { WORK.again = true; return; }
-    WORK.busy = true;
-    const revision = WORK.revision;
-    try {
-      const files = S.curFiles, L = await workLocal();
-      if (!L || WORK.applying || WORK.asking || S.curFiles !== files) return;
-      const st = L.st, c = WORK.cloud, me = workDev(), same = c?.name === st.name && c.fsig === st.fsig;
-      if (WORK.retryView) st.view = WORK.retryView;
-      if (same && !st.aux && c.aux) st.aux = c.aux;
-      if (c && workSig(c) === workSig(st)) { WORK.dirty = WORK.revision !== revision; if (!WORK.dirty) workSent(WORK.changedAt); return; }
-      if (workUnseen(c) && c.at > (WORK.changedAt || 0)) { WORK.queued = true; workOffer(c); return; }
-      if (!st.library) {
-        st.file = same && c.file ? c.file : null;
-        if (!st.file) {
-          const r = await WORK.A.upload(new Blob([await workB64(new Blob([L.bytes]))], {type:'text/plain'}), {type:'text/plain'});
-          st.file = {id:r.id};
-        }
-      }
-      if (st.aux && !st.aux.id && !st.aux.big) {
-        if (same && c.aux && c.aux.sig === st.aux.sig && (c.aux.id || c.aux.big)) { st.aux.id = c.aux.id || ''; st.aux.enc = c.aux.enc || ''; st.aux.big = !!c.aux.big; }
-        else if (L.auxBlob) {
-          const sz = L.auxBlob.size, vid = /^video\/(mp4|webm)$/.test(st.aux.type);
-          try {
-            if (WORK.r2 && sz <= 90 * 1048576) { const r = await WORK.A.upload(L.auxBlob, { type: st.aux.type || 'audio/mpeg' }); st.aux.id = r.id; st.aux.enc = 'raw'; }   // R2: 그대로
-            else if (vid && sz <= 20 * 1048576) { const r = await WORK.A.upload(L.auxBlob, { type: st.aux.type }); st.aux.id = r.id; st.aux.enc = 'raw'; }
-            else if (sz <= 15 * 1048576 - 4096) { const r = await WORK.A.upload(new Blob([await workB64(L.auxBlob)], { type: 'text/plain' }), { type: 'text/plain' }); st.aux.id = r.id; st.aux.enc = 'b64'; }
-            else { st.aux.id = ''; st.aux.big = true; if (WORK.warned !== st.aux.sig) { WORK.warned = st.aux.sig; toast('연결한 음원이 커서(' + Math.round(sz / 1048576) + 'MB) 다른 기기로는 음원이 넘어가지 않아요. 악보·가사·싱크는 넘어가요.', 6000); } }
-          } catch (e) { st.aux.id = ''; console.warn('작업 이어 하기: 음원을 올리지 못했어요', e); if (WORK.warned !== st.aux.sig) { WORK.warned = st.aux.sig; toast('음원을 계정에 올리지 못했어요(' + ((e && (e.code || e.message)) || '알 수 없음') + '). 악보·가사는 넘어가요.', 6000); } }
-        }
-      }
-      // 음원 전송 중에 다른 기기가 작업했다면 그 기록을 먼저 확인한다.
-      if (S.curFiles !== files || WORK.applying || WORK.asking) return;
-      const current = await WORK.ref.get();
-      const fresh = current.exists ? current.data() : null;
-      if ((fresh?.at || 0) !== (c?.at || 0)) {
-        workSnap({docs:fresh ? [current] : []});
-        WORK.again = true;
-        return;
-      }
-      const at = Date.now(), doc = Object.assign({ k: 'work', v: 1, at, dev: me }, st);
-      await WORK.ref.set(doc); workBase(at); WORK.cloud = doc; WORK.dirty = WORK.again || WORK.revision !== revision; WORK.retry = 0;
-      if (!WORK.dirty) { workSent(WORK.changedAt); WORK.retryView = null; }
-      try { JANK.mark('작업 이어 하기: 올림' + (st.aux ? ' (싱크 ' + (JSON.parse(st.aux.sync).pts || [])[0] + '초~)' : '')); } catch (e) { /* 무시 */ }
-      /* 바뀌어서 버려진 예전 파일은 새 기록을 쓴 뒤 지운다 */
-      const keep = new Set([doc.file && doc.file.id, doc.aux && doc.aux.id].filter(Boolean));
-      for (const id of [c && c.file && c.file.id, c && c.aux && c.aux.id]) { if (id && !keep.has(id)) { try { await WORK.A.delete(id); } catch (e) { /* 무시 */ } } }
-    } catch (e) {
-      console.warn('작업 이어 하기 저장 실패',e);
-      if (!WORK.retry) toast('다른 기기에 보낼 작업을 저장하지 못했어요. 다시 시도할게요.',4500);
-      WORK.retry = Math.min((WORK.retry || 0)+1,5);
-      clearTimeout(WORK.timer);
-      WORK.timer = setTimeout(()=>workPush(),2000*2**WORK.retry);
-    } finally {
-      WORK.busy = false;
-      if (WORK.again) { WORK.again = false; workTouch(); }
+    WORK.busy=true;
+    try{
+      const snap=await WORK.ref.get(),old=snap.exists?snap.data():null;
+      if(item!==WORK.next)return;
+      if(old?.at>item.at){WORK.next=null;workSnap({docs:[snap]});return;}
+      if(item.id&&old?.id===item.id&&Number.isFinite(old.done))item.done=Math.max(old.done,item.done);
+      await WORK.ref.set(item);
+      if(item===WORK.next)WORK.next=null;
+      WORK.cloud=item;
+      workBase(item.at);
+    }catch(e){console.warn('최근 악보 정보 저장',e);}
+    finally{
+      WORK.busy=false;
+      if(WORK.next&&!WORK.timer)WORK.timer=setTimeout(()=>{WORK.timer=0;workPush();},WORK.next===item?15000:500);
     }
   }
-  // 동의한 저장본과 거절한 저장본을 구별한다. 거절은 파일·보기·싱크를 건드리지 않는다.
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)workPush();
+    else if(WORK.pendingOffer)workOffer(WORK.pendingOffer);
+  });
+  window.addEventListener('online',workCheckpoint);
+  window.addEventListener('pagehide',workPush);
   function workUnseen(d) {
     if (!d || d.dev === workDev() || !Number.isFinite(d.at) || d.at <= workBase()) return false;
     let ignored = WORK.ignored || 0;
@@ -21883,10 +21757,6 @@ const GPV_BOOST = (() => {
   }
   async function workOffer(d) {
     if (!workUnseen(d) || WORK.asking || WORK.applying || WORK.cloud?.at > d.at) return;
-    if (WORK.skippedSession && d.dev === WORK.skippedSession) {
-      WORK.pendingOffer = d;
-      return;
-    }
     if (document.hidden || ENS.on || MET.counting || S.playing || S.readingScore || WORK.busy ||
         (S.curFiles && S.mode !== 'doc' && !S.layoutReady) || document.querySelector('dialog[open]')) {
       workDefer(d); return;
@@ -21895,18 +21765,18 @@ const GPV_BOOST = (() => {
     WORK.asking = true;
     try {
       await WORK.boot;
+      if(!workUnseen(d)||WORK.cloud?.at>d.at||WORK.next?.at>d.at)return;
       if (ENS.on || S.playing || MET.counting || document.hidden) { workDefer(d); return; }
-      const approved = window.SoohoResume?.ask ? await SoohoResume.ask(d) :
-        confirm('다른 기기에서 '+new Date(d.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'에 하던 작업을 이어서 할까요?\n'+d.name);
+      const before=S.curFiles;
+      const when=new Date(d.at).toLocaleString('ko-KR');
+      const done=d.done?'수정 완료 · '+new Date(d.done).toLocaleString('ko-KR'):'수정 완료 기록 없음';
+      const approved=await viewAsk('다른 기기에서 연 악보 · '+when+'\n'+d.name+'\n'+done+'\n이 악보로 이동할까요?',
+        [{label:d.done&&d.id?'공유악보 최신 버전 열기':'이 악보로 이동',value:'open',main:true},{label:'현재 악보 유지',value:'stay'}])==='open';
+      if(S.curFiles!==before)return;
       if (!approved) {
         WORK.ignored = d.at;
-        WORK.skippedSession = d.dev;
         try { localStorage.setItem('sooho.workDeclined',String(d.at)); } catch (_) {}
-        // 선택 전에 밀린 자동 저장이 방금 거절한 작업을 덮지 않게 한다.
-        WORK.dirty = WORK.queued = WORK.force = WORK.active = false;
-        WORK.pendingOffer = null;
-        WORK.localFile = null;
-        clearTimeout(WORK.timer);
+        WORK.pendingOffer=null;
         return;
       }
       if (WORK.cloud && WORK.cloud.at > d.at) return;
@@ -21914,156 +21784,92 @@ const GPV_BOOST = (() => {
       await workApply(d);
     } catch(e) {
       console.warn('작업 이어 하기 실패',e);
-      toastOff('다른 기기 작업을 불러오지 못했어요. 연결과 저장 공간을 확인해 주세요.',5500);
+      WORK.ignored=d.at;
+      toastOff('다른 기기 악보를 열지 못했어요. '+e.message,5500);
     } finally {
       WORK.asking = false;
       if (WORK.cloud?.at > d.at && workUnseen(WORK.cloud)) workOffer(WORK.cloud);
     }
   }
-  async function workApply(d) {
-    WORK.applying = true;
-    const before = S.curFiles, prior = S.score;
-    try {
-      // 다운로드·지문·악보 해석을 모두 끝낸 다음에만 이 기기의 저장본을 바꾼다.
-      const view = d.view || {}, pos = resumePosition(view.pos);
-      let files, aux, aKey;
-      if (d.library || d.legacy) {
-        files = await S.libLatest?.(d.name);
-        if (!files?.length || files[0].name !== d.name ||
-            (d.library && JSON.stringify(files.map(f=>[f.name,f.size])) !== d.fsig)) throw Error('악보함 파일 불일치');
-      } else {
-        const local = await workLocal();
-        if (local?.st.name === d.name && local.st.fsig === d.fsig) files = before;
-        else {
-          const r = await workFetch(d.file.id);
-          if (!r.ok) throw Error('악보 '+r.status);
-          const bytes = workUnB64(await r.text());
-          if (workHashBytes(bytes) !== d.fsig) throw Error('악보 지문 불일치');
-          const score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
-          if (score.tracks.length !== d.tracks || score.masterBars.length !== d.bars) throw Error('악보 구조 불일치');
-          files = [new File([bytes],d.name,{type:d.type || 'application/octet-stream'})];
-        }
-        if (d.ne) JSON.parse(d.ne);
-        if (d.aux?.sync) {
-          const sync = JSON.parse(d.aux.sync);
-          aKey = auxKey(d.name,{masterBars:{length:d.bars},tracks:{length:d.tracks}});
-          const have = await LAST.getKey(aKey);
-          const reuse = have?.name === d.aux.name && have.blob?.size === d.aux.size;
-          let blob = reuse ? have.blob : null;
-          if (!blob && d.aux.id) {
-            const res = await workFetch(d.aux.id);
-            if (!res.ok) throw Error('음원 '+res.status);
-            blob = d.aux.enc === 'b64' ? new Blob([workUnB64(await res.text())],{type:d.aux.type}) : await res.blob();
-            if (blob.size !== d.aux.size) throw Error('음원 크기 불일치');
-          }
-          if (blob) aux = {name:d.aux.name,type:d.aux.type || blob.type,blob,sync,fromVideo:!!d.aux.fromVideo,
-            stemKey:reuse ? have.stemKey || '' : '',at:Date.now()};
-        }
+  async function workApply(d){
+    const before=S.curFiles;
+    WORK.applying=true;
+    try{
+      let files,link;
+      if(d.id){
+        if(!/^[a-zA-Z0-9_-]{1,96}$/.test(d.id))throw Error('잘못된 공유 번호');
+        const cached=await BOX.get(d.id).catch(()=>null);
+        const meta=d.done||!cached?.gp||gpRev(cached.meta)<d.gpAt?await shGet(d.id+'.json',true):cached.meta;
+        if(!meta?.gp||gpRev(meta)<Math.max(d.done||0,d.gpAt||0))throw Error('새 판 확인 실패');
+        const bytes=cached?.gp?.size&&gpRev(cached.meta)===gpRev(meta)?
+          new Uint8Array(await cached.gp.arrayBuffer()):await shGet(d.id+'.gp');
+        const next=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
+        if(!next.masterBars.length||!next.tracks.length||meta.contentFp&&await scoreFp(next)!==meta.contentFp)
+          throw Error('공유 악보 내용 불일치');
+        const name=meta.gpName||d.name;
+        link={id:d.id,gpAt:gpRev(meta),fileName:name,title:meta.title,folder:meta.folder||''};
+        files=[new File([bytes],name,{type:'application/octet-stream'})];
+        files[0].scoreOnly=true;
+      }else{
+        const saved=await LAST.getKey('cover-score:'+d.name);
+        files=saved?.file?.name===d.name?[saved.file]:await S.libLatest?.(d.name);
       }
-      if (S.curFiles !== before || S.score !== prior || S.playing || ENS.on || MET.counting || WORK.cloud?.at > d.at)
-        throw Error('받는 동안 작업 변경');
-      if (NE.dirty && NE.on) { clearTimeout(neDraftT); neSave(null,true); }
-      const last = await LAST.get();
-      const hash = neHash(d.name+'|'+d.tracks);
-      const updates = new Map();
-      if (!d.library && !d.legacy) {
-        updates.set('gpvne2.'+hash,d.ne || null);
-        updates.set('gpvne2.title.'+hash,d.title ?? null);
-        updates.set('gpvne2.draft.'+hash,null);
-        updates.set('gpvne2.hist.'+hash,d.hist || null);
-      }
-      if (view.part) {
-        const link = view.part.link;
-        const safeLink = /^[0-9a-f]{24}$/i.test(link?.id || '') ? {id:link.id,audioHash:link.audioHash || ''} : null;
-        updates.set(PART_RESUME,JSON.stringify({...view.part,name:d.name,size:files[0].size,link:safeLink}));
-      }
-      if (Array.isArray(view.order)) updates.set(orderKey,JSON.stringify(view.order));
-      if (view.my) for (const k of GPV_MY_KEYS) if (typeof view.my[k] === 'string') updates.set(k,view.my[k]);   // 내 다른 기기로 이어 할 때는 개인 옵션도 (공유에는 싣지 않는다)
-      if (typeof view.solfa === 'boolean') updates.set('sooho.solfa',view.solfa?'1':'0');
-      if (pos) updates.set('gpv.lastPos',JSON.stringify(pos));
-      if (view.opts && pos?.mode === 'score') updates.set(shoptKey(d.name),JSON.stringify({v:1,optAt:view.optAt || 0,view:view.opts,sound:view.sound || null}));
-      const old = Array.from(updates.keys(),k=>[k,localStorage.getItem(k)]);
-      const oldAux = aux ? await LAST.getKey(aKey) : null;
-      if (last?.files?.length && !await LAST.putKey('workbak',{at:Date.now(),files:last.files,old,oldAux,aKey})) throw Error('백업 실패');
-      if (before !== S.curFiles || ENS.on || S.playing || MET.counting || WORK.cloud?.at > d.at) throw Error('작업 변경');
-      const write = ([k,v])=>v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v);
-      try {
-        updates.forEach((v,k)=>write([k,v]));
-        if (aux && !await LAST.putKey(aKey,aux)) throw Error('음원 저장 실패');
-      } catch(e) { old.forEach(write); throw e; }
-      clearTimeout(WORK.timer);
-      WORK.queued = WORK.dirty = WORK.active = WORK.force = false;
-      WORK.localFile = null;
-      partOrder = readPartOrder();
-      window.__gpvRefreshPartMenu?.();
-      if (view.opts && window.gpvOpts?.apply(view.opts)) viewReapply();
-      const profile = view.opts?.['gpv.staves'];
-      if (['default','scoretab','tab','score'].includes(profile) && el.selProfile.value !== profile) {
-        el.selProfile.value = profile;
-        el.selProfile.dispatchEvent(new Event('change'));
-      }
-      S.shItem = null;
-      WORK.docApproval = pos?.mode === 'doc' ? (d.docName || d.name) : null;
-      S.layoutReady = false;
-      openFiles(files,true,true);
-      const target = S.curFiles;
-      resumeDocPosition(pos);
-      const loaded = ()=>pos?.mode === 'doc' ? S.mode === 'doc' && D.count && D.name === (d.docName || d.name) :
-        S.score && S.fileName === d.name && S.layoutReady;
-      for (let i=0; i<160 && !loaded() && S.curFiles === target; i++) await workSleep(125);
-      if (target !== S.curFiles || !loaded()) throw Error('열기 실패');
-      if (S.mode !== 'doc') {
-        if (Number.isFinite(view.speed)) { S.speed = clamp(view.speed,0.25,2); S.api.playbackSpeed = spd(); syncTempoUI(); }
-        if (view.sound) shApplySound(view.sound);
-        if (view.edit && !NE.on) neMode(true);
-      }
-      await lastPutNow(files);
-      workBase(d.at); workSent(d.at);
-      localStorage.setItem('gpv.lastAt',String(d.at));
-      toastOff(d.aux && !aux ? '악보를 이어서 열었어요. 음원은 전송되지 않았어요.' : '다른 기기의 작업을 이어서 열었어요.',3500);
-    } finally { WORK.applying = false; WORK.docApproval = null; }
-  }
-  function workSnap(snap) {
-    if (ENS.on) { WORK.pend = snap; return; }
-    WORK.pend = null;
-    const d = snap?.docs?.[0]?.data?.(), first = WORK.first;
-    WORK.first = false; WORK.ready = true;
-    WORK.cloud = d?.v === 1 ? d : null;
-    let c = WORK.cloud;
-    if (WORK.r2 && c && !c.library && !/^work__/.test(c.file?.id || '')) c = null;
-    const legacy = first && WORK.legacy;
-    let localAt = 0;
-    try { localAt = Number(localStorage.getItem('gpv.lastAt')) || 0; } catch (_) {}
-    if (legacy?.name && legacy.at > Math.max(c?.at || 0,localAt) && !c?.view) {
-      const view = {opts:legacy.opts || {},pos:legacy.pos};
-      c = c?.name === legacy.name ? {...c,view,at:legacy.at} : {...legacy,legacy:true,view};
-    }
-    if (workUnseen(c) && c.at > localAt) workOffer(c);
-    else if (WORK.queued) { WORK.queued = false; workTouch(); }
-    else if (first) workRetryLast();
-  }
-  async function workInit() {
-    try {
-      if (WORK.ref || !(await cloudInit())) return;
-      const A = CLOUD.r2 ? (window.SoohoR2 ? WORK_R2 : null) : await songAssets(); if (!A || WORK.ref) return;
-      WORK.A = A; WORK.r2 = !!CLOUD.r2; WORK.col = CLOUD.db.collection('data/users/' + CLOUD.uid); WORK.ref = WORK.col.doc('work_viewer');
-      // 이전 판에서만 쓰던 계정의 마지막 파일 기록도 확인 후에만 연다.
-      if (!ENS.on) WORK.legacy = await Promise.race([cloudGet(LAST_CLOUD_KEY),workSleep(1800)]);
-      if (WORK.r2) {   // R2: 보이는 화면에서만 30초마다, 겹친 요청은 건너뜀
-        let last = null, reading = false;
-        const tick = async () => { if (document.hidden || ENS.on || reading) return; reading = true; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: d ? [sn] : [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } finally { reading = false; } };
-        WORK.poll = tick; tick(); setInterval(tick, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-        try { JANK.mark('작업 이어 하기: R2'); } catch (e) { /* 무시 */ }
+      if(before!==S.curFiles||WORK.cloud?.at>d.at||S.playing||ENS.on)return;
+      if(!files?.length||!link&&files[0].name!==d.name){
+        WORK.ignored=d.at;
+        toastOff('이 기기와 내 악보함에서 같은 이름의 악보를 찾지 못했어요. 현재 악보를 유지합니다.',6000);
         return;
       }
-      WORK.col.where('k', '==', 'work').onSnapshot(workSnap, e => { console.warn('작업 이어 하기: 계정 알림을 받지 못했어요', e); });
-    } catch (e) { console.warn('작업 이어 하기', e); }
+      if(NE.dirty&&S.score)neSave(null,true);
+      const loaded=await openFiles(files,true,true);
+      if(link&&!loaded)throw Error('공유 GP 열기 실패');
+      if(S.curFiles?.[0]===files[0])S.shItem=link||null;
+      if(S.curFiles?.[0]!==files[0])return;
+      await lastPutNow(files);
+      workBase(d.at);
+    }finally{WORK.applying=false;}
   }
+  function workSnap(snap){
+    if(ENS.on){WORK.pend=snap;return;}
+    WORK.pend=null;WORK.ready=true;
+    const d=snap?.docs?.[0]?.data?.();
+    if(d?.v===2&&typeof d.name==='string'&&typeof d.dev==='string'&&Number.isFinite(d.at)&&Number.isFinite(d.done)&&Number.isFinite(d.gpAt)){
+      WORK.cloud=d;
+      if(workUnseen(d)&&d.at>(WORK.next?.at||0)){
+        if(d.name===S.curFiles?.[0]?.name&&(!d.id||S.shItem?.id===d.id&&S.shItem.gpAt>=Math.max(d.done,d.gpAt))){
+          if(d.done)toast('다른 기기에서 수정 완료 · '+d.name+' · '+new Date(d.done).toLocaleString('ko-KR'),5000);
+          workBase(d.at);
+        }else workOffer(d);
+      }
+    }
+    workCheckpoint();
+  }
+  async function workInit(){
+    if(!await cloudInit())return;
+    if(WORK.owner===CLOUD.uid&&WORK.db===CLOUD.db)return;
+    clearInterval(WORK.interval);
+    WORK.owner=CLOUD.uid;WORK.db=CLOUD.db;
+    const ref=WORK.ref=CLOUD.db.collection('data/users/'+CLOUD.uid).doc('score_visit_v2');
+    let reading=false;
+    const tick=async()=>{
+      if(reading||document.hidden||ENS.on||ref!==WORK.ref||CLOUD.db!==WORK.db)return;
+      reading=true;
+      try{
+        const snap=await ref.get();
+        if(ref===WORK.ref)workSnap({docs:snap.exists?[snap]:[]});
+      }catch(e){console.warn('최근 악보 확인',e);}
+      finally{reading=false;}
+    };
+    WORK.poll=tick;WORK.interval=setInterval(tick,30000);
+    await tick();
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)WORK.poll?.();});
   window.__gpvWorkInit = workInit;
   setTimeout(workInit, 3500);
   window.__gpvWork = WORK;   // 시험용
   // 계정에 올라간 소리 받기 (다른 기기에서 같은 곡을 열 때)
   async function songCloudGet(fileName, wanted) {
+    if(S.curFiles?.[0]?.isCover)return null;
     if (!(await cloudInit())) return null;
     const snap = await songDocRef(fileName).get(); if (!snap.exists) return null;
     const d = snap.data(); if (!d || !d.sound || !d.sync) return null;
@@ -22148,6 +21954,7 @@ const GPV_BOOST = (() => {
         if (filled) { rec = filled; LAST.putKey(aKey, rec); }
       }
       if (!rec) {
+        if(S.curFiles?.[0]?.isCover||S.curFiles?.[0]?.scoreOnly||WORK.applying)return;
         // 같은 곡을 다시 열면 조회와 대체 경로를 함께 공유한다. 저장은 마지막 요청만 한다.
         const wanted = () => AUX.restoreKey === aKey && songKey(S.fileName) === songKey(fileName) && !AUX.name;
         try {
@@ -30984,7 +30791,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -31050,7 +30857,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -31116,6 +30923,17 @@ const GPV_BOOST = (() => {
       }); }
     window.__gpvConvert = (files, save) => convertToGp(files, save);
     /* 📄 원본 열기 (2026-12-05 수호: 「gp파일 안에 pdf 정보도 있을 때 1번 프로그램 원본 파일 열기 버튼을 누르면 gp파일 이전으로 pdf파일로 돌아갈 수 있게」) */
+    $('coverLibrary').onclick=()=>{
+      let box=$('coverDownloads');
+      if(!box){
+        box=document.createElement('dialog');box.id='coverDownloads';
+        box.style.cssText='margin:auto;width:min(680px,94vw);max-height:80vh;overflow:auto;background:white;color:#182c4a;border:1px solid #abc;border-radius:14px;padding:18px';
+        const back=document.createElement('button'),list=document.createElement('div');
+        back.type='button';back.textContent='닫기';back.className='btn';back.onclick=()=>box.close();
+        box.append(back,list);document.body.append(box);CoverFiles.mount(list);
+      }
+      if(!box.open)box.showModal();
+    };
     { const ob = $('btnOrig'); if (ob) ob.addEventListener('click', async () => {
       const src = S.reconvSrc;
       if (!src || src.name !== S.fileName || !src.rec.files || !src.rec.files.length) { toast('이 악보를 만든 원본(PDF·사진)이 없어요.', 4000); return; }
@@ -31136,7 +30954,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -33135,6 +32953,45 @@ const GPV_BOOST = (() => {
     const scoped=files.filter(f=>f.part && shSongs.partKey(f.part)===shSongs.partKey(part));
     return scoped.length?scoped:files.filter(f=>!f.part);
   }
+  // A delayed PDF belongs only to the exact AI batch that supplied this part.
+  let applying4=false,latePDFBusy=false,latePDFAgain=false;
+  async function checkLatePDF(){
+    const file=S.curFiles?.[0],meta=file?.cover4,score=S.score;
+    if(!meta?.waiting||!Object.keys(meta.waiting).length)return;
+    if(latePDFBusy){latePDFAgain=true;return;}
+    if(S.readingScore||applying4){setTimeout(checkLatePDF,500);return;}
+    latePDFBusy=true;
+    const current=()=>S.curFiles?.[0]===file&&S.score===score&&file.cover4===meta&&!S.readingScore;
+    try{
+      const waiting={...meta.waiting},arrived=[];
+      for(const [part,id] of Object.entries(waiting)){
+        if(!PART_ORDER.includes(part)||typeof id!=='string')continue;
+        const row=await CoverFiles.get(id);
+        if(row?.source!==4||row.part!==part||!row.pdf?.size||!row.gp?.size)continue;
+        if(!score?.tracks.some(t=>t.name===part))continue;
+        arrived.push({part,blob:row.pdf,name:row.pdf.name,type:'application/pdf'});
+        delete waiting[part];
+      }
+      if(!current()||!arrived.length)return;
+      const prior=(await currentOriginal(file.name))?.files||[];
+      const rec={ver:'(파일 안 원본)',at:Date.now(),embedded:true,files:mergeOriginals(prior,arrived)};
+      const next={...meta,waiting};
+      const data=await gpAddSrc(writeScoreRecord(new Uint8Array(await file.arrayBuffer()),next,coverRecord),rec.files);
+      if(!current())return;
+      const saved=new File([data],file.name,{type:file.type});
+      const ok=await LAST.putKey('cover-score:'+file.name,{file:saved,at:Date.now()});
+      if(!current())return;
+      if(!ok||!await LAST.putKey('src:'+file.name,rec))throw Error('저장 공간을 확인하세요.');
+      if(!current())return;
+      file.cover4=next;S.gpOriginal={name:file.name,rec};reconvCheck(file.name);
+      toast(arrived.map(f=>f.part).join(', ')+' PDF를 원본 악보에 보관했습니다.',5000);
+    }catch(e){if(current())toast('4번에서 PDF를 확인하세요. '+e.message,5000);}
+    finally{latePDFBusy=false;if(latePDFAgain){latePDFAgain=false;setTimeout(checkLatePDF,100);}}
+  }
+  if(window.BroadcastChannel){
+    const lateChannel=new BroadcastChannel('sooho-cover-files');
+    lateChannel.onmessage=()=>checkLatePDF();
+  }
   function mergeOriginals(prior,incoming){
     const keys=new Set(incoming.filter(f=>f.part).map(f=>shSongs.partKey(f.part)));
     const merged=prior.filter(f=>!f.part || !keys.has(shSongs.partKey(f.part)));
@@ -33269,6 +33126,9 @@ const GPV_BOOST = (() => {
     if (score.__wordClock?.n === score.masterBars.length) bytes = writeWordClock(bytes,score.__wordClock);
     bytes=writeNarrations(bytes,score.masterBars);
     if(score.__partGrid)bytes=writePartGrid(bytes,score.masterBars.length);
+    const cover=S.curFiles?.[0]?.cover4;
+    if(!indices&&score===S.score&&cover?.v===1&&Object.keys(cover.waiting||{}).length)
+      bytes=writeScoreRecord(bytes,cover,coverRecord);
     return { bytes };
   }
   function gpDownloadTarget(){
@@ -34362,7 +34222,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -35735,7 +35595,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -36806,6 +36666,215 @@ const GPV_BOOST = (() => {
           if(PART_ORDER.includes(p))showPart(p);
           else {partBlank(false);allPartsRedraw();}
         };
+        // Both import dialogs use the same validated viewer transaction.
+        async function placePreparedParts(items,{current,score,newSong,part,beforeOpen}){
+            const settings=S.api.settings,read=b=>AT.importer.ScoreLoader.loadScoreFromBytes(b,settings);
+            let opened,backup,success=false;
+            try{
+              const before=newSong?null:gpExportBytes(false).bytes;
+              const base=read(before||items[0].bytes);
+              const prior=newSong?[]:(await currentOriginal(S.fileName))?.files||[];
+              if(!current())return;
+              const used=new Set(),sources=[];
+              const songTitle=sc=>shSongs.parse(sc.title||'').base.replace(/\s+/g,'').toLowerCase();
+              for(const item of items){
+                const role=item.part,ns=read(item.bytes),t=ns.tracks[0];
+                if(!PART_ORDER.includes(role)||used.has(role)||part&&role!==part||
+                  ns.tracks.length!==1||t.name!==role||(!item.pdf?.size&&!item.from4)||
+                  t.staves.some(st=>st.bars.length!==ns.masterBars.length||!!st.isPercussion!==(role==='드럼')||
+                    (/기타/.test(role)&&st.tuning.length!==6)||(role==='베이스'&&st.tuning.length!==4)))
+                  throw Error('파트 구성을 확인하세요. '+role);
+                if(songTitle(base)&&songTitle(ns)&&songTitle(base)!==songTitle(ns))
+                  throw Error('곡명이 달라 자동 적용을 멈췄습니다. AI 악보 받기에서 파일을 확인하세요.');
+                if(!samePartGrid(base,ns)||base.tempo!==ns.tempo)
+                  throw Error(role+' · 마디나 빠르기가 달라 자동 적용을 멈췄습니다. AI 악보 받기에서 파일을 확인하세요.');
+                used.add(role);
+                let k=partSame(role,base);
+                if(!newSong&&k>=0&&lockIds().includes(k))throw Error(role+' 파트가 잠겨 있습니다.');
+                if(k<0)k=base.tracks.length;
+                t.score=base;t.index=k;base.tracks[k]=t;
+                if(item.pdf)sources.push({name:item.pdf.name,type:'application/pdf',part:role,blob:item.pdf});
+              }
+              const channels=new Set([9]);
+              for(const t of base.tracks)if(!used.has(t.name)){
+                channels.add(t.playbackInfo.primaryChannel);channels.add(t.playbackInfo.secondaryChannel);
+              }
+              let ch=0,id=0;
+              const next=()=>{while(channels.has(ch))ch++;return ch++;};
+              for(const t of base.tracks){
+                if(used.has(t.name)&&!t.staves[0].isPercussion){
+                  t.playbackInfo.primaryChannel=next();t.playbackInfo.secondaryChannel=next();
+                }
+                for(const st of t.staves)for(const b of st.bars){
+                  b.id=id++;
+                  for(const v of b.voices){
+                    v.id=id++;
+                    for(const beat of v.beats){beat.id=id++;for(const n of beat.notes)n.id=id++;}
+                  }
+                }
+              }
+              let bytes=new AT.exporter.Gp7Exporter().export(base,settings);
+              if(before){
+                const entries=zipList(bytes),have=new Set(entries.map(e=>e.name));
+                bytes=zipMake(entries.concat(zipList(before).filter(e=>!have.has(e.name))));
+                backup=new File([await gpAddSrc(before,prior)],S.fileName);
+                if(!current())return;
+                if(!await LAST.putKey('cover-before:'+S.fileName,{file:backup,at:Date.now()}))
+                  throw Error('이전 악보를 보관할 공간이 부족합니다.');
+              }
+              const waiting={...(!newSong&&S.curFiles?.[0]?.cover4?.waiting||{})};
+              for(const i of items){
+                delete waiting[i.part];
+                if(i.from4&&!i.pdf)waiting[i.part]=i.coverId+':'+i.part;
+              }
+              bytes=writeScoreRecord(bytes,{v:1,id:items[0].coverId,parts:[...used],waiting},coverRecord);
+              const keepSources=prior.filter(f=>!f.part||!items.some(i=>i.from4&&i.part===f.part));
+              bytes=await gpAddSrc(bytes,mergeOriginals(keepSources,sources));
+              const checked=read(bytes);
+              if(checked.tracks.length!==base.tracks.length||!samePartGrid(checked,base)||
+                  [...used].some(p=>!checked.tracks.some(t=>t.name===p&&hasPartNotes(t))))
+                throw Error('합친 악보 확인 실패 · 기존 악보를 유지합니다.');
+              if(!current())return;
+              opened=new File([bytes],newSong?items[0].name:S.fileName,{type:'application/octet-stream'});
+              beforeOpen?.();
+              S.keepPartViewFile=opened;
+              coverPending.add(opened);
+              const ok=await openFiles([opened],false,true);
+              for(let i=0;ok&&i<200&&S.curFiles?.[0]===opened&&(S.score===score||!S.layoutReady);i++)
+                await new Promise(resolve=>setTimeout(resolve,100));
+              if(S.curFiles?.[0]!==opened)return;
+              if(!ok||!S.layoutReady||!opened.isCover||S.score===score||S.score?.tracks.length!==checked.tracks.length)throw Error('합친 악보 열기 실패');
+              success=true;
+              coverPending.delete(opened);
+              if(!await LAST.putKey('cover-score:'+opened.name,{file:opened,at:Date.now()}))
+                toast('파트 파일은 저장됐지만 합친 악보의 보관 공간이 부족합니다.',6000);
+              if(S.curFiles?.[0]!==opened)return;
+              workTouch('file');
+              await S.libFlush?.();
+              if(S.curFiles?.[0]!==opened)return;
+              if(part)showPart(part);
+              toast([...used].join(', ')+' 적용 완료 · AI 악보 받기에서 PDF와 GP를 저장하세요.',6000);
+              return S.curFiles?.[0]===opened;
+            }catch(e){
+              if(!success&&backup&&opened&&S.curFiles?.[0]===opened)await openFiles([backup],false,true);
+              toast(e.message,7000);throw e;
+            }finally{
+              if(opened)coverPending.delete(opened);
+            }
+        }
+          async function apply4Parts(ids,score,current){
+            const fresh=()=>!score||S.isSample||!S.fileName;
+            if(!current()||S.readingScore||PART.reading||PART.busy)return false;
+            if(fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
+            if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)return false;
+            applying4=PART.reading=true;
+            try{
+              const records=await Promise.all(ids.map(id=>CoverFiles.get(id)));
+              const items=await Promise.all(records.map(async item=>{
+                if(item?.source!==4||!item.gp?.size||!item.batch||item.batch!==records[0].batch)
+                  throw Error('같은 작업에서 받은 파트 파일을 선택하세요.');
+                return {from4:true,part:item.part,bytes:new Uint8Array(await item.gp.arrayBuffer()),pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
+              }));
+              if(!current()||fresh())return false;
+              const ok=await placePreparedParts(items,{current,score,newSong:false,part:items.length===1?items[0].part:''});
+              if(ok){
+                const appliedFile=S.curFiles?.[0];
+                const pdfs=items.filter(i=>i.pdf).map(i=>({name:i.pdf.name,type:'application/pdf',part:i.part,blob:i.pdf}));
+                if(pdfs.length&&appliedFile?.cover4?.id===items[0].coverId){
+                  const rec={ver:'(파일 안 원본)',at:Date.now(),embedded:true,
+                    files:mergeOriginals(S.gpOriginal?.rec?.files||[],pdfs)};
+                  S.gpOriginal={name:appliedFile.name,rec};
+                  reconvCheck(appliedFile.name);
+                  if(!await LAST.putKey('src:'+appliedFile.name,rec))
+                    toast('GP에는 PDF가 포함됐지만 원본 악보 저장 공간이 부족합니다.');
+                }
+                try{await CoverFiles.markApplied(ids);}
+                catch{toast('악보는 적용했지만 받은 목록에 적용 기록을 남기지 못했습니다.');}
+              }
+              return ok;
+            }finally{applying4=PART.reading=false;setTimeout(checkLatePDF,0);}
+          }
+        if(window.BroadcastChannel){
+          const channel=new BroadcastChannel('sooho.score4.viewer.v1'),tab=crypto.randomUUID();
+          let ref,token,file;
+          channel.onmessage=async({data})=>{
+            if(!data||!S.score||S.isSample||!S.fileName||S.readingScore)return;
+            if(ref!==S.score||file!==S.curFiles?.[0]){
+              ref=S.score;file=S.curFiles?.[0];token=crypto.randomUUID();
+            }
+            if(data.kind==='query'){
+              channel.postMessage({kind:'target',tab,token,title:S.fileName});
+              return;
+            }
+            if(data.kind!=='apply'||data.tab!==tab)return;
+            const reply={kind:'result',request:data.request};
+            const current=()=>data.token===token&&ref===S.score&&file===S.curFiles?.[0]&&data.title===S.fileName;
+            try{
+              if(!current()||PART.cover)throw Error('1번에서 악보가 바뀌었거나 다른 작업 중입니다. 다시 확인하세요.');
+              if(S.playing)togglePlay();
+              reply.ok=await apply4Parts(data.ids,ref,current);
+            }catch(e){reply.error=e.message;}
+            channel.postMessage(reply);
+          };
+        }
+        let active4;
+        function openScore4(pending){
+          if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
+          if(S.playing)togglePlay();
+          if(active4){active4.show();return;}
+          let score=S.score,original=S.curFiles?.[0],applying=false;
+          const win=document.createElement('dialog'),frame=document.createElement('iframe'),ctl=new AbortController();
+          win.id='score4Window';
+          win.style.cssText='margin:auto;padding:0;width:min(1100px,100vw);height:100dvh;max-width:100vw;max-height:100dvh;border:0;background:white';
+          frame.style.cssText='display:block;width:100%;height:100%;border:0';
+          frame.title='4번 AI 영상 악보';
+          const current=()=>!ctl.signal.aborted&&win.isConnected&&score===S.score&&original===S.curFiles?.[0];
+          const fresh=()=>!score||S.isSample||!S.fileName;
+          function close(){
+            if(applying)return;
+            win.close();PART.cover=false;$('openScore4').focus();
+            if(!frame.contentWindow.Score4?.busy()){ctl.abort();win.remove();active4=null;}
+          }
+          async function apply(ids){
+            if(applying||!current())return false;
+            applying=true;
+            try{
+              const ok=await apply4Parts(ids,score,current);
+              if(ok){score=S.score;original=S.curFiles?.[0];}
+              return ok;
+            }finally{applying=false;}
+          }
+          const fallback=document.createElement('button');
+          fallback.textContent='1번으로 돌아가기';fallback.className='btn';fallback.onclick=close;
+          const shortcut=$('openScore4'),normal=shortcut.textContent;
+          active4={show(){
+            score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
+            frame.contentWindow.Score4?.target();shortcut.textContent=normal;
+          }};
+          function notify(message){
+            if(win.open)return;
+            shortcut.textContent='4번 · 새 악보 도착';
+            toast(message,5500);
+          }
+          frame.score4={apply,close,notify,signal:ctl.signal,pending,target:()=>fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
+          win.addEventListener('cancel',e=>{e.preventDefault();close();});
+          frame.src='score4.html?viewer=1';
+          win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
+        }
+        $('openScore4').onclick=()=>openScore4();
+        if(new URLSearchParams(location.search).get('from')==='4'){
+          const pending=sessionStorage.getItem('score4.open');
+          sessionStorage.removeItem('score4.open');
+          const resume4=async()=>{
+            await WORK.boot;
+            for(let n=0;n<200&&(S.readingScore||!S.layoutReady&&S.curFiles?.length);n++)await new Promise(r=>setTimeout(r,100));
+            openScore4(pending);
+          };
+          if(pending){
+            if(document.readyState==='complete')setTimeout(resume4,0);
+            else window.addEventListener('load',resume4,{once:true});
+          }
+        }
         // 1번 안에서 캡처·편집을 끝내고, 내려받기나 재인식 없이 동일한 GP를 현재 곡에 적용한다.
         function coverVideo(score,part,videoFile=null,youtube=""){
           if(S.playing)togglePlay();
@@ -36924,15 +36993,15 @@ const GPV_BOOST = (() => {
             work.set(id,{task,ready});
             return ready;
           }
-          async function capturePdf(id,input,role,valid,clock,frames){
+          async function capturePdf(id,input,role,valid,clock,frames,coverPages=false){
             const file=new File([input],input.name,{type:'application/pdf'});
             const entry=work.get(id), live=()=>current()&&valid();
             const hash=await shHash(new Uint8Array(await file.arrayBuffer()));
             const key='cover-pdf:'+role+':'+hash;
             const data={id,clock,url:entry?.task.url||'',part:role,pdf:file,at:Date.now(),song:newSong?'':S.fileName};
             if(!live())return;
-            if(!await LAST.putKey(key,data))throw Error('PDF 원본을 보관할 저장 공간을 확인하세요.');
-            if(!newSong && live()){
+            if(!coverPages&&!await LAST.putKey(key,data))throw Error('PDF 원본을 보관할 저장 공간을 확인하세요.');
+            if(!coverPages && !newSong && live()){
               const track=shPartNames(score).find(t=>shSongs.partKey(t)===shSongs.partKey(role));
               const folder=PCF.song({title:score.title||S.fileName});
               if(PCF.windows()&&!PCF.paused()&&await PCF.root())PCF.put('original:'+hash,folder,file.name,new Uint8Array(await file.arrayBuffer()),true);
@@ -36947,12 +37016,12 @@ const GPV_BOOST = (() => {
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
             if(!live())return;
             let result,hidden=false;
             try{
               result=await UploadProof.pdfOnce(AT,file,role,live,{
-                capture:true,frames,url:data.url,signal:lifetime.signal,close:()=>close(),
+                capture:true,coverPages,frames,url:data.url,signal:lifetime.signal,close:()=>close(),
                 background:()=>{
                   hidden=true;
                   captureTray?.end();captureTray=null;
@@ -36972,11 +37041,27 @@ const GPV_BOOST = (() => {
               }
             }
             if(!live()||!result)return;
-            const saved=await LAST.putKey(key,{...data,gp:result.bytes,gpName:result.name,count:result.count});
+            const pdf=result.partPdf||file;
+            result.coverId=id;
+            await CoverFiles.put({id:id+':'+role,title:result.name.slice(0,-3),part:role,pdf,gp:new Blob([result.bytes])});
+            if(!live())return;
+            const saved=coverPages||await LAST.putKey(key,{...data,pdf,gp:result.bytes,gpName:result.name,count:result.count});
             if(!saved)toast('원본 PDF는 저장됐지만 AI 결과 저장 공간이 부족합니다.',5000);
             return result;
           }
-          frame.soohoCover={part,newSong,quick,preview,capturePdf,background,tuck,progress,signal:lifetime.signal,draftKey:JSON.stringify([newSong?'new':String(score?.title||S.fileName),newSong?'':String(score?.artist||''),part]),canAudio:freeSound(),apply,close,ready(){status.remove()}};
+          async function applyParts(items,audio,clock){
+            if(!current()||applying||PART.reading||PART.busy||!items.length)return;
+            applying=PART.reading=true;
+            try{
+              const ok=await placePreparedParts(items,{current,score,newSong,part,beforeOpen:()=>win.close()});
+              if(ok&&audio&&freeSound())await auxAttach(new File([audio],audio.name,{type:audio.type}),clock,part==='드럼');
+            }finally{
+              applying=PART.reading=false;
+              if(!current())close(true);
+              else if(!win.open)win.showModal();
+            }
+          }
+          frame.soohoCover={part,newSong,quick,preview,capturePdf,applyParts,background,tuck,progress,signal:lifetime.signal,draftKey:JSON.stringify([newSong?'new':String(score?.title||S.fileName),newSong?'':String(score?.artist||''),part]),canAudio:freeSound(),apply,close,ready(){status.remove()}};
           frame.addEventListener('load',()=>{
             if(status.isConnected)status.firstChild.nodeValue='동영상 악보 도구를 열지 못했어요. 연결을 확인해 주세요.';
           });
@@ -37017,7 +37102,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -37195,8 +37280,9 @@ const GPV_BOOST = (() => {
               {label:'🎬 모든 악기 영상 한 번에 · 아스트라로 악보 검토 (PC 구독)',value:'quickVideo'}]),true);
             if(!p || S.score!==score){recoverView(score);return;}
             if(p==='quickVideo'){
-              const part=await sheetAsk('영상에서 자동으로 캡처하고 검토할 파트를 선택하세요.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})),true,true);
-              if(!part||score!==S.score){recoverView(score);return;}
+              const choice=await sheetAsk('영상에서 자동으로 캡처할 파트를 선택하세요.',[{label:'모든 파트 자동 분리',value:'autoParts',main:true},...PART_ORDER.map(label=>({label,value:label}))],true,true);
+              const part=choice==='autoParts'?'':choice;
+              if(!choice||score!==S.score){recoverView(score);return;}
               if(pending)return take(part);
               const picker=document.createElement('input');
               picker.type='file';picker.accept='video/*,.mp4,.webm,.mkv,.mov,.m4v';picker.hidden=true;
@@ -37404,7 +37490,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=660256db5c07','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

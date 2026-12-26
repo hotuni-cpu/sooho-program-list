@@ -1,0 +1,192 @@
+/* 수호 뮤직(5번) 멤버 문 — /g/…
+ * 멤버는 자기 아이디와 비밀번호로 들어온다. 자기 노래는 게스트 저장소(Backblaze B2, S3 방식)에 두고 자기와 수호만 본다.
+ * 수호의 노래(원래 저장소 s1 · 개인곡 저장소 s2)와 다른 밴드 합주곡(band)은 들어온 사람 모두 읽기만 한다. 막는 일은 모두 여기서 한다: 화면에서 숨기는 것만 믿지 않는다.
+ *   POST /g/join · /g/login {id, pw}      pw = 브라우저에서 PBKDF2 로 바꾼 64자. 원래 비밀번호는 서버에 오지 않는다
+ *   GET  /g/me · /g/list/<곳>             <곳> = me · s1 · s2 · band · u-<멤버>(수호만)
+ *   GET  /g/f/<곳>/<파일>
+ *   POST /g/start {song, files:{이름:크기}}  자리를 먼저 잡는다(한 사람 몫과 전체 한도를 여기서 막는다) → PUT /g/f/me/<파일> · DELETE /g/song/<곳>/<노래>
+ *   POST /g/admin {action}                수호만: status · keys · mode · cap · off · on · pw
+ * 기록은 R2 guest/v1/ 에 둔다(기존 /r2/ 주소로는 닿지 않는 자리). 저장소 열쇠는 이 Worker 의 비밀값으로 잠가서만 저장한다.
+ * 공유악보 서버(sooho-sound)와 따로 도는 Worker 「sooho-guest」 다. 설정은 worker/wrangler-guest.toml */
+const PRE = 'guest/v1/', PARTS = ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano'];
+const NAME = /^m5__([0-9a-f]{16})__(?:(?:vocals|bass|drums|other|guitar|piano)\.mp3|meta\.json)$/, SONG = /^[0-9a-f]{16}$/, UID = /^[0-9a-f]{16}$/;
+export const LIMIT = { total: 9.5e9, cap: 500e6, file: 60e6, meta: 2e6, day: 50, ip: 20, members: 300, tries: 5, wait: 10 * 60e3, stay: 90 * 864e5 };
+const enc = t => new TextEncoder().encode(t), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc(t))), rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+async function hmac(k, t) { return crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', typeof k === 'string' ? enc(k) : k, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), enc(t)); }
+function same(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+class No extends Error { constructor(status, text) { super(text); this.status = status; } }
+
+/* ---------- 기록 (R2). 둘이 한꺼번에 고쳐도 하나가 사라지지 않게, 읽은 뒤 바뀌지 않았을 때만 쓴다 ---------- */
+async function edit(env, key, blank, change) {
+  for (let i = 0; i < 8; i++) {
+    const old = await env.MODELS.get(PRE + key), v = old ? await old.json() : blank; if (!v) throw new No(404, '없어요');
+    const out = await change(v);
+    try { if (await env.MODELS.put(PRE + key, JSON.stringify(v), { onlyIf: old ? { etagMatches: old.etag } : { etagDoesNotMatch: '*' } })) return out; } catch (e) { if (i === 7) throw e; }
+    await new Promise(ok => setTimeout(ok, 150 + Math.random() * 500 * (i + 1)));
+  }
+  throw new No(503, '지금은 붐벼요. 잠시 뒤 다시 하세요.');
+}
+const read = async (env, key) => { const o = await env.MODELS.get(PRE + key); return o ? o.json() : null; };
+const blank = () => ({ mode: 'open', cap: LIMIT.cap, day: '', joins: 0, ips: {}, members: 0, songs: {} });   // songs: { 멤버: { 노래: { s: 게스트 저장소 번호, f: { 이름: 크기 } } } }
+/* 게스트 저장소는 여러 개일 수 있다(수호 2026-12-27: 「다 차면 나한테 알려주면 내가 또 만들든지」). 새 노래는 자리가 있는 가장 나중 저장소에 두고, 찬 저장소의 노래도 계속 들린다 */
+const size = x => Object.values(x.f).reduce((a, n) => a + n, 0), sum = o => Object.values(o || {}).reduce((a, x) => a + size(x), 0), total = (st, s) => Object.values(st.songs).reduce((a, u) => a + Object.values(u).reduce((b, x) => b + (x.s === s ? size(x) : 0), 0), 0);
+const room = (st, n) => { let best = 0; for (let s = 0; s < n; s++) best = Math.max(best, LIMIT.total - total(st, s)); return Math.max(0, best); };
+
+/* ---------- 저장소 열쇠 ---------- */
+async function lock(env) { return crypto.subtle.importKey('raw', await hmac(env.GUEST_SECRET, 'guest-keys'), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function stores(env) {
+  const x = await read(env, 'keys'); if (!x) return {};
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(x.iv) }, await lock(env), un64(x.d)))); } catch (e) { return {}; }
+}
+async function keepStores(env, c) { const iv = crypto.getRandomValues(new Uint8Array(12)); await env.MODELS.put(PRE + 'keys', JSON.stringify({ iv: b64(iv), d: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(env), enc(JSON.stringify(c)))) })); }
+const strict = t => encodeURIComponent(t).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+/* S3 요청 (AWS 서명 4판) */
+export async function s3(c, method, name, query, body, type, size) {
+  const t = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), region = c.region || 'auto', scope = `${t.slice(0, 8)}/${region}/s3/aws4_request`, h = 'host;x-amz-content-sha256;x-amz-date', un = 'UNSIGNED-PAYLOAD';
+  const path = '/' + c.bucket + (name ? '/' + name.split('/').map(strict).join('/') : ''), q = Object.keys(query || {}).sort().map(k => strict(k) + '=' + strict(query[k])).join('&');
+  let k = 'AWS4' + c.secret; for (const x of [t.slice(0, 8), region, 's3', 'aws4_request']) k = await hmac(k, x);
+  const want = [method, path, q, 'host:' + new URL(c.url).host, 'x-amz-content-sha256:' + un, 'x-amz-date:' + t, '', h, un].join('\n');
+  const headers = { Authorization: `AWS4-HMAC-SHA256 Credential=${c.id}/${scope}, SignedHeaders=${h}, Signature=${hex(await hmac(k, ['AWS4-HMAC-SHA256', t, scope, await sha(want)].join('\n')))}`, 'x-amz-content-sha256': un, 'x-amz-date': t };
+  if (type) headers['Content-Type'] = type;
+  if (size != null && typeof FixedLengthStream === 'function' && body && body.pipeThrough) body = body.pipeThrough(new FixedLengthStream(size));
+  return fetch(c.url + path + (q ? '?' + q : ''), { method, headers, body, ...(body && body.getReader ? { duplex: 'half' } : {}) });
+}
+const xml = (t, tag) => { const m = new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(t); return m ? m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : ''; };
+async function s3List(c, prefix) {
+  const out = []; let next = '';
+  do { const r = await s3(c, 'GET', '', Object.assign({ 'list-type': '2', prefix }, next ? { 'continuation-token': next } : {})); if (!r.ok) throw new No(502, '저장소 목록을 읽지 못했어요 (' + r.status + ')');
+    const t = await r.text(); for (const m of t.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) out.push({ name: xml(m[1], 'Key'), size: +xml(m[1], 'Size'), at: xml(m[1], 'LastModified') }); next = xml(t, 'IsTruncated') === 'true' ? xml(t, 'NextContinuationToken') : ''; } while (next);
+  return out;
+}
+/* B2 는 지워도 예전 판이 남아 공간을 차지한다. 판마다 지운다 */
+// 무료 Worker 는 한 번에 바깥 요청이 50번까지라 35개씩만 지운다 → 다 지웠으면 true
+async function s3Wipe(c, prefix, old) {
+  const r = await s3(c, 'GET', '', { versions: '', prefix, 'max-keys': '100' }); if (!r.ok) throw new No(502, '저장소를 읽지 못했어요 (' + r.status + ')');
+  const t = await r.text(), all = [...t.matchAll(/<(Version|DeleteMarker)>([\s\S]*?)<\/\1>/g)].filter(m => !old || xml(m[2], 'IsLatest') === 'false').map(m => [xml(m[2], 'Key'), xml(m[2], 'VersionId')]);
+  for (const [n, v] of all.slice(0, 35)) { const d = await s3(c, 'DELETE', n, v ? { versionId: v } : {}); if (!d.ok && d.status !== 404) throw new No(502, '지우지 못했어요 (' + d.status + ')'); }
+  return all.length <= 35 && xml(t, 'IsTruncated') !== 'true';
+}
+
+/* ---------- 누구인가 ---------- */
+const tidy = id => String(id || '').normalize('NFC').trim().toLowerCase(), uidOf = id => sha('sooho-guest|' + id).then(h => h.slice(0, 16));
+const proof = (u, pw) => sha(u.salt + '|' + pw);
+async function token(env, uid, ver) { const b = [uid, Date.now() + LIMIT.stay, ver].join('.'); return b + '.' + hex(await hmac(env.GUEST_SECRET, 'guest|' + b)); }
+/* 관리자 암호는 이 Worker 에 없다. 공유악보 서버에 물어보고, 맞으면 10분만 기억한다 */
+const seen = new Map();
+async function owner(env, key) {
+  const h = await sha(key); if (seen.get(h) > Date.now()) return true; let ok = false;
+  try { const r = await env.SOUND.fetch('https://sooho-sound/admin-room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, action: 'access' }) }); if (r.status >= 500) throw 0; ok = r.ok && (await r.json()).admin === true; } catch (e) { throw new No(503, '관리자 확인을 잠시 할 수 없어요'); }
+  if (ok) { seen.clear(); seen.set(h, Date.now() + 6e5); } return ok;
+}
+async function who(env, key) {
+  const p = key.split('.'); if (key && !(p.length === 4 && UID.test(p[0])) && await owner(env, key)) return { admin: true };
+  if (p.length !== 4 || !UID.test(p[0]) || !(+p[1] > Date.now()) || !same(p[3], hex(await hmac(env.GUEST_SECRET, 'guest|' + p.slice(0, 3).join('.'))))) throw new No(401, '다시 로그인하세요');
+  const u = await read(env, 'u/' + p[0]); if (!u || String(u.ver) !== p[2]) throw new No(401, '다시 로그인하세요'); if (u.off) throw new No(403, '수호가 막아 둔 아이디예요'); if (u.wait) throw new No(403, '수호의 허락을 기다리고 있어요');
+  return { uid: p[0], id: u.id };
+}
+async function join(env, o, ip) {
+  const id = tidy(o.id); if (!/^[\p{L}\p{N}._-]{2,20}$/u.test(id)) throw new No(400, '아이디는 글자와 숫자로 2~20자예요'); if (!/^[0-9a-f]{64}$/.test(o.pw || '')) throw new No(400, '비밀번호를 확인하세요');
+  const uid = await uidOf(id), day = new Date().toISOString().slice(0, 10), from = (await hmac(env.GUEST_SECRET, 'ip|' + day + '|' + ip)); const mark = hex(from).slice(0, 12);
+  if (await env.MODELS.head(PRE + 'u/' + uid)) throw new No(409, '이미 있는 아이디예요');
+  const mode = await edit(env, 'state', blank(), st => {
+    if (st.day !== day) { st.day = day; st.joins = 0; st.ips = {}; } if (st.members >= LIMIT.members) throw new No(429, '더는 가입할 수 없어요. 수호에게 말해 주세요.');
+    if (st.joins >= LIMIT.day || (st.ips[mark] || 0) >= LIMIT.ip) throw new No(429, '오늘은 가입이 너무 많아요. 내일 다시 하세요.'); st.joins++; st.members++; st.ips[mark] = (st.ips[mark] || 0) + 1; return st.mode;
+  });
+  const u = { id, salt: rnd(16), ver: 1, at: Date.now(), fail: 0 }; u.hash = await proof(u, o.pw); if (mode === 'ask') u.wait = true;
+  if (!await env.MODELS.put(PRE + 'u/' + uid, JSON.stringify(u), { onlyIf: { etagDoesNotMatch: '*' } })) throw new No(409, '이미 있는 아이디예요');
+  return u.wait ? { id, wait: true } : { id, token: await token(env, uid, 1) };
+}
+async function login(env, o) {
+  const id = tidy(o.id), uid = await uidOf(id), u = await read(env, 'u/' + uid), bad = '아이디나 비밀번호가 맞지 않아요'; if (!u) throw new No(401, bad);
+  if (u.until > Date.now()) throw new No(429, '여러 번 틀려서 잠시 잠갔어요. 10분 뒤 다시 하세요.');
+  if (!same(await proof(u, String(o.pw || '')), u.hash)) { await edit(env, 'u/' + uid, null, v => { v.fail = (v.fail || 0) + 1; if (v.fail >= LIMIT.tries) { v.fail = 0; v.until = Date.now() + LIMIT.wait; } }); throw new No(401, bad); }
+  if (u.off) throw new No(403, '수호가 막아 둔 아이디예요'); if (u.wait) throw new No(403, '수호의 허락을 기다리고 있어요');
+  if (u.fail) await edit(env, 'u/' + uid, null, v => { v.fail = 0; }); return { id, token: await token(env, uid, u.ver) };
+}
+
+/* ---------- 어디를 볼 수 있나 → { pre, c } ---------- */
+async function place(env, me, at, song) {
+  if (at === 's1') return { r2: 'music-score/' };
+  const all = await stores(env), need = c => { if (!c) throw new No(503, '저장소가 아직 연결되지 않았어요'); return c; };
+  if (at === 's2') return { c: need(all.two), pre: '' };
+  const m = /^u-([0-9a-f]{16})$/.exec(at), uid = at === 'band' ? 'band' : at === 'me' ? me.uid : m && me.admin ? m[1] : ''; if (!uid) throw new No(m ? 403 : 404, m ? '볼 수 없는 노래예요' : '없어요');
+  const g = need(all.guests && all.guests.length ? all.guests : null), p = { all: g, pre: uid === 'band' ? 'band/' : 'u/' + uid + '/', owner: uid }; if (!song) return p;
+  const st = await read(env, 'state'), x = st && st.songs[uid] && st.songs[uid][song]; if (!x || !g[x.s]) throw new No(404, '없어요'); return Object.assign(p, { c: g[x.s], slot: x.f });
+}
+async function list(env, p) {
+  let L; if (p.r2) { L = []; let cursor; do { const r = await env.MODELS.list({ prefix: p.r2 + 'm5__', cursor }); r.objects.forEach(o => L.push({ name: o.key.slice(p.r2.length), size: o.size, at: o.uploaded })); cursor = r.truncated ? r.cursor : null; } while (cursor); }
+  else L = (await Promise.all((p.all || [p.c]).map(c => s3List(c, p.pre + 'm5__')))).flat().map(o => Object.assign(o, { name: o.name.slice(p.pre.length) }));
+  return L.filter(o => NAME.test(o.name));
+}
+
+async function admin(env, o) {
+  const user = async f => { if (!UID.test(o.uid || '')) throw new No(400, '멤버를 고르세요'); await edit(env, 'u/' + o.uid, null, f); };
+  if (o.action === 'keys') {
+    const c = o.guest, all = await stores(env);
+    if (c) { const m = /^(?:https:\/\/)?(s3\.([a-z0-9-]+)\.backblazeb2\.com)\/?$/i.exec(String(c.url || '').trim()); if (!m) throw new No(400, '주소가 맞지 않아요. s3 로 시작해 backblazeb2.com 으로 끝나요.');
+      const g = { url: 'https://' + m[1].toLowerCase(), region: m[2].toLowerCase(), bucket: String(c.bucket || '').trim().toLowerCase(), id: String(c.id || '').trim(), secret: String(c.secret || '').trim() }; if (!/^[a-z0-9-]{6,63}$/.test(g.bucket) || !g.id || !g.secret) throw new No(400, '칸을 모두 채우세요');
+      // 써 보고, 읽어 보고, 지워 본 뒤에만 저장한다
+      const f = 'check/' + rnd(6) + '.txt', w = await s3(g, 'PUT', f, {}, 'ok', 'text/plain'); if (!w.ok) throw new No(400, w.status === 403 || w.status === 401 ? 'Backblaze가 열쇠를 받아 주지 않아요' : 'Backblaze에 저장하지 못했어요 (' + w.status + ')');
+      const r = await s3(g, 'GET', f); if (!r.ok || await r.text() !== 'ok') throw new No(400, '저장한 것을 다시 읽지 못했어요'); await s3Wipe(g, f);
+      const G = all.guests || (all.guests = []), i = G.findIndex(x => x.url === g.url && x.bucket === g.bucket); if (i < 0) G.push(g); else G[i] = g; }   // 같은 버킷이면 열쇠만 바꾼다
+    if (o.two) { const t = o.two; if (!/^https:\/\/[0-9a-f]{32}(\.(eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(t.url || '')) throw new No(400, '개인곡 저장소 주소가 맞지 않아요'); all.two = { url: t.url, bucket: String(t.bucket), id: String(t.id), secret: String(t.secret) }; }
+    await keepStores(env, all);
+  } else if (o.action === 'mode') await edit(env, 'state', blank(), st => { st.mode = o.mode === 'ask' ? 'ask' : 'open'; });
+  else if (o.action === 'cap') await edit(env, 'state', blank(), st => { const n = +o.cap; if (!(n >= 50e6 && n <= LIMIT.total)) throw new No(400, '50MB부터 정할 수 있어요'); st.cap = n; });
+  else if (o.action === 'off') await user(u => { u.off = true; u.ver++; });
+  else if (o.action === 'on') await user(u => { delete u.off; delete u.wait; });
+  else if (o.action === 'pw') { if (!/^[0-9a-f]{64}$/.test(o.pw || '')) throw new No(400, '비밀번호를 확인하세요'); await user(async u => { u.salt = rnd(16); u.hash = await proof(u, o.pw); u.ver++; u.fail = 0; delete u.until; }); }
+  else if (o.action !== 'status') throw new No(400, '모르는 요청이에요');
+  const st = (await read(env, 'state')) || blank(), all = await stores(env), members = []; let cursor;
+  do { const r = await env.MODELS.list({ prefix: PRE + 'u/', cursor }); for (const x of r.objects) { const uid = x.key.slice((PRE + 'u/').length), u = await read(env, 'u/' + uid); if (u) members.push({ uid, id: u.id, at: u.at, off: !!u.off, wait: !!u.wait, used: sum(st.songs[uid]), songs: Object.keys(st.songs[uid] || {}).length }); } cursor = r.truncated ? r.cursor : null; } while (cursor);
+  return { mode: st.mode, cap: st.cap, limit: LIMIT.total, two: !!all.two, stores: (all.guests || []).map((g, i) => ({ bucket: g.bucket, used: total(st, i) })), members };
+}
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' };
+export async function guestRoute(request, env) {
+  const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  try {
+    if (!env.MODELS || !env.GUEST_SECRET) throw new No(503, '저장소가 연결되지 않았어요');
+    const m = request.method, [, , act, at, name] = new URL(request.url).pathname.split('/').map(decodeURIComponent), body = async () => { if (+(request.headers.get('content-length') || 0) > 20000) throw new No(413, '너무 커요'); const t = await request.text(); if (t.length > 20000) throw new No(413, '너무 커요'); try { return JSON.parse(t) || {}; } catch (e) { throw new No(400, '잘못된 요청이에요'); } };
+    if (m === 'POST' && act === 'join') return json(await join(env, await body(), request.headers.get('cf-connecting-ip') || ''));
+    if (m === 'POST' && act === 'login') return json(await login(env, await body()));
+    const me = await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
+    if (act === 'admin' && m === 'POST') { if (!me.admin) throw new No(403, '수호만 할 수 있어요'); return json(await admin(env, await body())); }
+    if (act === 'me' && m === 'GET') { if (me.admin) return json({ admin: true }); const st = (await read(env, 'state')) || blank(), used = sum(st.songs[me.uid]); return json({ id: me.id, used, cap: st.cap, left: Math.max(0, Math.min(st.cap - used, room(st, ((await stores(env)).guests || []).length))) }); }
+    /* 수호의 노래 차례표(제목·그림만). 수호의 화면이 올려 두고 멤버는 이것부터 읽는다: 처음 열 때 노래마다 정보를 받지 않게 */
+    if (act === 'index' && m === 'GET') { const o = await env.MODELS.get(PRE + 'index'); return new Response(o ? o.body : '{}', { headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' }, CORS) }); }
+    if (act === 'index' && m === 'PUT') { if (!me.admin) throw new No(403, '수호만 할 수 있어요'); const t = await request.text(); if (t.length > 12e6) throw new No(413, '너무 커요'); try { JSON.parse(t); } catch (e) { throw new No(400, '잘못된 요청이에요'); } await env.MODELS.put(PRE + 'index', t); return json({ ok: true }); }
+    if (act === 'list' && at === 'all' && m === 'GET') {   // 게스트 모두의 노래(수호만): 이름은 u-<멤버>/<파일>
+      if (!me.admin) throw new No(403, '수호만 볼 수 있어요'); const p = await place(env, me, 'band'), L = (await Promise.all(p.all.map(c => s3List(c, 'u/')))).flat();
+      return json({ items: L.map(o => { const q = o.name.split('/'); return { name: 'u-' + q[1] + '/' + q[2], size: o.size, at: o.at }; }).filter(o => NAME.test(o.name.slice(19))) });
+    }
+    if (act === 'list' && m === 'GET') return json({ items: await list(env, await place(env, me, at)) });
+    if (act === 'start' && m === 'POST') {
+      if (!me.uid) throw new No(403, '멤버만 넣을 수 있어요'); const o = await body(), files = {}; if (!SONG.test(o.song || '')) throw new No(400, '노래 번호가 이상해요'); const G = (await place(env, me, 'me')).all.length;
+      for (const p of PARTS) { const n = o.files && o.files[p]; if (n == null) continue; if (!Number.isInteger(n) || n <= 0 || n > LIMIT.file) throw new No(413, '노래가 너무 길어요'); files[p] = n; } if (!Object.keys(files).length) throw new No(400, '올릴 소리가 없어요'); files.meta = LIMIT.meta;
+      await edit(env, 'state', blank(), st => { const mine = st.songs[me.uid] || (st.songs[me.uid] = {}), old = mine[o.song], x = mine[o.song] = { s: old ? old.s : G - 1, f: files };
+        if (sum(mine) > st.cap) throw new No(507, '내 공간이 꽉 찼어요. 안 쓰는 노래를 지우세요.'); while (total(st, x.s) > LIMIT.total) { if (old || !x.s) throw new No(507, '모두가 쓰는 공간이 꽉 찼어요. 이미 넣은 노래는 계속 들을 수 있어요.'); x.s--; } });
+      return json({ ok: true });
+    }
+    if (act === 'song' && m === 'DELETE') {
+      if (!SONG.test(name || '') || at === 's1' || at === 's2' || (at === 'band' && !me.admin)) throw new No(403, '지울 수 없는 노래예요'); const p = await place(env, me, at, name);
+      if (!await s3Wipe(p.c, p.pre + 'm5__' + name + '__')) return json({ ok: true, more: true }); await edit(env, 'state', blank(), st => { if (st.songs[p.owner]) delete st.songs[p.owner][name]; }); return json({ ok: true });
+    }
+    if (act === 'f' && (m === 'GET' || m === 'PUT')) {
+      const n = NAME.exec(name || ''); if (!n) throw new No(404, '없어요'); const mp3 = /mp3$/.test(name), type = mp3 ? 'audio/mpeg' : 'application/json; charset=utf-8';
+      if (m === 'PUT') {
+        if (at !== 'me' || !me.uid) throw new No(403, '듣고 연습만 할 수 있는 노래예요'); const p = await place(env, me, 'me', n[1]).catch(e => { throw e.status === 404 ? new No(409, '먼저 자리를 잡아야 해요') : e; }), slot = p.slot[mp3 ? name.slice(22, -4) : 'meta'], len = +(request.headers.get('content-length') || NaN);
+        if (!slot) throw new No(409, '먼저 자리를 잡아야 해요'); if (!(len > 0)) throw new No(411, '크기를 알 수 없어요'); if (len > slot) throw new No(413, '잡아 둔 자리보다 커요');
+        const r = await s3(p.c, 'PUT', p.pre + name, {}, request.body, type, len); if (!r.ok) throw new No(502, '저장하지 못했어요 (' + r.status + ')'); if (!mp3) await s3Wipe(p.c, p.pre + name, true).catch(() => {}); return json({ ok: true });   // 고칠 때마다 쌓이는 예전 정보는 바로 치운다
+      }
+      const p = await place(env, me, at, n[1]); let data, len;
+      if (p.r2) { const o = await env.MODELS.get(p.r2 + name); if (!o) throw new No(404, '없어요'); data = o.body; len = o.size; } else { const r = await s3(p.c, 'GET', p.pre + name); if (!r.ok) throw new No(r.status === 404 ? 404 : 502, r.status === 404 ? '없어요' : '노래를 받지 못했어요 (' + r.status + ')'); data = r.body; len = r.headers.get('content-length'); }
+      return new Response(data, { headers: Object.assign({ 'Content-Type': type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }, len ? { 'Content-Length': String(len) } : {}, CORS) });
+    }
+    throw new No(404, '없어요');
+  } catch (e) { return json({ error: e instanceof No ? e.message : '서버 오류예요. 잠시 뒤 다시 하세요.' }, e instanceof No ? e.status : 500); }
+}
+export default { fetch: guestRoute };

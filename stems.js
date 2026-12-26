@@ -40,12 +40,14 @@
   function announce(ev, data) { emit(ev, data); try { if (bc) bc.postMessage({ ev: ev, data: data }); } catch (e) { /* 무시 */ } }
 
   /* ---------- 보관함(IndexedDB) ---------- */
-  var dbP = null;
+  var dbP = null, dbName = 'sooho-stems';
+  // 수호 뮤직의 멤버마다 보관함을 따로 쓴다(한 기기를 같이 써도 노래가 섞이지 않게)
+  function useDb(name) { dbName = name; dbP = null; }
   function db() {
     if (dbP) return dbP;
     dbP = new Promise(function (res, rej) {
       try {
-        var rq = indexedDB.open('sooho-stems', 1);
+        var rq = indexedDB.open(dbName, 1);
         rq.onupgradeneeded = function () { var d = rq.result; ['kv', 'songs', 'pcm'].forEach(function (s) { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); }); };
         rq.onsuccess = function () { res(rq.result); };
         rq.onerror = function () { rej(rq.error || new Error('보관함을 열 수 없어요')); };
@@ -454,7 +456,7 @@
     modelStatus: modelStatus, setModelFile: setModelFile, forgetModel: forgetModel, gpuAvailable: gpuAvailable,
     prepare: prepare, engineInfo: function () { return W.info; }, state: function () { return M.state; }, stop: stopWorker,
     decode: decode, separate: separate, separateFile: separateFile, cancel: cancel, busy: busy,
-    keyOf: keyOf, save: save, list: list, get: get, find: find, remove: remove, usage: usage,
+    keyOf: keyOf, useDb: useDb, save: save, list: list, get: get, find: find, remove: remove, usage: usage,
     updateMeta: updateMeta, addSong: addSong, songFile: songFile, lists: lists, saveLists: saveLists, analyze: analyze, shiftKey: shiftKey,
     stemInt16: stemInt16, stemFloat: stemFloat, stemMono: stemMono, stemWav: stemWav, mixWav: mixWav,
     getMix: getMix, setMix: setMix, effGains: effGains, isPlainMix: isPlainMix, defMix: defMix, PRESETS: PRESETS, presetMix: presetMix,

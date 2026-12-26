@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 03:53">
+<meta name="sooho-upgrade" content="2026-12-27 04:22">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -119,6 +119,8 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 #pop .se { display: grid; grid-template-columns: 1fr 34px 46px 34px 34px; gap: 4px; align-items: center; padding: 3px 6px; text-align: center; } #pop .se button { height: 38px; background: var(--btn2); } #pop .trk { border: 0; height: 66px; padding: 2px 4px; }
 #dlg { background: var(--pop); color: var(--ink); border: 1px solid var(--edge); border-radius: 14px; width: min(520px, calc(100vw - 24px)); padding: 20px; } #dlg::backdrop { background: #000a; } #dlg h2 { margin: 0 0 12px; font-size: 19px; } #dlg label { display: block; margin: 10px 0; font-size: 13px; color: var(--soft); } #dlg label > * { margin-top: 4px; color: var(--ink); font-size: 15px; } #dlg .ft { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; } #dlg textarea { height: 46dvh; line-height: 1.6; }
 #toast { position: fixed; z-index: 40; left: 50%; top: 52px; transform: translateX(-50%); background: #e8eefa; color: #111; border-radius: 10px; padding: 10px 16px; max-width: min(560px, 92vw); font-weight: 600; box-shadow: 0 8px 30px #0009; }
+#warn { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 12px 16px; border-radius: 12px; background: #b3261e; color: #fff; } #warn[hidden] { display: none; }
+#gate input { width: 100%; margin-top: 8px; } #gate .cta { min-height: 48px; } #gate .ln { display: block; text-align: center; background: none; border: 0; color: var(--soft); text-decoration: underline; min-height: 48px; width: 100%; font: inherit; cursor: pointer; }
 #gate { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 20px; } #gate form { width: min(340px, 100%); text-align: center; } #gate h1 { font-size: 26px; } #gate .cta { width: 100%; justify-content: center; margin-top: 10px; } #gate p { min-height: 44px; color: var(--soft); } #gate a { color: var(--soft); }
 #drop { position: fixed; inset: 12px; z-index: 35; border: 3px dashed var(--cyan); border-radius: 18px; background: var(--pop); display: grid; place-items: center; font-size: 24px; font-weight: 700; pointer-events: none; }
 #secsM { display: none; }
@@ -178,8 +180,9 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
     <main id="main">
       <div id="top"></div>
       <div id="hero" hidden></div>
+      <div id="warn" role="alert" hidden></div>
       <div id="rows"></div>
-      <div id="empty" hidden>노래 파일을 넣으면 악기별로 나누고 코드와 구간을 찾아요.<br><button class="cta" type="button" data-add>+ 추가</button></div>
+      <div id="empty" hidden>노래 파일을 넣으면 악기별로 나누고 코드와 구간을 찾아요.<br><span id="mine"></span><button class="cta" type="button" data-add>+ 추가</button></div>
     </main>
   </div>
   <section id="play" data-pane="" hidden aria-label="재생">
@@ -219,11 +222,11 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <div id="toast" role="status" hidden></div>
 <div id="drop" hidden>여기에 놓으면 노래를 넣어요</div>
 <input type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.flac,.ogg,.zip" multiple hidden>
-<div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg"></p><div id="gIn" hidden><input type="password" id="gKey" autocomplete="current-password" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><p><a href="index.html">🏠 홈</a></p></form></div>
-<script src="stems.js?v=5m2"></script>
+<div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg" role="status"></p><div id="gUs" hidden><input type="text" id="gId" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="아이디" placeholder="아이디"><input type="password" id="gPw" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><input type="password" id="gPw2" autocomplete="new-password" aria-label="비밀번호 한 번 더" placeholder="비밀번호 한 번 더" hidden><button class="cta" id="gGo">로그인</button><button type="button" class="ln" id="gNew">처음이에요. 아이디 만들기</button></div><div id="gIn" hidden><input type="password" id="gKey" autocomplete="off" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><button type="button" class="ln" id="gWho" hidden>수호로 들어가기</button><p><a href="index.html">🏠 홈</a></p></form></div>
+<script src="stems.js?v=5m3"></script>
 <script src="chords5.js?v=3"></script>
 <script src="downbeat.js?v=5m1"></script>
-<script src="music5-cloud.js?v=4"></script>
+<script src="music5-cloud.js?v=5"></script>
 <script>
 (async () => {
 'use strict';
@@ -231,7 +234,7 @@ const E = window.StemEngine, M = window.Music5, C = window.Music5Cloud, $ = id =
 const TR = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'], ALL = TR.concat('metro'), NAME = Object.assign({ metro: '메트로놈' }, E.LABELS), WAVE = ['#00b0ff', '#00b7ff', '#00bdff', '#00c3f7', '#00c9ef', '#00cfe6'];
 // 설정과 기억: 저장 칸(IndexedDB)에 두고 화면에는 펼쳐 놓고 쓴다. 예전 localStorage 의 수호 뮤직 것만 옮긴다. 화면 색은 첫 칠을 위해 거기에도 남긴다
 const kept = await Music5Cloud.kv.all(), LS = { get(k, d) { const v = kept['ls.' + k]; return v == null ? d : JSON.parse(v); }, set(k, v) { const t = kept['ls.' + k] = JSON.stringify(v); Music5Cloud.kv.set('ls.' + k, t); if (k === 'theme') try { localStorage.setItem('sooho.m5.theme', t); } catch (e) { /* 가득 참 */ } } };
-for (const n of Object.keys(localStorage)) if (n.startsWith('sooho.m5.') && !/^sooho\.m5\.(theme|owner)$/.test(n)) { const k = 'ls.' + n.slice(9), v = localStorage.getItem(n); try { JSON.parse(v); } catch (e) { continue; } if (kept[k] == null) kept[k] = v; if (await Music5Cloud.kv.set(k, kept[k])) localStorage.removeItem(n); }
+const ME = C.me; if (!ME) for (const n of Object.keys(localStorage)) if (n.startsWith('sooho.m5.') && !/^sooho\.m5\.(theme|owner|guest)$/.test(n)) { const k = 'ls.' + n.slice(9), v = localStorage.getItem(n); try { JSON.parse(v); } catch (e) { continue; } if (kept[k] == null) kept[k] = v; if (await Music5Cloud.kv.set(k, kept[k])) localStorage.removeItem(n); }
 const phone = matchMedia('(max-width: 820px)'), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), fmt = t => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const I = { mic: '<rect x="8" y="3" width="8" height="12" rx="4"/><path d="M8 11h8M12 15v5"/>', drum: '<circle cx="10" cy="15" r="5"/><path d="M4 21l2.500-2.500M16 21l-2.500-2.500M14 5l6 3M17 6.500 15 12M4 8h5"/>', bassg: '<path d="M6 21c-3-2-2-6 1-8 3-2 3-6 7-9l3 2-4 8c-2 3-4 8-7 7z"/><path d="M8 16h2M16 3l4-1M18 7l3-1"/>', gtr: '<path d="M9 4c1 2 5 2 6 0l3 2-2 5 2 6c-2 4-10 4-12 0l2-6-2-5z"/><path d="M3 8v8M21 8v8"/>', keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v6M12 6v6M16 6v6M3 12h18"/>', note2: '<circle cx="7" cy="18" r="2.500"/><circle cx="17" cy="16" r="2.500"/><path d="M9.500 18V7l10-2v11"/>', undo: '<path d="M4 5v5h5M4.500 10a8 8 0 1 1 0 5"/>', split: '<path d="M3 12h6l5-6h6M9 12l5 6h6M17 3l3 3-3 3M17 15l3 3-3 3"/>', count: '<path d="M7 5v6M5.500 6 7 5M15 6c0-2 3-1 2 1l-2 4h3M5 15h4l-2 2c3 0 2 3-1 3M18 20v-6l-3 4h4"/>', sect: '<path d="M20 9V5H4v14h16v-4M3 12h11M11 9l3 3-3 3"/>', eye: '<path d="M3 12c4-7 14-7 18 0-4 7-14 7-18 0zM4 20 20 4"/>', rest: '<path d="m10 3 4 5-3 3 4 5c-3-1.5-5 .5-2 4.5"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', menu: '<path d="M4 5h16v14H4zM9 5v14"/>', play5: '<path d="M5 6h6M5 10h12M5 14h8M5 18h5"/>', plus: '<path d="M12 5v14M5 12h14"/>', list: '<path d="M6 3h12M4 7h16v14H4z"/><path d="M10 17v-6l5-1v6"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>', filter: '<path d="M4 7h16M7 12h10M10 17h4"/>', sort: '<path d="M8 19V5M5 8l3-3 3 3M16 5v14M13 16l3 3 3-3"/>', more: '<path d="M12 6v.01M12 12v.01M12 18v.01" stroke-width="3"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', set: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"/>', back: '<path d="m14 5-7 7 7 7"/>', down: '<path d="m6 9 6 6 6-6"/>', mix: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h7M15 17h5"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="17" r="2"/>', loop: '<path d="M8 6a7 7 0 0 0-1 11l2 2M16 18a7 7 0 0 0 1-11l-2-2M9 15v4H5M15 9V5h4"/>', metro: '<path d="M9 4h6l4 16H5zM12 16l6-10M7 16h10"/>', out: '<path d="M12 14V3M8 7l4-4 4 4M5 11v9h14v-9"/>', save: '<path d="M12 4v11M8 11l4 4 4-4M5 16v4h14v-4"/>', edit: '<path d="M12 5H5v14h14v-7M10 14l1-4 8-7 2 2-7 8z"/>', lyric: '<path d="M4 5h16v12h-9l-4 3v-3H4z"/><path d="M11 13V9l3-1"/>', chord: '<rect x="4" y="5" width="7" height="6" rx="1"/><rect x="13" y="5" width="7" height="6" rx="1"/><rect x="4" y="13" width="7" height="6" rx="1"/><rect x="13" y="13" width="7" height="6" rx="1"/>', tab: '<path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><path d="M8 8v4M15 12v4" stroke-width="3"/>', studio: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/>', master: '<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3"/><path d="M12 7v.01" stroke-width="3"/>', voice: '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M17 6c1.500 1.500 1.500 4 0 5.500M19.500 4c2.500 2.500 2.500 7 0 9.500"/>', note: '<path d="M10 17V6l8-2v11"/><circle cx="8" cy="17" r="2.2"/><circle cx="16" cy="15" r="2.2"/><path d="M4 21h16"/>', zoom: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4M11 8v6M8 11h6"/>', cloud: '<path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.700-1A4.500 4.500 0 0 1 17 18z"/>', cut: '<path d="M4 7h4l8 10h4M4 17h4l3-4M14 9l2-2h4"/>' };
 const F = { play: '<path d="M7 4.500v15L20 12z"/>', pause: '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>', stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>', rew: '<path d="M12 6v12L3 12zM21 6v12l-9-6z"/>', fwd: '<path d="M12 6v12l9-6zM3 6v12l9-6z"/>' };
@@ -265,7 +268,11 @@ function dialog(title, fields, done, okText) {
 const V = { songs: [], lists: [], cloud: new Map(), far: [], list: '', q: '', tabs: LS.get('tabs', []), view: 'lib', pane: '', run: null, stop: false, busy: new Map() };
 /* 저절로 차는 세트리스트(수호 2026-12-27): 원래 저장소에 있는 곡과 1번 악보에서 나눈 곡. 저장하지 않고 볼 때마다 고르며, 수호가 만든 세트리스트는 건드리지 않는다 */
 const inOne = m => { const n = m.cloud ? C.where.get(m.cloud) : 0; return n ? n === 1 : C.fromOne(m); };
-const ONE = { id: 'one', auto: true, name: '수호의 프로그램 리스트', get keys() { return V.songs.concat(V.far).filter(inOne).sort((a, b) => val(b, 'added') - val(a, 'added')).map(m => m.key); } }, allLists = () => [ONE].concat(V.lists);
+/* 멤버(수호 2026-12-27): 첫 화면은 자기 노래만. 수호의 노래와 다른 밴드의 노래는 저절로 차는 세트리스트에서 듣고 연습만 한다. 수호는 「게스트 곡」에서 멤버가 넣은 노래를 모두 본다 */
+const auto = (id, name, note, test) => ({ id, auto: true, name, note, get keys() { return V.songs.concat(V.far).filter(test).sort((a, b) => val(b, 'added') - val(a, 'added')).map(m => m.key); } });
+const ONE = auto('one', '더노리 밴드', ME ? '더노리 밴드가 함께 쓰는 노래예요. 듣고 연습할 수 있어요.' : '공유악보의 노래, 1번 악보에서 나눈 노래, 원래 저장소의 노래가 저절로 모여요.', m => m.lib === 'sc' ? m.ours : m.lib === 's1' || (!m.lib && !ME && inOne(m)));
+const AUTO = [ME ? auto('two', '수호의 세트리스트', '수호가 넣은 노래예요. 듣고 연습할 수 있어요.', m => m.lib === 's2') : auto('guest', '게스트 곡', '멤버가 넣은 노래가 모두 보여요.', m => /^u-/.test(m.lib)), ONE, auto('band', '그 외의 밴드', '다른 밴드가 올린 노래가 모여요.', m => m.lib === 'band' || (m.lib === 'sc' && !m.ours))], allLists = () => AUTO.concat(V.lists);
+const held = m => { if (!m || !m.lib) return false; toast(/^u-/.test(m.lib) ? '멤버의 노래라 듣기만 할 수 있어요.' : '이 노래는 듣고 연습만 할 수 있어요.'); return true; };
 const curList = () => allLists().find(l => l.id === V.list), listId = l => l.id || (l.id = 'l' + Math.random().toString(36).slice(2, 9));
 const COL = { title: '제목', added: '생성일', genre: '장르', bpm: 'BPM', key: '조', dur: '시간 길이' };
 const val = (m, c) => c === 'title' ? titleOf(m) : c === 'key' ? m.keyName || '' : c === 'bpm' ? bpmOf(m) : c === 'added' ? m.added || m.at || 0 : m[c] || (c === 'dur' ? 0 : '');
@@ -273,7 +280,7 @@ const bpmOf = m => (m.m5 && m.m5.bpm) || m.bpm || 0;
 const isReady = m => !m.far && (m.state || 'ready') === 'ready';
 function visible() {
   const L = curList(), q = V.q.toLowerCase(), f = LS.get('filter', 'all'), [c, d] = LS.get(L ? 'sortL' : 'sort', L ? ['', 1] : ['added', -1]);
-  const all = V.songs.concat(V.far).filter(m => V.list === 'trash' ? m.trash : !m.trash); let a = L ? L.keys.map(k => all.find(m => m.key === k)).filter(Boolean) : all.slice();
+  const all = V.songs.concat(V.far).filter(m => (V.list === 'trash' ? m.trash : !m.trash) && (L || !m.lib)); let a = L ? L.keys.map(k => all.find(m => m.key === k)).filter(Boolean) : all.slice();
   a = a.filter(m => (!q || [titleOf(m), m.artist, m.genre].join(' ').toLowerCase().includes(q)) && (f === 'all' || (f === 'ready') === isReady(m)));
   if (c) a.sort((x, y) => { const p = val(x, c), r = val(y, c); return d * (typeof p === 'number' ? p - r : String(p).localeCompare(String(r), 'ko')); });
   return a;
@@ -298,11 +305,13 @@ function renderTabs() {
     btn('', 'plus', '노래 추가', () => $('file').click()));
 }
 function closeTab(k) { V.tabs = V.tabs.filter(x => x !== k); LS.set('tabs', V.tabs); if (P.key === k) { unload(); show('lib'); } renderTabs(); }
+// 게스트 저장소가 차기 전에 수호에게 눈에 띄게 알린다. 올리기만 멈추고 있는 노래는 계속 들린다
+function warnFull() { const g = C.guests(), s = g && g.stores[g.stores.length - 1], f = s ? s.used / g.limit : 0, w = $('warn'); w.hidden = f < 0.8; if (f < 0.8) return; fill(w, el('span', {}, f > 0.97 ? '게스트 저장소가 꽉 찼어요. 멤버가 새 노래를 넣을 수 없어요. 있는 노래는 계속 들을 수 있어요.' : '게스트 저장소가 ' + Math.round(f * 100) + '% 찼어요. 새 저장소를 하나 준비해 주세요.'), el('button', { cls: 'cta dark', on: () => members() }, '보기')); }
 function renderSide() {
   $('lib').classList.toggle('slim', LS.get('slim', false));
   const go = id => { V.list = id; LS.set('list', id); renderLib(); renderSide(); $('main').scrollTop = 0; };
-  const theme = LS.get('theme', 'dark'), eng = LS.get('engine', 'best'), setB = btn('it', 'set', '', () => pop(setB, [cap('화면 색'), [['dark', '어둡게'], ['light', '밝게']].map(([k, t]) => mi(t, () => { LS.set('theme', k); document.documentElement.dataset.theme = k; renderSide(); if (P.meta) drawTime(); }, { on: theme === k })),
-    cap('뒤로, 앞으로 단추'), JUMP.map(([k, t]) => mi(t, () => opt({ jump: k }), { on: O.jump === k })), cap('PC에서 악기 나누기'), [['best', '깨끗하게 (PC 도우미, 오래 걸림)'], ['fast', '빠르게']].map(([k, t]) => mi(t, () => { LS.set('engine', k); renderSide(); }, { on: eng === k })), hr(), mi('저장소와 남은 공간', stores)]), '설정');
+  const theme = LS.get('theme', 'dark'), eng = LS.get('engine', ME ? 'fast' : 'best'), setB = btn('it', 'set', '', () => pop(setB, [cap('화면 색'), [['dark', '어둡게'], ['light', '밝게']].map(([k, t]) => mi(t, () => { LS.set('theme', k); document.documentElement.dataset.theme = k; renderSide(); if (P.meta) drawTime(); }, { on: theme === k })),
+    cap('뒤로, 앞으로 단추'), JUMP.map(([k, t]) => mi(t, () => opt({ jump: k }), { on: O.jump === k })), cap('PC에서 악기 나누기'), [['best', '깨끗하게 (PC 도우미, 오래 걸림)'], ['fast', '빠르게']].map(([k, t]) => mi(t, () => { LS.set('engine', k); renderSide(); }, { on: eng === k })), hr(), ME ? [mi('내 공간', mySpace), mi('로그아웃', logout)] : [mi('저장소와 남은 공간', stores), mi('멤버와 게스트 저장소', () => members())]]), ME ? ME.id : '설정');
   fill($('side'), el('div', { id: 'brand' }, '수호 뮤직', btn('ib', 'menu', '목차 접기', () => { LS.set('slim', true); renderSide(); renderLib(); })), el('div', { cls: 'cap' }, '제품'),
     btn('it' + (V.list ? '' : ' cur'), 'play5', '', () => go(''), 'Play'), [['studio', 'Studio'], ['master', '마스터링'], ['voice', 'Voice Studio'], ['lyric', '가사 작가']].map(([i, t]) => { const b = btn('it soon', i, '', () => {}, t); b.setAttribute('aria-disabled', 'true'); b.append(el('small', {}, '준비 중')); return b; }), el('div', { cls: 'cap' }, '세트리스트'),
     el('button', { cls: 'sl new', on: () => newList() }, el('i', { svg: 'plus' }), '새 세트리스트'), allLists().map(l => el('button', { cls: 'sl' + (l.id === V.list ? ' cur' : ''), on: () => go(l.id) }, el('i', { svg: 'list' }), el('span', { style: 'min-width:0' }, el('span', { cls: 't1', style: 'display:block' }, l.name), el('span', { cls: 'soft sm' }, countOf(l) + '개 파일')))), el('div', { cls: 'bot' }, btn('it' + (V.list === 'trash' ? ' cur' : ''), 'trash', '', () => go('trash'), '휴지통'), setB));
@@ -313,14 +322,14 @@ function renderLib() {
   const slim = $('lib').classList.contains('slim') && !phone.matches ? btn('ib', 'menu', '목차 펴기', () => { LS.set('slim', false); renderSide(); renderLib(); }) : null;
   if (phone.matches && !L && tab5 !== 'play') fill($('rows')); $('top').hidden = !!L; $('hero').hidden = !L;
   if (L) { const mo = btn('ib', 'more', '세트리스트 메뉴', () => pop(mo, [mi('이름 바꾸기', () => dialog('세트리스트 이름', [{ label: '이름', value: L.name }], async ([t]) => { if (t.trim()) { L.name = t.trim(); await saveLists(); } })), sure('세트리스트 지우기', '정말 지우기 (곡은 남아요)', async () => { V.lists = V.lists.filter(x => x !== L); V.list = ''; await saveLists(); })]));
-    fill($('hero'), el('div', { cls: 'pic', svg: 'list' }), el('div', { cls: 'in' }, el('h1', { cls: 't1' }, L.name), el('div', { cls: 'soft' }, countOf(L) + '개 파일'), L.auto ? el('div', { cls: 'soft sm' }, '1번 악보에서 나눈 곡과 원래 저장소의 곡이 저절로 모여요.') : Object.assign(add(), { className: 'cta dark' })), el('div', { cls: 'rt' }, slim, afterBtn(), sortB, L.auto ? null : mo)); }
+    fill($('hero'), el('div', { cls: 'pic', svg: 'list' }), el('div', { cls: 'in' }, el('h1', { cls: 't1' }, L.name), el('div', { cls: 'soft' }, countOf(L) + '개 파일'), L.auto ? el('div', { cls: 'soft sm' }, L.note) : Object.assign(add(), { className: 'cta dark' })), el('div', { cls: 'rt' }, slim, afterBtn(), sortB, L.auto ? null : mo)); }
   else { const q = $('q') || el('input', { type: 'search', id: 'q', placeholder: '검색', 'aria-label': '노래 찾기' }); q.oninput = () => { V.q = q.value.trim(); rows(); };
     const f = LS.get('filter', 'all'), fb = btn('ib', 'filter', '골라 보기', () => pop(fb, [['all', '모두'], ['ready', '이 기기에서 바로 재생'], ['not', '아직 나누지 않았거나 받지 않은 곡']].map(([k, t]) => mi(t, () => { LS.set('filter', k); renderLib(); }, { on: k === f })))); if (f !== 'all') fb.style.color = 'var(--cyan)';
     const had = document.activeElement === q; fill($('top'), slim, el('h1', {}, V.list === 'trash' ? '휴지통 ' : 'Play ', el('span', { id: 'count' })), el('label', {}, el('span', { svg: 'find' }), q), fb, sortB, add()); if (had) q.focus(); }
   function setSort(k) { LS.set(L ? 'sortL' : 'sort', k ? [k, srt[0] === k ? -srt[1] : k === 'added' ? -1 : 1] : ['', 1]); renderLib(); }
   function rows() { const b = visible(); shown.clear(); if ($('count')) $('count').textContent = b.length + '개 파일';
-    fill($('rows'), b.length ? el('div', { cls: 'row h' }, Object.entries(COL).map(([k, t]) => el('button', { on: () => setSort(k) }, t + (srt[0] === k ? (srt[1] > 0 ? ' ↑' : ' ↓') : '')))) : null, b.map(rowOf)); $('empty').hidden = V.list === 'trash' || V.songs.length + V.far.length > 0; }
-  void a; if (!phone.matches || L || V.list === 'trash' || tab5 === 'play') rows(); if (phone.matches) phoneLib();
+    fill($('rows'), b.length ? el('div', { cls: 'row h' }, Object.entries(COL).map(([k, t]) => el('button', { on: () => setSort(k) }, t + (srt[0] === k ? (srt[1] > 0 ? ' ↑' : ' ↓') : '')))) : null, b.map(rowOf)); $('empty').hidden = V.list === 'trash' || !!L || V.songs.concat(V.far).some(m => !m.lib); }
+  warnFull(); void a; if (!phone.matches || L || V.list === 'trash' || tab5 === 'play') rows(); if (phone.matches) phoneLib();
 }
 const afterBtn = () => { const n = LS.get('after', 'next') === 'next'; return el('button', { cls: 'cta dark', 'aria-pressed': n, title: '한 곡이 끝났을 때', on: () => { LS.set('after', n ? 'stop' : 'next'); renderLib(); } }, n ? '이어서 재생' : '한 곡만'); };
 async function saveLists() { await E.saveLists(V.lists); renderSide(); renderLib(); }
@@ -332,18 +341,18 @@ function songMenu(at, m) {
   if (m.trash) return pop(at, [cap(Math.max(1, Math.ceil(30 - (Date.now() - m.trash) / 864e5)) + '일 뒤에 완전히 지워져요'), mi('되돌리기', () => restore(m)), sure('지금 완전히 지우기', '정말 지우기 (되돌릴 수 없어요)', () => drop(m, true))]);
   const L = curList(), i = L ? L.keys.indexOf(m.key) : -1, move = d => async () => { L.keys.splice(i, 1); L.keys.splice(i + d, 0, m.key); await saveLists(); };
   pop(at, [
-    mi('파일 정보', () => info(m), { off: m.far }),
+    m.lib ? cap(/^u-/.test(m.lib) ? '멤버 「' + (m.by || '') + '」의 노래' : '듣고 연습하는 노래') : mi('파일 정보', () => info(m), { off: m.far }),
     cap('세트리스트'), V.lists.map(l => { const on = l.keys.includes(m.key); return mi((on ? '✓ ' : '') + l.name, async () => { if (on) l.keys = l.keys.filter(k => k !== m.key); else l.keys.push(m.key); await saveLists(); }, { on }); }), mi('+ 새 세트리스트', () => newList(m.key)),
     L && !L.auto && !LS.get('sortL', ['', 1])[0] && i >= 0 ? [hr(), mi('위로 옮기기', move(-1), { off: i === 0 }), mi('아래로 옮기기', move(1), { off: i === L.keys.length - 1 })] : null, hr(),
-    m.state === 'fail' ? mi('다시 나누기', () => queue(m.key)) : null, isReady(m) ? mi('코드와 구간 다시 찾기', () => { analyze(m.key, true); }) : null,
-    isReady(m) && !(m.cloud && V.cloud.has(m.cloud)) ? mi('휴대폰에서도 쓰기', () => upload(m.key)) : null, m.far ? mi('이 기기로 받기', () => pull(m)) : null, C.two() && m.cloud && V.cloud.has(m.cloud) ? mi(STORE[3 - C.at(m.cloud)] + '로 옮기기', () => moveTo(m, 3 - C.at(m.cloud)), { off: V.busy.has(m.key) }) : null,
-    m.cloud && V.cloud.has(m.cloud) && !m.far ? sure('이 기기에서만 지우기', '정말 지우기 (다시 받을 수 있어요)', () => drop(m, false)) : null, mi('휴지통에 넣기', () => toTrash(m))]);
+    m.lib ? [m.far ? mi('이 기기로 받기', () => pull(m)) : sure('이 기기에서만 지우기', '정말 지우기 (다시 받을 수 있어요)', () => drop(m, false)), /^u-/.test(m.lib) ? sure('게스트 저장소에서 지우기', '정말 지우기 (멤버도 못 듣게 돼요)', () => drop(m, true)) : null] : [m.state === 'fail' ? mi('다시 나누기', () => queue(m.key)) : null, isReady(m) ? mi('코드와 구간 다시 찾기', () => { analyze(m.key, true); }) : null,
+    isReady(m) && !(m.cloud && V.cloud.has(m.cloud)) ? mi('다른 기기에서도 쓰기', () => upload(m.key)) : null, m.far ? mi('이 기기로 받기', () => pull(m)) : null, C.two() && m.cloud && V.cloud.has(m.cloud) ? mi(STORE[3 - C.at(m.cloud)] + '로 옮기기', () => moveTo(m, 3 - C.at(m.cloud)), { off: V.busy.has(m.key) }) : null,
+    m.cloud && V.cloud.has(m.cloud) && !m.far ? sure('이 기기에서만 지우기', '정말 지우기 (다시 받을 수 있어요)', () => drop(m, false)) : null, mi('휴지통에 넣기', () => toTrash(m))]]);
 }
 const TRASH = 30 * 864e5;
 async function mark(m, trash) { if (m.far) { const q = Object.assign(await C.getMeta(m.cloud), { trash, m5at: Date.now() }); await C.putMeta(m.cloud, q); m.trash = trash; } else await patch(m.key, { trash }); }
 async function toTrash(m) { try { if (V.run === m.key) { V.stop = true; E.stop(); if (V.abort) V.abort.abort(); } await mark(m, Date.now()); if (V.tabs.includes(m.key)) closeTab(m.key); await reload(); toast('휴지통에 넣었어요. 30일 안에 되돌릴 수 있어요.'); } catch (e) { toast('휴지통에 넣지 못했어요. 인터넷 연결을 확인하세요.'); } }
 async function restore(m) { try { await mark(m, 0); await reload(); queue(); } catch (e) { toast('되돌리지 못했어요. 인터넷 연결을 확인하세요.'); } }
-async function empty() { for (const m of V.songs.concat(V.far)) if (m.trash && Date.now() - m.trash > TRASH && (!m.cloud || V.cloud.has(m.cloud) || (!V.cloud.size && !V.cloud.miss))) await drop(m, true); }
+async function empty() { for (const m of V.songs.concat(V.far)) if (m.trash && !m.lib && Date.now() - m.trash > TRASH && (!m.cloud || V.cloud.has(m.cloud) || (!V.cloud.size && !V.cloud.miss))) await drop(m, true); }
 async function drop(m, all) {
   try { if (all && m.cloud && V.cloud.has(m.cloud)) { await C.remove(m.cloud); V.cloud.delete(m.cloud); V.far = V.far.filter(x => x.key !== m.key); } } catch (e) { return toast('지우지 못했어요. 인터넷 연결을 확인하세요.'); }
   if (V.run === m.key) { V.stop = true; E.stop(); if (V.abort) V.abort.abort(); }
@@ -360,7 +369,7 @@ async function addFiles(files) {
     if (!old || old.state === 'fail') { await E.addSong(f); await E.updateMeta(k, Object.assign({ m5add: 1 }, await C.tags(f))); }
     const L = curList(); if (L && !L.auto && !L.keys.includes(k)) { L.keys.push(k); await E.saveLists(V.lists); }
   }
-  await reload(); queue();
+  await reload(); queue(); if (ME) toast('넣은 노래는 나와 수호만 볼 수 있어요.', 5000);
 }
 async function queue(k) {
   if (k) await E.updateMeta(k, { state: 'wait', m5add: 1, err: '' }); V.hold = false; if (V.run) return reload();
@@ -370,7 +379,7 @@ async function queue(k) {
     const f = await E.songFile(next.key); if (!f) throw new Error('노래 파일을 다시 넣어 주세요');
     const keep = {}; ['artist', 'genre', 'cover', 'm5add', 'cloud'].forEach(x => { if (next[x] != null) keep[x] = next[x]; });
     busy(next.key, '준비'); let made = await byZip(next, f);
-    if (!made && LS.get('engine', 'best') === 'best' && !phone.matches) { made = await byHelper(next, f); while (made === null) { busy(next.key, '고르기 기다림'); const c = await ask('PC 도우미에 연결되지 않았어요', '「' + titleOf(next) + '」을 어떻게 나눌까요? 깨끗하게 나누려면 PC 도우미를 켠 뒤 다시 시도하세요.', [['again', '도우미 켰어요, 다시 시도'], ['fast', '이번에는 빠르게'], ['later', '나중에']]); if (c === 'later') { V.stop = true; V.hold = true; throw new Error('나중에'); } made = c === 'again' ? await byHelper(next, f) : false; } }
+    if (!made && LS.get('engine', ME ? 'fast' : 'best') === 'best' && !phone.matches) { made = await byHelper(next, f); while (made === null) { busy(next.key, '고르기 기다림'); const c = await ask('PC 도우미에 연결되지 않았어요', '「' + titleOf(next) + '」을 어떻게 나눌까요? 깨끗하게 나누려면 PC 도우미를 켠 뒤 다시 시도하세요.', [['again', '도우미 켰어요, 다시 시도'], ['fast', '이번에는 빠르게'], ['later', '나중에']]); if (c === 'later') { V.stop = true; V.hold = true; throw new Error('나중에'); } made = c === 'again' ? await byHelper(next, f) : false; } }
     if (!made) await E.separateFile(f, { force: true, onProgress: p => busy(next.key, '나누기', p.total ? p.done / p.total : 0), onStatus: (t, x) => { if (/받는 중/.test(t)) busy(next.key, '엔진 받기', x); } });
     await E.updateMeta(next.key, keep); try { await E.analyze(next.key); } catch (e) { console.warn(e); }
     await analyze(next.key); await reload(); more5(next.key);
@@ -457,7 +466,7 @@ function barsOf(d) { const at = [], s = new Set((d.downs || []).map(t => near(d.
 
 /* 고친 것 저장. 다른 기기에도 둔 곡이면 잠시 뒤 정보만 올린다 */
 const later = new Map();
-async function patch(k, p) { const m = await E.updateMeta(k, Object.assign({ m5at: Date.now() }, p)); if (m && m.cloud && V.cloud.has(m.cloud)) { clearTimeout(later.get(k)); later.set(k, setTimeout(async () => { try { await C.putMeta(m.cloud, await E.get(k)); } catch (e) { console.warn('정보 올리기', e); } }, 2500)); } return m; }
+async function patch(k, p) { const had = await E.get(k), own = !(had && had.lib), m = await E.updateMeta(k, Object.assign(own ? { m5at: Date.now() } : {}, p)); if (own && m && m.cloud && V.cloud.has(m.cloud)) { clearTimeout(later.get(k)); later.set(k, setTimeout(async () => { try { await C.putMeta(m.cloud, await E.get(k)); } catch (e) { console.warn('정보 올리기', e); } }, 2500)); } return m; }
 const GB = n => (n / 1e9).toFixed(1) + 'GB';
 // 남은 무료 공간. 창을 열 때 재어 글자만 채운다
 function spaceText(n) { const e = el('span', {}, '확인하는 중'); C.space(n).then(s => { e.textContent = GB(s.used) + ' 사용 · ' + (s.left ? GB(s.left) + ' 남음 (약 ' + s.songs + '곡)' : '가득 참'); }).catch(() => { e.textContent = '지금은 알 수 없어요'; }); return e; }
@@ -478,20 +487,44 @@ function link() {
   const copy = el('button', { cls: 'cta dark', on: async () => { try { await navigator.clipboard.writeText(CORS); copy.textContent = '복사했어요'; } catch (e) { msg.textContent = '복사하지 못했어요'; } } }, 'CORS 규칙 복사');
   fill(d, el('h2', {}, '개인곡 저장소 연결'), copy, U, B, K, S, msg, el('div', { style: 'display:flex;gap:8px;justify-content:flex-end' }, el('button', { cls: 'cta dark', on: () => stores() }, '취소'), go));
 }
+/* ---------- 멤버 ---------- */
+const wide5 = 'width:100%;justify-content:center;margin-top:8px';
+function logout() { pause(); C.leave(); location.reload(); }
+async function mySpace() { const d = $('dlg'), t = el('p', { cls: 'soft' }, '확인하는 중'); fill(d, el('h2', {}, '내 공간'), t, el('p', { cls: 'soft' }, '넣은 노래는 나와 수호만 볼 수 있어요. 로그인하면 PC와 휴대폰에서 같은 노래를 쓸 수 있어요.'), el('button', { cls: 'cta dark', style: wide5, on: () => d.close() }, '닫기')); d.showModal(); try { const m = await (await C.door('GET', 'me')).json(); t.textContent = Math.round(m.used / 1e6) + 'MB 사용 · ' + Math.round(m.left / 1e6) + 'MB 남음 (약 ' + Math.floor(m.left / 20e6) + '곡)'; } catch (e) { t.textContent = e.message; } }
+async function members(o) {
+  const d = $('dlg'), box = el('div', {}, el('p', { cls: 'soft' }, '확인하는 중')); fill(d, el('h2', {}, '멤버와 게스트 저장소'), box, el('button', { cls: 'cta dark', style: wide5, on: () => d.close() }, '닫기')); if (!d.open) d.showModal();
+  let g; try { g = await C.admin(o || { action: 'status' }); } catch (e) { return fill(box, el('p', { cls: 'soft' }, e.message), el('button', { cls: 'cta', style: wide5, on: () => members() }, '다시')); } warnFull();
+  const row = u => el('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 0;flex-wrap:wrap' }, el('span', { style: 'flex:1;min-width:120px' }, el('b', {}, u.id), el('br'), el('span', { cls: 'soft sm' }, u.off ? '막아 둠' : u.wait ? '허락을 기다림' : u.songs + '곡 · ' + Math.round(u.used / 1e6) + 'MB')),
+    el('button', { cls: 'cta' + (u.wait ? '' : ' dark'), on: () => members({ action: u.off || u.wait ? 'on' : 'off', uid: u.uid }) }, u.wait ? '허락하기' : u.off ? '다시 열기' : '막기'), el('button', { cls: 'cta dark', on: () => { d.close(); dialog(u.id + ' 새 비밀번호', [{ label: '6자 이상. 정한 뒤 멤버에게 알려 주세요.' }], async ([p]) => { if (p.length < 6) return toast('비밀번호는 6자 이상이어야 해요.'); members({ action: 'pw', uid: u.uid, pw: await C.secret(u.id, p) }); }); } }, '새 비밀번호'));
+  fill(box, g.stores.length ? g.stores.map((s, i) => el('p', { style: 'margin:4px 0' }, el('b', {}, '게스트 저장소 ' + (i + 1)), el('span', { cls: 'soft' }, ' ' + GB(s.used) + ' 사용 · ' + GB(Math.max(0, g.limit - s.used)) + ' 남음'))) : el('p', { cls: 'soft' }, '아직 연결한 저장소가 없어요. 연결하기 전에도 멤버는 들어와서 수호의 노래를 들을 수 있어요.'),
+    el('button', { cls: 'cta' + (g.stores.length ? ' dark' : ''), style: wide5, on: () => linkB2() }, g.stores.length ? '게스트 저장소 하나 더 연결' : 'Backblaze 연결'), hr(),
+    el('label', {}, '가입', (() => { const s = el('select', {}, el('option', { value: 'open' }, '누구나 바로'), el('option', { value: 'ask' }, '수호가 허락한 사람만')); s.value = g.mode; s.onchange = () => members({ action: 'mode', mode: s.value }); return s; })()),
+    el('label', {}, '한 사람이 쓸 수 있는 양', (() => { const s = el('select', {}, [250, 500, 1000, 2000].map(n => el('option', { value: n * 1e6 }, (n < 1000 ? n + 'MB' : n / 1000 + 'GB') + ' (약 ' + n / 20 + '곡)'))); s.value = g.cap; s.onchange = () => members({ action: 'cap', cap: +s.value }); return s; })()), hr(), el('b', {}, '멤버 ' + g.members.length + '명'), g.members.sort((a, b) => b.wait - a.wait || b.at - a.at).map(row));
+}
+function linkB2() {
+  const d = $('dlg'), msg = el('p', { cls: 'soft', role: 'status' }), F = [['Endpoint', 's3.us-west-004.backblazeb2.com'], ['버킷 이름', 'sooho-guest-'], ['keyID', ''], ['applicationKey', '']].map(([t, p], i) => [t, el('input', { type: i === 3 ? 'password' : 'text', placeholder: p, autocomplete: 'off', spellcheck: 'false' })]);
+  const go = el('button', { cls: 'cta', on: async () => { const [url, bucket, id, secret] = F.map(f => f[1].value.trim()); go.disabled = true; msg.textContent = '연결해 보는 중'; try { await C.admin({ action: 'keys', guest: { url, bucket, id, secret } }); toast('게스트 저장소를 연결했어요.'); members(); farList(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, '연결');
+  fill(d, el('h2', {}, 'Backblaze 연결'), el('p', { cls: 'soft' }, 'Backblaze의 버킷과 열쇠 화면에 나온 것을 그대로 넣으세요. 열쇠는 잠가서 서버에만 둬요.'), F.map(([t, i]) => el('label', {}, t, i)), msg, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => members() }, '뒤로'), go)); F[0][1].focus();
+}
 async function moveTo(m, n) { try { busy(m.key, '옮기기', 0); await C.move(m.cloud, n, f => busy(m.key, '옮기기', f)); busy(m.key); toast(STORE[n] + '로 옮겼어요.'); } catch (e) { console.warn(e); busy(m.key); toast(e.full ? e.message : '옮기지 못했어요. ' + (e.message || ''), 6000); } farList(); }
 async function upload(k, quiet) {
-  if (quiet && (phone.matches || !navigator.onLine)) return;
-  try { busy(k, '올리기', 0); const m = await C.push(k, f => busy(k, '올리기', f)); V.cloud.set(m.cloud, {}); busy(k); await reload(); if (!quiet) toast('이제 휴대폰에서도 열 수 있어요.'); } catch (e) { console.warn(e); busy(k); toast(e.full ? e.message : '다른 기기로 올리지 못했어요. ' + (e.message || ''), 6000); }
+  if (quiet && ((phone.matches && !ME) || !navigator.onLine)) return; if (((await E.get(k)) || {}).lib) return;
+  try { busy(k, '올리기', 0); const m = await C.push(k, f => busy(k, '올리기', f)); V.cloud.set(m.cloud, {}); busy(k); await reload(); if (!quiet) toast('이제 다른 기기에서도 열 수 있어요.'); } catch (e) { console.warn(e); busy(k); toast(e.full ? e.message : '다른 기기로 올리지 못했어요. ' + (e.message || ''), 6000); }
 }
-async function pull(m) { if (V.busy.has(m.key)) return; try { busy(m.key, '받기', 0); await C.pull(m.cloud, f => busy(m.key, '받기', f)); busy(m.key); await reload(); open(m.key); } catch (e) { console.warn(e); busy(m.key); renderLib(); toast('노래를 받지 못했어요. ' + (e.message || '')); } }
+async function pull(m) { if (V.busy.has(m.key)) return; try { busy(m.key, '받기', 0); await C.pull(m.cloud, f => busy(m.key, '받기', f)); if (m.lib) await E.updateMeta(m.key, { by: m.by, ours: m.ours, artist: m.artist }); busy(m.key); await reload(); open(m.key); } catch (e) { console.warn(e); busy(m.key); renderLib(); toast('노래를 받지 못했어요. ' + (e.message || '')); } }
 async function farList() {
-  try { const L = await C.list(), seen = LS.get('far', {}), out = []; V.cloud = L; LS.set('at', Object.fromEntries(C.where)); const mine = new Map(V.songs.filter(m => m.cloud).map(m => [m.cloud, m]));
-    for (const [i, v] of L) { if (!v.at || !v.parts.length) continue; let q = seen[i]; if (!q || q.at !== v.at) { const m = await C.getMeta(i); q = { at: v.at, m: { key: m.key, name: m.name, title: m.title, artist: m.artist, genre: m.genre, cover: m.cover, dur: m.dur, keyName: m.keyName, bpm: bpmOf(m), added: m.added, trash: m.trash || 0 } }; seen[i] = q;
+  try { const L = await C.list(), seen = LS.get('far', {}), out = [], fresh = new Map(), by = new Map(((C.guests() || {}).members || []).map(u => ['u-' + u.uid, u.id])); if (ME) Object.assign(seen, await C.index().catch(() => ({})));
+    // 정보는 여섯 개씩 함께 받는다
+    { const todo = [...L].filter(([i, v]) => v.at && v.parts.length && !(seen[i] && seen[i].at === v.at)).map(x => x[0]); await Promise.all(Array.from({ length: 6 }, async () => { for (let i; (i = todo.shift());) try { fresh.set(i, await C.getMeta(i)); } catch (e) { console.warn('노래 정보', i, e); } })); } V.cloud = L; LS.set('at', Object.fromEntries(C.where)); const mine = new Map(V.songs.filter(m => m.cloud).map(m => [m.cloud, m]));
+    for (const [i, v] of L) { if (!v.at || !v.parts.length) continue; let q = seen[i]; if (!q || q.at !== v.at) { const m = fresh.get(i); if (!m) { L.miss++; continue; } q = { at: v.at, m: { key: m.key, name: m.name, title: m.title, artist: m.artist, genre: m.genre, cover: m.cover, dur: m.dur, keyName: m.keyName, bpm: bpmOf(m), added: m.added, trash: m.trash || 0 } }; seen[i] = q;
         const h = mine.get(i); if (h && (m.m5at || 0) > (h.m5at || 0)) { const p = {}; ['title', 'artist', 'genre', 'cover', 'lyrics', 'm5', 'keyName', 'trash', 'm5at'].forEach(x => { if (m[x] != null) p[x] = m[x]; }); const now = await E.updateMeta(h.key, p); if (P.key === h.key) { P.meta = now; setSong5(); paintHead(); } } }
-      if (!V.songs.some(s => s.key === q.m.key)) out.push(Object.assign({ far: true, cloud: i }, q.m)); }
-    Object.keys(seen).forEach(i => { if (L.has(i)) return; if (!L.miss) delete seen[i]; else if (!V.songs.some(s => s.key === seen[i].m.key)) out.push(Object.assign({ far: true, cloud: i }, seen[i].m)); }); LS.set('far', seen); V.far = out; await reload(); await empty();
-  } catch (e) { console.warn('다른 기기 목록', e); const seen = LS.get('far', {}); V.far = Object.entries(seen).map(([i, q]) => Object.assign({ far: true, cloud: i }, q.m)); await reload(); }
+      put(i, q); }
+    Object.keys(seen).forEach(i => { if (L.has(i)) return; if (!L.miss) delete seen[i]; else put(i, seen[i]); }); LS.set('far', seen); V.far = out; await reload(); C.publish(seen).catch(e => console.warn('차례표', e)); await empty();
+    // 공유악보의 노래를 1번에서 이미 받아 나눠 두었으면(같은 이름) 두 번 보이지 않게 한다
+    function put(i, q) { const lib = C.lib(i), k = C.named(i, q.m.key); if (lib && q.m.trash) return; if (lib === 'sc' && !ME && V.songs.some(s => !s.lib && s.name === q.m.name)) return; if (!V.songs.some(s => s.key === k)) out.push(farOf(i, q, by)); }
+  } catch (e) { if (e.out) { C.leave(); return location.reload(); } console.warn('다른 기기 목록', e); const seen = LS.get('far', {}); V.far = Object.entries(seen).filter(([i, q]) => !(C.lib(i) && q.m.trash) && !V.songs.some(s => s.key === C.named(i, q.m.key))).map(([i, q]) => farOf(i, q)); await reload(); }
 }
+function farOf(i, q, by) { const lib = C.lib(i), m = Object.assign({ far: true, cloud: i }, q.m, { key: C.named(i, q.m.key) }); if (lib) m.lib = lib; if (lib === 'sc') { const s = C.shared.get(i); m.ours = s ? s.ours : q.m.ours !== false; } if (by && by.get(lib)) { m.by = by.get(lib); m.artist = [m.by, m.artist].filter(Boolean).join(' · '); } return m; }
 
 /* ---------- 재생 ---------- */
 const P = { key: '', meta: null, dur: 0, pos: 0, at: 0, playing: false, counting: false, ready: false, ctx: null, node: null, ep: 0, tempo: 1, semis: 0, loop: null, d: null, bars: [], ch: [], id: 0 };
@@ -643,6 +676,7 @@ async function hearLyrics(lang, b) {
   try { const k = P.key, m = await hear(k, lang, b ? say : null); if (!m) toast('노랫말을 찾지 못했어요.'); } catch (e) { console.warn(e); toast('가사를 받아 적지 못했어요. ' + (e.message || '')); } busy(P.key); if (b) { b.disabled = false; say('자동으로 받아 적기'); }
 }
 function editLyrics() {
+  if (held(P.meta)) return;
   const L = P.meta.lyrics || { lines: [], times: [] }, k = P.key; dialog('가사 고치기', [{ label: '한 줄씩 쓰세요. 고치지 않은 줄의 시각은 그대로 남아요.', area: true, value: L.lines.join('\n') }], async ([v]) => {
     const now = v.replace(/\r/g, '').split('\n').map(s => s.trim()), old = L.lines.map(s => String(s).trim()), n = old.length, m = now.length, T = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)); while (now.length && !now[now.length - 1]) now.pop();
     for (let i = n - 1; i >= 0; i--) for (let j = now.length - 1; j >= 0; j--) T[i][j] = old[i] === now[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
@@ -692,6 +726,7 @@ function follow(t, beat) {
 }
 ['wheel', 'touchmove'].forEach(e => $('paneIn').addEventListener(e, () => { touched = Date.now(); }, { passive: true }));
 function editChord(at, i) {
+  if (held(P.meta)) return;
   const s = P.semis - O.capo, c = chordAt(i), none = c == null || c >= 168; let root = none ? 0 : ((Math.floor(c / 14) + s) % 12 + 12) % 12, q = none ? 1 : c % 14, wide = true; const flat = M.usesFlat(E.shiftKey(P.meta.keyName || '', s));
   const span = () => { let z = i + 1; if (wide) while (z < P.ch.length && !P.first[z]) z++; return Array.from({ length: z - i }, (_, k) => i + k); }, done = async () => { await keep5(); drawBeads(); const y = $('paneIn').scrollTop; drawPane(); $('paneIn').scrollTop = y; };
   const body = () => [cap('밑음'), el('div', { cls: 'gr12' }, (flat ? M.FLAT : M.SHARP).map((n, k) => el('button', { cls: k === root ? 'on' : '', on: () => { root = k; redraw(); } }, n))), cap('종류'), el('div', { cls: 'gr12 q' }, [1, 0, 9, 6, 8, 13, 12, 5, 4, 2, 11, 10, 3, 7].map(k => el('button', { cls: k === q ? 'on' : '', on: () => { q = k; redraw(); } }, M.SUFFIX[k] || '기본'))),
@@ -699,6 +734,7 @@ function editChord(at, i) {
 }
 const SEC = ['인트로', '벌스', '프리 코러스', '코러스', '간주', '솔로', '브리지', '아웃트로'];
 function secMenu(at) {
+  if (held(P.meta)) return;
   if (!P.d) return; const d = P.d; d.sec = d.sec || []; const done = async () => { d.sec.sort((a, b) => a.bar - b.bar); if (d.sec[0]) d.sec[0].bar = 0; d.secEdit = true; await keep5(); drawSecs(); paint(); if (V.pane) drawPane(); fill($('pop'), body()); };
   const body = () => [cap('구간 이름과 시작 마디'), d.sec.map((s, i) => { const x = el('select', { 'aria-label': '구간 이름' }, SEC.concat(SEC.includes(s.name) ? [] : s.name).map(n => el('option', { value: n }, n))); x.value = s.name; x.addEventListener('change', () => { s.name = x.value; done(); }); const mv = v => { const lo = d.sec[i - 1] ? d.sec[i - 1].bar + 1 : 0, hi = (d.sec[i + 1] ? d.sec[i + 1].bar : P.bars.length) - 1; s.bar = clamp(s.bar + v, lo, hi); done(); };
     return el('div', { cls: 'se' }, x, el('button', { disabled: i === 0, 'aria-label': '한 마디 앞으로', on: () => mv(-1) }, '−'), el('span', {}, s.bar + 1), el('button', { disabled: i === 0, 'aria-label': '한 마디 뒤로', on: () => mv(1) }, '+'), el('button', { disabled: d.sec.length < 2, 'aria-label': '앞 구간과 합치기', on: () => { d.sec.splice(i, 1); done(); } }, '×')); }), hr(), mi('지금 마디부터 새 구간', () => { const b = barAt(Math.max(0, beatAt(pos()))); if (!d.sec.some(s => s.bar === b)) d.sec.push({ bar: b, name: '벌스' }); done(); }, { stay: true })]; pop(at, body(), 340);
@@ -777,7 +813,7 @@ function optSheet() {
     el('div', { cls: 'op' }, el('span', { svg: 'split', style: 'display:grid' }), el('span', {}, '분리'), el('em', {}, TR.filter(has).length + '트랙')), op('count', '박자 세기', cntSheet, cnt() || 'OFF'), op('sect', '섹션 편집하기', secSheet), tog('loop', '반복 재생', () => !!P.loop, () => setLoop(P.loop ? null : [0, P.dur])), tog('eye', '컨트롤 자동 숨기기', () => O.auto, () => { opt({ auto: !O.auto }); wake(); }), op('edit', '파일 정보', () => { closePop(); info(m); }), op('more', '셋리스트와 다른 메뉴', () => { closePop(); songMenu($('pMore'), m); })]);
 }
 function secSheet() { sheet('섹션 편집하기', [secs().map(s => el('button', { cls: 'sc5', on: () => { seek(s.a); closePop(); secMenu($('pMore')); } }, el('span', {}, fmt(s.a) + ' - ' + fmt(s.b)), el('b', {}, s.name))), P.d ? null : el('p', { cls: 'soft' }, '아직 구간이 없어요.')], { back: optSheet }); }
-const info = m => dialog('파일 정보', [{ label: '제목', value: titleOf(m) }, { label: '아티스트', value: m.artist }, { label: '앨범', value: m.album }, { label: '장르', value: m.genre }, { label: '설명', value: m.note }], async ([title, artist, album, genre, note]) => { await patch(m.key, { title: title.trim() || titleOf(m), artist: artist.trim(), album: album.trim(), genre: genre.trim(), note: note.trim() }); await reload(); if (P.key === m.key) { P.meta = await E.get(m.key); paintHead(); } });
+const info = m => held(m) || dialog('파일 정보', [{ label: '제목', value: titleOf(m) }, { label: '아티스트', value: m.artist }, { label: '앨범', value: m.album }, { label: '장르', value: m.genre }, { label: '설명', value: m.note }], async ([title, artist, album, genre, note]) => { await patch(m.key, { title: title.trim() || titleOf(m), artist: artist.trim(), album: album.trim(), genre: genre.trim(), note: note.trim() }); await reload(); if (P.key === m.key) { P.meta = await E.get(m.key); paintHead(); } });
 const trackSheet = n => { const p = el('input', { type: 'range', min: -100, max: 100, value: (X.p[n] || 0) * 100, 'aria-label': NAME[n] + ' 좌우' }); slider(p); p.oninput = () => { X.p[n] = Math.abs(p.value) < 8 ? 0 : p.value / 100; slider(p); mixed(); };
   sheet(NAME[n], [el('div', { cls: 'op' }, el('span', {}, '음소거'), swt('음소거', () => X.m[n], () => { X.m[n] = !X.m[n]; mixed(); })), el('div', { cls: 'op' }, el('span', {}, '이 악기만 듣기'), swt('이 악기만 듣기', () => X.s[n], () => { X.s[n] = !X.s[n]; if (X.s[n]) X.m[n] = false; mixed(); })), el('div', { cls: 'op' }, el('span', {}, 'L & R'), p), mi('크기와 좌우 처음으로', () => { X.g[n] = 1; X.p[n] = 0; mixed(); }), mi('이 악기만 소리 파일로 저장', () => save(n))]); };
 // 코드 포지션: 지금 코드와 다음 코드를 크게, 아래에 박자 줄과 노랫말
@@ -807,7 +843,7 @@ function phoneLib() {
   if (tab5 === 'sets') { fill(T, el('h1', {}, '셋리스트'), home, btn('add cy', 'plus', '', () => newList(), '신규'), el('div', { cls: 'fl' }, el('span', { style: 'padding:10px 0' }, allLists().length + ' 셋리스트')));
     fill($('rows'), allLists().map(l => el('button', { cls: 'st5', on: () => { V.list = l.id; LS.set('list', l.id); renderLib(); $('main').scrollTop = 0; } }, el('i', { svg: 'list' }), el('span', { style: 'min-width:0' }, el('b', { cls: 't1', style: 'display:block;font-weight:500;font-size:16px' }, l.name), el('span', { cls: 'soft sm' }, countOf(l) + ' 곡')), el('span', { svg: 'down', style: 'transform:rotate(-90deg);color:var(--soft);display:grid;place-items:center' })))); $('empty').hidden = true; return; }
   if (tab5 === 'me') { const me = (i, t, f, r) => { const b = btn('me5', i, '', f, t); if (r) b.append(el('em', {}, r)); return b; }, theme = LS.get('theme', 'dark');
-    fill(T, el('h1', {}, '설정')); fill($('rows'), el('a', { cls: 'me5', href: 'index.html' }, '🏠 홈'), me('set', '화면 색', () => { const k = theme === 'dark' ? 'light' : 'dark'; LS.set('theme', k); document.documentElement.dataset.theme = k; renderLib(); }, theme === 'dark' ? '어둡게' : '밝게'), me('fwd', '뒤로, 앞으로 단추', e => { pop(e.currentTarget, [cap('한 번에 옮길 만큼'), JUMP.map(([k, t]) => mi(t, () => { opt({ jump: k }); renderLib(); }, { on: O.jump === k }))]); }, JUMP.find(j => j[0] === O.jump)[1]), me('trash', '휴지통', () => { V.list = 'trash'; renderLib(); }), me('save', '저장소와 남은 공간', stores), hr(), [['studio', 'Studio'], ['master', '마스터링'], ['voice', 'Voice Studio'], ['lyric', '가사 작가']].map(([i, t]) => { const b = me(i, t, () => {}, '준비 중'); b.setAttribute('aria-disabled', 'true'); return b; })); $('empty').hidden = true; return; }
+    fill(T, el('h1', {}, '설정')); fill($('rows'), el('a', { cls: 'me5', href: 'index.html' }, '🏠 홈'), me('set', '화면 색', () => { const k = theme === 'dark' ? 'light' : 'dark'; LS.set('theme', k); document.documentElement.dataset.theme = k; renderLib(); }, theme === 'dark' ? '어둡게' : '밝게'), me('fwd', '뒤로, 앞으로 단추', e => { pop(e.currentTarget, [cap('한 번에 옮길 만큼'), JUMP.map(([k, t]) => mi(t, () => { opt({ jump: k }); renderLib(); }, { on: O.jump === k }))]); }, JUMP.find(j => j[0] === O.jump)[1]), me('trash', '휴지통', () => { V.list = 'trash'; renderLib(); }), ME ? [me('save', '내 공간', mySpace), me('back', '로그아웃', logout, ME.id)] : [me('save', '저장소와 남은 공간', stores), me('list', '멤버와 게스트 저장소', () => members())], hr(), [['studio', 'Studio'], ['master', '마스터링'], ['voice', 'Voice Studio'], ['lyric', '가사 작가']].map(([i, t]) => { const b = me(i, t, () => {}, '준비 중'); b.setAttribute('aria-disabled', 'true'); return b; })); $('empty').hidden = true; return; }
   const q = $('q'), qb = q.parentNode; qb.hidden = !finding && !V.q; const n = visible().length, sb = el('button', { on: () => pop(sb, [cap('순서'), [['added', '추가됨'], ['title', '제목'], ['bpm', 'BPM']].map(([k, t]) => mi(t + (srt[0] === k ? (srt[1] > 0 ? ' ↑' : ' ↓') : ''), () => { LS.set('sort', [k, srt[0] === k ? -srt[1] : k === 'added' ? -1 : 1]); renderLib(); }, { on: srt[0] === k }))]) }, ({ added: '추가됨', title: '제목', bpm: 'BPM' }[srt[0]] || '순서') + '  ' + (srt[1] > 0 ? '↑' : '↓'));
   const FL = { all: '전체', ready: '바로 재생', not: '받거나 나눌 곡' }, fb = btn('', 'filter', '', () => pop(fb, Object.entries(FL).map(([k, t]) => mi(t, () => { LS.set('filter', k); renderLib(); }, { on: k === fl }))), FL[fl] + ' (' + n + ')');
   fill(T, el('h1', {}, 'Play'), home, btn('rd', 'find', '노래 찾기', () => { finding = !finding; if (!finding) { V.q = q.value = ''; } renderLib(); if (finding) q.focus(); }), qb, btn('add', 'plus', '', () => $('file').click(), '추가하다'), el('div', { cls: 'fl' }, fb, sb)); if (finding) q.focus();
@@ -817,9 +853,19 @@ $('pMet').innerHTML = svg('metro'); $('pSec').innerHTML = svg('sect'); document.
 click('pMet', metroSheet); click('pKey', keySheet); click('pSec', () => { const m = $('secsM'), on = m.dataset.off != null; if (on) delete m.dataset.off; else m.dataset.off = 1; $('pSec').classList.toggle('on', on); $('pSec').setAttribute('aria-pressed', on); });
 
 /* ---------- 시작 ---------- */
-async function start() { $('gate').hidden = true; Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); mixed(); paintCount(); await reload(); farList().then(tidy); queue(); }
-async function gate(k) { const r = await C.owner(k); if (r === 'ok') return start(); $('gIn').hidden = false; $('gMsg').textContent = r === 'offline' ? '처음 한 번은 인터넷 연결이 필요해요.' : k ? '암호가 맞지 않아요.' : '수호만 쓰는 프로그램이에요.'; }
-document.querySelector('#gate form').addEventListener('submit', e => { e.preventDefault(); const k = $('gKey').value.trim(); if (k) gate(k); }); gate('');
+async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); mixed(); paintCount(); await reload(); farList().then(tidy); queue(); }
+/* 들어오기: 수호는 관리자 암호, 멤버는 자기 아이디와 비밀번호. 멤버로 들어온 기기는 다음부터 바로 열린다 */
+let making = false; function face(owner) { $('gate').dataset.who = owner ? 'owner' : 'guest'; $('gIn').hidden = !owner; $('gUs').hidden = owner; $('gWho').hidden = false; $('gWho').textContent = owner ? '멤버로 들어가기' : '수호로 들어가기'; }
+function make(on) { making = on; $('gPw2').hidden = !on; $('gPw').autocomplete = on ? 'new-password' : 'current-password'; $('gGo').textContent = on ? '아이디 만들기' : '로그인'; $('gNew').textContent = on ? '이미 아이디가 있어요' : '처음이에요. 아이디 만들기'; $('gMsg').textContent = on ? '비밀번호는 6자 이상으로 정하세요. 내가 넣은 노래는 나와 수호만 볼 수 있어요.' : '아이디로 들어오면 내 노래와 수호의 노래를 연습할 수 있어요.'; }
+async function gate(k) { if (ME) return start(); const r = await C.owner(k); if (r === 'ok') return start(); if (!k) { face(false); make(false); } if (r === 'offline') $('gMsg').textContent = '처음 한 번은 인터넷 연결이 필요해요.'; else if (k) $('gMsg').textContent = '암호가 맞지 않아요.'; }
+async function enter() {
+  const id = $('gId').value.trim(), pw = $('gPw').value, say = t => { $('gMsg').textContent = t; }; if (!id || !pw) return say('아이디와 비밀번호를 넣으세요.');
+  if (making && !/^[\p{L}\p{N}._-]{2,20}$/u.test(id.normalize('NFC'))) return say('아이디는 띄어쓰기 없이 글자와 숫자로 2~20자예요.'); if (making && pw.length < 6) return say('비밀번호는 6자 이상이어야 해요.'); if (making && pw !== $('gPw2').value) return say('비밀번호 두 개가 서로 달라요.');
+  $('gGo').disabled = true; say('확인하는 중'); try { const r = await C.enter(id, pw, making); if (r.wait) { make(false); say('아이디를 만들었어요. 수호가 허락하면 들어올 수 있어요.'); } else location.reload(); } catch (e) { say(e.message); } $('gGo').disabled = false;
+}
+click('gNew', () => make(!making)); click('gWho', () => { const o = $('gate').dataset.who !== 'owner'; face(o); if (o) { $('gMsg').textContent = '수호만 쓰는 문이에요.'; $('gKey').focus(); } else make(false); });
+if (ME) $('mine').textContent = '넣은 노래는 나와 수호만 볼 수 있어요.';
+document.querySelector('#gate form').addEventListener('submit', e => { e.preventDefault(); if ($('gate').dataset.who !== 'owner') return enter(); const k = $('gKey').value.trim(); if (k) gate(k); }); gate('');
 })();
 </script>
 </body>

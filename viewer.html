@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 03:01">
+  <meta name="sooho-upgrade" content="2026-12-27 04:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2590,7 +2590,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="proof-learning.js?v=20261223a"></script>
+<script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="band-store.js?v=1"></script><script src="proof-learning.js?v=20261223a"></script>
 <script src="r2db.js?v=9"></script><script src="pchelper.js?v=5"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
@@ -16467,15 +16467,15 @@ const GPV_BOOST = (() => {
      Claude 안에서도(공유악보 커넥터로) 보낸다. 실패하면 다음 고침 때 다시 */
   async function fixFiles(dev) {
     const out = {}; if (!S.score || !S.fileName || S.mode === 'doc') return out;
-    const name = S.fileName, put = (nm, body, type) => fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': type }, body }).then(r => { if (!r.ok) throw new Error('서버 ' + r.status); });
+    const name = S.fileName, put = async (nm, body, type) => SoohoBand.is(nm) && shInClaude() ? null : fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': type }, body }).then(r => { if (!r.ok) throw new Error('서버 ' + r.status); });
     let up = {}; try { up = JSON.parse(localStorage.getItem('sooho.fixsrc.up') || '{}'); } catch (e) { up = {}; }
     try { const rec = await currentOriginal(name), fs = rec && Array.isArray(rec.files) ? rec.files : [];
       const f = fs.find(x => /pdf/i.test(x.type || '') || /\.pdf$/i.test(x.name || '')) || fs.find(x => /\.(png|jpe?g)$/i.test(x.name || '') || /^image\//.test(x.type || ''));
       if (f && f.blob && f.blob.size <= 40 * 1048576) { const ext = /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name || '') ? 'pdf' : /png/i.test(f.type || '') || /\.png$/i.test(f.name || '') ? 'png' : 'jpg';
-        const bytes = new Uint8Array(await f.blob.arrayBuffer()), nm = 'fix-' + (await shHash(bytes)).slice(0, 24) + '.' + ext;
+        const bytes = new Uint8Array(await f.blob.arrayBuffer()), nm = 'fix-' + SoohoBand.name((await shHash(bytes)).slice(0, 24), shBandNow()) + '.' + ext;
         if (!up[nm]) { await put(nm, bytes, ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg')); up[nm] = Date.now(); }
         out.src = nm; out.srcName = String(f.name || ''); } } catch (e) { console.warn('오류 수정 원본 기록', e); }
-    try { const nm = 'fix-' + (await shHash(new TextEncoder().encode('gp|' + dev + '|' + songKey(name)))).slice(0, 24) + '.gp';
+    try { const nm = 'fix-' + SoohoBand.name((await shHash(new TextEncoder().encode('gp|' + dev + '|' + songKey(name)))).slice(0, 24), shBandNow()) + '.gp';
       await put(nm, gpExportBytes(true).bytes, 'application/octet-stream'); out.gp = nm; } catch (e) { console.warn('오류 수정 악보 기록', e); }
     try { localStorage.setItem('sooho.fixsrc.up', JSON.stringify(up)); } catch (e) { /* 무시 */ }
     if (out.src || out.gp) { try { const k = 'sooho.fixfiles', m = JSON.parse(localStorage.getItem(k) || '{}'); m[name] = Object.assign({}, m[name] || {}, out, { t: Date.now() }); localStorage.setItem(k, JSON.stringify(m)); } catch (e) { /* 무시 */ } }
@@ -18580,10 +18580,11 @@ const GPV_BOOST = (() => {
     return k;
   }
   async function soundPut(name, body, type) {
+    if (SoohoBand.is(name) && shInClaude()) throw new Error('다른 밴드의 곡은 수호의 프로그램 홈페이지에서 올려 주세요.');
     const k = soundKey(false), sz = upbLen(body);
     const r = await fetch(SOUND_HOST + '/s/' + name, { method: 'PUT', headers: { Authorization: 'Bearer ' + k, 'Content-Type': type }, body });
     if (r.status === 401) { localStorage.removeItem('gpv.soundKey'); throw new Error('올리기 암호가 맞지 않아요. 다시 연결하면 암호를 물어볼게요'); }
-    if (!r.ok) throw new Error('서버 응답 ' + r.status);
+    if (!r.ok) throw new Error((SoohoBand.is(name) && await r.json().then(d => d.error).catch(() => '')) || '서버 응답 ' + r.status);
     if (UPB.on) { UPB.done += sz; UPB.sent += 1; upbShow(0); }
   }
   // 연결하거나 싱크를 바꾸면 잠시 뒤 올린다. 연결 직후(withAudio)에는 소리 파일도 같이 올린다
@@ -19867,7 +19868,7 @@ const GPV_BOOST = (() => {
      만든 기기가 공유 서버에 올려 두고(<지문 24자>.audio — 목록에는 안 나옴), 다른 기기는 먼저 서버에서 받아 본다.
      작업 중인(공유에 안 올린) 곡은 올리지 않는다 (2026-12-04 수호: 서버에는 공유폴더에 올릴 때만). 받는 것은 누구나, 올리는 것은 올리기 암호가 있는 기기만 */
   function warpShared() { try { return !!((S.shItem && S.shItem.fileName === S.fileName) || shMineAll()[songKey(S.fileName)]); } catch (e) { return false; } }
-  async function warpShareName(src, plan) { if (!SOUND_HOST || !src || src !== AUX.bytes) return ''; const h = await shHash(src); return (await shHash(new TextEncoder().encode('warp1|' + h + '|' + plan.sig))).slice(0, 24) + '.audio'; }
+  async function warpShareName(src, plan) { if (!SOUND_HOST || !src || src !== AUX.bytes) return ''; const h = await shHash(src); return SoohoBand.name((await shHash(new TextEncoder().encode('warp1|' + h + '|' + plan.sig))).slice(0, 24), shBandNow()) + '.audio'; }
   async function warpFromServer(src, plan) {
     try { if (!soundOn()) return null; const nm = await warpShareName(src, plan); if (!nm) return null;
       const b = await shGet(nm); if (b && b.length > 44 && b[0] === 0x52 && b[1] === 0x49) { JANK.mark('악보대로 음원을 서버에서 받음'); return b; } } catch (e) { /* 없으면 만든다 */ }
@@ -20148,6 +20149,8 @@ const GPV_BOOST = (() => {
   const SH_STEM = { vocals: 'vocal', bass: 'bass', drums: 'drums', other: 'other', guitar: 'guitar', piano: 'piano' };
   const shoptKey = name => 'gpv.shopt.' + songKey(name);
   function shoptGet(name) { try { return JSON.parse(localStorage.getItem(shoptKey(name)) || 'null'); } catch (e) { return null; } }
+  /* 다른 밴드의 폴더 안이면 번호를 다른 밴드 쪽으로 짓는다(band-store.js) — 음원·나눈 음원·원본까지 모두 GitHub 대신 Backblaze 로 간다 */
+  const shBandNow = () => SoohoBand.is(((S.shItem?.fileName === S.fileName && S.shItem) || S.partResumeLink)?.id);
   function shNewId() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a).map(b => b.toString(16).padStart(2, '0')).join(''); }
   // 서버에 그 파일이 있는지만 (내용은 받지 않음): Claude 안에서는 커넥터로 16바이트만, 밖에서는 머리만 받고 끊음
   async function shExists(name) {
@@ -20413,7 +20416,7 @@ const GPV_BOOST = (() => {
       const R = await this.root(); if (!R || !now()) return;
       const rec = await BOX.get(link.id).catch(() => null), d = rec?.meta || await shGet(link.id + '.json', true); if (!d?.gp || !now()) return;
       const folder = this.song(d, rec || link), gpk = this.gp(link.id, gpRev(d)), have = (await this.index(R)).files;
-      { const hh = String(d.audioHash || '').toLowerCase(), aid = d.audioId || link.id, sn = /^[a-f0-9]{64}$/.test(hh) ? 'stm1-' + hh.slice(0, 24) : '\0';
+      { const hh = String(d.audioHash || '').toLowerCase(), aid = d.audioId || link.id, sn = /^[a-f0-9]{64}$/.test(hh) ? 'stm1-' + SoohoBand.name(hh.slice(0, 24), SoohoBand.is(link.id)) : '\0';
         this.tidy(k => k.startsWith('gp:' + link.id + '|') || k.startsWith('src:' + link.id + '|') || k === 'audio:' + hh || k.startsWith('stem:' + aid + '.s-') || k.startsWith('stem:' + sn + '.s-'), folder); }
       if (!have[gpk]) this.put(gpk, folder, d.gpName || file, rec?.gp?.size ? new Uint8Array(await rec.gp.arrayBuffer()) : await shGet(link.id + '.gp'));
       const h = String(d.audioHash || '').toLowerCase();
@@ -20718,7 +20721,7 @@ const GPV_BOOST = (() => {
       if(hasSix(cached))return cached;
       let base=src, rev=hash||d.at, names=d.stems||[];
       if(!E.SOURCES.every(n=>names.includes(n)) && /^[a-f0-9]{64}$/i.test(hash)){
-        base='stm1-'+hash.slice(0,24);
+        base='stm1-'+SoohoBand.name(hash.slice(0,24),SoohoBand.is(src));
         const man=await shGet(base+'.json',true).catch(()=>null);
         names=man?.stems||[]; rev=man?.rev||1;
       }
@@ -21143,8 +21146,8 @@ const GPV_BOOST = (() => {
     if (status===200 || status===206) return true;
     throw Error('음원을 확인하지 못했어요 ('+status+'). 중복 방지를 위해 올리지 않았어요.');
   }
-  async function shAudioTarget(rows,h) {
-    const matches=rows.filter(x=>x.hasAudio && shSongs.hash(x)===h).sort((a,b)=>(b.stems?.length||0)-(a.stems?.length||0));
+  async function shAudioTarget(rows,h,band) {
+    const matches=rows.filter(x=>x.hasAudio && SoohoBand.is(x.audioId || x.id)===!!band && shSongs.hash(x)===h).sort((a,b)=>(b.stems?.length||0)-(a.stems?.length||0));
     const seen=new Set();
     for (const x of matches) {
       const id=x.audioId || x.id;
@@ -21153,7 +21156,7 @@ const GPV_BOOST = (() => {
       if (await shAudioExists(id)) return {audioId:id,hash:h,stems:x.stems || []};
     }
     // 서버 파일 이름은 24자리. 중단 후 재시도 때도 같은 저장 자리를 쓴다.
-    const id=matches[0]?.audioId || h.slice(0,24);
+    const id=matches[0]?.audioId || SoohoBand.name(h.slice(0,24),band);
     if (rows.some(x=>x.id===id && !matches.includes(x))) throw Error('음원과 악보 저장 위치가 겹쳐 올리지 않았어요.');
     if (!seen.has(id) && await shAudioExists(id)) {
       if (await shHash(await shGet(id+'.audio'))!==h) throw Error('음원 저장 위치가 겹쳐 올리지 않았어요.');
@@ -21262,8 +21265,8 @@ const GPV_BOOST = (() => {
     if (sameId && !rows.some(x=>x.id===sameId)) throw Error('연결된 공유 악보를 확인할 수 없어요.');
     if (sameId!==hit?.id) opt.keepSrc=null;
     sameId=hit?.id || '';
-    const id=sameId || shNewId();
-    const target=h ? (opt.reuse?.hash===h ? opt.reuse : await shAudioTarget(rows,h)) : null;
+    const id=sameId || SoohoBand.name(shNewId(),SoohoBand.is(folder));
+    const target=h ? (opt.reuse?.hash===h ? opt.reuse : await shAudioTarget(rows,h,SoohoBand.is(folder))) : null;
     opt.reuse=target && !target.upload ? target : null;
     let created=Date.now();
     if (hit) {
@@ -21492,7 +21495,7 @@ const GPV_BOOST = (() => {
     if (!file) throw new Error('PDF 파일을 골라 주세요');
     if (!(/pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || ''))) throw new Error('PDF 파일만 올릴 수 있어요');
     if (file.size > SOUND_MAX) throw new Error('PDF 가 95MB 를 넘어 올릴 수 없어요');
-    const title = String(name || file.name || 'PDF').replace(/\.pdf$/i, '').trim().slice(0, 80) || 'PDF', id = sameId || shNewId();
+    const title = String(name || file.name || 'PDF').replace(/\.pdf$/i, '').trim().slice(0, 80) || 'PDF', id = sameId || SoohoBand.name(shNewId(), SoohoBand.is(folder));
     say('PDF 를 올리는 중…'); await soundPut(id + '.pdf', new Uint8Array(await file.arrayBuffer()), 'application/pdf');
     const meta = { v: 2, kind: 'score', title, at: Date.now(), folder: folder || '', gp: false, gpName: '', doc: true, src: { name: title + '.pdf', type: 'application/pdf', ext: 'pdf', ver: '' },
       hasAudio: false, audioId: '', audioHash: '', name: '', type: '', fromVideo: false, sync: null, stems: [] };
@@ -21515,7 +21518,7 @@ const GPV_BOOST = (() => {
     } catch (e) { busy(null); console.error(e); toast('원본 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); }
   }
   async function sharedNewFolder(name, parent) {
-    const id = shNewId();
+    const id = SoohoBand.name(shNewId(), parent ? SoohoBand.is(parent) : SoohoBand.top(name));
     await soundPut(id + '.json', JSON.stringify({ v: 2, kind: 'folder', title: String(name).slice(0, 60), folder: parent || '', at: Date.now() }), 'application/json');
     return id;
   }
@@ -25337,7 +25340,7 @@ const GPV_BOOST = (() => {
      (2026-12-10 08:27 수호: 「나눈 걸 기기에서만 갖고 있지 말고 공유 폴더에 올려, 나누는 거는 처음 나눈 사람만 하는 거야, 받을 때 나눠 놓은 걸 받으면 되잖아」).
      전에는 악보 파일 이름에 묶어 올려서(같은 음원이라도 악보 파일이 다르면 못 찾음) 공유 악보로 연 곡만 받았다.
      이름: stm1-<음원 SHA-256 앞 24자>.json(목록) · .s-<악기>.mp3. 올리기는 올리기 암호가 있는 기기만, 받기는 누구나 */
-  async function stemSrvName(b) { b = b || AUX.bytes; if (!b) return ''; return 'stm1-' + (await shHash(b)).slice(0, 24); }
+  async function stemSrvName(b) { b = b || AUX.bytes; if (!b) return ''; return 'stm1-' + SoohoBand.name((await shHash(b)).slice(0, 24), shBandNow()); }
   async function soundStemsUpload(key,manual=false){
     if(stemRefs.has(AUX.bytes))return;
     const meta=AUX.stem,bytes=AUX.bytes,name=AUX.name;
@@ -25418,7 +25421,7 @@ const GPV_BOOST = (() => {
     try {
       const bytes = bytes0 || AUX.bytes, name = name0 || AUX.name;
       if (!STEM() || !bytes || !SOUND_HOST) return null;
-      const hash=await shHash(bytes), nm='stm1-'+hash.slice(0,24);
+      const hash=await shHash(bytes), nm='stm1-'+SoohoBand.name(hash.slice(0,24),shBandNow());
       let man = null; try { man = await shGet(nm + '.json', true); } catch (e) { man = null; }
       const localKey=n=>'stem:'+hash.slice(0,24)+'.s-'+SH_STEM[n]+'|'+hash;
       if(!man && PCF.windows()){
@@ -31205,7 +31208,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -31271,7 +31274,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -31368,7 +31371,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -34637,7 +34640,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -35913,7 +35916,7 @@ const GPV_BOOST = (() => {
       const plan=shSongs.plan(rows,parent.folder || '',{name:parent.title,part:tname,audioHash:shSongs.hash(parent),preferred:cur.id});
       const {hit,title,gpName}=plan;
       if (hit?.id===cur.id) return;
-      const id=hit?.id || shNewId(), sc=AT.importer.ScoreLoader.loadScoreFromBytes(partBytes,S.api.settings), key=auxKey(gpName,sc), now=Date.now();
+      const id=hit?.id || SoohoBand.name(shNewId(),SoohoBand.is(cur.id)), sc=AT.importer.ScoreLoader.loadScoreFromBytes(partBytes,S.api.settings), key=auxKey(gpName,sc), now=Date.now();
       const created=hit?.created || hit?.at || now;
       if (S.score !== score) return;
       const sync = AUX.name && AUX.sync && score.masterBars.length === sc.masterBars.length ? AUX.sync : null;
@@ -36010,7 +36013,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -37528,7 +37531,7 @@ const GPV_BOOST = (() => {
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
             if(!live())return;
             let result,hidden=false;
             try{
@@ -37614,7 +37617,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -38002,7 +38005,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=coverparts1','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));
@@ -38579,7 +38582,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   $('shFolderForm').addEventListener('submit', function (e) {
     e.preventDefault(); var nm = String($('shFolderName').value || '').trim(); if (!nm || !SH()) return;
     $('shFolderForm').hidden = true; say('폴더를 만드는 중…');
-    SH().newFolder(nm, cur).then(function (id) { metaCache = {}; note = '「' + nm + '」 폴더를 만들었어요.'; if (id) { items.push({ id: id, kind: 'folder', title: nm, folder: cur, at: Date.now() }); cur = id; } load(); })   /* 만든 폴더로 바로 들어간다 — 만든 뒤 바깥에서 ⬆ 올리기를 눌러 바깥 폴더에 올라갔음 (2026-12-12 수호: 「파일을 올렸는데 올라가지가 않아」) */.catch(function (er) { say('폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
+    SH().newFolder(nm, cur).then(function (id) { metaCache = {}; note = '「' + nm + '」 폴더를 만들었어요.' + (!cur && SoohoBand.is(id) ? ' 다른 밴드의 폴더라서 GitHub 대신 Backblaze에 저장돼요.' : ''); if (id) { items.push({ id: id, kind: 'folder', title: nm, folder: cur, at: Date.now() }); cur = id; } load(); })   /* 만든 폴더로 바로 들어간다 — 만든 뒤 바깥에서 ⬆ 올리기를 눌러 바깥 폴더에 올라갔음 (2026-12-12 수호: 「파일을 올렸는데 올라가지가 않아」) */.catch(function (er) { say('폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
   });
   /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경할 수 있도록」 — ⬆ 올리기를 누르면 파일 이름 칸이 먼저 나온다 */
   function fullMeta(x) {   // 곡의 정보 파일 전체 (음원 자리·지문을 보려고) — 한 번 받으면 기억

@@ -101,11 +101,11 @@
   const OURS = '183e7aebe913404165213cb4', SHORT = { vocals: 'vocal' }, shared = new Map();
   async function scores(out) {
     const get = async p => { const r = await fetch(HOST + p, { credentials: 'omit' }); if (!r.ok) throw new Error('공유악보 ' + r.status); return r.json(); }, all = (await get('/list')).items, F = new Map(all.filter(x => x.kind === 'folder').map(x => [x.id, x])), memo = (await kv.get('scores')) || {}, now = {}, G = new Map();
-    const root = id => { let f = F.get(id), n = 0; while (f && F.get(f.folder) && n++ < 9) f = F.get(f.folder); return f; };
-    all.filter(x => x.kind !== 'folder' && root(x.folder)).forEach(x => { const top = root(x.folder), k = x.folder === top.id ? x.id : x.folder; (G.get(k) || G.set(k, { title: x.folder === top.id ? x.title : F.get(x.folder).title, band: top, L: [] }).get(k)).L.push(x); });
+    const topOf = id => { let f = F.get(id), n = 0; while (f && F.get(f.folder) && n++ < 9) f = F.get(f.folder); return f; };
+    all.filter(x => x.kind !== 'folder' && topOf(x.folder)).forEach(x => { const top = topOf(x.folder), k = x.folder === top.id ? x.id : x.folder; (G.get(k) || G.set(k, { title: x.folder === top.id ? x.title : F.get(x.folder).title, band: top, L: [] }).get(k)).L.push(x); });
     await Promise.all([...G].map(async ([k, g]) => {
       const at = g.title + '|' + g.L.map(x => x.id + x.at).join(); let v = memo[k] && memo[k].at === at ? memo[k] : null;
-      if (!v) { v = { at, song: null }; for (const x of g.L) { const d = await get('/s/' + x.id + '.json'); if (!d.audioHash) continue; const h = d.audioHash.slice(0, 24), man = await get('/s/stm1-' + h + '.json').catch(e => { if (/ 404$/.test(e.message)) return null; throw e; }), old = !man && (d.stems || []).length;
+      if (!v) { v = { at, song: null }; for (const x of g.L) { const d = await get('/s/' + x.id + '.json'); if (!d.audioHash) continue; const h = root.SoohoBand.name(d.audioHash.slice(0, 24), root.SoohoBand.is(x.id)), man = await get('/s/stm1-' + h + '.json').catch(e => { if (/ 404$/.test(e.message)) return null; throw e; }), old = !man && (d.stems || []).length;
         if (man || old) { v.song = { h, base: man ? 'stm1-' + h : d.audioId, stems: man ? man.stems : d.stems, name: (man && man.name) || d.name, added: d.created || d.at }; break; } } }
       now[k] = v; if (!v.song) return; const i = 'sc.' + v.song.h, m = Object.assign({ key: i, title: g.title, artist: g.band.title, ours: g.band.id === OURS }, v.song); shared.set(i, m); out.set(i, { parts: v.song.stems, at, n: 1, ours: m.ours });
     })); await kv.set('scores', now);
@@ -128,14 +128,14 @@
 
   const id = async k => (await hash(k)).slice(0, 16), file = (i, part) => '/' + encodeURIComponent(PRE + i + '__' + part);
   async function list() {   // → Map(번호 → { parts, at, n }). 한 저장소를 못 읽으면 miss 에 적고 나머지는 보여 준다
-    const out = new Map(); out.miss = 0; if (me) { await others(out, ['me', 's1', 's2', 'band']); return out; } await join();
+    const out = new Map(); out.miss = 0; if (me) { await others(out, ['me', 's1', 's2']); return out; } await join();
     for (const n of two ? [1, 2] : [1]) {
       let L; try { L = await items(n, PRE); } catch (e) { if (!two) throw e; console.warn('저장소 ' + n, e); out.miss++; if (out.miss === 2) throw e; continue; }
       L.forEach(o => { const m = /^m5__([0-9a-f]{16})__(\w+)\./.exec(o.name); if (!m) return; const v = out.get(m[1]) || { parts: [], at: '', n: 0 }; if (m[2] === 'meta') { v.at = o.at; v.n = n; } else v.parts.push(m[2]); out.set(m[1], v); });
     }
     out.forEach((v, i) => { if (v.n) where.set(i, v.n); });
     try { await admin(two && !(guests && guests.two) ? { action: 'keys', two } : { action: 'status' }); } catch (e) { console.warn('멤버 문', e); if (e.status !== 503) out.miss++; }
-    await others(out, guests && guests.stores.length ? ['all', 'band'] : []); return out;
+    await others(out, guests && guests.stores.length ? ['all'] : []); return out;
   }
   const getMeta = async i => { if (lib(i) === 'sc') { const s = shared.get(i); return { key: i, name: s.name, title: s.title, artist: s.artist, added: s.added, size: 1, peaks: Object.fromEntries(s.stems.map(n => [n, [255]])), m5at: 1 }; } return (await io(i, 'GET', 'meta.json')).json(); };
 

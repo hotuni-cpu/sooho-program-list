@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 04:22">
+<meta name="sooho-upgrade" content="2026-12-27 04:32">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -223,10 +223,11 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <div id="drop" hidden>여기에 놓으면 노래를 넣어요</div>
 <input type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.flac,.ogg,.zip" multiple hidden>
 <div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg" role="status"></p><div id="gUs" hidden><input type="text" id="gId" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="아이디" placeholder="아이디"><input type="password" id="gPw" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><input type="password" id="gPw2" autocomplete="new-password" aria-label="비밀번호 한 번 더" placeholder="비밀번호 한 번 더" hidden><button class="cta" id="gGo">로그인</button><button type="button" class="ln" id="gNew">처음이에요. 아이디 만들기</button></div><div id="gIn" hidden><input type="password" id="gKey" autocomplete="off" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><button type="button" class="ln" id="gWho" hidden>수호로 들어가기</button><p><a href="index.html">🏠 홈</a></p></form></div>
+<script src="band-store.js?v=1"></script>
 <script src="stems.js?v=5m3"></script>
 <script src="chords5.js?v=3"></script>
 <script src="downbeat.js?v=5m1"></script>
-<script src="music5-cloud.js?v=5"></script>
+<script src="music5-cloud.js?v=6"></script>
 <script>
 (async () => {
 'use strict';
@@ -493,10 +494,13 @@ function logout() { pause(); C.leave(); location.reload(); }
 async function mySpace() { const d = $('dlg'), t = el('p', { cls: 'soft' }, '확인하는 중'); fill(d, el('h2', {}, '내 공간'), t, el('p', { cls: 'soft' }, '넣은 노래는 나와 수호만 볼 수 있어요. 로그인하면 PC와 휴대폰에서 같은 노래를 쓸 수 있어요.'), el('button', { cls: 'cta dark', style: wide5, on: () => d.close() }, '닫기')); d.showModal(); try { const m = await (await C.door('GET', 'me')).json(); t.textContent = Math.round(m.used / 1e6) + 'MB 사용 · ' + Math.round(m.left / 1e6) + 'MB 남음 (약 ' + Math.floor(m.left / 20e6) + '곡)'; } catch (e) { t.textContent = e.message; } }
 async function members(o) {
   const d = $('dlg'), box = el('div', {}, el('p', { cls: 'soft' }, '확인하는 중')); fill(d, el('h2', {}, '멤버와 게스트 저장소'), box, el('button', { cls: 'cta dark', style: wide5, on: () => d.close() }, '닫기')); if (!d.open) d.showModal();
-  let g; try { g = await C.admin(o || { action: 'status' }); } catch (e) { return fill(box, el('p', { cls: 'soft' }, e.message), el('button', { cls: 'cta', style: wide5, on: () => members() }, '다시')); } warnFull();
+  let g; try { g = await C.admin(o || { action: 'status' }); } catch (e) { if (e.status === 401) {   // 관리자 암호가 이 기기에 없거나 바뀌었으면 여기서 바로 넣는다
+      const p = el('input', { type: 'password', autocomplete: 'current-password' }), msg = el('p', { cls: 'soft', role: 'status' }, '수호의 관리자 암호를 한 번 넣으세요. 공유악보를 관리자로 열 때 쓰는 암호예요.'), go = async () => { if (!p.value.trim()) return; msg.textContent = '확인하는 중'; const r = await C.owner(p.value.trim()); if (r === 'ok') members(o); else msg.textContent = r === 'no' ? '암호가 맞지 않아요.' : '인터넷 연결을 확인하세요.'; };
+      p.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } }; fill(box, msg, el('label', {}, '관리자 암호', p), el('button', { cls: 'cta', style: wide5, on: go }, '확인')); return p.focus();
+    } return fill(box, el('p', { cls: 'soft' }, e.message), el('button', { cls: 'cta', style: wide5, on: () => members() }, '다시')); } warnFull();
   const row = u => el('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 0;flex-wrap:wrap' }, el('span', { style: 'flex:1;min-width:120px' }, el('b', {}, u.id), el('br'), el('span', { cls: 'soft sm' }, u.off ? '막아 둠' : u.wait ? '허락을 기다림' : u.songs + '곡 · ' + Math.round(u.used / 1e6) + 'MB')),
     el('button', { cls: 'cta' + (u.wait ? '' : ' dark'), on: () => members({ action: u.off || u.wait ? 'on' : 'off', uid: u.uid }) }, u.wait ? '허락하기' : u.off ? '다시 열기' : '막기'), el('button', { cls: 'cta dark', on: () => { d.close(); dialog(u.id + ' 새 비밀번호', [{ label: '6자 이상. 정한 뒤 멤버에게 알려 주세요.' }], async ([p]) => { if (p.length < 6) return toast('비밀번호는 6자 이상이어야 해요.'); members({ action: 'pw', uid: u.uid, pw: await C.secret(u.id, p) }); }); } }, '새 비밀번호'));
-  fill(box, g.stores.length ? g.stores.map((s, i) => el('p', { style: 'margin:4px 0' }, el('b', {}, '게스트 저장소 ' + (i + 1)), el('span', { cls: 'soft' }, ' ' + GB(s.used) + ' 사용 · ' + GB(Math.max(0, g.limit - s.used)) + ' 남음'))) : el('p', { cls: 'soft' }, '아직 연결한 저장소가 없어요. 연결하기 전에도 멤버는 들어와서 수호의 노래를 들을 수 있어요.'),
+  fill(box, g.stores.length ? g.stores.map((s, i) => el('p', { style: 'margin:4px 0' }, el('b', {}, '게스트 저장소 ' + (i + 1)), el('span', { cls: 'soft' }, ' ' + GB(s.used) + ' 사용 · ' + GB(Math.max(0, g.limit - s.used)) + ' 남음 · 다른 밴드 ' + GB(s.band))))  : el('p', { cls: 'soft' }, '아직 연결한 저장소가 없어요. 연결하기 전에도 멤버는 들어와서 수호의 노래를 들을 수 있어요.'),
     el('button', { cls: 'cta' + (g.stores.length ? ' dark' : ''), style: wide5, on: () => linkB2() }, g.stores.length ? '게스트 저장소 하나 더 연결' : 'Backblaze 연결'), hr(),
     el('label', {}, '가입', (() => { const s = el('select', {}, el('option', { value: 'open' }, '누구나 바로'), el('option', { value: 'ask' }, '수호가 허락한 사람만')); s.value = g.mode; s.onchange = () => members({ action: 'mode', mode: s.value }); return s; })()),
     el('label', {}, '한 사람이 쓸 수 있는 양', (() => { const s = el('select', {}, [250, 500, 1000, 2000].map(n => el('option', { value: n * 1e6 }, (n < 1000 ? n + 'MB' : n / 1000 + 'GB') + ' (약 ' + n / 20 + '곡)'))); s.value = g.cap; s.onchange = () => members({ action: 'cap', cap: +s.value }); return s; })()), hr(), el('b', {}, '멤버 ' + g.members.length + '명'), g.members.sort((a, b) => b.wait - a.wait || b.at - a.at).map(row));

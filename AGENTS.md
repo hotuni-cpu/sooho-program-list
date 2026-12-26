@@ -332,7 +332,7 @@
 - 1번 볼륨 0~10 표시, 5 기본값으로 통일
 
 - 1번 공유 음원 최초 수신과 캐시를 분리 6파트 기준으로 변경
-- 2026-12-27 5번 「수호 뮤직」(music5.html). 수호가 카드로 정한 것: 모이세스의 목차·배치·쓰는 순서를 따르되 이름·로고·그림·코드는 쓰지 않는다. 수호만 쓴다(관리자 비밀번호). 3번과 나눈 노래(IndexedDB, stems.js)를 같이 쓰므로 3번을 지우지 않는다. 모두 무료: 나누기는 PC 도우미(기본) 또는 브라우저, 코드는 ChordNet(chords5*.js), 박자는 downbeat.js, 악보는 mp3engine.js, 가사는 whisper.js. 다른 기기에는 줄기를 mp3 로 R2 music-score 의 m5__ 이름에 둔다. 지운 노래는 휴지통에 30일. 악기별 zip 은 나누지 않고 그대로 넣는다. Studio·마스터링·Voice Studio·가사 작가는 「준비 중」. 휴대폰 배치와 코드 폼은 수호의 화면을 받기 전이라 임시. 시험: tests/music5-play.cjs, tests/music5-browser.cjs.
+- 2026-12-27 5번 「수호 뮤직」(music5.html). 수호가 카드로 정한 것: 모이세스의 목차·배치·쓰는 순서를 따르되 이름·로고·그림·코드는 쓰지 않는다. 수호만 쓴다(관리자 비밀번호). 3번과 나눈 노래(IndexedDB, stems.js)를 같이 쓰므로 3번을 지우지 않는다. 모두 무료: 나누기는 PC 도우미(기본) 또는 브라우저, 코드는 ChordNet(chords5*.js), 박자는 downbeat.js, 악보는 mp3engine.js, 가사는 whisper.js. 다른 기기에는 줄기를 mp3 로 R2 music-score 의 m5__ 이름에 둔다. 지운 노래는 휴지통에 30일. 악기별 zip 은 나누지 않고 그대로 넣는다. Studio·마스터링·Voice Studio·가사 작가는 「준비 중」. 휴대폰 배치와 코드 폼은 수호가 보낸 모이세스 화면 22장에 맞춘 것이다. 저장소는 둘: 원래 저장소와 개인곡 저장소(수호의 다른 Cloudflare 계정 R2, 앱의 「저장소와 남은 공간」에서 수호가 직접 연결). 그 열쇠는 기기 안과 관리자 암호로 잠근 R2 secret/m5-store2.json 에만 있고 코드·일지·대화에 적지 않는다. 저장소마다 전체가 무료 10GB 를 넘기 전에 올리기를 멈춘다(수호와 약속, 풀지 말 것). 시험: tests/music5-play.cjs, tests/music5-browser.cjs.
 
 - 1번 음원+가상악기 재생은 VParts로 파트별 PCM을 저장하고 음량만 즉시 조절한다. 새 볼륨 UI도 재합성 호출 전에 VParts.levels()로 전달할 것.
 

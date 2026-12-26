@@ -72,7 +72,7 @@
      마디마다 음 분포(12음)와 악기별 크기를 재서, 앞뒤가 크게 달라지는 곳에서 자르고 닮은 것끼리 같은 이름을 붙인다.
      bars: 마디 첫 박 시각들, peaks: 곡 정보의 악기별 크기(1200칸), dur: 곡 길이 */
   function sections(heard, bars, peaks, dur) {
-    const n = bars.length; if (n < 8) return n ? [{ bar: 0, name: '절' }] : [];
+    const n = bars.length; if (n < 8) return n ? [{ bar: 0, name: '벌스' }] : [];
     const names = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'], top = Math.max(1, ...names.map(k => Math.max(0, ...((peaks && peaks[k]) || [0]))));
     const F = bars.map((t, i) => {
       const end = i + 1 < n ? bars[i + 1] : dur, v = new Array(12).fill(0);
@@ -95,8 +95,8 @@
     const cand = groups.filter(g => g.s.length > 1 && g.s.some(s => s !== sung[0])), pick = (cand.length ? cand : groups.length > 1 ? groups : []).slice().sort((a, b) => loud(b) - loud(a))[0];
     return S.map((s, i) => {
       const g = groups.find(x => x.s.includes(s)); let name;
-      if (!g) name = i === 0 ? '전주' : i === S.length - 1 ? '후주' : '간주';
-      else name = g === pick ? '후렴' : g.s.length === 1 && s.bar > n * 0.55 && i < S.length - 1 && pick ? '브리지' : '절';
+      if (!g) name = i === 0 ? '인트로' : i === S.length - 1 ? '아웃트로' : '간주';
+      else name = g === pick ? '코러스' : g.s.length === 1 && s.bar > n * 0.55 && i < S.length - 1 && pick ? '브리지' : '벌스';
       return { bar: s.bar, name };
     });
   }

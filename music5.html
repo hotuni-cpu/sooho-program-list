@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 04:32">
+<meta name="sooho-upgrade" content="2026-12-27 04:44">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -507,7 +507,7 @@ async function members(o) {
 }
 function linkB2() {
   const d = $('dlg'), msg = el('p', { cls: 'soft', role: 'status' }), F = [['Endpoint', 's3.us-west-004.backblazeb2.com'], ['버킷 이름', 'sooho-guest-'], ['keyID', ''], ['applicationKey', '']].map(([t, p], i) => [t, el('input', { type: i === 3 ? 'password' : 'text', placeholder: p, autocomplete: 'off', spellcheck: 'false' })]);
-  const go = el('button', { cls: 'cta', on: async () => { const [url, bucket, id, secret] = F.map(f => f[1].value.trim()); go.disabled = true; msg.textContent = '연결해 보는 중'; try { await C.admin({ action: 'keys', guest: { url, bucket, id, secret } }); toast('게스트 저장소를 연결했어요.'); members(); farList(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, '연결');
+  const go = el('button', { cls: 'cta', on: async () => { const [url, bucket, id, secret] = F.map(f => f[1].value = f[1].value.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')); go.disabled = true; msg.textContent = '연결해 보는 중'; try { await C.admin({ action: 'keys', guest: { url, bucket, id, secret } }); toast('게스트 저장소를 연결했어요.'); members(); farList(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, '연결');
   fill(d, el('h2', {}, 'Backblaze 연결'), el('p', { cls: 'soft' }, 'Backblaze의 버킷과 열쇠 화면에 나온 것을 그대로 넣으세요. 열쇠는 잠가서 서버에만 둬요.'), F.map(([t, i]) => el('label', {}, t, i)), msg, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => members() }, '뒤로'), go)); F[0][1].focus();
 }
 async function moveTo(m, n) { try { busy(m.key, '옮기기', 0); await C.move(m.cloud, n, f => busy(m.key, '옮기기', f)); busy(m.key); toast(STORE[n] + '로 옮겼어요.'); } catch (e) { console.warn(e); busy(m.key); toast(e.full ? e.message : '옮기지 못했어요. ' + (e.message || ''), 6000); } farList(); }

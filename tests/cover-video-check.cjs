@@ -134,7 +134,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       parent.pendingCapture=child;
       child.flush=()=>{throw Error('must not wait for active capture');};
     });
-    if(key==='click')await f.locator('#btnHome').click();
+    if(key==='click'){
+      await f.locator('#tuckCapture').click();
+      await p.waitForSelector('#workTray');
+      assert.equal(await p.locator('dialog:modal').count(),0);
+      await p.locator('#workTray').click();
+      await f.locator('#btnHome').click();
+    }
     else await f.locator('#btnHome').press('Escape');
     await p.waitForSelector('#coverVideo',{state:'detached',timeout:2000});
     assert.deepEqual(await p.evaluate(async()=>{
@@ -154,6 +160,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     })};
     child.capturePdf('close-test',new File(['%PDF-test'],'test.pdf'),'드럼',()=>true).catch(()=>{});
   });
+  await p.waitForSelector('#workTray');
+  assert.equal(await p.locator('dialog:modal').count(),0);
+  assert(await p.locator('#btnSheetUp').isEnabled());
+  await p.locator('#workTray').click();
   await p.getByRole('button',{name:'캡처 창 닫기',exact:true}).click();
   await p.waitForSelector('#coverVideo',{state:'detached',timeout:3000});
   assert(await p.evaluate(()=>{window.SoohoAstra=window.previousAI;return pendingCapture.signal.aborted}));

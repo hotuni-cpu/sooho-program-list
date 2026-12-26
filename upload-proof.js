@@ -571,21 +571,41 @@ async function aiFiles(a){
 async function pdfOnce(a,file,part,current,options={}){
   if(file.size>32*1024*1024)throw Error('PDF 원본은 32MB까지 보낼 수 있습니다.');
   const d=document.createElement('dialog'),ctl=new AbortController();
-  const text=document.createElement('p'),stop=document.createElement('button');
-  d.dataset.npSkip='';d.style.cssText='max-width:90vw;border:1px solid #aecba3;border-radius:15px;padding:22px';
+  const text=document.createElement('p'),stop=document.createElement('button'),time=document.createElement('p');
+  d.dataset.npSkip='';d.style.cssText='width:min(90vw,390px);box-sizing:border-box;border:1px solid #aecba3;border-radius:15px;padding:18px;box-shadow:0 8px 28px #0002';
   text.textContent='원본 PDF를 보낼 PC 도우미를 확인합니다.';
-  stop.type='button';stop.textContent='중지';stop.onclick=()=>{ctl.abort();d.close();};
+  const began=performance.now();
+  let phase='준비', chip, started=0, modelKey='', estimate=0;
+  const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+  const tick=()=>{
+    const elapsed=(performance.now()-began)/1000;
+    const left=estimate-(performance.now()-started)/1000;
+    const eta=estimate>0 && phase==='제작' ? (left>1?'이전 작업 기준 약 '+mmss(Math.ceil(left))+' 남음':'예상 시간 초과 · 응답 대기 중') : '완료 시간 미정';
+    time.textContent='경과 '+mmss(elapsed)+' · '+eta;
+    chip?.set(phase+' '+(estimate&&left>1&&phase==='제작'?mmss(Math.ceil(left))+' 남음':mmss(elapsed)));
+  };
   if(options.signal?.aborted)return;
-  d.oncancel=()=>ctl.abort();d.append(text,stop);
+  const cancel=()=>{ctl.abort();d.close();};
+  stop.type='button';stop.textContent='중지';stop.onclick=cancel;
+  d.oncancel=()=>ctl.abort();d.append(text,time,stop);
   if(options.close){
     const exit=document.createElement('button');
     exit.type='button';exit.textContent='캡처 창 닫기';exit.style.marginLeft='10px';
-    exit.onclick=()=>{stop.click();options.close();};
+    exit.onclick=()=>{cancel();options.close();};
     d.append(exit);
   }
-  const cancel=()=>{ctl.abort();d.close();};
   options.signal?.addEventListener('abort',cancel,{once:true});
-  document.body.append(d);d.showModal();
+  document.body.append(d);
+  if(root.SoohoDrums?.toTray){
+    options.background?.();
+    chip=root.SoohoDrums.toTray(d,part+' GP');
+    chip.tuck();
+    const tuck=document.createElement('button');
+    tuck.type='button';tuck.textContent='작업 바로 접기';tuck.onclick=chip.tuck;tuck.style.marginLeft='10px';
+    d.append(tuck);
+  }else d.show();
+  tick();
+  const timer=setInterval(tick,1000);
   const alive=()=>!ctl.signal.aborted&&current();
   try{
     const raw=new Uint8Array(await file.arrayBuffer());
@@ -595,11 +615,11 @@ async function pdfOnce(a,file,part,current,options={}){
     if(!alive())return;
     let result,model;
     if(part!=='보컬+베이스'&&saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
-      d.close();
+      if(chip)chip.tuck();else d.close();
       const action=await keep.ask(part+' '+saved.count+'마디',saved,'pdf-gp');
       if(!alive()||!action)return;
       if(action==='use')result={filename:saved.title+'.gp',bytes:new Uint8Array(saved.bytes)};
-      d.showModal();
+      if(!chip)d.show();
     }
     if(!result){
       const info=await call({},null,ctl.signal);
@@ -616,7 +636,11 @@ async function pdfOnce(a,file,part,current,options={}){
         if(sheet&&sheet.length<1400000)request.frames=sheet;
       }
       if(!alive())return;
+      modelKey='sooho.pdf.seconds.v1:'+model+':'+part+':'+Math.round(Math.log2(Math.max(1,file.size)));
+      try{estimate=Number(localStorage.getItem(modelKey))||0;}catch(_){}
+      phase='제작';started=performance.now();tick();
       result=await call(request,info.session,ctl.signal);
+      phase='확인';text.textContent='응답받은 GP 파일의 악기와 마디를 확인합니다.';tick();
       if(!alive())return;
       if(part==='보컬+베이스'){
         if(result.model!==model||result.parts?.length!==2)throw Error('보컬·베이스를 지원하는 최신 PC 도우미가 필요합니다.');
@@ -650,6 +674,11 @@ async function pdfOnce(a,file,part,current,options={}){
          !score.tracks[0].staves.some(st=>st.bars.some(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))))throw Error();
     }catch(_){throw Error('선택한 파트의 GP 파일을 받지 못했습니다. 기존 악보를 유지합니다.');}
     const title=result.filename.slice(0,-3),count=score.masterBars.length;
+    if(!alive())return;
+    if(modelKey){
+      const sec=(performance.now()-started)/1000;
+      if(sec>=1)try{localStorage.setItem(modelKey,String(estimate?estimate*.6+sec*.4:sec));}catch(_){}
+    }
     if(!options.capture)saveGP(bytes,title);
     if(model)await keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
     if(model)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
@@ -659,7 +688,7 @@ async function pdfOnce(a,file,part,current,options={}){
   }catch(e){
     if(!alive())return;
     throw e;
-  }finally{options.signal?.removeEventListener('abort',cancel);d.close();d.remove();}
+  }finally{clearInterval(timer);chip?.end();options.signal?.removeEventListener('abort',cancel);d.close();d.remove();}
 }
 function choosePart(part,words={}){
   return new Promise(resolve=>{

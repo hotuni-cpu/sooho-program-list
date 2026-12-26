@@ -138,6 +138,14 @@ function check(row,part){
   assert.equal(whole.data[(50*whole.w+55)*4],255);
   assert.ok(whole.data[(72*whole.w+26)*4]<120);
   }
+  // When the edge of a following chord enters the frame, leave the TAB beam intact.
+  const edge=Cap7.newFrame(pair.w,260);
+  edge.data.set(pair.data);
+  for(let y=254;y<260;y++)for(let x=110;x<127;x++)edge.data.fill(20,(y*edge.w+x)*4,(y*edge.w+x)*4+3);
+  const complete=Cap7.pairedSheet(edge);
+  assert.ok(complete.h<254 && complete.h>216);
+  assert.equal(complete.data[(7*edge.w+40)*4],30);
+  assert.equal(Cap7.repeatRow(complete,true).bars.length,Cap7.repeatRow(complete,false).bars.length);
   // 오선 위 덧줄을 인식기가 여섯 번째 줄로 잘못 센 경우와 한 프렛의 두 숫자.
   const digit=(label,x,width)=>({label,x:x+width/2,y:166,box:[x,162,x+width,170]});
   const staff=top=>({top,gap:10,bars:[30,150,270,390,510,630,750],lines:Array.from({length:6},(_,i)=>({y:top+10*i}))});

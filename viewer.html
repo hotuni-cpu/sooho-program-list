@@ -25558,14 +25558,28 @@ const GPV_BOOST = (() => {
   }
   /* 악기마다 오른쪽에 악보 악기 소리의 볼륨·끄기 (2026-12-19 수호: 「음원연결 메뉴를 좌우로 더 늘리고 그 각 악기 오른쪽에 악기볼륨도 조절하게 끄기도 넣어주고」).
      「소리·악기」 창의 트랙 볼륨·M 과 같은 값. 기타처럼 트랙이 여럿이면 서로의 크기 비율을 지키며 같이 움직인다. 이 악보에 없는 악기는 칸만 비워 둔다 */
+  // The recording has one guitar stem. Each score part has its own mixer channel.
+  const scoreGuitars=['일렉기타 1','일렉기타 2','통기타'];
+  function scoreChannel(kind){
+    if(kind==='일렉기타')return '일렉기타 1';
+    return scoreGuitars.includes(kind)?kind:(RM_OF[kind]||'other');
+  }
   function stemInstTracks(n) {
-    const ts = (S.score && S.score.tracks) || [], out = [];
-    ts.forEach((t, i) => { if (!S.tracks || !S.tracks[i]) return; const r = partRank(t), kind = PART_ORDER.find(k => PART_KIND[k] === r); if ((kind ? RM_OF[kind] : 'other') === n && (!kind || r >= 1 || hasPartNotes(t))) out.push(i); });
+    const ts=S.score?.tracks||[],out=[];
+    ts.forEach((t,i)=>{
+      if(!S.tracks?.[i])return;
+      const r=partRank(t),kind=PART_ORDER.find(k=>PART_KIND[k]===r);
+      if(scoreChannel(kind)===n&&(!kind||r>=1||hasPartNotes(t)))out.push(i);
+    });
     return out;
   }
-  /* 줄마다: 열린 파일의 트랙(ix) + 모든 파트로 펼친 다른 파일의 파트(gs) — 기타 줄은 통기타·일렉 1·2 가 같이 움직인다 */
+  function scoreGuitarRows(){
+    return '<div class="scoreGuitars" role="group" aria-label="악보 기타">'+scoreGuitars.map(part=>
+      '<div class="scoreGuitar"><strong>'+part+'</strong>'+stemInstHtml(part,part)+'</div>'
+    ).join('')+'</div>';
+  }
   function stemInstState(n) {
-    const ix = stemInstTracks(n), gs = guestParts().filter(g => RM_OF[g.part] === n), all = ix.map(i => S.tracks[i]).concat(gs);
+    const ix = stemInstTracks(n), gs = guestParts().filter(g => scoreChannel(g.part) === n), all = ix.map(i => S.tracks[i]).concat(gs);
     const blocked=S.sound==='audio'||S.vol?.synth===0;
     const v=all.length?Math.round(Math.max(...all.map(x=>x.volume))*100):0;
     return {ix,gs,all,v,off:all.length>0 && (blocked || all.every(x=>x.mute||x.volume<=0))};
@@ -25579,7 +25593,7 @@ const GPV_BOOST = (() => {
   window.__gpvSongParts = songPartsSave;
   function stemInSong(n) {
     try { if (!S.shItem && !S.partResumeLink) return false;
-      return (JSON.parse(localStorage.getItem(SONG_PARTS) || '{}')[songPartKey(S.fileName)] || []).some(x => { const k = PART_KIND[x] != null ? x : instrumentLabel(x); return RM_OF[k === '일렉기타' ? '일렉기타 1' : k] === n; }); } catch (e) { return false; }
+      return (JSON.parse(localStorage.getItem(SONG_PARTS) || '{}')[songPartKey(S.fileName)] || []).some(x => { const k = PART_KIND[x] != null ? x : instrumentLabel(x); return scoreChannel(k) === n; }); } catch (e) { return false; }
   }
   function guitarMissing(){
     const p=AUX.stem?.peaks;
@@ -25655,7 +25669,7 @@ const GPV_BOOST = (() => {
       { const cell = (cls, key, r, lab) => { const v = r ? Math.round(+r.value) : 100; return '<span class="' + cls + '"><input type="range" min="0" max="200" step="20" value="' + v + '" ' + key + '="1" aria-label="' + lab + '" style="accent-color:#d81e1e"><span class="v">' + volNo(v) + '</span><i class="sp" aria-hidden="true"></i></span>'; };
         h += '<div class="r sr sall"><span class="t">전체</span>' + cell('sa', 'data-all', el.rngAudio, '음원 전체 볼륨') + cell('si', 'data-allsyn', el.rngSynth, '악보 악기 전체 볼륨') + '</div>'; }
       STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !(eff[n]>0);
-        h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="20" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + volNo(v) + '</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 소리" aria-pressed="' + !off + '"' + (!off ? ' class="on"' : '') + '>' + (off ? 'OFF' : 'ON') + '</button></span>' + stemInstHtml(n, esc(E.SHORT[n])) + '</div>'; });
+        h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="20" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + volNo(v) + '</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 소리" aria-pressed="' + !off + '"' + (!off ? ' class="on"' : '') + '>' + (off ? 'OFF' : 'ON') + '</button></span>' + (n==='guitar'?scoreGuitarRows():stemInstHtml(n,esc(E.SHORT[n]))) + '</div>'; });
       const missing=guitarMissing();
       h+='<div class="r"><button type="button" data-a="guitar-split">기타 포함 6악기 다시 분리</button><button type="button" data-a="stem-upload" title="현재 기기의 분리 음원으로 공유 서버의 악기별 파일을 교체합니다">분리된 음원 다시 올리기</button>'+
         (missing?'<span class="t" style="flex:1">기타가 따로 분리되지 않았어요. 원곡에서 다시 분리해 주세요.</span>':'')+'</div>';
@@ -28679,6 +28693,15 @@ const GPV_BOOST = (() => {
         #auxPad .sr:not(.audio-only) .t { min-width:0; font-size:13px; }
         #auxPad .sr:not(.audio-only) .sa { color:#174e9f; }
         #auxPad .sr .si { color:#08655f; border-left:1px solid #afcbd2; padding-left:4px; }
+        #auxPad .scoreGuitars{min-width:0;border-left:1px solid #afcbd2;padding-left:5px;display:grid;gap:4px}
+        #auxPad .scoreGuitar{display:flex;min-width:0;align-items:center;gap:4px;min-height:36px}
+        #auxPad .scoreGuitar strong{font-size:12px;color:#08655f;width:66px;flex:none;letter-spacing:-.35px}
+        #auxPad .scoreGuitar .si{border:0;padding:0}
+        #auxPad .scoreGuitar+.scoreGuitar{padding-top:4px;border-top:1px solid #cee0e4}
+        @container stem (max-width:660px){
+          #auxPad .scoreGuitar{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+          #auxPad .scoreGuitar .si.none{justify-content:flex-start}
+        }
         #auxPad .sr .si.none { justify-content:center; color:#546879; font-size:12px; }
         #auxPad .shead { font-weight:800; }
         #auxPad .sr.sall :is(.t,.sa,.si) { font-weight:900; color:#d81e1e; }

@@ -233,10 +233,18 @@ async function store(file,parts,signal,{ai,label,folder,id}){
   if(arrivals.length)notify(label,arrivals);
   say(label+' · 받은 파일을 저장했습니다.');
 }
+function waitingButton(active){
+  const go=$('go');
+  go.disabled=active;
+  go.textContent=active?'AI 응답 대기 중':'다운로드';
+  go.setAttribute('aria-busy',String(active));
+  document.querySelectorAll('[data-retry4]').forEach(b=>b.disabled=active);
+}
 async function run(getFile,providers=models()){
   if(!providers.length)return say('영상을 보낼 AI를 선택하고 다시 시도하세요.',true);
   if(job)return say('이미 작업 중입니다. 현재 작업이 끝난 뒤 다시 시도하세요.',true);
   job=new AbortController();
+  waitingButton(true);
   const {signal}=job;
   $('models4').disabled=true;stop.hidden=false;$('local4').disabled=true;
   try{
@@ -247,7 +255,7 @@ async function run(getFile,providers=models()){
     say(file.name+' · 영상 원본 전송 중');
     await Score4AI.send(file,{models:providers,signal,say,receive:(parts,meta)=>store(file,parts,signal,meta)});
   }catch(e){say(signal.aborted?'대기를 중지했습니다.':e.message,true);}
-  finally{$('models4').disabled=false;job=null;status.removeAttribute('data-busy');stop.hidden=true;$('local4').disabled=false;}
+  finally{$('models4').disabled=false;job=null;waitingButton(false);status.removeAttribute('data-busy');stop.hidden=true;$('local4').disabled=false;}
 }
 stop.onclick=()=>{localStorage.removeItem('score4.waiting');job?.abort();};
 $('local4').onchange=e=>{

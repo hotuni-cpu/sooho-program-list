@@ -238,13 +238,14 @@ public class MicService extends Service {
                 if (body != null) {
                     org.json.JSONObject j = new org.json.JSONObject(new String(body, "UTF-8")); long at = j.optLong("at", 0);
                     org.json.JSONArray list = j.optJSONArray("list");
-                    if (list != null && (at != lastAt || said < 2)) {
+                    if (list != null && at > getSharedPreferences("songs",0).getLong("cleared",0) && (at != lastAt || said < 2)) {
                         fsMove();
                         java.io.File root = fsRoot(); root.mkdirs(); java.io.File ixf = new java.io.File(root, "목록.json");
                         org.json.JSONObject ix; try { byte[] ib = new byte[(int) ixf.length()]; try (java.io.FileInputStream fi = new java.io.FileInputStream(ixf)) { readFull(fi, ib, ib.length); } ix = new org.json.JSONObject(new String(ib, "UTF-8")); } catch (Exception e) { ix = new org.json.JSONObject(); ix.put("v", 1); }
                         org.json.JSONObject files = ix.optJSONObject("files"); if (files == null) { files = new org.json.JSONObject(); ix.put("files", files); }
                         int got = 0, fail = 0, have = 0; String err = "";
                         for (int i = 0; i < list.length() && wantLoop; i++) {
+                            if (at <= getSharedPreferences("songs",0).getLong("cleared",0)) break;
                             org.json.JSONObject o = list.optJSONObject(i); if (o == null) continue;
                             String k = o.optString("k", ""), p = o.optString("p", ""), u = o.optString("u", "");
                             if (k.isEmpty() || p.isEmpty() || !u.matches("[A-Za-z0-9._-]{5,80}") || wantBad.contains(u)) continue;

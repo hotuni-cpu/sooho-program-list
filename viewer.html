@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 20:56">
+  <meta name="sooho-upgrade" content="2026-12-26 21:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3570,7 +3570,7 @@ const GPV_BOOST = (() => {
         // 빠르기 표시(♩ = 120)는 그 자리의 음이 회색이어도 검은색
         const tempoInk = (cv, draw) => { const old = cv.color; if (old?.r === 158 && old.g === 158 && old.b === 158) { cv.color = new AT.model.Color(0, 0, 0, 255); try { return draw(); } finally { cv.color = old; } } return draw(); };
         pr.__tempoInk = tempoInk;
-        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym >= 0xECA2 && sym <= 0xECB7 && !this.__inkOn) { this.__inkOn = 1; try { return tempoInk(this, () => this.fillMusicFontSymbol(x, y, rs, sym, ctr)); } finally { this.__inkOn = 0; } } if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
+        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE260 && rs === 1) { if (!ctr) x += 1.2; rs = 0.72; } if (sym >= 0xECA2 && sym <= 0xECB7 && !this.__inkOn) { this.__inkOn = 1; try { return tempoInk(this, () => this.fillMusicFontSymbol(x, y, rs, sym, ctr)); } finally { this.__inkOn = 0; } } if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
           // 한 겹 날개는 기둥 끝에서 시작해 얇은 곡선으로 마무리한다.
           const k = rs * flagScale(), v = sym === 0xE240 ? k : -k;
           if (!(k > 0) || !Number.isFinite(k) || !this.quadraticCurveTo || !this.fill)
@@ -7182,6 +7182,11 @@ const GPV_BOOST = (() => {
       const nm = siNames(pr), P0 = pr[nm.inN], L0 = pr[nm.lineN];
       pr[nm.inN] = function () { this.__gpvIn = true; try { return P0.apply(this, arguments); } finally { this.__gpvIn = false; } };
       pr[nm.lineN] = function (canvas, waves, x0, x1, y0, y1) {
+        // 짧은 꾸밈음 슬라이드가 TAB 줄과 교차하면 +처럼 보인다. 연주 데이터는 유지한다.
+        if (!this.__gpvIn && this.renderer?.staff?.staffId==='tab') {
+          const n=Object.values(this).find(v=>v instanceof AT.model.Note);
+          if (n?.beat?.graceType && n.slideTarget) return;
+        }
         if (!this.__gpvIn) return L0.apply(this, arguments);
         /* 2026-12-04 수호(「이거 왜 그러지?」 — 5 앞 슬라이드 인이 엉킨 낙서처럼): 처음 그릴 때는 음 자리(NE.boxes)가 아직 비어 있어 여기서도 지그재그를 그리고 slDraw 도 그려 두 개가 겹쳤다 → 타브는 늘 slDraw 만 */
         if (S.mode !== 'doc' && this.renderer && this.renderer.staff && this.renderer.staff.staffId === 'tab') return;   /* 타브의 슬라이드 인은 slDraw 가 슬라이드 아웃과 똑같은 지그재그를 좌우로 뒤집어 그린다 (2026-12-02 수호: 「슬라이드 인도 슬라이드 아웃의 모양으로, 좌우대칭」) — 아래는 그림 상자가 아직 없을 때만 */
@@ -7374,11 +7379,6 @@ const GPV_BOOST = (() => {
         return r; };
       const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
       /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
-      /* 꾸밈음과 본음 사이를 조금 더 띄운다 (2026-12-02 수호: 「꾸밈음과 본음의 거리를 조금 더 띄운다」): 박 자리를 정하는 칸(MultiVoiceContainerGlyph.scaleToWidth)
-         바로 뒤에 꾸밈음 박만 왼쪽으로 타브 숫자 크기의 0.35배 옮김 — 그 뒤에 빔·효과(계이름 등)가 그 자리에 맞춰짐. 오선·타브 둘 다 같은 만큼 */
-      /* 계이름과 4선(타브) 사이 거리는 모든 줄이 같게 (2026-12-02 수호: 「계이름과 4선지 위치가 제각각이냐, 두 번째처럼 모두 해줘, 적당한 거리」):
-         전에는 ♯·♭ 이 하나도 없는 줄은 ♯ 자리만큼 자리를 덜 잡아(barSolfaAcc·accRoom) 줄마다 거리가 달랐다 → 늘 ♯ 이 있는 줄과 같은 거리 */
-      const graceGap = () => { try { return S.api.settings.display.resources.tablatureFont.size * 0.3; } catch (e) { return 4; } };
       /* 슬라이드 인 음 앞 간격 (2026-12-02 수호: 「2 와 9 사이를 좀 띄워줘」, 「10-12 가 너무 좁고」, 「이것도 너무 짧아, 조금 더 띄워서 해결하자」):
          alphaTab 은 박을 박자대로 고르게 벌려서(마디에 여유가 있으면 음 앞 칸 폭은 소용없음) 슬라이드 인을 그릴 자리가 모자랐다 →
          박 자리를 정한 뒤(scaleToWidth) 슬라이드 인 음과 바로 앞 박 사이가 타브 숫자 크기의 2.4배보다 좁으면 그만큼 벌리고, 마디 안 나머지 간격을 고르게 조금씩 줄인다
@@ -7401,7 +7401,7 @@ const GPV_BOOST = (() => {
           const key = P + '|' + force, had = made.get(map); if (had?.key === key) return had.out;
           const t = [...map.keys()], n = t.length, xs = [...map.values()], sp = t.map(k => this.springs.get(k)), D = t[n - 1] + (sp[n - 1]?.longestDuration || 0) - t[0], end = xs[0] + force / this.totalSpringConstant;
           if (!(D > 0) || !(end > xs[0]) || sp.some(q => !q) || t.some((k, i) => i && !(k > t[i - 1]))) return map;
-          const gap = xs.map((x, i) => i ? Math.min(x - xs[i - 1], (sp[i - 1].postSpringWidth + sp[i].preBeatWidth) * 0.6 + sp[i].graceBeatWidth * 0.35) : 0);
+          const gap = xs.map((x, i) => i ? Math.min(x - xs[i - 1], springRoom(sp[i-1],sp[i])) : 0);
           const nx = xs.map((x, i) => x + (xs[0] + (t[i] - t[0]) / D * (end - xs[0]) - x) * P), last = Math.max(xs[n - 1], nx[n - 1]);
           for (let i = 1; i < n; i++) nx[i] = Math.max(nx[i], nx[i - 1] + gap[i]);
           nx[n - 1] = Math.min(nx[n - 1], last);
@@ -7420,9 +7420,9 @@ const GPV_BOOST = (() => {
           const tk = bs.map(g => g.beat.playbackStart), lastB = bs[bs.length - 1].beat; D = Math.max(D || 0, tk[tk.length - 1] + (lastB.playbackDuration || 0)); if (!(D > 0)) return;
           for (let i = 1; i < tk.length; i++) if (!(tk[i] > tk[i - 1])) return;   // 시각이 이상하면 손대지 않음
           const xs = bs.map(on), x0 = xs[0], t0 = tk[0], R = Math.max(W, xs[xs.length - 1]); if (D - t0 <= 0 || R - x0 <= 0) return;
-          /* 100% 는 타협 없이 박자 자리 그대로(겹쳐도 그대로) — 2026-12-06 수호: 「100%는 이것보다 더 정확해야 해, 과해야 해」. 90% 아래는 겹치지 않게 물러섬 */
-          const gk = P >= 1 ? 0 : P > 0.9 ? (1 - P) * 10 : 1;
-          const gap = bs.map((g, i) => i ? Math.max(gk ? 2 : 0, ((bs[i - 1].__w0 || 0) - (bs[i - 1].__ot0 || 0) + (g.__ot0 || 0)) * 0.92 * gk) : 0);   // 앞 박의 뒤쪽 폭 + 이 박의 앞쪽 폭(♯·꾸밈 자리 포함)
+          // 박자 간격을 균등하게 할 때도 음표 머리와 임시표가 들어갈 자리는 남긴다.
+          const gap = bs.map((g,i)=> i ? Math.min(xs[i]-xs[i-1],Math.max(12,
+            (bs[i-1].__w0||0)-(bs[i-1].__ot0||0)+(g.__ot0||0))) : 0);
           const nx = xs.map((x, i) => x + (x0 + (tk[i] - t0) / (D - t0) * (R - x0) - x) * P);
           const endMax = Math.max(xs[xs.length - 1], x0 + (tk[tk.length - 1] - t0) / (D - t0) * (R - x0));
           /* 자리가 모자란 마디는 통째로 포기하지 않고, 간격을 들어갈 만큼만 줄여서 박자 자리에 가장 가깝게 (2026-12-06) */
@@ -7483,12 +7483,25 @@ const GPV_BOOST = (() => {
       const graceRoom = vc => {
         if (!vc.beatGlyphs) return;
         let f = 12; try { f = S.api.settings.display.resources.tablatureFont.size || 12; } catch (e) { /* 무시 */ }
-        const on = g => g.x + (g.onTimeX || 0), chars = g => (g.beat.notes || []).reduce((d, n) => Math.max(d, n.isDead ? 1 : String(n.fret).length), 1), wide = g => chars(g) * f * 0.6;
+        const on = g => g.x + (g.onTimeX || 0), chars = g => (g.beat.notes || []).reduce((d, n) => Math.max(d, n.isDead ? 1 : String(n.fret).length), 1), wide = g => chars(g) * f * (chars(g)>1 ? 0.36 : 0.56);
         vc.beatGlyphs.forEach(arr => {
           const all = arr.filter(g => g && g.beat); if (!all.some(g => g.beat.graceType)) return;
           const bs = all.filter(g => !g.beat.graceType).sort((a, b) => a.beat.index - b.beat.index); if (!bs.length) return;
           const gs = bs.map((g, i) => all.filter(q => q.beat.graceType && q.beat.index < g.beat.index && (!i || q.beat.index > bs[i - 1].beat.index)).sort((a, b) => a.beat.index - b.beat.index));
-          const size = q => wide(q) * 0.75, pad = f * 0.22, need = i => wide(bs[i - 1]) / 2 + wide(bs[i]) / 2 + gs[i].reduce((t, q) => t + size(q) + pad, pad);
+          if(vc.renderer?.staff?.staffId==='score'){
+            // 오선에서는 본음의 임시표와 꾸밈음의 머리·기둥 자리를 따로 확보한다.
+            const gap=vc.renderer.smuflMetrics.oneStaffSpace||9;
+            bs.forEach((g,i)=>{
+              let edge=on(g)-Math.max(gap*0.65,g.onTimeX||0)-gap*0.45;
+              for(const q of [...gs[i]].reverse()){
+                const x=edge-gap*0.65;
+                q.x+=x-on(q);
+                edge=x-Math.max(q.onTimeX||0,gap*0.55)-gap*0.35;
+              }
+            });
+            return;
+          }
+          const size = q => chars(q) * f * 0.36, pad = f * 0.22, need = i => wide(bs[i - 1]) / 2 + wide(bs[i]) / 2 + gs[i].reduce((t, q) => t + size(q) + pad, pad);
           if (!sharedBeatGrid() && bs.length > 1) {
             const xs = bs.map(on), x0 = xs[0], span = xs[xs.length - 1] - x0, add = bs.map((g, i) => i && gs[i].length ? Math.max(0, need(i) - (xs[i] - xs[i - 1])) : 0);
             let E = add.reduce((a, b) => a + b, 0);
@@ -7501,8 +7514,9 @@ const GPV_BOOST = (() => {
           bs.forEach((g, i) => {
             if (!i || !gs[i].length) return;
             const left = on(bs[i - 1]) + wide(bs[i - 1]) / 2, right = on(g) - wide(g) / 2, sum = gs[i].reduce((t, q) => t + size(q), 0);
-            if (on(gs[i][0]) - size(gs[i][0]) / 2 >= left + 1 && on(gs[i].at(-1)) + size(gs[i].at(-1)) / 2 <= right + 1) return;   // 겹치지 않으면 그대로
-            const room = Math.max(0, right - left - sum) / (gs[i].length + 1); let at = left + room;
+            // 두 자리 꾸밈음도 앞 음을 침범하지 않고 본음 바로 앞에 붙인다.
+            const room = Math.min(f * 0.04, Math.max(0, right-left-sum-1) / gs[i].length);
+            let at = Math.max(left+1,right-sum-room*gs[i].length);
             gs[i].forEach(q => { q.x += at + size(q) / 2 - on(q); at += size(q) + room; });
           });
         });
@@ -7512,7 +7526,7 @@ const GPV_BOOST = (() => {
            엔진은 맨 마지막 줄을 「아직 덜 찬 줄」로 보고 넓히지 않는다 → 줄을 맞추기 직전에(reconcileMinDurationIfDirty) 꽉 찬 줄이라고 알려 준다. 마디가 모자란 마지막 줄은 그대로 짧게 둔다 */
         try { const sp = this.staff && this.staff.system && Object.getPrototypeOf(this.staff.system); if (sp && !sp.__gpvLastFull && typeof sp.reconcileMinDurationIfDirty === 'function') { sp.__gpvLastFull = 1; const R0 = sp.reconcileMinDurationIfDirty;
           sp.reconcileMinDurationIfDirty = function () { try { const n = this.masterBarsRenderers ? this.masterBarsRenderers.length : 0; if (!this.isFull && S.barsPerRow > 0 && n >= S.barsPerRow) this.isFull = true; } catch (e) { /* 무시 */ } return R0.apply(this, arguments); }; } } catch (e) { /* 무시 */ }
-        try { const vcp = this.voiceContainer && Object.getPrototypeOf(this.voiceContainer); if (vcp && !vcp.__gpvGrace && typeof vcp.scaleToWidth === 'function') { vcp.__gpvGrace = 1; const VS0 = vcp.scaleToWidth; vcp.scaleToWidth = function (w) { try { if (this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g && g.__w0 == null) { g.__w0 = g.width || 0; g.__ot0 = g.onTimeX || 0; } })); } catch (e) { /* 무시 */ } const rr = VS0.apply(this, arguments); try { beatKeepSpace(this, w); } catch (e) { /* 무시 */ } try { const d = graceGap(); if (d > 0 && this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g.graceType) g.x -= d; })); } catch (e) { /* 무시 */ } try { siSpace(this); evenEighths(this); } catch (e) { /* 무시 */ } try { graceRoom(this); } catch (e) { console.warn('꾸밈음 자리', e); } return rr; }; } } catch (e) { /* 무시 */ }
+        try { const vcp = this.voiceContainer && Object.getPrototypeOf(this.voiceContainer); if (vcp && !vcp.__gpvGrace && typeof vcp.scaleToWidth === 'function') { vcp.__gpvGrace = 1; const VS0 = vcp.scaleToWidth; vcp.scaleToWidth = function (w) { try { if (this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g && g.__w0 == null) { g.__w0 = g.width || 0; g.__ot0 = g.onTimeX || 0; } })); } catch (e) { /* 무시 */ } const rr = VS0.apply(this, arguments); try { beatKeepSpace(this, w); } catch (e) { /* 무시 */ } try { siSpace(this); evenEighths(this); } catch (e) { /* 무시 */ } try { graceRoom(this); } catch (e) { console.warn('꾸밈음 자리', e); } return rr; }; } } catch (e) { /* 무시 */ }
         const r = L1.apply(this, arguments);
         /* 2단: 가사 칸(타브 위) 아래에 숫자 반 높이 + 칸 높이의 30% 자리를 더 둔다 — 계이름·가사를 빈 공간 가운데로 옮겨도(lyMidDy) 오선의 낮은 음·타브 맨 윗줄 숫자에 닿지 않게 (2026-12-02) */
         try { if (LY_BAND && LY_BAND.mode === 2 && this.topEffects && this.topEffects.height > 0 && this.registerOverflowTop) { let f = 14; try { f = this.resources.tablatureFont.size || 14; } catch (e) { /* 무시 */ }
@@ -8091,6 +8105,31 @@ const GPV_BOOST = (() => {
       paint.call(this,cx,cy+base+this.height-st.bottomOverflow,canvas);
     };
   }
+  function scoreInk(r) {
+    const add=r.addPreBeatGlyph;
+    r.addPreBeatGlyph=function(group){
+      if (group?.glyphs?.length && group.glyphs.every(g=>g.symbol===0xE260)) {
+        let x=0;
+        for (const g of group.glyphs) {
+          g.glyphScale=0.72; g.doLayout(); g.x=x;
+          x+=g.width+group.gap;
+        }
+        group.width=x;
+      }
+      return add.apply(this,arguments);
+    };
+    // 한 픽셀 기둥이 두 픽셀에 나뉘어 회색으로 흐려지지 않도록 좌우 끝을 맞춘다.
+    const paint=r.paintBeamingStem;
+    if (paint) r.paintBeamingStem=function(beat,cy,x,top,bottom,c){
+      const scale=c.scale || c._scale || 1, w=this.smuflMetrics.stemThickness;
+      if (!(scale>0 && w>0)) return paint.apply(this,arguments);
+      const px=Math.max(1,Math.round(w*scale)), left=Math.round((x+w/2)*scale-px/2);
+      const rect=c.fillRect, own=Object.hasOwn(c,'fillRect');
+      c.fillRect=function(x,y,width,h){return rect.call(this,left/scale,y,px/scale,h);};
+      try {return paint.apply(this,arguments);}
+      finally {if(own)c.fillRect=rect;else delete c.fillRect;}
+    };
+  }
   // 드럼 아래 성부는 손의 음표·빔 위로 보내지 않는다. 점쉼표의 점과 여백도 함께 이동한다.
   function partNotationRules() {
     const E=AT.NotationElement;
@@ -8103,6 +8142,7 @@ const GPV_BOOST = (() => {
           if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
           partGap(r,bar,renderer.tracks);
           if(factory.staffId!=='score')return r;
+          scoreInk(r);
           if(lyricRows.has(bar.staff.track)){
             // alphaTab이 가사와 박 위치를 계속 배치하도록 가사 효과만 남긴다.
             // SVG와 캔버스 공통으로 오선, 음자리표, 조표, 쉼표만 그리지 않는다.
@@ -8243,7 +8283,7 @@ const GPV_BOOST = (() => {
         if (bt.__backGray && !back) { bt.__backGray = 0; bEls.forEach(e => bt.style?.colors.delete(e)); (bt.notes || []).forEach(n => nEls.forEach(e => n.style?.colors.delete(e))); }   // 가사를 붙이면 노래로 돌아온다
         if (!bt.graceType && !back) return;
         if (back) bt.__backGray = 1;
-        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => bt.style.colors.set(e, c));
+        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => bt.style.colors.set(e, !back && e===BS.StandardNotationStem ? new M.Color(0,0,0,255) : c));
         (bt.notes || []).forEach(n => { if (!n.style) n.style = new M.NoteStyle(); nEls.forEach(e => n.style.colors.set(e, c)); });
       })))));
       // 반주 사이의 쉼표도 회색 (12-23 20:20 수호). 노래와 맞닿은 쉼표는 노래의 쉼표라 검은색으로 둔다.
@@ -13133,6 +13173,9 @@ const GPV_BOOST = (() => {
     return runs;
   }
   // All staves use one time-to-x map. Keep subdivisions on other parts aligned.
+  function springRoom(prev,next) {
+    return Math.max(12, (prev?.postSpringWidth||0) + (next?.preBeatWidth||0) + (next?.graceBeatWidth||0));
+  }
   const sharedEighthGrid = new WeakSet();
   function alignSharedEighths(info, tracks, index) {
     if (!tracks || tracks.length < 2 || sharedEighthGrid.has(info)) return;
@@ -13155,8 +13198,14 @@ const GPV_BOOST = (() => {
       const pos = build.call(this,force);
       for (const [a,b] of spans) {
         const x = pos.get(a), dx = pos.get(b) - x;
-        if (dx > 0) for (const tick of pos.keys())
-          if (tick > a && tick < b) pos.set(tick, x + dx*(tick-a)/(b-a));
+        if (!(dx>0)) continue;
+        const ticks=[...pos.keys()].filter(k=>k>=a&&k<=b).sort((u,v)=>u-v);
+        const nx=ticks.map(k=>x+dx*(k-a)/(b-a));
+        const gaps=ticks.map((k,i)=>i?Math.min(pos.get(k)-pos.get(ticks[i-1]),
+          springRoom(this.springs?.get(ticks[i-1]),this.springs?.get(k))):0);
+        for(let i=1;i<nx.length-1;i++)nx[i]=Math.max(nx[i],nx[i-1]+gaps[i]);
+        for(let i=nx.length-2;i>0;i--)nx[i]=Math.min(nx[i],nx[i+1]-gaps[i+1]);
+        for(let i=1;i<nx.length-1;i++)pos.set(ticks[i],nx[i]);
       }
       return pos;
     };
@@ -30422,7 +30471,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -30488,7 +30537,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -30563,7 +30612,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -33722,7 +33771,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -35089,7 +35138,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -36280,7 +36329,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -36620,7 +36669,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=bdcf5de663d6','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

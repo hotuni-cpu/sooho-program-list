@@ -898,14 +898,9 @@ async function recoverOriginal(app,meta,pick){
   return requestOriginal(app,meta,pick);
 }
 function reminder(app){
-  const draft=app==='viewer'&&pendingReview(originalSlot);
-  if(draft?.draft)return draft;
+  // 원본 보관과 과거 버전의 마디 캐시는 검수 중지 기록이 아니다.
   const meta=pendingReview(app);
-  if(meta?.app===app)return meta;
-  try{
-    const old=JSON.parse(readReviewValue(progressStorageKey)||'[]');
-    if(old.some(([,v])=>v?.n===1))return {app,id:'legacy',legacy:true};
-  }catch(_){}
+  if(meta?.app===app && !meta.draft && (meta.ready || meta.stopped || meta.done || meta.draftReady))return meta;
   return null;
 }
 function reviewButton(app,load,finish,pick){
@@ -1012,7 +1007,8 @@ async function offerReview(app,load,finish,pick,manual=false){
     auto=!manual&&!meta.done&&meta.ready&&['smart','step','once'].includes(meta.mode)&&last?.id===meta.id&&
       Date.now()-last.at<120000&&performance.getEntriesByType('navigation')[0]?.type==='reload';
   }catch(_){}
-  const lines=meta.draft?[meta.title,meta.part+' · 원본 '+meta.files+'개 저장됨','저장한 원본을 다시 읽고 같은 마디의 검수 기록을 찾습니다. AI 검수는 시작 화면에서 선택하세요.']:meta.legacy?['이전 버전의 1차 확인 기록이 남아 있습니다.','계속하기를 누르면 저장한 마디와 대조할 원본을 선택할 수 있습니다.']:[
+  if (!manual && !auto && (!meta.stopped || meta.done)) return;
+  const lines=[
     meta.title,meta.part+' · '+(meta.mode==='step'?'AI 단계 모드':meta.mode==='once'?'AI 한 번에 모드':meta.mode==='smart'?'정밀 제작':meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
     meta.mode==='once'?(meta.done?'받은 악보 '+meta.count+'마디':'아직 받지 못함 · 계속하면 처음부터 한 번에 다시 받습니다'):meta.mode==='step'?'초록불 '+meta.final+'/'+meta.count+'마디':'1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
     meta.draftReady?'미해결 · '+meta.draftReady:meta.mode==='once'?'':meta.remaining?(meta.mode==='step'?'다음 마디 · ':'다음 검사 · ')+meta.remaining:'',
@@ -1020,7 +1016,7 @@ async function offerReview(app,load,finish,pick,manual=false){
     meta.done?'검수한 GP 파일을 다시 저장할 수 있습니다.':meta.ready?'계속하면 원본과 GP 마디를 OpenAI에 전송합니다. 캡처 순서가 틀리면 원본 번호로 다시 구성합니다. PC 정밀 검사는 통과 또는 중지까지 구독 사용량을 소모합니다.':meta.originalId?'저장한 원본을 다시 읽어 검수를 준비합니다.':'계속하려면 원본을 다시 선택해 주세요.'].filter(Boolean);
   lines.push('‘아니요’를 누를 때만 이 작업의 안내와 버튼을 숨깁니다.');
   try{
-    const reply=auto?'resume':await reviewQuestion(meta.draftReady?'저장한 GP 초안과 미해결 마디':meta.done?'완료한 검수 결과를 여시겠습니까?':'중지한 검수를 계속하시겠습니까?',lines,[
+    const reply=auto?'resume':await reviewQuestion(meta.draftReady?'저장한 GP 초안과 미해결 마디':meta.done?'완료한 검수 결과를 여시겠습니까?':meta.stopped?'중지한 검수를 계속하시겠습니까?':'저장한 검수를 계속하시겠습니까?',lines,[
       ['later','나중에'],['no','아니요'],...(meta.direct&&meta.ready&&!meta.done?[['takeDraft','AI 없이 GP 초안 저장']]:[]),['resume',meta.done?'GP 저장':meta.draftReady?'미해결 마디만 다시 시도':'계속하기',true]]);
     if(reply==='no'){await writeReviewValue(silenceKey(app),meta.id);return;}
     if(reply==='takeDraft'){
@@ -1684,6 +1680,10 @@ async function verify(source){
   }
   const activeIds=[],needsReview=new Set();
   let pending=source.resuming||null;
+  if(pending?.stopped && pendingReview(pending.app)?.id===pending.id){
+    pending.stopped=false;
+    writeReviewValue(reminderKey(pending.app),JSON.stringify(pending)).catch(()=>{saveError=true;});
+  }
   // Display the saved audit before the PC handshake. Never authorize a pass from this preview.
   const savedPass=new Set(),savedFirst=new Set(),savedQueue=new Set();
   let preview=!!(pending?.direct&&Array.isArray(source.savedAudit)&&source.savedAudit.length===count&&
@@ -1762,7 +1762,13 @@ async function verify(source){
       return go==='use'?new Uint8Array(hit.bytes):go==='new'?null:'stop';
     }catch(e){console.warn('저장해 둔 AI 결과',e);return null;}
   }
-  stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
+  stop.onclick=()=>{
+    if(pending && pendingReview(pending.app)?.id===pending.id){
+      pending.stopped=true;
+      writeReviewValue(reminderKey(pending.app),JSON.stringify(pending)).catch(()=>{saveError=true;});
+    }
+    indicator('wait');ctl.abort();d.close('stop');
+  };
   d.oncancel=e=>{e.preventDefault();stop.click();};
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
   if(panel)for(const btn of d.querySelectorAll('[data-mode]'))btn.onclick=()=>{

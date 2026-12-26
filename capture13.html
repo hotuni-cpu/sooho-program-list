@@ -3,7 +3,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-26 23:35">
+<meta name="sooho-upgrade" content="2026-12-26 23:53">
 <title>유튜브 악보 캡처 13 · 기타 1·2 한 번에</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -103,6 +103,7 @@
     <button id="pasteLink" type="button">링크 붙여넣기</button>
     </div>
     <button id="from11" type="button" hidden>11번 앱으로 받아서 13번에 열기</button>
+    <div id="linkReceipt" class="muted" role="status" hidden></div>
     <div id="urlHelp" class="muted" role="status">유튜브 주소를 넣으면 최근 작업을 찾거나 재생 화면에서 악보를 모을 수 있습니다. MP4·WebM 직접 주소는 바로 추출합니다.</div>
     <div id="watchTools" hidden>
       <div class="row">
@@ -311,7 +312,7 @@
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=f327e98a1d24"></script>
-<script src="capture7-core.js?v=74d191be483e"></script>
+<script src="capture7-core.js?v=60bfd4bc998e"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
 <script src="upload-proof.js?v=33f2b8a50271"></script>
@@ -755,7 +756,7 @@ async function readFrom11(id, key, job){
     if(job!==urlJob || signal.aborted || S.busy || $('astraPick').disabled)return;
     const filename=decodeURIComponent(response.headers.get('X-Sooho-Name')||id+'.'+blob.type.slice(6));
     if(stored&&!confirm('11번에 이 영상이 저장되어 있습니다.\n'+filename+'\n이 파일로 캡처할까요?')){
-      coverJob=job.previous;coverResult=job.result;
+      coverJob=job.previous;coverResult=job.result;showLinkReceipt(coverJob);
       urlNote('저장된 영상 사용을 취소했습니다. 기존 악보를 유지합니다.');return;
     }
     chooseVideo(new File([blob],filename,{type:blob.type}),true);
@@ -930,7 +931,13 @@ urlInput.addEventListener('keydown', function(e){
    새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
 var activeVideo = null, videoChosen = false;
 let coverJob=null, coverResult=null;
-async function videoPreview({url,name},current){
+function showLinkReceipt(job){
+  const el=$('linkReceipt');
+  el.textContent=job?.receipt||'';
+  el.hidden=!el.textContent;
+}
+async function videoPreview(job,current){
+  const {url,name}=job;
   const part=cover?.part||$('astraPart').value,title=name;
   const call=async(path,key,body)=>{
     const res=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(280000)});
@@ -952,6 +959,7 @@ async function videoPreview({url,name},current){
       body.images.push(card.toDataURL('image/jpeg',.95));
     }
   }
+  job.linkFormat=body.video?'링크':'주소 이미지';
   return await call('song-review',info.session,body);
 }
 function beginCover(url,name){
@@ -959,8 +967,15 @@ function beginCover(url,name){
   const job=coverJob={id:crypto.randomUUID(),url,name};
   coverResult=null;
   $('info').textContent='영상 정보를 AI에 보내는 동안 캡처를 진행합니다.';
+  const youtube=url.startsWith('https://www.youtube.com/watch?v=');
+  if(youtube)job.receipt='AI에 영상 링크 전송 중 · '+url.slice(-11);
+  showLinkReceipt(job);
   const run=()=>videoPreview(job,()=>job===coverJob);
   job.early=Promise.resolve(cover?.preview?cover.preview(job,run):run()).catch(console.warn);
+  if(youtube)job.early.then(meta=>{
+    job.receipt=(meta?.model ? meta.model+' · '+job.linkFormat+' 전송 후 응답 받음' : 'AI 링크 전송 확인 안 됨 · 도우미 연결 확인')+' · '+url.slice(-11);
+    if(job===coverJob)showLinkReceipt(job);
+  });
   return job;
 }
 function prepareFrames(job,source){
@@ -1152,7 +1167,7 @@ function loadFile(f,fromPC11=false){
   if(known)prepareFrames(coverJob,selected);
   activeVideo.watch=mp4WatchKey(f,id=>{selected.youtube=id;});
   if(!known){
-    coverJob=null;coverResult=null;
+    coverJob=null;coverResult=null;showLinkReceipt(null);
     selected.watch.then(()=>{
       if(activeVideo!==selected)return;
       const id=selected.youtube||/\[([A-Za-z0-9_-]{11})\](?:\.[^.]+)?$/.exec(f.name)?.[1];
@@ -1446,6 +1461,7 @@ $('go').addEventListener('click', async function(){
     if(source && source.pending){ setCaptureName(source.pending.name, source.pending); source.pending = null; }
     if(source){ source.systems = S.systems; scoreWatch = source.watch; }
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
+    if(r.info?.refreshed) kind += ' · 제목이 사라진 장면으로 '+r.info.refreshed+'줄 교체';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';

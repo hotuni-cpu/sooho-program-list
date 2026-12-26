@@ -47,6 +47,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       $('go').click();
       for(let i=0;!files.length && i<60;i++)await new Promise(r=>setTimeout(r,50));
       urlInput.value='https://youtu.be/abcdefghijk';
+      if(!$('linkReceipt').textContent.includes('claude-opus-5-6 · 링크 전송 후 응답 받음 · gNzAYH_5kU8'))throw Error('receipt');
       if(prompts.length||files.length!==1||links[0]!==link.split('&')[0])throw Error('new capture');
       await openVideoUrl();
       if(files.length!==1||prompts.length!==1||!prompts[0].includes('test TAB.mp4'))throw Error('cancel');

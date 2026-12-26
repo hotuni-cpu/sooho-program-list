@@ -118,6 +118,26 @@ function check(row,part){
     ink(x+9,5,10,10);ink(x-5,69,10,7,185);
     ink(x+16,92,6,6);ink(x+16,184,5,6);
   }
+  // A long beam at a non-staff spacing and a temporary title over the first measure.
+  {
+  const plain=pair.data.slice();
+  ink(46,126,570,2);
+  const clean={...pair,data:pair.data.slice()};
+  ink(6,15,220,108,84);
+  const intro={...pair,data:pair.data.slice()};
+  pair.data.set(plain);
+  const region={x:0,y:0,w:pair.w,h:pair.h};
+  const video={width:pair.w,height:pair.h,duration:6,grab:async t=>t<2?intro:clean};
+  const captured=await Cap7.run(video,{mode:'page',region,guitar:1});
+  assert.equal(captured.systems.length,1);
+  assert.equal(captured.info.refreshed,1);
+  assert.equal(captured.info.missing,0);
+  const [whole]=captured.systems;
+  assert.equal(whole.lines,11);
+  assert.equal(whole.t,0);
+  assert.equal(whole.data[(50*whole.w+55)*4],255);
+  assert.ok(whole.data[(72*whole.w+26)*4]<120);
+  }
   // 오선 위 덧줄을 인식기가 여섯 번째 줄로 잘못 센 경우와 한 프렛의 두 숫자.
   const digit=(label,x,width)=>({label,x:x+width/2,y:166,box:[x,162,x+width,170]});
   const staff=top=>({top,gap:10,bars:[30,150,270,390,510,630,750],lines:Array.from({length:6},(_,i)=>({y:top+10*i}))});

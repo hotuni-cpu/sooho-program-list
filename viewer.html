@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 02:55">
+  <meta name="sooho-upgrade" content="2026-12-27 03:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -38275,9 +38275,24 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   };
   function readList(link,file,title,owner) {
     /* 서버가 아직 다 못 읽었으면(more) 몇 번 더 부른다 — 항목이 많을 때 한 번에 다 못 읽음(2026-12-08 「그전에 만든 폴더가 사라져버렸어」) */
-    var listAll = function (n) { return fetch(HOST() + '/list', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) { return d && d.more && n < 8 ? listAll(n + 1) : d; }); };
+    async function listAll(){
+      let last;
+      for(let n=0;n<3;n++){
+        const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),12000);
+        try{
+          const r=await fetch(HOST()+'/list',{cache:'no-store',signal:abort.signal});
+          if(!r.ok)throw Error('공유 서버 응답 '+r.status);
+          const data=await r.json();
+          if(!Array.isArray(data?.items)||data.more)throw Error('목록 준비 중');
+          data.items=data.items.filter(x=>x&&typeof x.id==='string');
+          return data;
+        }catch(e){last=e;if(n<2)await new Promise(ok=>setTimeout(ok,500*(n+1)));}
+        finally{clearTimeout(timer);}
+      }
+      throw last;
+    }
     let folders=[];
-    return listAll(0).then(function (d) {
+    return listAll().then(function (d) {
       var base = (d && d.items) || [];
       if(file){
         if(d?.more)throw Error('공유 목록이 아직 준비되지 않았어요.');
@@ -38295,9 +38310,9 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
         if (it.kind === 'folder') { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound, src: !!(it.files && (it.files.pdf || it.files.image)) }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
         /* 곡 정보도 이 기기에 둔다 — 목록에 적힌 것(날짜·이름·폴더·파일)이 그대로면 다시 받지 않는다 (2026-12-25 10:54 수호: 「바뀐지 확인하고 받을게 없다면 그전꺼를 쓰도록해」) */
         var mk = 'shmeta:' + it.id, sig = JSON.stringify(it), keep = SH().keep;
-        return keep.get(mk).catch(function () { return null; }).then(function (h) {
+        return Promise.resolve().then(()=>keep.get(mk)).catch(function () { return null; }).then(function (h) {
           if (h && h.sig === sig && h.m) return h.m;
-          return fetch(HOST() + '/s/' + it.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && it.at && m.at === it.at) keep.put(mk, { sig: sig, m: m }); return m; }).catch(function () { return null; });
+          return fetch(HOST() + '/s/' + it.id + '.json', { cache: 'no-cache',signal:AbortSignal.timeout?.(10000) }).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (m && it.at && m.at === it.at) Promise.resolve().then(()=>keep.put(mk,{sig:sig,m:m})).catch(()=>{}); return m; }).catch(function () { return null; });
         }).then(function (m) {
           /* 정보 파일을 못 받아도 목록에 적힌 폴더에 둔다 — 전에는 폴더가 빈 값이 되어 곡이 맨 위 폴더로 가 버려 「올렸는데 파일이 없어」(12-13 02:01 수호). 못 받은 것은 기억하지 않고 다음에 다시 */
           var x = { kind: (m && m.kind) || it.kind || 'score', folder: (m && m.folder) || it.folder || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || (it.files && it.files.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, audioId: (m && m.audioId) || it.audioId || '', src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
@@ -38313,10 +38328,44 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       return all.filter(x=>!blocked[x.id]);
     });
   }
-  function load() {
-    loaded = true; say('불러오는 중…'); list.replaceChildren();
-    readList().then(function (all) { items = all || []; if (!admin) { var sx = secretIds(items); items = items.filter(function (x) { return !sx[x.id]; }); } render(); if(unlocked)SH()?.songDir?.mirror?.(items); })
-      .catch(function (er) { loaded = false; say(er && er.shConn ? er.message : '목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요. (인터넷이 안 되면 위의 📦 내 보관함에서 열 수 있어요)', true); });
+  let listRequest=0;
+  async function load(){
+    const id=++listRequest, owner=!!admin, key='shared-list-v2:'+HOST()+':'+(owner?'admin':'member');
+    const current=()=>id===listRequest&&unlocked&&owner===!!admin&&!boxOn;
+    const visible=rows=>{
+      if(owner)return rows;
+      const blocked=secretIds(rows);
+      return rows.filter(x=>!blocked[x.id]);
+    };
+    loaded=true;say('공유 악보 확인 중…');
+    let stage='목록 받기';
+    try{
+      const rows=await readList();
+      if(!current())return;
+      stage='목록 표시';
+      items=visible(rows);
+      if(cur&&!items.some(x=>x.id===cur&&x.kind==='folder'))cur='';
+      render();
+      Promise.resolve().then(()=>SH().keep.put(key,items)).catch(()=>{});
+      Promise.resolve().then(()=>SH()?.songDir?.mirror?.(items)).catch(e=>console.warn('PC 보관 동기화',e));
+    }catch(e){
+      if(!current())return;
+      loaded=false;
+      console.warn(stage,e);
+      let saved=false;
+      try{
+        const prior=await SH().keep.get(key);
+        if(!current())return;
+        if(Array.isArray(prior)&&prior.length)items=visible(prior);
+        else items=visible(items);
+        if(items.length){render();saved=true;}
+      }catch(err){console.warn('저장 목록',err);}
+      if(!current())return;
+      say((saved?'저장된 목록을 표시합니다. ':'')+stage+' 실패 · '+(e?.name==='AbortError'?'응답 시간 초과':String(e?.message||'연결 확인 필요').slice(0,100))+' ',true);
+      const retry=document.createElement('button');
+      retry.className='btn';retry.type='button';retry.textContent='다시 불러오기';
+      retry.onclick=load;msg.appendChild(retry);
+    }
   }
   // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
   function audioEl(it) {
@@ -38345,7 +38394,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
     list.replaceChildren();
     $('shBack').hidden = !cur; $('shWhere').textContent = cur ? '📁 ' + folderTitle(cur) : '📂 공유 악보';
     var here = items.filter(function (x) { return (x.folder || '') === cur; });
-    var folders = here.filter(function (x) { return x.kind === 'folder'; }).sort(function (a, b) { return a.title.localeCompare(b.title, 'ko'); });
+    var folders = here.filter(function (x) { return x.kind === 'folder'; }).sort(function (a, b) { return String(a.title||'').localeCompare(String(b.title||''), 'ko'); });
     var scores = here.filter(function (x) { return x.kind !== 'folder'; });
     folders.forEach(function (f) {
       var card = document.createElement('div'); card.className = 'gd-item sh-card', row = document.createElement('div'); row.className = 'sh-row'; card.appendChild(row);

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 21:52">
+  <meta name="sooho-upgrade" content="2026-12-26 21:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2053,6 +2053,15 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <p class="hint" style="margin:0">관리자에게 접속 기기 수와 공유악보별 재생·등록 통계를 보여줘요. 이름 없이 매일 바뀌는 번호로 집계해요.</p>
     <button class="btn" id="shBoxBtn" type="button" style="align-self:flex-start" title="한 번 연 공유 악보는 이 기기에 넣어 둬요. 인터넷이 안 될 때도 여기서 열 수 있어요">📦 내 보관함</button>
     <button class="btn" id="shDirBtn" type="button" style="align-self:flex-start" hidden title="공유 악보와 음원을 저장할 이 기기의 폴더를 골라요. 다음부터는 그 폴더에서 열어요">📁 저장 폴더 고르기</button>
+    <dialog id="songStorage" style="box-sizing:border-box;width:min(390px,94vw);padding:20px;border:1px solid #91bfe6;border-radius:16px;color:#19334d;background:white">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>이 기기의 보관장소</strong><button type="button" class="btn" id="storeClose">닫기</button></div>
+      <p id="storePath" style="overflow-wrap:anywhere;line-height:1.5"></p>
+      <button type="button" class="btn" id="storeOpen" style="width:100%">📁 저장 폴더 열기</button>
+      <p class="hint">앱을 제거하기 전에 이 폴더의 수호 악보·원본·음원 저장본을 지울 수 있습니다. 공유 서버, 다른 기기, 브라우저 내부 자료와 목록 밖의 파일은 유지됩니다.</p>
+      <button type="button" class="btn" id="storeClear" style="width:100%;color:#ae1821;border-color:#dc9398">모든 데이터 지우기</button>
+      <button type="button" class="btn" id="storeResume" style="width:100%;margin-top:8px" hidden>PC 자동 저장 다시 켜기</button>
+      <div id="storeStatus" role="status" style="line-height:1.55;margin-top:8px"></div>
+    </dialog>
     <div id="shBox" hidden><div style="display:flex;flex-direction:column;gap:8px"><b>📦 내 보관함 — 이 기기에 받아 둔 공유 악보</b><div class="gd-msg" id="shBoxMsg" role="status"></div><div class="gd-list" id="shBoxList"></div></div></div>
     <form id="shLock" hidden style="display:flex;flex-direction:column;gap:8px"><b>🔒 암호를 넣어 주세요</b><div style="display:flex;gap:8px"><input id="shPw" type="password" inputmode="numeric" autocomplete="off" placeholder="암호" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">확인</button></div><div class="gd-msg err" id="shPwMsg"></div></form>
     <div id="shBody" style="display:flex;flex-direction:column;gap:12px">
@@ -20120,6 +20129,7 @@ const GPV_BOOST = (() => {
       const walk = async (p, make) => { const a = String(p).split('/').filter(Boolean), n = a.pop(); let d = h; for (const x of a) d = await d.getDirectoryHandle(x, { create: !!make }); return [d, n]; };
       const file = async p => { const [d, n] = await walk(p); return (await d.getFileHandle(n)).getFile(); };
       return { mkdir: async p => { await walk(p + '/x', true); }, stat: async p => ({ size: (await file(p)).size }),
+        rm: async p => { const [d,n]=await walk(p); await d.removeEntry(n,{recursive:false}); },
         readFile: async (p, enc) => { const f = await file(p); return enc ? f.text() : new Uint8Array(await f.arrayBuffer()); },
         writeFile: async (p, data) => { const [d, n] = await walk(p, true), w = await (await d.getFileHandle(n, { create: true })).createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (x) { /* 무시 */ } throw e; } } };
     },
@@ -20291,9 +20301,49 @@ const GPV_BOOST = (() => {
         const a = f.p.split('/'); this.put(key, a[0], a.slice(1).join('/'), u); return u; } catch (e) { return null; }
     },
     // 재생·합주가 끝난 뒤 하나씩 쓴다
+    paused(){try{return this.windows() && localStorage.getItem('sooho.pcPaused')==='1';}catch(_){return false;}},
+    async clearCopies(){
+      if(this.cleaning)return;
+      this.cleaning=true;
+      try{
+        await this.q;
+        const R=await this.root(true);
+        if(!R?.fs?.rm || (this.windows() && !/^D:\/AI\/수호의\s*프로그램\/수호 악보함$/i.test(R.dir)))throw Error('저장 폴더 연결과 권한을 확인해 주세요.');
+        const ix=await this.index(R), before=JSON.stringify(ix), plan=[];
+        for(const [key,f] of Object.entries(ix.files)){
+          if(!/^(gp|src|lib|original|audio|stem):/.test(key) || typeof f?.p!=='string')continue;
+          const parts=f.p.split('/');
+          if(parts.length<2 || parts.length>3 || parts.some(p=>!p || p!==this.clean(p)))continue;
+          if(await this.present(R,f))plan.push([key,f]);
+        }
+        if(!plan.length)return '목록에서 확인된 저장본이 없습니다.';
+        const size=(plan.reduce((sum,[,f])=>sum+Number(f.size),0)/1048576).toFixed(1);
+        if(!window.confirm((R.dir||R.name)+'\n저장본 '+plan.length+'개 ('+size+' MB)를 영구 삭제할까요?\n이 작업은 되돌릴 수 없습니다.'+(this.windows()?'\nPC 자동 저장도 중지합니다.':'')))return '취소했습니다.';
+        if(JSON.stringify(await this.index(R))!==before)throw Error('저장 목록이 바뀌었습니다. 다시 확인해 주세요.');
+        if(this.windows())localStorage.setItem('sooho.pcPaused','1');
+        let done=0;
+        const dirs=new Set();
+        for(const [key,f] of plan){
+          try{
+            if(!await this.present(R,f))continue;
+            await R.fs.rm(R.dir+'/'+f.p,{recursive:false,force:false});
+            delete ix.files[key];done++;
+            const a=f.p.split('/');a.pop();
+            while(a.length){dirs.add(a.join('/'));a.pop();}
+          }catch(e){console.warn('저장본 삭제 실패',f.p,e);}
+        }
+        const path=R.dir+'/목록.json';
+        if(Object.keys(ix.files).length)await R.fs.writeFile(path,JSON.stringify(ix,null,1));
+        else await R.fs.rm(path,{recursive:false,force:false});
+        for(const dir of [...dirs].sort((a,b)=>b.length-a.length)){
+          try{if(R.fs.rmdir)await R.fs.rmdir(R.dir+'/'+dir);else if(R.fs.readdir && !(await R.fs.readdir(R.dir+'/'+dir)).length)await R.fs.rm(R.dir+'/'+dir,{recursive:false,force:false});}catch(_){}
+        }
+        return plan.length+'개 중 '+done+'개를 삭제했습니다.'+(this.paused()?' PC 자동 저장을 중지했습니다.':'');
+      }finally{this.cleaning=false;}
+    },
     windows(){return /Windows/i.test(navigator.userAgent||'');},
     async separated(folder,source,name,meta){
-      if(!this.windows())return;
+      if(!this.windows() || this.paused() || this.cleaning)return;
       try{
         if(!await this.root())throw Error('PC 도우미 연결을 확인하세요');
         const h=await shHash(source);
@@ -20308,12 +20358,12 @@ const GPV_BOOST = (() => {
     },
     // 공유 목록에서 현재 사용자에게 보이는 파일만 순서대로 채운다.
     mirror(rows){
-      if(!this.windows())return;
+      if(!this.windows() || this.paused() || this.cleaning)return;
       this.pending=rows.slice();
       if(this.running)return this.running;
       return this.running=(async()=>{
         const R=await this.root(); if(!R)return;
-        while(this.pending.length){
+        while(this.pending.length && !this.paused() && !this.cleaning){
           const it=this.pending.shift(), id=it?.id;
           if(!id || it.kind==='folder' || !/^[a-z0-9_-]+$/i.test(id))continue;
           try{
@@ -20344,7 +20394,7 @@ const GPV_BOOST = (() => {
       })().catch(e=>console.warn('공유 악보 PC 저장',e)).finally(()=>{this.running=null;});
     },
     async uploaded(id,d,gp,state,hash,encoded,originals) {
-      if(!/Windows/i.test(navigator.userAgent||''))return;
+      if(!this.windows() || this.paused() || this.cleaning)return;
       try {
         if(!await this.root())throw Error('PC 도우미 또는 폴더 권한을 확인해 주세요');
         const folder=this.song(d), write=async(key,name,b)=>{
@@ -20389,8 +20439,9 @@ const GPV_BOOST = (() => {
       }catch(_){return false;}
     },
     put(key, folder, name, bytes, immediate=false, replace=false) {
-      if (!key || !bytes?.length) return;
+      if (!key || !bytes?.length || this.paused() || this.cleaning) return;
       const enqueue=() => this.q = this.q.then(async () => {
+        if(this.paused() || this.cleaning)return;
         const R = await this.root(); if (!R) { this.want(key, folder, name, bytes.length); return; } let ix = await this.index(R); const had = ix.files[key];
         const d = this.clean(folder) || '그 밖의 곡';
         if(key.startsWith('gp:') && Object.keys(ix.files).some(k=>k.split('|')[0]===key.split('|')[0] && +k.split('|')[1]>+key.split('|')[1]))return false;
@@ -20400,6 +20451,12 @@ const GPV_BOOST = (() => {
         }
         const parts = String(name).split('/').map(x => this.clean(x)).filter(Boolean), same = key.split('|')[0];
         let rel = d + '/' + parts.join('/');
+        // 같은 GP의 새 판은 기존 저장 위치를 이어 써서 목록 밖에 옛 파일을 남기지 않는다.
+        if(key.startsWith('gp:')){
+          const prev=Object.entries(ix.files).find(([k])=>k.split('|')[0]===same)?.[1];
+          if(prev?.p?.startsWith(d+'/') && prev.p.split('/').length===2 &&
+              prev.p.split('/').every(p=>p && this.clean(p)===p) && await this.present(R,prev))rel=prev.p;
+        }
         // 다른 것이 같은 이름을 쓰고 있으면 덮지 않는다. 같은 곡의 옛 판은 새 판으로 바꾼다
         const occupied=async path=>{
           const hit=Object.entries(ix.files).find(([,f])=>f.p.toLowerCase()===path.toLowerCase());
@@ -20447,7 +20504,7 @@ const GPV_BOOST = (() => {
   /* 12-19 23:23 수호 「폴더여는데가 없어」(공유 악보 창 사진): 앱의 이 기기 안 연결이 안 되면(T70 기록 「앱과 이어지지 않음」) 단추가 숨었다 — 폴더 열기는 그 연결을 쓰지 않으니 앱이 연 탭이면 바로 보인다. 공유 악보 창(#shDirBtn)도 같은 길.
      목록의 전체화면 속 창에서도 되게 맨 위 창에서 부른다. 꾸러미를 정하지 않는다 — 노란 앱·주황 앱 어느 쪽이든 */
   /* 이 탭을 연 앱으로 바로 (2026-12-19 23:30 수호 사진: 「연결 프로그램」에서 노란 앱·주황 앱을 고르라고 나옴 — 「이건 왜나오지 같은폴더 아닌가」). 앱이 주소 끝에 붙여 준 꾸러미 이름(&pkg=)을 쓴다. 옛 판 앱은 이름을 안 붙여 한 번 물을 수 있다 */
-  PCF.openFolder = () => { let pk = ''; try { pk = sessionStorage.getItem('sooho.appPkg') || ''; } catch (e) { pk = ''; } const u = window.__gpvFolderUrl || 'intent://files#Intent;scheme=sooho;' + (/^kr\.sooho\.(app|claude)$/.test(pk) ? 'package=' + pk + ';' : '') + 'end'; try { window.top.location.href = u; } catch (e) { location.href = u; } };
+  PCF.openFolder = (clear=false) => { let pk = ''; try { pk = sessionStorage.getItem('sooho.appPkg') || ''; } catch (e) { pk = ''; } const u = window.__gpvFolderUrl || 'intent://files#Intent;scheme=sooho;' + (/^kr\.sooho\.(app|claude)$/.test(pk) ? 'package=' + pk + ';' : '') + 'end'; const dest=clear===true ? u.replace('://files', '://files?cleanup=1') : u; try { window.top.location.href = dest; } catch (e) { location.href = dest; } };
   try { const fb = document.getElementById('libFolder'); if (fb && PCF.appTab()) { fb.hidden = false; fb.addEventListener('click', PCF.openFolder); } } catch (e) { /* 무시 */ }
   async function localAudio(hash) {
     if (!/^[a-f0-9]{64}$/.test(hash || '') || !window.crypto?.subtle) return null;
@@ -33618,7 +33675,7 @@ const GPV_BOOST = (() => {
     }
     async function pcLibSave(it,files){
       try{
-        if(!PCF.windows())return;
+        if(!PCF.windows() || PCF.paused() || PCF.cleaning)return;
         const folder=PCF.song({title:it.name});
         for(const [i,f] of files.entries()){
           const key=pcLibKey(it,i);
@@ -33629,7 +33686,7 @@ const GPV_BOOST = (() => {
     }
     let pcQueue=Promise.resolve();
     function pcFill(){
-      if(!PCF.windows())return;
+      if(!PCF.windows() || PCF.paused() || PCF.cleaning)return;
       pcQueue=pcQueue.then(async()=>{
         const R=await PCF.root(); if(!R)return;
         const ix=await PCF.index(R);
@@ -33739,7 +33796,7 @@ const GPV_BOOST = (() => {
           if (cached?.at > d.at) continue;
           if (d.at === it.shared.at) {
             const pc=/Windows/i.test(navigator.userAgent||'') && await PCF.root();
-            if(pc){
+            if(pc && !PCF.paused()){
               it.shared.gpAt=gpRev(d);
               if(!await PCF.present(pc,(await PCF.index(pc)).files[pcLibKey(it,0)]))await fetchItem(it);
             }
@@ -37012,23 +37069,37 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   }
   $('shBoxBtn').addEventListener('click', function () { boxShow(!boxOn); });
   /* 📁 저장 폴더 (핸드폰·태블릿 크롬) — 창을 열기 전에 글자를 정해 두어 단추 자리가 움직이지 않는다 */
-  (function () {
-    var b = $('shDirBtn'), D = SH() && SH().songDir;
-    /* 폴더 고르기는 없앴다 (2026-12-19 23:13 수호: 「사람들은 폴더를 고르고 그렇게 못해」) — 22:55·23:05 판의 클로드 화면 시험 단추와 크롬의 「저장 폴더 고르기」 둘 다.
-       앱이 연 탭에서는 이 자리가 폴더를 여는 단추다(23:23) — 내 악보함의 #libFolder 와 같은 동작. 전에 폴더를 골라 둔 기기는 그 폴더를 그대로 쓴다 */
-    if (!b || !D || !D.appTab()) return;
-    b.textContent = '📁 sooho-program 폴더'; b.title = '받아 둔 곡이 들어 있는 내장 저장공간/Download/sooho-program 폴더를 파일 앱으로 열어요'; b.hidden = false;
-    b.addEventListener('click', function () { D.openFolder(); });
-  })();
-  /* PC 클로드 버전: 이 창이 D 드라이브에 저장하는지 보여 주고, 앱 창이면 누를 때 파일 권한을 묻는다. 자리는 처음부터 잡아 둔다 */
   var pcDir = (function () {
-    var b=$('shDirBtn'), D=SH()?.songDir;
-    if(!b || !/Windows/i.test(navigator.userAgent||''))return null;
+    const b=$('shDirBtn'), D=SH()?.songDir, win=/Windows/i.test(navigator.userAgent||'');
+    if(!b || !D || (!win && !D.appTab() && !/Android/i.test(navigator.userAgent||'') && !D.phone()))return null;
+    const panel=$('songStorage'), open=$('storeOpen'), clear=$('storeClear'), status=$('storeStatus'), resume=$('storeResume');
     const path='D:\\AI\\수호의 프로그램\\수호 악보함';
-    const draw=()=>{b.hidden=false;b.textContent='📁 보관장소 열기';b.title=path;b.style.alignSelf='stretch';};
+    const draw=()=>{b.hidden=false;b.textContent='📁 보관장소 열기';b.title=win?path:'Download/sooho-program';b.style.alignSelf='stretch';};
+    const native=()=>D.appTab() || (!win && !D.phone());
     b.addEventListener('click',async()=>{
-      b.disabled=true;
+      status.textContent='';
+      resume.hidden=!D.paused();
+      $('storePath').textContent=win?path:native()?'내장 저장공간/Download/sooho-program':'선택한 폴더/sooho-program';
+      open.textContent=win?'📁 탐색기에서 열기':native()?'📁 파일 앱에서 열기':'📁 저장 폴더 선택';
+      if(!panel.open)panel.showModal();
+      if(!win && !native())$('storePath').textContent=await D.dirName()||'저장 폴더를 선택해 주세요.';
+    });
+    $('storeClose').onclick=()=>panel.close();
+    resume.onclick=()=>{localStorage.removeItem('sooho.pcPaused');resume.hidden=true;status.textContent='PC 자동 저장을 켰습니다.';if(unlocked)D.mirror(items);};
+    clear.onclick=async()=>{
+      if(!win && native()){
+        status.textContent='최신 수호 앱에서 삭제할 파일 수를 확인하세요. 폴더만 열린다면 앱 업데이트가 필요합니다.';
+        D.openFolder(true);return;
+      }
+      clear.disabled=true;status.textContent='저장 목록 확인 중…';
+      try{status.textContent=await D.clearCopies();}
+      catch(e){status.textContent=e.message;}
+      finally{clear.disabled=false;resume.hidden=!D.paused();}
+    };
+    open.onclick=async()=>{
+      open.disabled=true;
       try{
+        if(!win){if(native())D.openFolder();else $('storePath').textContent=await D.pick();return;}
         const desk=window.claude?.use ? await window.claude.use('desktop') : await window.SoohoPC?.desktop();
         if(!desk?.fs)throw Error('PC 도우미 연결을 확인하세요.');
         if(window.claude?.use && await desk.permissions.state('full-access')!=='granted')await D.pcAsk();
@@ -37045,8 +37116,8 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
           proc?.on?.('error',()=>alert('탐색기에서 아래 경로를 열어 주세요.\n'+target));
         }else throw Error('탐색기 주소창에 아래 경로를 붙여 넣어 주세요.');
       }catch(e){window.prompt('보관장소 열기 · '+e.message,path);}
-      finally{b.disabled=false;}
-    });
+      finally{open.disabled=false;}
+    };
     draw(); return draw;
   })();
   function show(on) { panel.hidden = !on; if (on && pcDir) pcDir(); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on && boxOn) { boxRender(); return; } if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }

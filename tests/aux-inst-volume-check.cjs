@@ -16,9 +16,17 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
   const row=n=>p.locator('#auxStem .sr',{has:p.locator('[data-s="'+n+'"]')}),st=()=>p.evaluate(()=>T.S.tracks.map(t=>[+t.volume.toFixed(2),!!t.mute]));
   assert.equal(await p.locator('#auxStem input[data-i]').count(),3);   // 보컬·기타·베이스만, 건반·그 외·드럼은 이 악보에 없음
   const set=(n,v)=>row(n).locator('input[data-i]').evaluate((r,v)=>{r.value=v;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}));},String(v));
+  const state=async (key,on,color)=>{
+    const button=row('bass').locator('[data-a="'+key+'-bass"]');
+    assert.equal(await button.textContent(),on?'ON':'OFF');
+    assert.equal(await button.getAttribute('aria-pressed'),String(on));
+    assert.equal(await button.evaluate(b=>getComputedStyle(b).backgroundColor),color);
+  };
   const base=await st();await set('bass',60);let s=await st();assert.deepEqual(s[3],[.6,false]);assert.deepEqual(s.slice(0,3),base.slice(0,3));
+  await state('mute',true,'rgb(135, 206, 250)');
+  await state('inst',true,'rgb(186, 242, 122)');
   await set('guitar',40);s=await st();assert.deepEqual([s[1][0],s[2][0]],[.4,.2]);await set('guitar',0);await set('guitar',100);s=await st();assert.deepEqual([s[1][0],s[2][0]],[1,.5]);
-  await row('guitar').locator('[data-a="inst-guitar"]').click();s=await st();assert(s[1][1]&&s[2][1]&&!s[3][1]);assert.equal(await row('guitar').locator('[data-a="inst-guitar"]').textContent(),'켜기');
+  await row('guitar').locator('[data-a="inst-guitar"]').click();s=await st();assert(s[1][1]&&s[2][1]&&!s[3][1]);assert.equal(await row('guitar').locator('[data-a="inst-guitar"]').textContent(),'OFF');
   await row('guitar').locator('[data-a="inst-guitar"]').click();s=await st();assert(!s[1][1]&&!s[2][1]);
   await row('bass').locator('.si .pm-plus').click();assert.equal((await st())[3][0],.8);assert.match(await row('bass').locator('.si .v').textContent(),/^4$/);
   // 음원 쪽은 전처럼 따로 움직인다
@@ -27,7 +35,7 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
   await p.evaluate(()=>{const {S,AT,stemPanel}=T,sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 :4 5.3 6.2 5.1 4.2 \\track "드럼" \\instrument percussion :4 36 38 36 38',S.api.settings);
    localStorage.setItem('gpv.myInst','모든 파트');S.partSheet={owner:S.score,score:sc,extra:new Map([['드럼',{id:'d',at:1}]]),sourceTracks:[3,undefined]};stemPanel();});
   const drum=()=>row('drums').locator('[data-a="inst-drums"]').textContent(),n0=await p.evaluate(()=>T.S.score.tracks.length);
-  assert.equal(await drum(),'켜기');await row('drums').locator('[data-a="inst-drums"]').click();assert.equal(await drum(),'끄기');await set('drums',60);
+  assert.equal(await drum(),'OFF');await row('drums').locator('[data-a="inst-drums"]').click();assert.equal(await drum(),'ON');await set('drums',60);
   assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem(T.S.mixKey)).tracks['part:드럼']),{volume:.6,mute:false});assert.equal(await p.evaluate(()=>T.S.score.tracks.length),n0);
   const box=await p.evaluate(()=>{const d=document.getElementById('auxPad').getBoundingClientRect(),over=[...document.querySelectorAll('#auxStem .sr *')].filter(x=>{const r=x.getBoundingClientRect();return r.width&&(r.right>d.right+1||r.left<d.left-1);}).length;return {w:Math.round(d.width),over,slider:Math.round(document.querySelector('#auxStem input[data-i]').getBoundingClientRect().width)};});
   console.log(name,JSON.stringify(box),errs.slice(0,2));assert.equal(box.over,0);if(name==='phone'){

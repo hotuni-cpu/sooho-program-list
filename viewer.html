@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 21:11">
+  <meta name="sooho-upgrade" content="2026-12-26 21:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -25181,12 +25181,12 @@ const GPV_BOOST = (() => {
   }
   function stemInstHtml(n, name) {
     const q = stemInstState(n); if (!q.all.length) return '<span class="si none"><span class="t0">' + (!allPartsOn() && stemInSong(n) ? S.soloBad ? '악보를 못 받음' : '악보 여는 중' : '악보에 없음') + '</span></span>';
-    return '<span class="si"><input type="range" min="0" max="200" step="20" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + volNo(q.v) + '</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 음소거" aria-pressed="' + q.off + '"' + (q.off ? ' class="on"' : '') + '>' + (q.off ? '켜기' : '끄기') + '</button></span>';
+    return '<span class="si"><input type="range" min="0" max="200" step="20" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + volNo(q.v) + '</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 소리" aria-pressed="' + !q.off + '"' + (!q.off ? ' class="on"' : '') + '>' + (q.off ? 'OFF' : 'ON') + '</button></span>';
   }
   function stemInstSync() {
     { const a = document.querySelector('#auxStem input[data-allsyn]'); if (a && el.rngSynth) { if (a.value !== el.rngSynth.value) a.value = el.rngSynth.value; a.closest('.si').querySelector('.v').textContent = volNo(el.rngSynth.value); } }
     document.querySelectorAll('#auxStem input[data-i]').forEach(r => { const q = stemInstState(r.dataset.i), c = r.closest('.si'), b = c.querySelector('[data-a^="inst-"]'); if (document.activeElement !== r) r.value = String(q.v); c.querySelector('.v').textContent = volNo(q.v);
-      b.textContent = q.off ? '켜기' : '끄기'; b.classList.toggle('on', q.off); b.setAttribute('aria-pressed', String(q.off)); });
+      b.textContent = q.off ? 'OFF' : 'ON'; b.classList.toggle('on', !q.off); b.setAttribute('aria-pressed', String(!q.off)); });
   }
   function stemInstChanged(q, heard) {
     q.ix.forEach(i => rememberMix(i)); q.gs.forEach(rememberGuest);
@@ -25249,7 +25249,7 @@ const GPV_BOOST = (() => {
       { const cell = (cls, key, r, lab) => { const v = r ? Math.round(+r.value) : 100; return '<span class="' + cls + '"><input type="range" min="0" max="200" step="20" value="' + v + '" ' + key + '="1" aria-label="' + lab + '" style="accent-color:#d81e1e"><span class="v">' + volNo(v) + '</span><i class="sp" aria-hidden="true"></i></span>'; };
         h += '<div class="r sr sall"><span class="t">전체</span>' + cell('sa', 'data-all', el.rngAudio, '음원 전체 볼륨') + cell('si', 'data-allsyn', el.rngSynth, '악보 악기 전체 볼륨') + '</div>'; }
       STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !(eff[n]>0);
-        h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="20" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + volNo(v) + '</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 음소거" aria-pressed="' + off + '"' + (off ? ' class="on"' : '') + '>' + (off ? '켜기' : '끄기') + '</button></span>' + stemInstHtml(n, esc(E.SHORT[n])) + '</div>'; });
+        h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="20" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + volNo(v) + '</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 소리" aria-pressed="' + !off + '"' + (!off ? ' class="on"' : '') + '>' + (off ? 'OFF' : 'ON') + '</button></span>' + stemInstHtml(n, esc(E.SHORT[n])) + '</div>'; });
       const missing=guitarMissing();
       h+='<div class="r"><button type="button" data-a="guitar-split">기타 포함 6악기 다시 분리</button><button type="button" data-a="stem-upload" title="현재 기기의 분리 음원으로 공유 서버의 악기별 파일을 교체합니다">분리된 음원 다시 올리기</button>'+
         (missing?'<span class="t" style="flex:1">기타가 따로 분리되지 않았어요. 원곡에서 다시 분리해 주세요.</span>':'')+'</div>';
@@ -26139,7 +26139,7 @@ const GPV_BOOST = (() => {
     if (b.dataset.t !== t || b.dataset.k !== ik) {
       b.dataset.t = t; b.dataset.k = ik;
       b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[ik] + RM_X + '</svg><span class="btn-text">' + name + '</span>';
-      b.title = all ? '음원 전체 끄기·켜기' : '음원제거: ' + name + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)';
+      b.title = all ? '음원 전체 끄기·켜기' : '음원제거: ' + name + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 ON/OFF를 누르면 그 악기로 바뀌어요)';
     }
     let off = all && masterOff('audio');
     if (!all) {
@@ -28258,8 +28258,9 @@ const GPV_BOOST = (() => {
         #auxPad .shead .sa { background:#dae9fe; }
         #auxPad .shead .si { background:#cdeee9; }
         #auxPad .sr button[data-a] { width:48px; padding:0; color:inherit; }
-        #auxPad .sr button[data-a][aria-pressed="true"] { background:transparent; border-color:#aebdca; color:inherit; box-shadow:none; }
-        #auxPad .sr button[data-a][aria-pressed="false"] { background:#b52c2c; border-color:#a21e1e; color:white; }
+        #auxPad .sr button[data-a][aria-pressed="false"] { background:#edf1f5; border-color:#b8c5d1; color:#526174; box-shadow:none; }
+        #auxPad .sr .sa button[data-a][aria-pressed="true"] { background:#87cefa; border-color:#48a8e1; color:#0a365a; box-shadow:none; }
+        #auxPad .sr .si button[data-a][aria-pressed="true"] { background:#baf27a; border-color:#88c64a; color:#21480c; box-shadow:none; }
         #auxPad .sr button:active { filter:brightness(.9); }
         @container stem (max-width:559px) {
           #auxPad .sr:not(.audio-only,.shead) :is(.sa,.si):not(.none) {

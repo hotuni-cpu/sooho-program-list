@@ -67,8 +67,8 @@ function checkBass(audioMuted,scoreMuted){
   ctx.stemPanel(); rows();
   for (const [prefix,off] of [['mute',audioMuted],['inst',scoreMuted]]){
     const match=box.innerHTML.match(new RegExp('data-a="'+prefix+'-bass"[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)'));
-    assert.equal(match[1],String(off));
-    assert.equal(match[2],off?'켜기':'끄기');
+    assert.equal(match[1],String(!off));
+    assert.equal(match[2],off?'OFF':'ON');
   }
   assert.equal(AUX.mix.m.bass,audioMuted);
   assert.equal(S.tracks[2].mute,scoreMuted);
@@ -85,8 +85,8 @@ assert.match(box.innerHTML,/data-all="1"/);assert.match(box.innerHTML,/data-alls
 assert.match(box.innerHTML,/data-grp="1"/);
 console.log('PASS six rows, both controls, four independent mute combinations, volumes and redraw');
 
-assert.match(css,/button\[data-a\]\[aria-pressed="false"\] \{ background:#b52c2c/);
-assert.match(css,/button\[data-a\]\[aria-pressed="true"\] \{ background:transparent/);
+assert.match(css,/button\[data-a\]\[aria-pressed="false"\] \{ background:#edf1f5/);
+assert.match(css,/button\[data-a\]\[aria-pressed="true"\] \{ background:#87cefa/);
 volume('i',0);mute('inst-bass');assert.equal(S.tracks[2].volume,1);
 volume('s',0);mute('mute-bass');assert.equal(AUX.mix.g.bass,1);
 S.sound='audio';S.vol={synth:0};

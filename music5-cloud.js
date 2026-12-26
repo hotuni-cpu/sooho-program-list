@@ -6,7 +6,12 @@
 (function (root) {
   'use strict';
   const HOST = 'https://sooho-sound.hotuni.workers.dev', DIR = '/r2/music-score', PRE = 'm5__', OK = 'sooho.m5.owner', E = root.StemEngine, FIT = 4096, REACH = 3000;
-  const key = () => { try { return (localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey') || '').trim(); } catch (e) { return ''; } };
+  /* 작은 저장 칸(IndexedDB). localStorage 는 이 주소의 모든 프로그램이 5MB 를 나눠 써서 가득 찰 수 있다(2026-12-27 수호의 PC 에서 연결 정보 저장 실패). 수호 뮤직 것은 모두 여기에 둔다 */
+  const kv = (() => { let db = null; const open = () => db || (db = new Promise((ok, no) => { const q = indexedDB.open('sooho-m5', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }).catch(e => { db = null; throw e; }));
+    const run = async (mode, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); };
+    return { get: k => run('readonly', s => s.get(k)).catch(() => undefined), set: (k, v) => run('readwrite', s => s.put(v, k)).then(() => true, e => { console.warn('저장', k, e); return false; }),
+      all: async () => { const o = {}; try { const d = await open(); await new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(); o[c.key] = c.value; c.continue(); }; r.onerror = () => no(r.error); }); } catch (e) { console.warn('저장 칸', e); } return o; } }; })();
+  let pass = ''; const key = () => { if (pass) return pass; try { return (localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey') || '').trim(); } catch (e) { return ''; } };
   const hash = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map(b => b.toString(16).padStart(2, '0')).join('');
   async function req(method, name, body, type, dir) {
     const h = { Authorization: 'Bearer ' + key() }; if (type) h['Content-Type'] = type;
@@ -16,21 +21,21 @@
   }
   /* 수호만 쓰기: 관리자 암호를 서버가 확인한다. 한 번 확인한 기기는 인터넷이 없어도 열린다 → 'ok' · 'no' · 'offline' */
   async function owner(k) {
-    k = (k || key()).trim(); if (!k) return 'no';
+    if (!key()) pass = (await kv.get('pass')) || ''; k = (k || key()).trim(); if (!k) return 'no'; const n = await kv.get('to'); if (n) to = n;
     const mark = await hash('m5:' + k);
     try {
       const r = await fetch(HOST + '/admin-room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ key: k, action: 'access' }) });
-      if (r.ok && (await r.json()).admin) { localStorage.setItem('sooho.shKey', k); localStorage.setItem(OK, mark); return 'ok'; }
-      if (r.status === 401 || r.status === 403) { localStorage.removeItem(OK); return 'no'; }
+      if (r.ok && (await r.json()).admin) { pass = k; try { localStorage.setItem('sooho.shKey', k); } catch (e) { await kv.set('pass', k); } await kv.set('owner', mark); return 'ok'; }
+      if (r.status === 401 || r.status === 403) { await kv.set('owner', ''); pass = ''; return 'no'; }
     } catch (e) { /* 인터넷 없음 */ }
-    return localStorage.getItem(OK) === mark ? 'ok' : 'offline';
+    return (await kv.get('owner')) === mark || localStorage.getItem(OK) === mark ? 'ok' : 'offline';
   }
 
   /* ---------- 개인곡 저장소 (둘째 계정) ----------
      열쇠는 이 기기와, 관리자 암호로 잠근 채 원래 저장소의 secret 폴더에만 둔다(다른 기기가 거기서 받아 쓴다). 코드·기록·대화에는 절대 적지 않는다 */
   const enc = t => new TextEncoder().encode(t), hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''), b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-  const S2 = 'sooho.m5.store2', TO = 'sooho.m5.to', BOX = '/m5-store2.json', where = new Map();
-  let two = null; try { two = JSON.parse(localStorage.getItem(S2)); } catch (e) { /* 처음 */ }
+  const BOX = '/m5-store2.json', where = new Map();
+  let two = null;
   const strict = t => encodeURIComponent(t).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   async function hmac(k, t) { return crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', typeof k === 'string' ? enc(k) : k, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), enc(t)); }
   // AWS 서명 4판. 이름은 m5__ 로 시작하는 영문·숫자뿐이다
@@ -63,16 +68,19 @@
     const u = /^(?:https:\/\/)?([0-9a-f]{32}(?:\.(?:eu|fedramp))?)(?:\.r2\.cloudflarestorage\.com)?(?:\/([a-z0-9-]+))?\/?$/i.exec(o.url.trim()); if (!u) throw new Error('주소가 맞지 않아요. r2.cloudflarestorage.com 으로 끝나는 주소를 넣으세요.');
     const c = { url: 'https://' + u[1].toLowerCase() + '.r2.cloudflarestorage.com', bucket: (o.bucket.trim() || u[2] || '').toLowerCase(), id: o.id.trim(), secret: o.secret.trim() }; if (!/^[a-z0-9-]{3,63}$/.test(c.bucket)) throw new Error('버킷 이름을 확인하세요'); if (!c.id || !c.secret) throw new Error('열쇠 두 개를 모두 넣으세요');
     const f = '/' + PRE + 'check.txt'; await req2(c, 'PUT', f, 'ok', 'text/plain'); if (await (await req2(c, 'GET', f)).text() !== 'ok') throw new Error('저장한 것을 다시 읽지 못했어요'); await req2(c, 'GET', '', undefined, undefined, { 'list-type': '2', prefix: PRE + 'check' }); await req2(c, 'DELETE', f);
-    two = c; localStorage.setItem(S2, JSON.stringify(c)); localStorage.setItem(TO, '2'); used[2] = null;
-    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(salt), enc(JSON.stringify(c)));
-    await req('PUT', BOX, JSON.stringify({ salt: b64(salt), iv: b64(iv), d: b64(d) }), 'application/json', '/r2/secret');
+    two = c; used[2] = null; target(2);
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(salt), enc(JSON.stringify(c))), x = { salt: b64(salt), iv: b64(iv), d: b64(d) };
+    const here = await kv.set('box', x), there = await share(x); if (!here && !there) throw new Error('연결은 됐지만 저장하지 못했어요. 이 창을 닫지 말고 다시 눌러 주세요.'); return there;
   }
-  // 다른 기기에서 연결해 둔 것을 받는다
+  const share = x => req('PUT', BOX, JSON.stringify(x), 'application/json', '/r2/secret').then(() => true, e => { console.warn('연결 알리기', e); return false; });
+  const open = async x => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(x.iv) }, await boxKey(un64(x.salt)), un64(x.d))));
+  // 이 기기에 잠가 둔 것을 열고, 다른 기기에서 새로 연결한 것이 있으면 그것을 쓴다
   async function join() {
-    try { const x = await (await req('GET', BOX, undefined, undefined, '/r2/secret')).json(), c = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(x.iv) }, await boxKey(un64(x.salt)), un64(x.d)))); if (JSON.stringify(c) !== JSON.stringify(two)) { two = c; localStorage.setItem(S2, JSON.stringify(c)); if (!localStorage.getItem(TO)) localStorage.setItem(TO, '2'); used[2] = null; } } catch (e) { /* 아직 연결하지 않았거나 인터넷 없음 */ }
-    return !!two;
+    const mine = await kv.get('box'); let x = null, none = false; try { x = await (await req('GET', BOX, undefined, undefined, '/r2/secret')).json(); } catch (e) { none = / 404$/.test(e.message); }
+    if (x) try { const c = await open(x); if (JSON.stringify(c) !== JSON.stringify(two)) { two = c; used[2] = null; } if (!mine || mine.d !== x.d) await kv.set('box', x); return; } catch (e) { console.warn('개인곡 저장소 열쇠', e); }
+    if (mine && !two) try { two = await open(mine); } catch (e) { console.warn('개인곡 저장소 열쇠', e); } if (none && mine && two) await share(mine);
   }
-  const target = n => { if (n) localStorage.setItem(TO, String(n)); return two && localStorage.getItem(TO) !== '1' ? 2 : 1; };
+  let to = 2; const target = n => { if (n) { to = n; kv.set('to', n); } return two ? to : 1; };
 
   const id = async k => (await hash(k)).slice(0, 16), file = (i, part) => '/' + encodeURIComponent(PRE + i + '__' + part);
   async function list() {   // → Map(번호 → { parts, at, n }). 한 저장소를 못 읽으면 miss 에 적고 나머지는 보여 준다
@@ -176,5 +184,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, id, list, getMeta, putMeta, space, two: () => !!two, at, target, connect, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, id, list, getMeta, putMeta, space, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

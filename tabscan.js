@@ -34,7 +34,7 @@
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=39919a7e7ad7').then(() => need('ScoreV4','score-v4.js?v=f7e64fdce03b'));
     const jobs = [score, need('TabGP','tabgp.js?v=e698160b46f4'),
-      need('ScoreLearn','learn.js?v=07084bde24bc').catch(() => null),
+      need('ScoreLearn','learn.js?v=3ca1c9a85b02').catch(() => null),
       need('NoteBeat','notebeat.js?v=d9dbc822ec95').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
       const failed = results.find(result => result.status === 'rejected');
@@ -1573,8 +1573,8 @@
           /* 사이트 주소·저작권 같은 글(악보 사이 「www.mymusicsheet.com/coverskills」 워터마크)은 가사가 아님 — 빼고 다시 묻지도 않음 (12-14 02:00 수호: 「이런 것은 좀 빼 줘」) */
           if (lyricJunk(String(r.data.text || '')) || lyricJunk(v)) { t.deleted = true; t.junk = true; return; }
           if (v && (+r.data.confidence || 0) >= 30) {
-            /* 배운 가사 반영(2026-12-01): 사용자가 고쳐 준 적 있는 글이면 그 정답으로(lyricRecall), 아니면 배운 글자 바꿈표로 바로잡음(lyricFix) */
-            let fixed = v; try { const L = root.ScoreLearn; t.raw = v; const mo = lyricMO(canvas, t.box, v); if (mo !== v) m.lyricMO = (m.lyricMO || 0) + 1; fixed = mo; if (L) { const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(mo) : mo) || mo; if (fixed !== mo) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }
+            let fixed = v;
+            try { t.raw = v; fixed = lyricMO(canvas, t.box, v); if (fixed !== v) m.lyricMO = (m.lyricMO || 0) + 1; } catch (e) { fixed = v; }
             if (m.melody) t.narration = root.TabGP?.narrationText?.(r.data.text) || '';
             t.value = fixed; n++;
           }
@@ -1586,31 +1586,7 @@
 
   // ---------- 코드 이름 읽기 (영어 글자 인식 + 흔한 오독 보정). 3번의 v4Chord 와 같은 규칙 ----------
   let engP = null;
-  /* 1번 뷰어에서 고친 곡 가사(ScoreLearn 곡 기억의 lyrics, 제목으로 찾음)가 있으면, 읽은 가사 줄마다 그 가사에서 가장 닮은 부분을 찾아
-     충분히 닮았으면(글자 60% 이상 같음) 그 부분으로 바꾼다 (2026-12-01 수호: 「1번에서 수정한 가사도 2, 3번에서 변환할 때 참고하도록」). */
-  function songLyrics(m, title) {
-    const L = root.ScoreLearn, sg = L && L.songGet && title ? L.songGet(title) : null, ref = sg && sg.lyrics;
-    if (!ref) return 0;
-    const pos = [], rc = [];
-    Array.from(String(ref)).forEach((ch, i) => { if (!/\s/.test(ch)) { rc.push(ch); pos.push(i); } });
-    const R = Array.from(String(ref));
-    const lev = (a, b) => { const n = a.length, mm = b.length; let p = new Array(mm + 1), c = new Array(mm + 1); for (let j = 0; j <= mm; j++) p[j] = j; for (let i = 1; i <= n; i++) { c[0] = i; for (let j = 1; j <= mm; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); const t = p; p = c; c = t; } return p[mm]; };
-    let n = 0, ptr = 0;
-    (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && t.value && !t.deleted).sort((a, b) => (a.box[1] - b.box[1]) || (a.box[0] - b.box[0])).forEach(t => {
-      const v = Array.from(String(t.value).replace(/\s+/g, '')); const k = v.length; if (k < 2 || k > 60) return;
-      let best = null;
-      for (let s = 0; s + k - 1 <= rc.length; s++) for (let w = Math.max(1, k - 1); w <= k + 1 && s + w <= rc.length; w++) {
-        const d = lev(v, rc.slice(s, s + w)), sc = 1 - d / Math.max(k, w) - Math.abs(w - k) * 1e-3 - Math.abs(s - ptr) * 1e-5;
-        if (!best || sc > best.sc) best = { s, w, sc };
-      }
-      if (!best || best.sc < 0.6) return;
-      const fixed = R.slice(pos[best.s], pos[best.s + best.w - 1] + 1).join('').replace(/\s+/g, ' ').trim();
-      if (fixed && fixed !== t.value) { t.songRaw = t.value; t.value = fixed; n++; }
-      ptr = best.s + best.w;
-    });
-    if (n) m.songLyricFixed = n;
-    return n;
-  }
+  function songLyrics() { return 0; } // 편집 가사는 새 판독에 사용하지 않는다.
   function engWorker() {
     if (engP) return engP;
     const b = base() + 'ocr/';
@@ -1905,7 +1881,7 @@
           const multi=partLayout([m]).multi;
           let q = Promise.resolve();
           if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'chord',page:i + 1,item:k,count:n,multi}); }));
-          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'lyric',page:i + 1,item:k,count:n,multi}); })).then(() => { try { const k = opt.fresh ? 0 : songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
+          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'lyric',page:i + 1,item:k,count:n,multi}); }));
           return q;
         });
       });

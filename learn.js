@@ -44,7 +44,7 @@
     (o && o.samples || []).forEach(function (s) {
       if (!s || typeof s.l !== 'string' || typeof s.z !== 'string') return;
       if (!okLabel(s.l)) return;
-      try { var p = prep(unpack(s.z)); out.push({ l: s.l, r: +s.r || 1, n: Math.max(1, +s.n || 1), t: +s.t || 0, z: p.z, zn: p.n, zs: s.z }); } catch (e) {}
+      try { var p = prep(unpack(s.z)); out.push({ ai: s.ai === true, l: s.l, r: +s.r || 1, n: Math.max(1, +s.n || 1), t: +s.t || 0, z: p.z, zn: p.n, zs: s.z }); } catch (e) {}
     });
     return out;
   }
@@ -55,7 +55,7 @@
   }
   function exportText() {
     return JSON.stringify({ app: 'sooho-tab-learn', v: 1, saved: new Date().toISOString(), lyric: ly, songs: songs, symbols: syms,
-      samples: samples.map(function (s) { return { l: s.l, r: Math.round(s.r * 1000) / 1000, n: s.n, t: s.t, z: s.zs }; }) });
+      samples: samples.map(function (s) { return { ai: s.ai === true, l: s.l, r: Math.round(s.r * 1000) / 1000, n: s.n, t: s.t, z: s.zs }; }) });
   }
   function trim() {
     if (samples.length <= MAX && !overLabel()) return;
@@ -74,11 +74,13 @@
 
   // 새 모양 저장. 거의 똑같은 모양이 이미 같은 답으로 있으면 횟수만 올림.
   // 같은 모양인데 다른 답으로 저장돼 있으면 새 답이 이긴다(사용자가 고친 것).
-  function add(z, ratio, label, noSave) {
+  function add(z, ratio, label, noSave, source) {
+    var automatic = source === 'ai';
     if (!z || !okLabel(label)) return null;
     var p = prep(z), r = ratio || 1, now = Date.now(), hit = null;
     for (var i = samples.length - 1; i >= 0; i--) {
       var s = samples[i], v = sim(p, r, { z: s.z, n: s.zn }, s.r);
+      if ((s.ai === true) !== automatic) continue;
       if (v >= 0.985 && ((s.l.match(/^[A-Z]:/) || [''])[0] === (label.match(/^[A-Z]:/) || [''])[0])) {
         if (s.l === label) { if (!hit) hit = s; }
         else samples.splice(i, 1);
@@ -88,7 +90,7 @@
     if (hit) { hit.n++; hit.t = now; rec = { id: hit, bumped: true }; }
     else {
       var zs = pack(p.z), q = prep(unpack(zs));
-      var s2 = { l: label, r: r, n: 1, t: now, z: q.z, zn: q.n, zs: zs };
+      var s2 = { ai: automatic, l: label, r: r, n: 1, t: now, z: q.z, zn: q.n, zs: zs };
       samples.push(s2); rec = { id: s2, bumped: false };
     }
     trim();
@@ -109,7 +111,7 @@
     if (!samples.length || !z) return null;
     var p = prep(z), r = ratio || 1, best = {}, votes = {};
     for (var i = 0; i < samples.length; i++) {
-      var s = samples[i];
+      var s = samples[i]; if (s.ai !== true) continue;
       if (!inNs(s.l, ns)) continue;
       var v = sim(p, r, { z: s.z, n: s.zn }, s.r);
       if (best[s.l] == null || v > best[s.l]) best[s.l] = v;
@@ -191,39 +193,39 @@
     var m = measureOf(model, d); if (!m) return [];
     var G = m.s.gap || 10;
     return model.digits.filter(function (e) {
-      return e !== d && !e.ignored && (eligible ? eligible(e) : true) && e.x >= m.x0 && e.x <= m.x1 && e.y >= m.s.top - 0.1 && e.y <= m.s.bot + 0.1;
+      return e !== d && !e.ignored && !e.taught && !e.ownerConfirmed && !e.neighbor && !e.styleFix && !e.learned && !e.voted && (eligible ? eligible(e) : true) && e.x >= m.x0 && e.x <= m.x1 && e.y >= m.s.top - 0.1 && e.y <= m.s.bot + 0.1;
     }).map(function (e) {
       return { d: e, sameLine: Math.abs(e.y - d.y) < Math.max(0.6, G * 0.2), dist: Math.abs(e.x - d.x) };
     }).sort(function (a, b) { return (b.sameLine - a.sameLine) || (a.dist - b.dist); });
   }
   // 모르는 숫자를 같은 마디의 옆 숫자와 모양으로 비교해 채움
-  function fillFromNeighbors(model, eligible) {
+  function fillFromNeighbors(model, eligible, target) {
     var n = 0;
-    model.digits.forEach(function (d) {
-      if (d.taught || d.ignored || !d.z || (eligible && eligible(d))) return;
-      var best = {}, nb = neighborsOf(model, d, eligible);
+    (target ? [target] : model.digits).forEach(function (d) {
+      if ( d.taught || d.ai || d.verified || d.ownerConfirmed || d.ignored || !d.z || (eligible && eligible(d))) return;
+      var best = {}, support = {}, nb = neighborsOf(model, d, eligible);
       nb.forEach(function (q) {
         if (!q.d.z) return;
         var v = same(d, q.d) + (q.sameLine ? 0.015 : 0);
+        if (v >= 0.89 && q.d.score >= 0.90 && q.d.margin >= 0.08 && !q.d.reject && !q.d.ai)
+          (support[q.d.label] ||= new Set()).add(Math.round(q.d.x));
         if (best[q.d.label] == null || v > best[q.d.label]) best[q.d.label] = v;
       });
       var a = Object.keys(best).map(function (l) { return [l, best[l]]; }).sort(function (x, y) { return y[1] - x[1]; });
       if (!a.length) return;
       var top = a[0], margin = top[1] - (a[1] ? a[1][1] : 0);
       // 엔진의 첫 추측과 같으면 조금 낮은 점수로도 인정, 다르면 더 비슷해야 인정
-      var bonus = nbBonus(), need = (top[0] === d.label ? 0.86 : 0.91) - bonus;
+      // 같은 마디의 서로 다른 위치에서 선명하게 읽힌 같은 숫자만 추가 근거로 사용한다.
+      var repeated = support[top[0]]?.size >= 2 && margin >= 0.06;
+      var need = top[0] === d.label ? 0.86 : repeated ? 0.89 : 0.91;
+      if (target && (!repeated || top[0] !== String(d.label))) return;
       if (top[1] >= need && margin >= 0.03) { d.label = top[0]; d.verified = true; d.reject = false; d.neighbor = true; n++; }
     });
     return n;
   }
-  // 사용자의 답이 '옆 숫자 추천'과 얼마나 자주 같았는지 기억해, 자주 맞으면 옆 숫자를 더 믿는다
+  // 사용자의 답이 '옆 숫자 추천'과 얼마나 자주 같았는지 기억해, 통계로만 표시한다
   var NBKEY = 'sooho.tabLearn.nb.v1', nbStat = { hit: 0, total: 0 };
   try { var nbRaw = JSON.parse(localStorage.getItem(NBKEY) || 'null'); if (nbRaw && nbRaw.total >= 0) nbStat = nbRaw; } catch (e) {}
-  function nbBonus() {
-    if (nbStat.total < 8) return 0;
-    var rate = nbStat.hit / nbStat.total;
-    return Math.max(0, Math.min(0.04, (rate - 0.55) * 0.1));
-  }
   function noteNeighbor(answer, suggestions) {
     var nb = (suggestions || []).filter(function (s) { return s.why.indexOf('같은 마디') === 0; });
     if (!nb.length || !okLabel(answer) || answer === DEL || /^[@\u270e]/.test(answer)) return;
@@ -430,7 +432,7 @@
   var C = { db: null, status: 'local', synced: {}, timer: null, busy: false, again: false }, dirtyLog = {};
   function hex(t) { return Array.from(new TextEncoder().encode(t)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   function unhex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return new TextDecoder().decode(a); }
-  function byLabel() { var m = {}; samples.forEach(function (x) { (m[x.l] || (m[x.l] = [])).push({ r: Math.round(x.r * 1000) / 1000, n: x.n, t: x.t, z: x.zs }); }); return m; }
+  function byLabel() { var m = {}; samples.forEach(function (x) { (m[x.l] || (m[x.l] = [])).push({ ai: x.ai === true, r: Math.round(x.r * 1000) / 1000, n: x.n, t: x.t, z: x.zs }); }); return m; }
   function cloudSoon() { if (!C.db) return; clearTimeout(C.timer); C.timer = setTimeout(cloudSync, 0); }
   // 화면을 닫거나 다른 앱으로 갈 때도 바로 저장
   try { window.addEventListener('pagehide', function () { cloudSync(); }); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') cloudSync(); }); } catch (e) {}
@@ -454,7 +456,7 @@
   // 악보마다 글꼴·굵기(그림체)가 다르다. 엔진이 확신한 기호의 모양을 악보(곡)별·기호별로 모아 두고,
   // 확신하지 못한 기호는 ① 같은 악보에서 모은 모양 ② 전에 본 다른 악보의 모양과 견주어 읽는다. Claude 없이 동작.
   // 저장: styles[곡 열쇠] = { key, t, n(본 횟수), syms: { 기호: [ { z, r, n, s(표준 표본과 닮은 정도) } ] } }
-  var STKEY = 'sooho.styleBook.v1', styles = {}, ST_MAX = 80, ST_PER = 4, stCache = null;
+  var STKEY = 'sooho.styleBook.v2', styles = {}, ST_MAX = 80, ST_PER = 4, stCache = null;
   try { styles = JSON.parse(localStorage.getItem(STKEY) || '{}') || {}; } catch (e) { styles = {}; }
   function stSave() { stCache = null; var ks = Object.keys(styles); if (ks.length > ST_MAX) { ks.sort(function (a, b) { return (styles[a].t || 0) - (styles[b].t || 0); }); while (ks.length > ST_MAX) delete styles[ks.shift()]; }
     try { var o = {}; Object.keys(styles).forEach(function (k) { o[k] = stClean(styles[k]); }); localStorage.setItem(STKEY, JSON.stringify(o)); } catch (e) {} cloudSoon(); notify(); }
@@ -472,7 +474,7 @@
     (models || []).forEach(function (m, mi) {
       if (!m || !m.digits) return;
       m.digits.forEach(function (d) {
-        if (!d.z || d.reject || d.ignored || d.learned || d.voted || d.ai || d.styleFix || d.taught || (d.smallPair && !d.verified)) return;
+        if (!d.z || d.reject || d.ignored || d.ownerConfirmed || d.neighbor || d.learned || d.voted || d.ai || d.styleFix || d.taught || (d.smallPair && !d.verified)) return;
         var l = String(d.label); if (!/^(\d{1,2}|X)$/.test(l) || !(d.score >= 0.90) || !(d.margin >= 0.08)) return;
         added += stPut(book, l, d.z, ratioOf(d), d.score);
       });
@@ -494,7 +496,7 @@
     var key = stKey(title), all = stAll(), fixed = 0; if (!all.length) return 0;
     (models || []).forEach(function (m) {
       (m && m.digits || []).forEach(function (d) {
-        if (!d.z || d.ignored || d.taught || d.verified || d.ai || d.voted || (eligible && eligible(d))) return;
+        if (!d.z || d.ignored || d.taught || d.ownerConfirmed || d.verified || d.ai || d.voted || (eligible && eligible(d))) return;
         /* 리듬(기둥)이 있는 줄에서 기둥이 없는 글자는 음이 아니라 슬라이드·꾸밈 표시일 수 있다 → 사전으로 숫자라고 확정하지 않는다
            (2026-12-01 「퇴사할게여」 실제 PDF: 슬라이드 표시가 4 로 확정되어 가짜 음이 생기고 마디가 넘쳐 16분음표 줄이 됨) */
         var st0 = (m.staves || []).filter(function (s) { return d.y >= s.top - 0.1 && d.y <= s.bot + 0.1; })[0];
@@ -505,7 +507,12 @@
         var o = rank(own), g = rank(any), pick = null;
         if (o && o.s >= 0.92 && o.m >= 0.04) pick = o;                                   // 같은 악보의 모양과 닮음
         else if (g && g.s >= 0.945 && g.m >= 0.05 && Object.keys(cnt[g.l] || {}).length >= 1 && (!o || o.l === g.l || o.s < 0.85)) pick = g; // 전에 본 다른 악보의 모양
-        if (!pick) return;
+        if (!pick) {
+          // 원본의 첫 추측과 전체 모양 순위가 일치하고, 같은 마디에서 두 번 더 확인될 때만 채운다.
+          if (!d.smallPair && !d.learned && !d.reject && /^\d$/.test(d.label) && g && g.l === String(d.label) && g.m >= 0.06 && g.s >= 0.89)
+            fixed += fillFromNeighbors(m, eligible, d);
+          return;
+        }
         // 같은 이름으로 여러 사진을 읽어도 예전 자동 표본이 새 숫자를 덮지 않게 한다.
         // 판독된 숫자를 다른 값으로 바꿀 때는 다른 악보와 같은 신뢰 기준을 적용한다.
         if (!d.reject && /^\d+$/.test(d.label) && String(d.label) !== pick.l &&
@@ -520,14 +527,14 @@
   function stClean(b) { var o = { key: b.key, t: b.t || 0, n: b.n || 0, syms: {} }; Object.keys(b.syms || {}).forEach(function (l) { o.syms[l] = b.syms[l].map(function (v) { return { z: v.z, r: v.r, n: v.n, s: v.s }; }); }); return o; }
   function stMerge(docs) { docs.forEach(function (d) { var b = d.data && d.data(); if (!b || typeof b.key !== 'string' || !b.syms) return; C.synced['styles/' + d.id] = JSON.stringify(b); var mine = styles[b.key]; if (!mine || (b.t || 0) > (mine.t || 0)) styles[b.key] = stClean(b); }); stCache = null; try { localStorage.setItem(STKEY, JSON.stringify(styles)); } catch (e) {} }
   function mergeShapes(docs) {
-    var have = {}; samples.forEach(function (x) { have[x.l + '|' + x.zs] = x; });
+    var have = {}; samples.forEach(function (x) { have[(x.ai === true) + '|' + x.l + '|' + x.zs] = x; });
     docs.forEach(function (d) {
       var b = d.data && d.data(); if (!b || !okLabel(b.l) || !Array.isArray(b.items)) return;
       C.synced['shapes/' + d.id] = JSON.stringify(b);
       b.items.forEach(function (it) {
-        var k = b.l + '|' + it.z, h = have[k];
+        var k = (it.ai === true) + '|' + b.l + '|' + it.z, h = have[k];
         if (h) { h.n = Math.max(h.n, +it.n || 1); return; }
-        try { var q = prep(unpack(it.z)); var x = { l: b.l, r: +it.r || 1, n: Math.max(1, +it.n || 1), t: +it.t || 0, z: q.z, zn: q.n, zs: it.z }; samples.push(x); have[k] = x; } catch (e) {}
+        try { var q = prep(unpack(it.z)); var x = { ai: it.ai === true, l: b.l, r: +it.r || 1, n: Math.max(1, +it.n || 1), t: +it.t || 0, z: q.z, zn: q.n, zs: it.z }; samples.push(x); have[k] = x; } catch (e) {}
       });
     });
     trim();
@@ -570,22 +577,11 @@
     }).catch(function (e) { console.warn('cloud connect', e); C.db = null; C.status = 'local'; notify(); return false; });
   }
 
-  // 🛠 오류 수정으로 확정한 TAB 프렛만 학습한다. 기기 안에만 두며, 일반 저장과 다른 악보로의 자동 동기화에서 제외한다.
-  // 이름·가사·원본 그림 대신 곡/파트/마디 지문, 바뀐 자리와 작은 숫자 특징만 저장한다.
+  // 이전 수동 편집 통계는 보존하되 인식과 학습에서는 제외한다.
   const tabFeedback = (() => {
     const key = 'sooho.tabFeedback.v1', limit = 320;
-    const duration = { 1:'16', 2:'8', 3:'8.', 4:'4', 6:'4.', 8:'2', 12:'2.', 16:'1' };
-    const hash = memoryId;
-    const id = (file, track, bars, bar, ts) => hash(JSON.stringify([file, track, bars, bar, ts]));
     const valid = f => Number.isInteger(f) && f >= 0 && f <= 24;
     let rows = [], saved = true;
-    // 최근 변환의 숫자 특징만 잠시 유지한다. 원본 페이지·캔버스·파일을 붙잡지 않는다.
-    const pending = new Map();
-    function sample(ctx, beat, line) {
-      const g = ctx.glyphs.get(beat + ':' + line);
-      if (!g) return null;
-      return { source: hash(ctx.print + '|' + beat + '|' + line), r: g.r, z: pack(g.p.z) };
-    }
     function loadRows() {
       if (!saved) return;
       try {
@@ -599,176 +595,9 @@
       rows = rows.slice(-limit);
       try { localStorage.setItem(key, JSON.stringify(rows)); saved = true; } catch (e) { saved = false; }
     }
-    // 뷰어 neSig 표기를 표준화한다. 한 박의 음 순서가 달라도 현과 프렛으로 비교한다.
-    function parseBar(sig) {
-      if (!sig || typeof sig !== 'string' || sig.length > 1600) return null;
-      const out = [];
-      for (const token of sig.split(' ')) {
-        const m = /^(1|2|2\.|4|4\.|8|8\.|16):(.+)$/.exec(token);
-        if (!m) return null;
-        const notes = {};
-        if (m[2] !== 'r') for (const note of m[2].split('+')) {
-          const n = /^([1-6])-(\d{1,2}|x)(t?)$/.exec(note);
-          if (!n || notes[n[1]] || (n[2] !== 'x' && !valid(+n[2]))) return null;
-          notes[n[1]] = n[2] + n[3];
-        }
-        out.push([m[1], notes]);
-      }
-      return out;
-    }
-    // 길이·현·음 개수가 함께 바뀌면 숫자 실수인지 알 수 없으므로 새 표본을 만들지 않는다.
-    function changes(a, b) {
-      if (!a || !b || a.length !== b.length) return [];
-      const out = [];
-      for (let j = 0; j < a.length; j++) {
-        const x = a[j][1], y = b[j][1];
-        if (a[j][0] !== b[j][0] || Object.keys(x).join() !== Object.keys(y).join()) return [];
-        for (const s of Object.keys(x)) if (x[s] !== y[s]) {
-          if (!valid(+x[s]) || !valid(+y[s])) return [];
-          out.push({ beat: j, line: +s, from: +x[s], to: +y[s] });
-        }
-      }
-      return out;
-    }
-    // 편곡·자동 저장은 제외하고 '오류 수정'으로 남긴 마디만 집계한다.
-    // 숫자 모양과 프렛별 정답은 기기에 둔다. 서버에는 변화 개수만 보낸다.
-    function report(k, a, b, edits) {
-      if (!a || !b || !root.SoohoR2?.music?.capture) return;
-      const from = hash(JSON.stringify(a)), to = hash(JSON.stringify(b));
-      if (from === to) return;
-      let durationChanges = 0, restChanges = 0, tieChanges = 0;
-      for (let i = 0; i < Math.min(a.length, b.length); ++i) {
-        if (a[i][0] !== b[i][0]) durationChanges++;
-        const before = Object.values(a[i][1]), after = Object.values(b[i][1]);
-        if (!!before.length !== !!after.length) restChanges++;
-        if (before.some(v => v.endsWith('t')) !== after.some(v => v.endsWith('t'))) tieChanges++;
-      }
-      root.SoohoR2.music.capture('tabFix/' + k, {from, to, beatsBefore:a.length, beatsAfter:b.length,
-        fretChanges:edits.length, durationChanges, restChanges, tieChanges});
-    }
-    function record(list, track, bars) {
-      loadRows();
-      let count = 0, touched = false;
-      for (const o of list) {
-        if (o.file && o.bar > 0 && o.bar <= bars && o.lyricNow && o.lyricNow !== o.lyricWas) {
-          root.SoohoR2?.music?.capture?.('sttFix/bar-' + id(o.file, track, bars, o.bar, 'lyrics'),
-            {raw:o.lyricWas, fixed:o.lyricNow});
-        }
-        if (!o.file || !o.was || !o.now || !o.ts || o.bar < 1 || o.bar > bars) continue;
-        const k = id(o.file, track, bars, o.bar, o.ts), a = parseBar(o.was), b = parseBar(o.now);
-        const edits = changes(a, b);
-        report(k, a, b, edits);
-        // 같은 자리를 다시 고치거나 원래대로 돌렸다면 이전 정답은 취소한다. 재저장으로 표 수가 늘지 않는다.
-        const ctx = pending.get(k), ids = ctx ? ctx.ids : [k];
-        const old = rows.filter(q => ids.includes(q.id));
-        rows = rows.filter(q => !ids.includes(q.id));
-        for (const e of edits) {
-          let before = hash(JSON.stringify(a));
-          // 이미 자동으로 고친 프렛을 다시 고쳤다면 기계의 첫 판독에 연결한다.
-          // 자동 교정을 거부한 경우에는 원래 답도 표로 남겨 같은 오답이 되살아나지 않게 한다.
-          if (ctx && ctx.output === before) {
-            const g = ctx.glyphs.get(e.beat + ':' + e.line);
-            if (g && valid(g.original)) e.from = g.original;
-            before = ctx.before;
-          }
-          const same = old.find(q => q.before === before && q.beat === e.beat && q.line === e.line && q.to === e.to);
-          const captured = ctx && ctx.before === before ? sample(ctx, e.beat, e.line) : null;
-          rows.push(same || Object.assign({ id: k, before }, e, captured));
-          count++;
-        }
-        touched = touched || !!(old.length || edits.length);
-      }
-      if (touched) persist();
-      return count;
-    }
-    function shape(model, staff, beat, note) {
-      if (!staff || !beat.src || !Number.isFinite(beat.src.x)) return null;
-      const y = staff.lines[staff.lines.length - 1 - note.string]?.y, gap = staff.gap;
-      const candidates = model.digits.filter(d => !d.reject && !d.ignored && !d.merged && d.box &&
-        Math.abs(d.x - beat.src.x) < .31 * gap && Math.abs(d.y - y) < .22 * gap);
-      if (candidates.length !== 1) return null;
-      const d = candidates[0];
-      if (d.taught || d.ai || d.verified || d.voted || d.vec || d.learned || d.styleFix || d.tied ||
-          d.paren || !/^\d{1,2}$/.test(d.label) || +d.label !== note.fret || d.z?.length !== DIM) return null;
-      const r = ratioOf(d), p = prep(d.z);
-      if (!(r > .08 && r < 2.4 && p.n > 1.1)) return null;
-      return { p, r, weak: d.score < .86 && d.margin < .075 && !d.agree };
-    }
-    function signature(bar) {
-      return hash(JSON.stringify(bar.beats.map(bt => [duration[bt.units],
-        Object.fromEntries(bt.notes.map(n => [n.string + 1, (n.dead ? 'x' : String(n.fret)) + (n.tieDest || bt.tieDest ? 't' : '')]))])));
-    }
-    function review(tab, models, aliases, fresh, order) {
-      if (!tab || tab.piano || tab.capo || !models || !aliases.length) return 0;
-      loadRows();
-      // 먼저 확정된 표본만 사용한다. 한 번의 재인식 안에서 추측을 새 정답으로 삼지 않는다.
-      const bank = new Map(), direct = new Map();
-      for (const q of rows) {
-        if (!direct.has(q.id)) direct.set(q.id, []);
-        direct.get(q.id).push(q);
-        if (!q.source || !q.z || q.z.length !== 512 || !(q.r > 0)) continue;
-        try {
-          if (!bank.has(q.from)) bank.set(q.from, []);
-          bank.get(q.from).push({ p: prep(unpack(q.z)), q });
-        } catch (e) { /* 손상된 표본 */ }
-      }
-      let applied = 0, dirty = false;
-      tab.bars.forEach((bar, i) => {
-        if (!bar.at || bar.beats.some(bt => bt.grace?.length || !duration[bt.units])) return;
-        const model = models[bar.at.page], staff = model?.staves?.find(s => s.top === bar.at.top);
-        if (!staff || staff.lines.length !== tab.tuning.length) return;
-        const ids = aliases.map(([file, tr]) => id(file, tr, tab.bars.length, i + 1, tab.timeSig.join('/')));
-        const hits = ids.flatMap(k => direct.get(k) || []);
-        const sig = signature(bar), start = applied;
-        const ctx = { ids, before: sig, glyphs: new Map(), print: JSON.stringify([aliases[0], order?.[i] || i + 1]) };
-        for (const k of ids) { pending.delete(k); pending.set(k, ctx); }
-        while (pending.size > 1200) pending.delete(pending.keys().next().value);
-        bar.beats.forEach((beat, j) => {
-          for (const n of beat.notes) {
-            if (n.dead || n.tieDest || n.tieOrigin || n.tied || beat.tieDest || beat.tieOrigin ||
-                n.hopoOrigin || n.hopoDest || n.fromNotation || n.fromStem || n.ghost ||
-                n.pitch !== tab.tuning[n.string] + n.fret) continue;
-            const slots = hits.filter(q => q.beat === j && q.line === n.string + 1);
-            const votes = bank.get(n.fret);
-            const glyph = shape(model, staff, beat, n);
-            if (!glyph) continue;
-            ctx.glyphs.set(j + ':' + (n.string + 1), glyph);
-            if (fresh || (!slots.length && !votes?.length)) continue;
-            let to = null;
-            if (slots.length) {
-              if (slots.some(q => q.before !== sig || q.from !== n.fret || q.to !== slots[0].to)) continue;
-              const q = slots[0];
-              if (!q.z) {
-                // 되돌이로 같은 인쇄 위치가 두 번 나와도 한 번만 센다.
-                Object.assign(q, sample(ctx, j, q.line));
-                dirty = true;
-              } else {
-                try { if (!(sim(glyph.p, glyph.r, prep(unpack(q.z)), q.r) >= .955)) continue; } catch (e) { continue; }
-              }
-              to = q.to;
-            } else if (glyph.weak && votes.length >= 2) {
-              // 다른 마디라면 독립된 두 자리에서 같은 오독을 직접 고쳤고, 모양과 답이 모두 일치해야 한다.
-              const strong = new Set(), answers = new Set();
-              for (const v of votes) {
-                const score = sim(glyph.p, glyph.r, v.p, v.q.r);
-                if (score >= .945) answers.add(v.q.to);
-                if (score >= .975) strong.add(v.q.source);
-              }
-              if (strong.size >= 2 && answers.size === 1) to = answers.values().next().value;
-            }
-            if (!valid(to) || to === n.fret) continue;
-            glyph.original = n.fret;
-            n.fret = to; n.pitch = tab.tuning[n.string] + to; applied++;
-            if (beat.solfa && root.TabScan?.solfa) beat.solfa = root.TabScan.solfa(Math.max(...beat.notes.filter(x => !x.tieDest).map(x => x.pitch)), tab.key);
-          }
-        });
-        if (applied > start) ctx.output = signature(bar);
-      });
-      if (dirty) persist();
-      if (applied && tab.report) tab.report.userFretFixes = applied;
-      return applied;
-    }
-    function clear() { rows = []; pending.clear(); persist(); }
+    function record() { return 0; }
+    function review() { return 0; }
+    function clear() { rows = []; persist(); }
     function stats() { loadRows(); return { edits: rows.length, samples: new Set(rows.map(q => q.source).filter(Boolean)).size, saved }; }
     return { record, review, stats, clear };
   })();
@@ -807,7 +636,7 @@
     }
     if (o) { mergeRecords(songs, o.songs, SGKEY); mergeRecords(syms, o.symbols, SYKEY); }
     add2.forEach(function (s) {
-      var dup = samples.some(function (t) { return t.l === s.l && t.zs === s.zs; });
+      var dup = samples.some(function (t) { return t.ai === s.ai && t.l === s.l && t.zs === s.zs; });
       if (!dup) samples.push(s);
     });
     trim(); save();

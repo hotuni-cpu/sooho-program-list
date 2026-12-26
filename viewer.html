@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 20:38">
+  <meta name="sooho-upgrade" content="2026-12-26 20:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2580,10 +2580,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
 <script src="resume.js?v=9"></script>
 <script src="music-study.js?v=3"></script>
-<script src="aihelp.js?v=2710aa4103f7"></script>
+<script src="aihelp.js?v=77224f506707"></script>
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=f0df3884d5be"></script>
-<script src="drum-score.js?v=3baca6e46371"></script>
+<script src="drum-score.js?v=3bef4ad2fd6d"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script>
@@ -2611,7 +2611,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=b335c7fd0781', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=54fb5fcda381', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=29125616d48d', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
@@ -16413,7 +16413,7 @@ const GPV_BOOST = (() => {
       try { L?.tabFeedback?.record(list, track, bars); } catch (e) { console.warn('기기 프렛 학습 기록 생략', e); }
       const go = () => { const up = cloud(); save(up); fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
       if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
-    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=07084bde24bc'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=3ca1c9a85b02'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* ---------- 수정 기록·복구 (2026-12-02 수호: 「수정한 걸 기록하는 게 젤 중요」「수정 복구 = 고친 마디 목록 → 그 마디로 가서 되돌리기」「순서대로 복구 = 마지막 고친 것부터 한 마디씩 통째로」)
    * 마디를 고칠 때마다 「고치기 전 모습」을 곡별로 기기에 남긴다(같은 마디를 1분 30초 안에 이어 고치면 하나로). 날짜가 지나도 남아 있다. */
@@ -17808,7 +17808,7 @@ const GPV_BOOST = (() => {
         if (keys.length) { NE.lySongSaved = song; if (L.logAnswer) L.logAnswer({ kind: 'user-song-lyric', title: keys[0], v: song.slice(0, 4000), src: 'viewer' }); }
       } catch (e) { /* 무시 */ } } todo.forEach(q => { try { if (L.lyricLearn) L.lyricLearn(q.a, q.b, [S.fileName || S.score?.title || '', q.bi]); if (L.lyricRemember) L.lyricRemember(q.a, q.b); if (L.logAnswer) L.logAnswer({ kind: 'user-lyric', k: q.a, v: q.b, title: (S.score && S.score.title) || '', src: 'viewer' }); q.r.learned = q.b; n++; } catch (e) { /* 무시 */ } }); NE.lyLearned = (NE.lyLearned || 0) + n; if (n) setTimeout(() => toastOff('고친 가사 ' + n + '마디를 인식 학습에 넣었어요.', 3000), 1200); };
     if (window.ScoreLearn) run();
-    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=07084bde24bc'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=3ca1c9a85b02'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* 가사가 뭉치지 않게(2026-12-01 수호: 「가사는 왜 뭉치지? 중앙으로 해보니까 잘 분리되던데」): 악보를 열 때, 사용자가 자리를 정하지 않은 마디 가운데
      낱말이 길거나 많아 음마다 놓으면 서로 겹칠 마디는 그 마디 가사를 한 줄로 이어 가운데 음에 가운데 맞춤으로 놓는다. 저장된 자리(수정 목록)는 건드리지 않는다. */

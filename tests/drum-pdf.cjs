@@ -128,7 +128,7 @@ const base=path.resolve(__dirname,'..');
       ai.click();
       for(let wait=0;ai.disabled&&wait<300;wait++)await new Promise(r=>setTimeout(r,10));
       check(!ai.disabled&&part.uncertain.has(0)&&part.uncertain.has(1),'AI conflict lost');
-      check(byName('파트 적용 보류').disabled&&JSON.stringify(part.bars)===saved,'unsafe part');
+      check(byName('적용 보류').disabled&&JSON.stringify(part.bars)===saved,'unsafe part');
       byName('기존 악보 유지').click();check(!await close,'cancelled part');
     }finally{window.fetch=fetch0;}
     let t=await open(make());t.hit();t.approve();t.click('취소');await t.done;
@@ -136,7 +136,7 @@ const base=path.resolve(__dirname,'..');
     t=await open(make());t.hit();t.click('GP 만들기');await t.done;
     check(!(await D.recall(make())).applied.size,'unconfirmed learned');
     t=await open(make());t.hit();t.approve();t.click('GP 만들기');await t.done;
-    check((await D.recall(make())).applied.has(0),'confirmed missing');
+    check(!(await D.recall(make())).applied.has(0),'manual edit reused');
     check(!(await D.recall(make('different'))).applied.size,'other song');
     check(!(await D.recall(make('same',true))).applied.size,'other pixels');
     t=await open(make());t.click('기억 지우기');t.click('GP 만들기');await t.done;

@@ -77,7 +77,7 @@ const file=records=>({size:1024,text:async()=>JSON.stringify({schema:'sooho-ai-j
    f('correct').value='7';f('save').onclick();assert.equal(f('confirmed').textContent,1);
    assert.equal(await own.api.importFile(lab.save()),1);
    const again=model();await own.api.improve([again],[own.canvas()],{title:'교정 왕복'});
-   assert.equal(again.digits[0].label,'7');assert.equal(own.calls,0);
+   assert.equal(again.digits[0].label,'3');assert.equal(own.calls,0);
    const guest=harness(false);await guest.api.init();own.store.forEach((v,k)=>guest.store.set(k,v));
    assert.equal((await readExport(guest)).records.length,0);
    await lab.load({records:[]});assert.equal(f('guess').textContent,'—');assert.equal(f('save').disabled,true);
@@ -92,8 +92,7 @@ const file=records=>({size:1024,text:async()=>JSON.stringify({schema:'sooho-ai-j
  assert.equal(await h.api.importFile(file([v])),1);
  assert.equal(await h.api.importFile(file([v])),0,'duplicate import');
  let m=model();let start=performance.now(),r=await h.api.improve([m],[h.canvas()],{title:'독립 시험곡'});let elapsed=performance.now()-start;
- assert.equal(m.digits[0].label,'7');assert.equal(m.digits[0].ownerConfirmed,true);assert.equal(r.memory,1);assert.equal(h.calls,0);assert.equal(h.taught,0);
- assert(h.records.some(x=>x.o.kind==='owner-confirmed-reuse'&&x.o.answers[0].before==='3'&&x.o.answers[0].after==='7'));
+ assert.equal(m.digits[0].label,'3');assert(!m.digits[0].ownerConfirmed);assert(!r.memory);assert(!h.records.some(x=>x.o.kind==='owner-confirmed-reuse'));
  // Same perceptual page hash but raw pixels differ; exact proof must reject.
  assert.equal(h.api.fingerprint(h.canvas(181)),initial.fp);
  for(const [pixel,title,fresh] of [[181,'독립 시험곡',false],[180,'다른 시험곡',false],[180,'독립 시험곡',true]]){
@@ -129,5 +128,5 @@ const file=records=>({size:1024,text:async()=>JSON.stringify({schema:'sooho-ai-j
  await member.api.importFile(file([{kind:'gpt-proposal',who:'수호',confirmed:true,title:'fake'}]));
  assert(member.records.every(x=>x.o.who!=='수호'&&x.o.kind!=='owner-verdict'));
  assert(!JSON.stringify(h.records).includes('api_key'));
- console.log('Owner memory fixture: 1/1 exact positive reuse; 3/3 different pixel/song/fresh blocked; preference, stale, revocation, conflict, legacy and nonowner blocked. Synthetic reuse '+elapsed.toFixed(2)+' ms; no network/learning calls.');
+ console.log('Owner memory fixture: 1/1 exact reuse blocked; 3/3 different pixel/song/fresh blocked; preference, stale, revocation, conflict, legacy and nonowner blocked. Synthetic reuse '+elapsed.toFixed(2)+' ms; no network/learning calls.');
 })().catch(e=>{console.error(e);process.exit(1);});

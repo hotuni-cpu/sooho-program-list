@@ -55,6 +55,8 @@ export async function s3(c, method, name, query, body, type, size) {
   if (size != null && typeof FixedLengthStream === 'function' && body && body.pipeThrough) body = body.pipeThrough(new FixedLengthStream(size));
   return fetch(c.url + path + (q ? '?' + q : ''), { method, headers, body, ...(body && body.getReader ? { duplex: 'half' } : {}) });
 }
+// Backblaze가 돌려준 이유를 고칠 곳으로 바꿔 말한다. 열쇠 값은 어디에도 적지 않는다
+const WHY = { InvalidAccessKeyId: 'keyID가 맞지 않아요. 새로 만든 열쇠의 keyID를 넣으세요. 지운 열쇠도 안 돼요.', SignatureDoesNotMatch: 'applicationKey가 keyID와 짝이 맞지 않아요. 같은 열쇠의 것을 처음부터 끝까지 다시 복사하세요.', AccessDenied: '열쇠는 맞지만 이 버킷에 쓸 권한이 없어요. 이 버킷의 Read and Write 열쇠인지 확인하세요.', NoSuchBucket: '버킷 이름이 맞지 않아요.' };
 const xml = (t, tag) => { const m = new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(t); return m ? m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : ''; };
 async function s3List(c, prefix) {
   const out = []; let next = '';
@@ -128,10 +130,11 @@ async function admin(env, o) {
   const user = async f => { if (!UID.test(o.uid || '')) throw new No(400, '멤버를 고르세요'); await edit(env, 'u/' + o.uid, null, f); };
   if (o.action === 'keys') {
     const c = o.guest, all = await stores(env);
-    if (c) { const m = /^(?:https:\/\/)?(s3\.([a-z0-9-]+)\.backblazeb2\.com)\/?$/i.exec(String(c.url || '').trim()); if (!m) throw new No(400, '주소가 맞지 않아요. s3 로 시작해 backblazeb2.com 으로 끝나요.');
-      const g = { url: 'https://' + m[1].toLowerCase(), region: m[2].toLowerCase(), bucket: String(c.bucket || '').trim().toLowerCase(), id: String(c.id || '').trim(), secret: String(c.secret || '').trim() }; if (!/^[a-z0-9-]{6,63}$/.test(g.bucket) || !g.id || !g.secret) throw new No(400, '칸을 모두 채우세요');
+    if (c) { const m = /^(?:https:\/\/)?(s3\.([a-z0-9-]+)\.backblazeb2\.com)\/?$/i.exec(String(c.url || '').replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')); if (!m) throw new No(400, '주소가 맞지 않아요. s3 로 시작해 backblazeb2.com 으로 끝나요.');
+      const clean = v => String(v || '').replace(/[\s\u200b-\u200f\u2060\ufeff]/g, ''), g = { url: 'https://' + m[1].toLowerCase(), region: m[2].toLowerCase(), bucket: clean(c.bucket).toLowerCase(), id: clean(c.id), secret: clean(c.secret) }; if (!/^[a-z0-9-]{6,63}$/.test(g.bucket) || !g.id || !g.secret) throw new No(400, '칸을 모두 채우세요');
       // 써 보고, 읽어 보고, 지워 본 뒤에만 저장한다
-      const f = 'check/' + rnd(6) + '.txt', w = await s3(g, 'PUT', f, {}, 'ok', 'text/plain'); if (!w.ok) throw new No(400, w.status === 403 || w.status === 401 ? 'Backblaze가 열쇠를 받아 주지 않아요' : 'Backblaze에 저장하지 못했어요 (' + w.status + ')');
+      if (/^[0-9a-f]{12}$/i.test(g.id)) throw new No(400, '마스터 열쇠예요. 마스터 열쇠는 쓸 수 없어요. 새로 만든 열쇠의 keyID를 넣으세요.'); if (/^K\d{3}/.test(g.id)) throw new No(400, 'keyID 칸에 applicationKey가 들어갔어요. 두 칸을 확인하세요.');
+      const f = 'check/' + rnd(6) + '.txt', w = await s3(g, 'PUT', f, {}, 'ok', 'text/plain'); if (!w.ok) { const why = xml(await w.text().catch(() => ''), 'Code').replace(/[^A-Za-z]/g, '').slice(0, 40); throw new No(400, (WHY[why] || 'Backblaze에 저장하지 못했어요.') + ' (' + w.status + (why ? ' ' + why : '') + ')'); }
       const r = await s3(g, 'GET', f); if (!r.ok || await r.text() !== 'ok') throw new No(400, '저장한 것을 다시 읽지 못했어요'); await s3Wipe(g, f);
       const G = all.guests || (all.guests = []), i = G.findIndex(x => x.url === g.url && x.bucket === g.bucket); if (i < 0) G.push(g); else G[i] = g; }   // 같은 버킷이면 열쇠만 바꾼다
     if (o.two) { const t = o.two; if (!/^https:\/\/[0-9a-f]{32}(\.(eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(t.url || '')) throw new No(400, '개인곡 저장소 주소가 맞지 않아요'); all.two = { url: t.url, bucket: String(t.bucket), id: String(t.id), secret: String(t.secret) }; }

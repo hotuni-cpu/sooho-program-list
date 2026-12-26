@@ -467,7 +467,7 @@
   }
   /* 나중에 넣은 파트를 먼저 맞춘 마디 시각(grid)에 앉힌다. grid 는 바꾸지 않는다.
      파트의 마디 q 를 grid 마디 q+d 에 놓고, 빈 마디를 끼우면(d 증가) 또는 쉬는 마디를 빼면(d 감소) 소리와 더 닮는 자리를 찾는다. 음이 있는 마디는 버리지 않는다. */
-  async function placePart(mono, sr, grid, notes, bs, full, active) {
+  async function placePart(mono, sr, grid, notes, bs, full, active, fit) {
     const n = bs.length - 1, dur = mono.length / sr; let NA = grid.length - 1; while (NA > 0 && grid[NA - 1] > dur - .2) NA--;
     if (n < 4 || NA < 4 || notes.length < 8) return null;
     let lo = 127, hi = 0; for (const x of notes) { lo = Math.min(lo, x.p); hi = Math.max(hi, x.p); }
@@ -499,6 +499,81 @@
       for (let q = a; q < b; q++) M[(bi * Q + q) * 12 + v.p % 12] = 1; has[bi] = 1;
     }
     const sim = (i, j) => { if (j < 0 || j >= NA) return 0; let v = 0, c = 0; for (let q = 0; q < Q; q++) { let m = 0, d = 0; const s = (i * Q + q) * 12, a = (j * Q + q) * 12; for (let k = 0; k < 12; k++) if (M[s + k]) { m++; d += A[a + k]; } if (m) { v += d / Math.sqrt(m); c++; } } return c ? v / c : 0; };
+    if(fit){
+      // Locate the first played phrase across the entire recording. Leading rest bars
+      // describe the source layout, not the position of the instrument in this mix.
+      const first=full.findIndex(Boolean),target=grid.length-1;
+      if(first<0||!has.some(Boolean)||!E.some(e=>e>level&&e>0))return null;
+      const phrase=[];
+      for(let i=first;i<n&&phrase.length<5&&i<first+10;i++)if(has[i])phrase.push(i);
+      if(!phrase.length)return null;
+      function similarity(i,j){
+        if(j<0||j>=NA||!has[i])return 0;
+        let onset=0,count=0;
+        for(let q=0;q<Q;q++){
+          const a=(j*Q+q)*12,s=(i*Q+q)*12;
+          let rise=0,attacks=0;
+          for(let k=0;k<12;k++)if(M[s+k]&&(!q||!M[s-Q+k])){
+            rise+=Math.max(0,A[a+k]-(a?A[a-12+k]:0));attacks++;
+          }
+          if(attacks){onset+=rise/attacks;count++;}
+        }
+        return sim(i,j)+.4*onset/Math.max(1,count);
+      }
+      const startScore=new Float64Array(NA).fill(-Infinity);
+      for(let j=0;j<NA;j++){
+        if(!fit(first,j))continue;
+        let s=0;
+        for(const i of phrase){
+          const k=j+i-first;
+          if(k<NA&&fit(i,k))s+=similarity(i,k)*(i===phrase[0]?2:1);
+        }
+        startScore[j]=s;
+      }
+      // Match in order. Never cut a sounding measure. Allow the performance to
+      // outlast the reference score, and skip empty source measures when needed.
+      const end=target+n-first,width=end+1;
+      if(width*n>12000000)return null;
+      const trace=new Uint8Array((n+1)*width);
+      let last=new Float64Array(width).fill(-Infinity);
+      for(let j=0;j<NA;j++)if(startScore[j]>0){
+        last[j+1]=startScore[j]*1.6+similarity(first,j)-.002*Math.abs(j-first);
+      }
+      for(let i=first+1;i<n;i++){
+        const row=new Float64Array(width).fill(-Infinity);
+        for(let j=1;j<=Math.min(end,target+i-first);j++){
+          let v=-Infinity,op=0;
+          if(Number.isFinite(last[j-1])&&fit(i,j-1)){
+            v=last[j-1]+similarity(i,j-1);op=1;
+          }
+          if(j<=target&&row[j-1]-.8>v+1e-9){v=row[j-1]-.8;op=2;}
+          if(!full[i]&&last[j]-.8>v+1e-9){v=last[j]-.8;op=3;}
+          row[j]=v;trace[(i+1)*width+j]=op;
+        }
+        last=row;
+        if(i%32===0){await yl();if(active&&!active())return null;}
+      }
+      let finish=-1,best=-Infinity;
+      for(let j=1;j<=end;j++){
+        const value=last[j]-.08*Math.max(0,j-target);
+        if(value>best){best=value;finish=j;}
+      }
+      if(finish<0)return null;
+      const order=Array(Math.max(target,finish)).fill(-1);
+      let j=finish;
+      for(let i=n;i>first+1;){
+        const op=trace[i*width+j];
+        if(op===1)order[--j]=--i;
+        else if(op===2)j--;
+        else if(op===3)i--;
+        else return null;
+      }
+      const anchor=j-1;
+      order[anchor]=first;
+      for(let k=1;k<=Math.min(first,anchor);k++)if(fit(first-k,anchor-k))order[anchor-k]=first-k;
+      while(order.length>target&&!full[order.at(-1)])order.pop();
+      return {order,anchor};
+    }
     // d 가 바뀔 때마다 벌점: 비슷한 마디가 되풀이되는 곡에서 근거 없이 옮기지 않는다.
     const D = 24, K = D * 2 + 1, OPEN = .9, EXT = .02; let P = new Float64Array(K).fill(-1e9); const back = [];
     for (let k = D - 8; k < K; k++) P[k] = k === D ? 0 : -OPEN - EXT * Math.abs(k - D);   // 음원보다 먼저 시작하는 파트는 마이너스(8마디까지)

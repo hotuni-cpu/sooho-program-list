@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 22:01">
+  <meta name="sooho-upgrade" content="2026-12-26 22:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3579,7 +3579,7 @@ const GPV_BOOST = (() => {
         // 빠르기 표시(♩ = 120)는 그 자리의 음이 회색이어도 검은색
         const tempoInk = (cv, draw) => { const old = cv.color; if (old?.r === 158 && old.g === 158 && old.b === 158) { cv.color = new AT.model.Color(0, 0, 0, 255); try { return draw(); } finally { cv.color = old; } } return draw(); };
         pr.__tempoInk = tempoInk;
-        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE260 && rs === 1) { if (!ctr) x += 1.2; rs = 0.72; } if (sym >= 0xECA2 && sym <= 0xECB7 && !this.__inkOn) { this.__inkOn = 1; try { return tempoInk(this, () => this.fillMusicFontSymbol(x, y, rs, sym, ctr)); } finally { this.__inkOn = 0; } } if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
+        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE260 && rs === 1) { if (!ctr) x += 1.9; rs = 0.54; } if (sym >= 0xECA2 && sym <= 0xECB7 && !this.__inkOn) { this.__inkOn = 1; try { return tempoInk(this, () => this.fillMusicFontSymbol(x, y, rs, sym, ctr)); } finally { this.__inkOn = 0; } } if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
           // 한 겹 날개는 기둥 끝에서 시작해 얇은 곡선으로 마무리한다.
           const k = rs * flagScale(), v = sym === 0xE240 ? k : -k;
           if (!(k > 0) || !Number.isFinite(k) || !this.quadraticCurveTo || !this.fill)
@@ -7735,9 +7735,7 @@ const GPV_BOOST = (() => {
       };
     }
     if (TTIE_PROTO && !TTIE_PROTO.__gpvTieDraw) {
-      /* 이음표 모양 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」「거리가 멀면 가로로 늘린다, 아래로 볼록하게 많이 내려오지 않는다」):
-         alphaTab 의 이음표 그리개(TieGlyph.paintTie — 붙임줄·이음줄·벤드 공통)를 감싸, 높이는 붙임줄 높이(engravingSettings.tieHeight, 반으로 줄여 둠)를 넘지 않게 하고
-         굵기는 0.6배로. 길이가 길어져도(이음줄은 길수록 높아짐) 아래로 깊어지지 않고 옆으로만 늘어난다. 세로로 그리는 고스트 음 괄호( )는 그대로 */
+      // 오선과 구별되는 검은 곡선. 세로 괄호는 원래 모양을 유지한다.
       TTIE_PROTO.__gpvTieDraw = 1;
       let TC = TTIE_PROTO.constructor; while (TC && !Object.prototype.hasOwnProperty.call(TC, 'paintTie')) TC = Object.getPrototypeOf(TC);
       if (TC && typeof TC.paintTie === 'function' && !TC.__gpvPT) {
@@ -7747,10 +7745,12 @@ const GPV_BOOST = (() => {
             if (Math.abs(x2 - x1) >= 1) {
               let cap = 0; try { cap = S.api.settings.display.resources.engravingSettings.tieHeight; } catch (e) { /* 무시 */ }
               if (cap > 0 && Math.abs(offset) > cap) offset = Math.sign(offset) * cap;
-              size = size * 0.6;
-              /* 양 끝을 길이의 14%(최대 6) 씩 안쪽으로 — 이은 음 숫자를 안 그리는 자리에서 끝이 바로 뒤 음까지 닿아 이어져 보였다 (2026-12-02 수호: 「99마디 이음줄이 너무 길어서 뒤에 7 이랑 이어져 있는 것처럼 보여, 좁게」) */
-              { const sp = x2 - x1, d = Math.sign(sp) * Math.min(Math.abs(sp) * 0.14, 6 * (scale || 1)); if (Math.abs(sp) > 8) { x1 += d; x2 -= d; } }
-              return PT.call(this, canvas, scale, x1, y1, x2, y2, down, offset, size);
+              size = Math.max(1.9, size * 1.12);
+              const ink=canvas.color;
+              try {
+                canvas.color=new AT.model.Color(0,0,0,255);
+                return PT.call(this, canvas, scale, x1, y1, x2, y2, down, offset, size);
+              } finally {canvas.color=ink;}
             }
           } catch (e) { /* 원래대로 */ }
           return PT.apply(this, arguments);
@@ -8092,13 +8092,41 @@ const GPV_BOOST = (() => {
       paint.call(this,cx,cy+base+this.height-st.bottomOverflow,canvas);
     };
   }
+  function barNotation(r,bar) {
+    // 붙임줄이나 이음줄이 넘어오는 마디에서 가로 악보의 그림 조각을 나누지 않는다.
+    for(const voice of bar.voices){
+      for(const beat of voice.beats){
+        if(beat.notes.some(n=>[n.tieOrigin,n.slurOrigin,n.hammerPullOrigin].some(
+            start=>start?.beat?.voice?.bar && start.beat.voice.bar!==bar)))r.isLinkedToPrevious=true;
+      }
+    }
+    if(!bar.voices.some(v=>v.beats.length===1 && v.beats[0].isFullBarRest))return;
+    const paint=r.paintContent;
+    r.paintContent=function(cx,cy,canvas){
+      const changed=[];
+      try{
+        for(const voice of bar.voices){
+          const beat=voice.beats[0];
+          if(!beat?.isFullBarRest || beat.isEmpty)continue;
+          const g=this.getBeatContainer(beat)?.onNotes?.restGlyph;
+          if(!g || g.__soohoWhole || !(this.width>0))continue;
+          const draw=g.paint, middle=cx+this.x+this.width/2;
+          changed.push([g,draw]);
+          g.paint=function(x,y,c){
+            return draw.call(this,middle-this.x-(this.offsetX||0)-(this.center?0:this.width/2),y,c);
+          };
+        }
+        return paint.call(this,cx,cy,canvas);
+      }finally{for(const [g,draw] of changed)g.paint=draw;}
+    };
+  }
   function scoreInk(r) {
     const add=r.addPreBeatGlyph;
     r.addPreBeatGlyph=function(group){
       if (group?.glyphs?.length && group.glyphs.every(g=>g.symbol===0xE260)) {
         let x=0;
         for (const g of group.glyphs) {
-          g.glyphScale=0.72; g.doLayout(); g.x=x;
+          g.glyphScale=0.54; g.doLayout(); g.x=x;
           x+=g.width+group.gap;
         }
         group.width=x;
@@ -8126,6 +8154,7 @@ const GPV_BOOST = (() => {
         factory.create=function(renderer,bar) {
           const r=create.call(this,renderer,bar);
           installBarWidth(r,renderer,bar);
+          if(factory.staffId==='score' || factory.staffId==='tab')barNotation(r,bar);
           if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
           partGap(r,bar,renderer.tracks);
           if(factory.staffId!=='score')return r;
@@ -13604,8 +13633,8 @@ const GPV_BOOST = (() => {
       res.engravingSettings.barlineSeparation = res.engravingSettings.oneStaffSpace * .32;
       el.clip.style.setProperty('--score-music-size',res.engravingSettings.musicFontSize+'px');
       try { res.engravingSettings.brokenBeamWidth *= 0.6; } catch (e) { /* 무시 */ }
-      try { res.engravingSettings.tieHeight *= 0.5; } catch (e) { /* 무시 */ }
-      try { const tg = tabGap(); if (tg !== 1) res.engravingSettings.tabLineSpacing = Math.max(4, Math.round(res.engravingSettings.tabLineSpacing * tg)); } catch (e) { /* 무시 */ }   // 타브 줄 폭 (2026-12-02 수호)   /* 이음표(붙임줄) 높이 반 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」) — 그리는 굵기·이음줄 상한은 tieFindProto 의 paintTie */   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
+      try { res.engravingSettings.tieHeight *= 0.78; } catch (e) { /* 무시 */ }
+      try { const tg = tabGap(); if (tg !== 1) res.engravingSettings.tabLineSpacing = Math.max(4, Math.round(res.engravingSettings.tabLineSpacing * tg)); } catch (e) { /* 무시 */ }   // 타브 줄 폭 (2026-12-02 수호)   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
       const basePx = phone ? 10 / (window.GPV_PHONE.music || 1) : 14;
       /* 타브 숫자 굵기 (2026-12-01 수호: 「타브 숫자 굵기도 바로 조정하자」): 보통 · 굵게 · 아주 굵게(Arial Black, 없으면 굵게) */
       /* 타브 숫자 굵기는 1~20 막대(tabW) — 글꼴은 늘 보통, 굵기는 그릴 때 테두리로. "GpvTab" 은 타브 숫자를 알아보는 표시(없는 글꼴) */

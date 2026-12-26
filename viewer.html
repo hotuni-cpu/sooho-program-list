@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 07:19">
+  <meta name="sooho-upgrade" content="2026-12-26 20:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8317,6 +8317,11 @@ const GPV_BOOST = (() => {
             if (ly && ly.length > 1 && underSol && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름
             while (ly && ly.length > 1 && !String(ly[0]).trim()) ly.shift();   // 계이름 줄을 뺀 뒤 앞의 빈 줄은 없앰 (가사가 첫 줄로)
             if (ly && !ly.some(s => String(s).trim())) ly = null;
+            // GP uses the lyric field for sticking. Keep the hand on the drum beat only.
+            if (st.isPercussion && window.SoohoDrums?.isSticking?.(ly)) {
+              bt.__drumHand = ly[0];
+              ly = null;
+            }
             bt.__ly = ly;
           }
           beats.push([bt, bi]);
@@ -8324,8 +8329,8 @@ const GPV_BOOST = (() => {
         lyTwoLineFix(beats, score);
         const hasLy = showLy && beats.some(([bt]) => bt.__ly && String(bt.__ly[0] || '').trim());
         beats.forEach(([bt, bi]) => {
-          if (t.isPercussion && window.SoohoDrums?.isSticking?.(bt.__ly)) {
-            bt.lyrics=bt.__ly.slice();
+          if (bt.__drumHand) {
+            bt.lyrics=[bt.__drumHand];
             return;
           }
           let ly = showLy && bt.__ly ? bt.__ly.map(x => String(x).trim() ? LY_MARK + (bt.__lyA || 'N') + (Math.round(bt.__lyX) || 0) + LY_END + x : x) : null;   // 가사 체크를 끄면 원래 가사는 그리지 않음(파일에는 그대로)
@@ -13094,6 +13099,7 @@ const GPV_BOOST = (() => {
     return ENS.on ? cursorX(list, bb, tick - start, end - start) : follow;
   }
   function beatWords(bt) {
+    if(bt.__drumHand)return [];
     return (bt.__ly || bt.lyrics || []).map(x => {
       const s = String(x || '');
       return s.startsWith(SOLFA_MARK) ? '' : (s.startsWith(LY_MARK) ? lyParse(s).txt : s).trim();
@@ -17111,7 +17117,7 @@ const GPV_BOOST = (() => {
       const fixedBars=owners.size>0;
       const map=notationLyrics(score,target,vocal||fixedBars?bars:melodyPositions(score,bars),vocal,fixedBars);
       for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
-        if(!bars.has(bar.index)&&!v.beats.some(bt=>map.has(bt)))continue;
+        if(b.__drumHand || (!bars.has(bar.index)&&!v.beats.some(bt=>map.has(bt))))continue;
         // 원본 가사는 __ly에 보존하고 원래 박에 있는 음절은 그대로 둔다.
         if(target===owners.get(bar.index) && v.beats.some(bt=>bt.__ly?.some(s=>String(s).trim())) &&
             !v.beats.some(bt=>bt.__lyA==='T'))continue;
@@ -34948,13 +34954,17 @@ const GPV_BOOST = (() => {
     function partVocalStrip(sc, skip) {
       /* 12-15 16:41 수호: 「멜로디 악보가 없을때 쉼표를 8분음표8개 적지말고 온음표 하나를 한 마디에 넣어줘」 — 박 길이를 따라 쉼표를 늘어놓지 않고 마디마다 온쉼표 하나, 그 마디의 가사는 그 쉼표 아래에 차례로 이어 적는다 */
       const txt = x => { x = String(x || ''); if (!x.trim() || x.charAt(0) === SOLFA_MARK) return ''; return (x.charAt(0) === LY_MARK ? lyParse(x).txt : x).trim(); };
-      const real = bt => (bt.lyrics || []).some(x => txt(x)); let best = -1, bc = -1;
+      const hands=new WeakSet();
+      for(const t of sc.tracks)for(const st of t.staves)if(st.isPercussion)
+        for(const b of st.bars)for(const v of b.voices)for(const bt of v.beats)
+          if(bt.__drumHand || window.SoohoDrums?.isSticking?.(bt.lyrics))hands.add(bt);
+      const real = bt => !hands.has(bt) && (bt.lyrics || []).some(x => txt(x)); let best = -1, bc = -1;
       sc.tracks.forEach((t, k) => { if (k === skip) return; let c = 0; t.staves[0].bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => { if (real(bt)) c++; }))); if (c > bc) { bc = c; best = k; } });
       if (best < 0) best = 0;
       const t = sc.tracks[best], st = t.staves[0]; t.staves.length = 1; st.index = 0;
       st.showTablature = false; st.showStandardNotation = true; st.isPercussion = false; st.capo = 0; st.transpositionPitch = 0; st.displayTranspositionPitch = 0; try { st.stringTuning.tunings = []; st.stringTuning.name = ''; } catch (e) { /* 무시 */ }
       st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ }
-        const lines = []; b.voices.forEach(v => v.beats.forEach(bt => { let li = 0; (bt.lyrics || []).forEach(x => { if (String(x || '').charAt(0) === SOLFA_MARK) return; const w = txt(x); if (w) (lines[li] = lines[li] || []).push(w); li++; }); }));
+        const lines = []; b.voices.forEach(v => v.beats.forEach(bt => { if(hands.has(bt))return; let li = 0; (bt.lyrics || []).forEach(x => { if (String(x || '').charAt(0) === SOLFA_MARK) return; const w = txt(x); if (w) (lines[li] = lines[li] || []).push(w); li++; }); }));
         const v = b.voices[0]; b.voices.length = 1; const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = false; r.voice = v; r.index = 0;
         const L = []; for (let i = 0; i < lines.length; i++) L.push((lines[i] || []).join(' ')); r.lyrics = L.some(x => x) ? L : null;
         v.beats = [r]; });
@@ -35779,7 +35789,7 @@ const GPV_BOOST = (() => {
         // 화면용 계이름이 원래 가사로 다시 붙지 않도록 원문의 가사를 복원한다.
         owner.tracks.forEach((t,i)=>t.staves.forEach((st,j)=>st.bars.forEach((bar,k)=>bar.voices.forEach((v,l)=>v.beats.forEach((b,m)=>{
           const dst=sc.tracks[i].staves[j].bars[k].voices[l].beats[m];
-          if(dst && '__ly' in b) dst.lyrics=b.__ly?.slice() || null;
+          if(dst && '__ly' in b) dst.lyrics=b.__drumHand ? [b.__drumHand] : b.__ly?.slice() || null;
         })))));
         return sc;
       };

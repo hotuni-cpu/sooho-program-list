@@ -1,7 +1,7 @@
 // Drum sticking and triangle ride notation after GP reload. Offline only.
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab'));
-const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={S,AT,loadScore};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
+const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={S,AT,loadScore,applySolfa,captionSource};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
  for(const hz of ['0']){const c=await b.newContext({viewport:{width:900,height:900},serviceWorkers:'block'}),p=await c.newPage();
   await c.routeWebSocket('**/*',w=>w.close());
@@ -43,6 +43,21 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   assert(kit[0].every(([id,triangle])=>id===42&&!triangle));
   assert(kit[2].every(([id,triangle])=>id===51&&!triangle));
   console.log('PASS triangle ride, normal ride and hi-hat');
+  const mixed=await p.evaluate(()=>{
+    const {AT,S,applySolfa,captionSource}=T;
+    localStorage.setItem('gpv.lyricOn','1');
+    const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 100 . \\track "Guitar" \\staff {tabs} :4 1.3 2.3 3.3 4.3 | :1 1.3 | :1 2.3',S.api.settings);
+    const drum=AT.importer.ScoreLoader.loadScoreFromBytes(window.__gpvGpSrc.exp(),S.api.settings).tracks[0];
+    sc.addTrack(drum);
+    S.trackIndex=0;
+    applySolfa(sc);
+    const bs=sc.tracks[0].staves[0].bars[0].voices[0].beats;
+    const result=[captionSource(sc),bs.some(b=>b.lyrics?.some(w=>/[LR]$/.test(w)))];
+    bs[0].__ly=['R'];applySolfa(sc);
+    return [...result,captionSource(sc),drum.staves[0].bars[0].voices[0].beats.map(b=>b.lyrics?.[0]||'').join('')];
+  });
+  assert.deepEqual(mixed,[-1,false,0,'RLRL']);
+  console.log('PASS drum hands excluded from captions, literal guitar lyric retained');
   await c.close();
  }
  await b.close();

@@ -18,7 +18,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.7.0';   // 1.7.0 (2026-12-08): 모델을 R2(sooho-sound /m/)에서   // 1.2.0: 쉬었다 부르는 낱말은 목소리가 다시 나오는 곳을 시작으로   // 1.1.0 (2026-12-06): 낱말마다 시작 시각(segs[].words = [[초, 낱말], …])
+  var VERSION = '1.7.1';   // 1.7.0 (2026-12-08): 모델을 R2(sooho-sound /m/)에서   // 1.2.0: 쉬었다 부르는 낱말은 목소리가 다시 나오는 곳을 시작으로   // 1.1.0 (2026-12-06): 낱말마다 시작 시각(segs[].words = [[초, 낱말], …])
   var GH = 'https://hotuni-cpu.github.io/sooho-program-list/';
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; if (s) return s.slice(0, s.lastIndexOf('/') + 1); } catch (e) { /* 무시 */ } return ''; })();
   var R2 = 'https://sooho-sound.hotuni.workers.dev/m/';   // 모델 창고 (공유 서버가 R2 에서 읽어 줌)

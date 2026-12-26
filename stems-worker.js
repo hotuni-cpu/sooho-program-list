@@ -19,6 +19,7 @@
   async function loadOrt(base, gpu, wasm, ver) {
     // 그래픽 가속(WebGPU)이 되면 그 묶음, 아니면 가벼운 CPU(WASM) 묶음
     const file = gpu ? 'ort.min.js' : 'ort.wasm.min.js';
+    if(!g.Progress4)try{await loadScript(base+'progress4.js?v=1');}catch(e){console.warn(e);}
     if (!coreLoaded) { if (!g.StemCore) await loadScript(base + 'stems-core.js' + ver); coreLoaded = true; }
     if (ortLoaded !== file) { await loadScript(base + 'stems-ort/' + file + ver); ortLoaded = file; }
     ort.env.wasm.wasmPaths = base + 'stems-ort/';
@@ -67,7 +68,9 @@
     const t0 = performance.now();
     try {
       const left = new Float32Array(m.left), right = new Float32Array(m.right);
+      const progress4=m.checkpoint&&g.Progress4?await g.Progress4.audio('stem-v1',[left,right],m.overlap):null;
       const stems = await StemCore.separate(left, right, forward, {
+        progress4,
         overlap: m.overlap,
         cancelled: () => cancelled,
         onProgress: (done, total) => post({ type: 'progress', id: m.id, done, total, ms: Math.round(performance.now() - t0) })
@@ -78,7 +81,7 @@
         const L = new Float32Array(stems[name][0]), R = new Float32Array(stems[name][1]);
         out[name] = [L.buffer, R.buffer]; transfer.push(L.buffer, R.buffer);
       });
-      post({ type: 'done', id: m.id, stems: out, ms: Math.round(performance.now() - t0), backend }, transfer);
+      post({ type: 'done', id: m.id, progressKey:progress4?.key, stems: out, ms: Math.round(performance.now() - t0), backend }, transfer);
     } finally { busy = false; }
   }
 

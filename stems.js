@@ -18,7 +18,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.1.1';
+  var VERSION = '1.1.2';
   var SOURCES = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
   var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
@@ -199,7 +199,7 @@
   function onWorkerMessage(e) {
     var m = e.data || {}, j = W.job; if (!j || (m.id != null && m.id !== j.id)) return;
     if (m.type === 'progress') { if (j.onProgress) { var per = m.done ? m.ms / m.done : 0; j.onProgress({ done: m.done, total: m.total, ms: m.ms, left: m.done ? per * (m.total - m.done) / 1000 : null }); } }
-    else if (m.type === 'done') { W.job = null; var st = {}; Object.keys(m.stems).forEach(function (k) { st[k] = [new Float32Array(m.stems[k][0]), new Float32Array(m.stems[k][1])]; }); j.resolve({ stems: st, ms: m.ms, backend: m.backend }); }
+    else if (m.type === 'done') { W.job = null; var st = {}; Object.keys(m.stems).forEach(function (k) { st[k] = [new Float32Array(m.stems[k][0]), new Float32Array(m.stems[k][1])]; }); j.resolve({ stems: st, ms: m.ms, backend: m.backend, progressKey:m.progressKey }); }
     else if (m.type === 'error') { W.job = null; j.reject(Object.assign(new Error(m.cancelled ? '멈췄어요' : m.message), { code: m.cancelled ? 'cancelled' : 'error' })); }
   }
   var jobId = 0;
@@ -211,7 +211,7 @@
     return new Promise(function (resolve, reject) {
       var id = ++jobId; W.job = { id: id, resolve: resolve, reject: reject, onProgress: opt.onProgress };
       var L = new Float32Array(audio.left), R = new Float32Array(audio.right || audio.left);   // 복사본을 넘긴다(원본은 화면에서 계속 씀)
-      W.w.postMessage({ type: 'separate', id: id, left: L.buffer, right: R.buffer, overlap: opt.overlap == null ? 0.25 : opt.overlap }, [L.buffer, R.buffer]);
+      W.w.postMessage({ type: 'separate', id: id, checkpoint:!!opt.checkpoint, left: L.buffer, right: R.buffer, overlap: opt.overlap == null ? 0.25 : opt.overlap }, [L.buffer, R.buffer]);
     });
   }
   function cancel() { if (W.w && W.job) W.w.postMessage({ type: 'cancel' }); }
@@ -445,10 +445,11 @@
     var audio = opt.audio || await decode(file);
     info.dur = audio.dur;
     var t0 = Date.now();
-    var r = await separate(audio, { overlap: opt.overlap, device: opt.device, onStatus: st, onProgress: function (p) { st('악기별로 나누는 중… ' + p.done + ' / ' + p.total + ' 조각' + (p.left != null && p.done ? ' · 약 ' + fmtTime(p.left) + ' 남음' : ''), p.total ? p.done / p.total : 0); if (opt.onProgress) opt.onProgress(p); } });
+    var r = await separate(audio, { checkpoint:true, overlap: opt.overlap, device: opt.device, onStatus: st, onProgress: function (p) { st('악기별로 나누는 중… ' + p.done + ' / ' + p.total + ' 조각' + (p.left != null && p.done ? ' · 약 ' + fmtTime(p.left) + ' 남음' : ''), p.total ? p.done / p.total : 0); if (opt.onProgress) opt.onProgress(p); } });
     st('나눈 소리를 저장하는 중…', 1);
     info.ms = Date.now() - t0; info.backend = r.backend; info.overlap = opt.overlap == null ? 0.25 : opt.overlap;
     var meta = await save(info, r.stems);
+    if(r.progressKey&&root.Progress4)root.Progress4.clear(r.progressKey).catch(console.warn);
     if (opt.keepStems) meta.stems = r.stems;
     st('다 나눴어요.', 1);
     return meta;

@@ -103,12 +103,20 @@ let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
 function remember(){sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 // Only files submitted from this frame may change its bound score.
-const pendingGP=[], seenGP=new Set(), winners=new Map();
+const restored=bridge?.resume;
+const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
+for(const id of restored?.requests||[])sessionRequests.add(id);
+function journal(){
+  if(!bridge?.checkpoint||!sessionRequests.size)return;
+  return bridge.checkpoint({requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
+    incomplete:!!(jobs.size||pendingGP.length||applying||draining||downloads.size)});
+}
 const autoToggle=$('autoEnable4'),autoList=$('autoList4');
 let draining=false,timer=0;
 if(bridge?.autoState){
   $('auto4').hidden=false;
-  autoToggle.onchange=()=>{if(autoToggle.checked)scheduleGP(0);};
+  autoToggle.checked=restored?.automatic!==false;
+  autoToggle.onchange=()=>{journal();if(autoToggle.checked)scheduleGP(0);};
 }
 function scheduleGP(ms=450){
   if(timer||draining||!pendingGP.length||!autoToggle.checked||bridge.signal.aborted)return;
@@ -148,7 +156,7 @@ async function drainGP(){
       }catch(e){report('보류 · '+e.message);}
       await new Promise(resolve=>setTimeout(resolve,350));
     }
-  }finally{draining=false;scheduleGP(500);}
+  }finally{draining=false;journal();scheduleGP(500);}
 }
 async function apply(items,automatic=false){
   if(applying||!items.length)return;
@@ -172,6 +180,7 @@ async function apply(items,automatic=false){
       if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const i of items)winners.set(i.part,i.id);
+    await journal();
     for(const id of ids){applied.add(id);selected.delete(id);}
     remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
     if(!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge?.close();
@@ -359,6 +368,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
       registered:async id=>{
         if(!file.resume){
           sessionRequests.add(id);
+          await journal();
           bridge?.prepareLyrics?.();
         }
         await registered?.(id);
@@ -367,7 +377,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
   }catch(e){
     report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);
     ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
-  }finally{jobs.delete(ctl);refresh();}
+  }finally{jobs.delete(ctl);refresh();journal();}
 }
 let stopped=false;
 const stopAll=()=>{stopped=true;for(const ctl of jobs.keys())ctl.abort();};
@@ -377,7 +387,7 @@ $('local4').onchange=e=>{
   if(file)run(()=>file,models(),file.name);
 };
 window.Score4={
-  target,models,busy,run,downloads,refresh,taskRow,
+  target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
     pendingGP.length=0;winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
@@ -404,13 +414,22 @@ async function reconnect(){
     if(stopped)return;
     await Score4State.set('score4.waiting',null);
     for(const item of missing){
-      if(!sessionRequests.has(item.id))void run(()=>item,item.models,item.name);
+      if(!sessionRequests.has(item.id)||restored?.requests?.includes(item.id))void run(()=>item,item.models,item.name);
     }
   }catch(e){
     if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);
   }
 }
-reconnect();
+async function resumePending(){
+  if(restored?.requests?.length){
+    const rows=(await CoverFiles.recent()).filter(i=>sessionRequests.has(i.request));
+    for(const i of rows)if(i.appliedAt||restored.lastApplied?.includes(i.id))winners.set(i.part,i.id);
+    offerGP(rows);
+    say('이전 작업 복원 · 적용 완료 '+winners.size+'파트 · 대기 '+pendingGP.length+'개');
+  }
+  await reconnect();
+}
+resumePending().catch(e=>say('이어하기 확인 필요 · '+e.message,true));
 draw().then(()=>{
   if(bridge?.pending){
     const active=results.querySelector('[aria-pressed=true]');

@@ -267,7 +267,7 @@
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=11"></script>
-<script src="score4.js?v=14"></script>
+<script src="score4.js?v=15"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -687,7 +687,7 @@
     if(!models.length)return show('err','AI를 한 명 이상 선택하세요.');
     const key=url||previous.id;
     if(downloads.has(key))return show('err','이미 내려받고 있는 영상입니다.');
-    downloads.add(key);Score4.refresh();
+    downloads.add(key);Score4.refresh();bridge4?.checkpoint?.({incomplete:true});
     let id=previous?.id,cancelled=false;
     const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;if(id)forget4(id);ui.row.remove();});
     ui.state.textContent='영상 다운로드 중';
@@ -696,7 +696,7 @@
         id=(await helper('/dl',{url,source:4,kind:'video',quality:$('q').value})).id;
         if(!id)throw Error('작업 번호가 없습니다.');
         if(cancelled)return;
-        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url}));}catch{}
+        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,workspace:bridge4?.workspace}));}catch{}
       }
       for(let n=0;n<3600&&!cancelled;n++){
         await new Promise(resolve=>setTimeout(resolve,1000));
@@ -713,7 +713,7 @@
       }
       if(!cancelled)throw Error('다운로드 확인 시간이 지났습니다.');
     }catch(e){show('err',e.message);}
-    finally{if(id)forget4(id);ui.row.remove();downloads.delete(key);Score4.refresh();}
+    finally{if(id)forget4(id);ui.row.remove();downloads.delete(key);Score4.refresh();Score4.journal();}
   }
   async function resumeVideos4(){
     const old=await Score4State.get('score4.download');
@@ -721,7 +721,7 @@
     for(const k of Object.keys(localStorage).filter(k=>k.startsWith(prefix4))){
       try{
         const task=JSON.parse(localStorage.getItem(k));
-        if(task?.id&&Array.isArray(task.models))void videoJob4(task.url,task.models,task);
+        if(task?.id&&(!task.workspace||task.workspace===bridge4?.workspace)&&Array.isArray(task.models))void videoJob4(task.url,task.models,task);
       }catch{}
     }
   }

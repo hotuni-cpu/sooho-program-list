@@ -18,6 +18,7 @@
   }
   async function loadOrt(base, gpu, wasm, ver) {
     const file = gpu ? 'ort.min.js' : 'ort.wasm.min.js';
+    if(!g.Progress4)try{await loadScript(base+'progress4.js?v=1');}catch(e){console.warn(e);}
     if (!coreLoaded) { if (!g.WhisperCore) await loadScript(base + 'whisper-core.js' + ver); coreLoaded = true; }
     if (ortLoaded !== file && !(g.ort && ortLoaded === '' && !IN_WORKER)) { await loadScript(base + 'stems-ort/' + file + ver); ortLoaded = file; }
     ort.env.wasm.wasmPaths = base + 'stems-ort/';
@@ -74,7 +75,9 @@
       if (m.tokenizer && m.tokenizer !== tokSrc) { tok = WhisperCore.makeTokenizer(typeof m.tokenizer === 'string' ? JSON.parse(m.tokenizer) : m.tokenizer); tokSrc = m.tokenizer; }
       const x = new Float32Array(m.audio), gc = m.gencfg ? (typeof m.gencfg === 'string' ? JSON.parse(m.gencfg) : m.gencfg) : {};
       const active = m.active || WhisperCore.activeRanges(x);
+      const progress4=g.Progress4?await g.Progress4.audio('voice-v1',[x],[m.lang,active]):null;
       const segs = await WhisperCore.transcribe(x, {
+        progress4,
         enc: encF, dec: decF, tok, lang: m.lang || 'ko', suppress: gc.suppress_tokens || [], vocab: 51866, active,
         cancelled: () => cancelled,
         onProgress: (f, text) => post({ type: 'progress', id: m.id, f, text, ms: Math.round(performance.now() - t0) })

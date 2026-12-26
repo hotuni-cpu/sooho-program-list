@@ -130,10 +130,15 @@
         var a = Math.max(0, start), b = Math.min(length, start + TRAIN), sc = src[c];
         for (i = a; i < b; i++) chunk[c * TRAIN + (i - start)] = sc[i];
       }
-      var mag = magspec(chunk, channels);
-      var r = await forward(chunk, mag);
-      var sum = new Float32Array(r.outXt);          // 시간 가지 결과 [S, C, TRAIN]
-      addIspec(r.outX, S, channels, sum);           // + 주파수 가지 결과
+      // Rebuild the overlap in order, reusing completed inference chunks.
+      var sum=opt.progress4?await opt.progress4.read(done):null;
+      if(!(sum instanceof Float32Array)||sum.length!==S*channels*TRAIN){
+        var mag = magspec(chunk, channels);
+        var r = await forward(chunk, mag);
+        sum = new Float32Array(r.outXt);          // 시간 가지 결과 [S, C, TRAIN]
+        addIspec(r.outX, S, channels, sum);           // + 주파수 가지 결과
+        if(opt.progress4)await opt.progress4.save(done,sum);
+      }
       for (var s = 0; s < S; s++) for (c = 0; c < channels; c++) {
         var so = (s * channels + c) * TRAIN + padL, oo = (s * channels + c) * length + offset;
         for (i = 0; i < clen; i++) out[oo + i] += weight[i] * sum[so + i];

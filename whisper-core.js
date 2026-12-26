@@ -190,8 +190,13 @@
     var VO = null; try { VO = voicedOf(x); } catch (e) { VO = null; }
     var dur = x.length / SR, ranges = o.active && o.active.length ? o.active : [[0, dur]], out = [];
     var total = ranges.reduce(function (a, r) { return a + (r[1] - r[0]); }, 0), done = 0;
-    for (var ri = 0; ri < ranges.length; ri++) {
+    var saved=o.progress4?await o.progress4.read(0):null;
+    if(saved&&Array.isArray(saved.out)&&Number.isFinite(saved.seek)&&Number.isInteger(saved.ri)&&saved.ri>=0&&saved.ri<ranges.length){
+      out=saved.out;done=saved.done;
+    }else saved=null;
+    for (var ri = saved?saved.ri:0; ri < ranges.length; ri++) {
       var seek = Math.max(0, ranges[ri][0] - 0.3), end = Math.min(dur, ranges[ri][1] + 0.3);
+      if(saved&&ri===saved.ri)seek=saved.seek;
       while (seek < end - 0.5) {
         if (o.cancelled && o.cancelled()) return out;
         var a = Math.floor(seek * SR), b = Math.min(x.length, a + CHUNK, Math.ceil(end * SR)), seg = x.subarray(a, b);
@@ -203,6 +208,7 @@
         var next = tail ? tail.start : (lastEnd != null && lastEnd > seek + 1 ? Math.min(lastEnd, seek + winLen) : seek + winLen);
         if (tail && next <= seek + 1) { out.push({ start: tail.start, end: seek + winLen, text: tail.text, words: tail.words }); next = seek + winLen; }
         done += Math.min(next, end) - seek; seek = next;
+        if(o.progress4)await o.progress4.save(0,{ri,seek,done,out});
         if (o.onProgress) o.onProgress(Math.min(1, done / Math.max(1, total)), out.length ? out[out.length - 1].text : '');
       }
     }

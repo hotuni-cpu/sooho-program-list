@@ -37434,9 +37434,11 @@ const GPV_BOOST = (() => {
           if(/드럼|\bdrum(?:s|mer|ming|cover|cam|kit|set|less)?\b/i.test(label)&&!/(?:드럼\s*(?:없는|제거|제외)|\b(?:drum[- ]?less|no drums|without drums)\b)/i.test(label)){
             a.main=b.main=false;
             return viewAsk('현재 악보에 드럼 파트를 추가하시겠습니까?\n'+label+'\n\n현재 악보 · '+S.fileName+'\n4번에서 드럼 악보를 받은 뒤 최종 적용할 수 있습니다.\n저장 권한이 있는 영상만 이용해 주세요.',
-              [{label:'드럼 파트 추가',value:'drums',main:true},b,a],'취소');
+              [{label:'드럼 파트 추가',value:'append',main:true},b,a],'취소');
           }
-          return viewAsk((audio?'음원에 연결하겠습니까?':sheet?'새 악보를 만들겠습니까?':'이 링크로 무엇을 할까요?')+'\n'+(title||url)+'\n\n현재 악보 · '+S.fileName+'\n음원 연결 시 D:\\다운로드에 저장합니다.\n새 악보는 현재 재생을 멈추고 빈 화면에서 시작합니다.\n저장 권한이 있는 영상만 이용해 주세요.',sheet?[b,a]:[a,b],'취소');
+          b.main=false;
+          const append={label:'현재 악보에 파트 추가',value:'append',main:!audio};
+          return viewAsk((audio?'음원에 연결하겠습니까?':'현재 악보에 파트를 추가하시겠습니까?')+'\n'+(label||url)+'\n\n현재 악보 · '+S.fileName+'\n파트 추가 시 현재 악보를 유지합니다.\n저장 권한이 있는 영상만 이용해 주세요.',audio?[a,append,b]:[append,a,b],'취소');
         }
         function videoDrag4(e){
           return !e.target.closest?.('input,textarea,[contenteditable=true],#viewAsk,dialog')&&
@@ -37460,7 +37462,7 @@ const GPV_BOOST = (() => {
           if(choice==='audio')return attachLinkMP3(url,score);
           if(active4?.busy()||await Score4State.get('score4.download')||await Score4State.get('score4.waiting'))
             return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.',4500);
-          if(choice==='drums'){
+          if(choice==='append'){
             if(score!==S.score||S.readingScore||PART.cover||PART.busy||PART.reading||ENS.on||linkingMP3)return;
             return openScore4(null,url,true);
           }

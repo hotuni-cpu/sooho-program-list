@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 06:05">
+<meta name="sooho-upgrade" content="2026-12-27 06:09">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -695,9 +695,9 @@ function drawTime() {
   const size = (c, h) => { c.width = Math.round(w * dpr); c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px'; const g = c.getContext('2d'); g.scale(dpr, dpr); return g; }, pk = P.meta.peaks || {}, top = Math.max(8, ...TR.map(n => Math.max(0, ...(pk[n] || [0]))));
   $('waves').querySelectorAll('.wv').forEach(e => { const n = e.dataset.n, g = size(e.firstChild, 79);
     if (n === 'metro') { g.fillStyle = '#4a5057'; if (P.d) P.d.beats.forEach(t => g.fillRect(t / P.dur * w, 24, 1, 32)); return; }
-    // 물결치는 한 줄 선: 화면 5점마다 그 자리의 가장 큰 소리를 위, 아래로 번갈아 찍어 잇는다. 굵기는 화면 점 반 칸이고, 확대해도 그대로다. 안을 채우거나 막대를 세우지 않는다
-    const F5 = P.fine && P.fine.key === P.key && P.fine[n], a = pk[n] || [0], len = F5 ? FINE : a.length, c = e.firstChild, mid = c.height / 2, z = mid * 0.94 / (F5 ? P.fine.top : top), step = 5 * dpr;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = getComputedStyle(e).color; g.lineWidth = 0.5; g.lineJoin = 'bevel'; g.beginPath(); g.moveTo(0, mid);
+    // 물결치는 한 줄 선: 화면의 실제 점마다(가장 촘촘하게) 그 자리의 가장 큰 소리를 위, 아래로 번갈아 찍어 잇는다. 굵기는 화면 점 반 칸이고, 확대해도 그대로다. 안을 채우거나 막대를 세우지 않는다
+    const F5 = P.fine && P.fine.key === P.key && P.fine[n], a = pk[n] || [0], len = F5 ? FINE : a.length, c = e.firstChild, mid = c.height / 2, z = mid * 0.94 / (F5 ? P.fine.top : top), step = 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = getComputedStyle(e).color; g.lineWidth = 0.5; g.globalAlpha = 0.8; g.lineJoin = 'bevel'; g.beginPath(); g.moveTo(0, mid);
     for (let k = 0; k * step < c.width; k++) { const h = F5 ? k % 2 ? F5.lo : F5.hi : a, from = Math.floor(k * step / c.width * len), to = Math.min(len, Math.max(from + 1, Math.floor((k + 1) * step / c.width * len))); let v = 0; for (let i = from; i < to; i++) v = Math.max(v, Math.abs(h[i])); g.lineTo((k + 0.5) * step, mid + (k % 2 ? v : -v) * z); }
     g.lineTo(c.width, mid); g.stroke(); });
   const g = size($('rulerC'), 30); g.fillStyle = '#6b727a'; g.font = '600 11px system-ui'; const every = [1, 2, 4, 8, 16, 32].find(s => w / Math.max(1, P.bars.length) * s > 34) || 64; P.bars.forEach((b, i) => { if (i % every && (every < 2 || i % (every / 2))) return; const x = P.d.beats[b.at] / P.dur * w; g.fillRect(x, 17, 1, 11); if (i % every === 0) g.fillText(i + 1, x + 1, 12); }); drawSecs(); paint(); }

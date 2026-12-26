@@ -93,7 +93,7 @@ function applyRemote(v,ids){
       clearTimeout(timer);pendingApply.delete(request);
       if(r.ok)resolve();else reject(Error(r.error||'1번 악보에 적용하지 못했습니다. 곡과 파트를 확인하세요.'));
     });
-    channel.postMessage({kind:'apply',request,ids,title:v.title,tab:v.tab,token:v.token});
+    channel.postMessage({kind:'apply',request,ids,confirmedTarget:v.title,title:v.title,tab:v.tab,token:v.token});
   });
 }
 let selected=new Set();
@@ -113,7 +113,12 @@ async function apply(items){
       sessionStorage.setItem('score4.open',JSON.stringify(ids));
       location.assign('viewer.html?from=4');
       return;
-    }else if(!await bridge.apply(ids))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
+    }else{
+      const name=bridge.target();
+      const unknown=items.some(i=>/^source(?:\.mp4)?$/i.test(i.title.trim()));
+      if(unknown&&!confirm('AI 파일의 곡명이 임시 이름 ‘source’입니다.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
+      if(!await bridge.apply(ids,unknown?name:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
+    }
     for(const id of ids){applied.add(id);selected.delete(id);}
     remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
     bridge?.close();
@@ -160,16 +165,29 @@ async function draw(arrived){
   const openBatches=new Set([...results.querySelectorAll('details[open]')].map(d=>d.dataset.batch));
   results.replaceChildren();
   for(const group of groups.values()){
-    group.sort((a,b)=>a.order-b.order);
+    const latest=i=>Math.max(i.gpAt||0,i.pdfAt||0)||i.at;
+    group.sort((a,b)=>latest(b)-latest(a)||a.order-b.order);
     const first=group[0],box=node('details','','group4'),head=node('summary','');
     box.dataset.batch=first.batch;
     box.open=first.batch===arrived||openBatches.has(first.batch)||(!arrived&&!results.childElementCount);
-    head.append(node('span',String(results.childElementCount+1),'rank4'),node('strong',(first.label?first.label+' · ':'')+first.title),node('small',group.length+'파트 · '+group.reduce((n,i)=>n+!!i.gp+!!i.pdf,0)+'개 파일 · '+new Date(first.at).toLocaleString('ko-KR')));
+    head.append(node('span',String(results.childElementCount+1),'rank4'),node('strong',(first.label?first.label+' · ':'')+first.title),node('small',group.length+'파트 · '+group.reduce((n,i)=>n+!!i.gp+!!i.pdf,0)+'개 파일 · 최근 도착 '+new Date(latest(first)).toLocaleString('ko-KR')));
     box.append(head);
     if(first.folder)box.append(node('small','PC 보관 위치 · '+first.folder,'path4'));
     const chosen=()=>group.filter(i=>selected.has(i.id));
     const actions=node('div','','actions4');
-    const finish=button('최종 적용',async()=>{try{await apply(chosen());}finally{update();}},'finish4');
+    const feedback=node('div','','feedback4');
+    feedback.setAttribute('role','alert');
+    const finish=button('최종 적용',async()=>{
+      feedback.textContent='1번 악보와 선택한 GP를 확인하고 있습니다…';
+      try{
+        await apply(chosen());
+        feedback.textContent=chosen().length?'적용을 취소했습니다.':'1번 악보에 적용했습니다.';
+      }catch(e){
+        feedback.textContent='적용 중단 · '+e.message;
+        feedback.scrollIntoView({block:'nearest'});
+        throw e;
+      }finally{update();}
+    },'finish4');
     const save=button('저장만',()=>saveOnly(chosen()),'save4');
     const toggles=new Map();
     function update(){
@@ -184,10 +202,13 @@ async function draw(arrived){
       if(n&&finish.disabled)finish.textContent='GP 도착 후 적용';
       save.textContent='저장만 ('+n+')';
     }
-    actions.append(save,finish);
+    actions.append(feedback,save,finish);
     for(const item of group){
       const row=node('div','','part4'),title=node('strong',item.part);
       title.append(node('small',(item.gp?.name||'GP 미도착')+' · '+(item.pdf?.name||'PDF 미도착')));
+      const stamp=ms=>new Date(ms).toLocaleString('ko-KR',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      const times=['gp','pdf'].filter(ext=>item[ext]).map(ext=>({ext,time:item[ext+'At']||item.at}));
+      title.append(node('small',times.sort((a,b)=>b.time-a.time).map(t=>t.ext.toUpperCase()+' 도착 '+stamp(t.time)).join(' · '),'time4'));
       row.append(title);
       if(item.pdf)row.append(button('PDF 열기',()=>{
         const url=URL.createObjectURL(item.pdf);
@@ -224,7 +245,8 @@ async function store(file,parts,signal,{ai,label,folder,id}){
     const key=batch+':'+part,prev=await CoverFiles.get(key);
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
-    items.push({...prev,ai,label,folder,request:id,id:key,batch,source:4,at,order:items.length,part,title:name,
+    const gpAt=prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
+    items.push({...prev,ai,label,folder,request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
   signal.throwIfAborted();

@@ -1081,6 +1081,42 @@
   }
 
   /* ───────── 4. 커서형(악보는 멈춰 있음) ───────── */
+  // Read the moving coloured line before compositing removes it.
+  function sceneClock(frame,frames,aligned=[],row=repeatRow(frame,true)){
+    if(!row?.bars?.length)return null;
+    const {bars,gap,top,bot}=row, samples=[], marks=[];
+    const y0=Math.max(0,Math.ceil(top)), y1=Math.min(frame.h,Math.floor(bot));
+    if(y1-y0<5)return null;
+    frames.forEach(({data,w,captureTime:t},i)=>{
+      if(!Number.isFinite(t))return;
+      let left=-1, best=0, x0=-1;
+      for(let x=0;x<=w;x++){
+        let n=0;
+        if(x<w)for(let y=y0;y<y1;y++){
+          const p=(y*w+x)*4,r=data[p],g=data[p+1],b=data[p+2];
+          if(Math.max(r,g,b)-Math.min(r,g,b)>48)n++;
+        }
+        if(n>.55*(y1-y0)){if(left<0)left=x;}
+        else if(left>=0){
+          if(x-left>best&&x-left<=gap*2.5){best=x-left;x0=(left+x-1)/2-(aligned[i]?.ox||0);}
+          left=-1;
+        }
+      }
+      if(x0>=row.staffLeft&&x0<=bars.at(-1).right){
+        const k=bars.findIndex(b=>x0<=b.right);
+        samples.push([k,t,x0]);
+      }
+    });
+    for(let j=1;j<samples.length;j++){
+      const [k,t,x]=samples[j-1],[l,u,z]=samples[j];
+      if(l!==k+1||u<=t||u-t>3.5||marks.some(m=>m[0]===l))continue;
+      const edge=bars[k].right;
+      marks.push([l,t+(u-t)*(edge-x)/(z-x)]);
+    }
+    const numbers=bars.map(b=>b.sourceNumber||0);
+    return {first:numbers[0],numbers,count:bars.length,marks,samples};
+  }
+
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
@@ -1104,6 +1140,8 @@
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
       scenes++;
+      let clock=null;
+      try{clock=sceneClock(comp,scene.frames,fr);}catch(e){console.warn('영상 마디 판독',e);}
       comp = trimVideoEdge(comp);
       var picked = opt.guitar && pickGuitar(comp,opt.guitar,sections);
       if (picked ? picked.missing : opt.guitar === 2) { scene=null; return; }
@@ -1118,7 +1156,7 @@
          한 화면에 한 줄인 영상에서 똑같은 줄이 또 나오면 그것은 진짜 되풀이(마디 번호만 다른 줄)이므로 그대로 둔다. */
       var multi = sp.systems.length >= 2;
       sp.systems.forEach(function (s) {
-        s.n = scene.count; s.t = scene.t0; s.scene = scenes;
+        s.clock=multi?null:clock; s.n = scene.count; s.t = scene.t0; s.scene = scenes;
         if (s.occ > 0.12 && systems.length < 1 && scene.count < 12) { occluded++; return; }      // 시작할 때 제목 그림이 악보를 덮은 장면
         for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && (multi || systems[i].multi) && sameMeasures(systems[i], s)) {
           dups++;
@@ -1139,6 +1177,7 @@
     for (t = 0; t < dur - 0.03; t += dt) {
       if (onP) onP('악보를 여러 장 찍어 모으는 중 · 찾은 줄 ' + systems.length, t / dur);
       var f = await src.grab(t, R, W, H), sg = inkSig(f);
+      f={...f,captureTime:t};
       if (sg.bright < 0.45) { dropped++; continue; }                         // 악보가 안 보이는 장
       if (scene && sigDiff(scene.ref, sg) < 0.10) { add(f, sg, t); pending = null; continue; }
       /* 몇 화소 옆으로 밀렸을 뿐인 같은 화면인지: 어긋남을 재서 되돌린 뒤 다시 견줌 */
@@ -1877,6 +1916,44 @@
   }
 
   // 5단계. 악보를 자르기 전에 전체 줄의 실제 마디선과 반복 위치를 한 번만 조사한다.
+  let rowDigits;
+  function rowNumber(E,g,w,h,x,top,gap){
+    // 줄 머리의 독립된 이탤릭 숫자. 음표 = 빠르기와 오선 안의 숫자는 범위에서 뺀다.
+    if(!E.feature || top<gap*1.3)return null;
+    if(!rowDigits){
+      rowDigits=E.templates().filter(t=>/^\d$/.test(t.label)).slice();
+      const c=document.createElement('canvas');c.width=88;c.height=96;
+      const ctx=c.getContext('2d',{willReadFrequently:true});
+      for(const style of ['italic','bold italic','normal','bold'])for(let n=0;n<=9;n++){
+        ctx.fillStyle='white';ctx.fillRect(0,0,88,96);ctx.fillStyle='black';
+        ctx.font=style+' 64px "Times New Roman",serif';ctx.fillText(String(n),12,70);
+        const grey=E.gray(c),box=E.components(grey,88,96,0,0,87,95).sort((a,b)=>b.h-a.h)[0];
+        if(!box)continue;
+        const p=E.crop(grey,88,96,box.box);
+        rowDigits.push({label:String(n),ratio:p.w/p.h,z:E.feature(p.a,p.w,p.h)});
+      }
+    }
+    const l=Math.max(0,Math.floor(x-gap*1.45)),r=Math.min(w-1,Math.ceil(x+gap*5));
+    const chunks=E.components(g,w,h,l,Math.max(0,Math.floor(top-gap*6)),r,Math.floor(top-gap*.3))
+      .filter(c=>c.h>=gap*.48 && c.h<gap*2.05 && c.w<gap*1.7 && c.w>.1*gap && c.w<c.h*1.08)
+      .sort((a,b)=>a.box[0]-b.box[0]);
+    const first=chunks.find(c=>Math.abs(c.box[0]-x)<gap*.95);
+    if(!first)return null;
+    let right=first.box[2],digits=[first];
+    for(const c of chunks){
+      if(c.box[0]<=right || Math.abs(c.box[1]-first.box[1])>gap*.36 || Math.abs(c.h-first.h)>gap*.4)continue;
+      if(c.box[0]-right>Math.max(.65*gap,first.h*.62))break;
+      digits.push(c);right=c.box[2];
+    }
+    if(digits.length>3 || right>=r)return null;
+    let s='';
+    for(const c of digits){
+      const hit=E.classify(E.crop(g,w,h,c.box),rowDigits);
+      if(hit.score<.76 || hit.margin<.028)return null;
+      s+=hit.label;
+    }
+    return /^[1-9]\d{0,2}$/.test(s)?Number(s):null;
+  }
   function repeatRow(f,drums=false) {
     let grid=barGroups(f,.4);
     if(!grid.staves.length)grid=barGroups(f,.23);
@@ -2069,8 +2146,12 @@
         for(const c of parts)c.digit=digitOf(c);
         if(parts.every(c=>c.digit!=null))b.sourceNumber=Number(parts.map(c=>c.digit).join(''));
       }
+      if(!bars[0].sourceNumber){
+        const first=rowNumber(E,g,w,h,staffLeft,top,gap);
+        if(first)bars[0].sourceNumber=first;
+      }
       // 첫 번호가 음자리표·박자표 다음에 있는 경우, 다른 번호와 높이가 같은 독립 숫자만 읽는다.
-      if(!bars[0].numberBox && oldNumbers.length>=2 && bars[0].right-staffLeft>6*gap){
+      if(!bars[0].sourceNumber && !bars[0].numberBox && oldNumbers.length>=2 && bars[0].right-staffLeft>6*gap){
         const y=median(oldNumbers.map(b=>b[1]+b[3]/2));
         const left=Math.floor(staffLeft+2*gap), right=Math.floor(Math.min(bars[0].right-2*gap,staffLeft+12*gap));
         const cs=E.components(ink,w,h,left,Math.floor(top-3*gap),right,Math.floor(top-1));
@@ -2142,5 +2223,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameMeasures: sameMeasures, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { sceneClock, alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameMeasures: sameMeasures, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

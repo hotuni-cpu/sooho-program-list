@@ -568,7 +568,7 @@ async function aiFiles(a){
   d.onkeydown=e=>e.stopPropagation();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
 // 원본 PDF 한 건을 도우미에 맡긴다. 마디 판독, 텍스트 답변 및 이전 초안은 사용하지 않는다.
-async function pdfOnce(a,file,part,current){
+async function pdfOnce(a,file,part,current,options={}){
   if(file.size>32*1024*1024)throw Error('PDF 원본은 32MB까지 보낼 수 있습니다.');
   const d=document.createElement('dialog'),ctl=new AbortController();
   const text=document.createElement('p'),stop=document.createElement('button');
@@ -633,7 +633,7 @@ async function pdfOnce(a,file,part,current){
          !score.tracks[0].staves.some(st=>st.bars.some(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))))throw Error();
     }catch(_){throw Error('선택한 파트의 GP 파일을 받지 못했습니다. 기존 악보를 유지합니다.');}
     const title=result.filename.slice(0,-3),count=score.masterBars.length;
-    saveGP(bytes,title);
+    if(!options.capture)saveGP(bytes,title);
     if(model)await keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
     if(model)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
       if(!r?.ok)console.warn('학습 자료 저장 실패',r?.why);

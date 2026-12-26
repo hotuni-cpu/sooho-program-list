@@ -3,7 +3,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-26 21:06">
+<meta name="sooho-upgrade" content="2026-12-26 22:26">
 <title>유튜브 악보 캡처 13 · 기타 1·2 한 번에</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -311,10 +311,10 @@
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=3bef4ad2fd6d"></script>
-<script src="capture7-core.js?v=092abd633291"></script>
+<script src="capture7-core.js?v=74d191be483e"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=bdcf5de663d6"></script>
+<script src="upload-proof.js?v=9a1267e2c9c9"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=54fb5fcda381"></script>
@@ -504,7 +504,7 @@ async function watchKey(id){
 }
 /* MP4의 출처 주소 칸만 본다. 본문·그림·설명란의 임의 링크를 사용하지 않는다.
    영상 크기와 무관하게 필요한 상자 머리와 짧은 주소만 읽는다. */
-async function mp4WatchKey(blob){
+async function mp4WatchKey(blob,onId){
   try{
     if(!blob || blob.size < 24) return '';
     var budget = 192, found = '', conflict = false;
@@ -532,6 +532,7 @@ async function mp4WatchKey(blob){
       }
     }
     await scan(0, blob.size, 0);
+    if(found&&!conflict)onId?.(found);
     return conflict ? '' : await watchKey(found);
   }catch(e){ return ''; }
 }
@@ -827,6 +828,8 @@ async function openVideoUrl(){
   }
   if(/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)\.?$/i.test(url.hostname)){
     if(!(pc11 && (standaloneAstra || cover?.quick?.youtube)) && watchReady && watchReady.id === watchId(url)){ $('watchShare').click(); return; }
+    const videoId=watchId(url);
+    if(videoId)beginCover('https://www.youtube.com/watch?v='+videoId,'유튜브 영상');
     var check = urlJob = new AbortController();
     setGo(true); urlNote('유튜브 주소를 최근 작업과 대조합니다.');
     try{ await openWatch(url, check); }
@@ -834,6 +837,7 @@ async function openVideoUrl(){
     finally{ if(urlJob === check){ urlJob = null; setGo(!S.vw || S.busy); } }
     return;
   }
+  beginCover(url.origin+url.pathname,url.pathname.split('/').pop());
   var job = urlJob = new AbortController(), signal = job.signal, objectUrl = '', player = document.createElement('video');
   var reason = '영상을 열 수 없습니다. 주소가 만료됐거나 원본 사이트에서 외부 읽기를 허용하지 않을 수 있습니다.';
   var timer = setTimeout(function(){ reason = '영상 응답 시간이 초과됐습니다. 다시 시도해 주세요.'; job.abort(); }, 180000);
@@ -920,6 +924,44 @@ urlInput.addEventListener('keydown', function(e){
 /* 한 번 넣은 영상과 그 영상에서 캡처한 줄을 연결한다. 이전 작업의 늦은 저장이
    새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
 var activeVideo = null, videoChosen = false;
+let coverJob=null, coverResult=null;
+function beginCover(url,name){
+  if(!cover?.preview)return;
+  const id=crypto.randomUUID(), job=coverJob={id,url,name};
+  coverResult=null;
+  $('info').textContent='AI가 영상 정보를 먼저 확인합니다. 캡처는 계속 진행됩니다.';
+  Promise.resolve(cover.preview(job)).then(meta=>{
+    if(job!==coverJob || !meta?.sure)return;
+    if(!$('title').value.trim())$('title').value=meta.title;
+    if(!$('artist').value.trim())$('artist').value=meta.artist;
+  }).catch(console.warn);
+}
+function coverVideoData(){
+  if(S.fromUrl && !S.vdur || S.stitchInfo?.joins || S.stitchInfo?.dupes || S.missing || S.playPlan?.ranges?.length)return null;
+  const rows=S.systems.filter(s=>s.on);
+  if(!rows.length || rows.some(r=>!r.clock || r.flow) || rows.length!==S.systems.length)return null;
+  return {v:2,dur:S.vdur,video:S.fileName,t:rows.map(r=>r.t),rows:rows.map(r=>r.clock)};
+}
+async function coverOriginal(){
+  const pages=S.pages,job=coverJob;
+  if(coverResult?.pages===pages && coverResult.job===job)return coverResult.work;
+  const role=cover.part||videoInstrument(S.systems.filter(x=>x.on));
+  const valid=()=>pages===S.pages&&job===coverJob&&S.finished&&!S.busy;
+  const work=(async()=>{
+    const file=new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
+    if(!valid())return null;
+    const obj={file,role,clock:coverVideoData()};
+    if(!role||!cover.capturePdf)return obj;
+    try{
+      $('coverHint').textContent=role+' 원본 PDF 보관 · AI 악보를 먼저 만드는 중…';
+      obj.ai=await cover.capturePdf(job?.id||crypto.randomUUID(),file,role,valid,obj.clock);
+      if(!obj.ai)obj.stopped=true;
+    }catch(e){obj.error=e.message||String(e);}
+    return valid()?obj:null;
+  })();
+  coverResult={pages,job,work};
+  return work;
+}
 let songEdited=false,songGeneration=0,songJob=null,songChecked=null;
 function resetSong(edited){
   songGeneration++;songEdited=edited;songChecked=null;
@@ -1053,7 +1095,7 @@ function setCaptureName(name, before){
 function pendingCapture(name){
   return { name: name, title: $('title').value, artist: $('artist').value };
 }
-function loadFile(f){
+function loadFile(f,fromPC11=false){
   if(!f) return;
   cancelUrl(); urlInput.value = ''; urlNote(urlHint);
   if(S.url) URL.revokeObjectURL(S.url);
@@ -1062,7 +1104,18 @@ function loadFile(f){
   if(!S.systems.length) setCaptureName(f.name);
   /* 미완성 작업의 재시도용 임시 사본. 저장을 마친 뒤에만 같은 사본을 지운다. */
   var key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-  activeVideo = { key: key, watch: mp4WatchKey(f) };
+  activeVideo = { key: key };
+  const selected=activeVideo;
+  const known=fromPC11&&cover?.quick?.youtube && coverJob?.url;
+  activeVideo.watch=mp4WatchKey(f,id=>{selected.youtube=id;});
+  if(cover?.preview && !known){
+    coverJob=null;coverResult=null;
+    selected.watch.then(()=>{
+      if(activeVideo!==selected)return;
+      const id=selected.youtube||/\[([A-Za-z0-9_-]{11})\](?:\.[^.]+)?$/.exec(f.name)?.[1];
+      beginCover(id?'https://www.youtube.com/watch?v='+id:'',f.name);
+    });
+  }
   if(S.systems.length) activeVideo.pending = pendingCapture(f.name);
   if(cover)activeVideo.file=f;
   if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
@@ -1078,7 +1131,7 @@ function chooseVideo(file, fromPC11=false){
     if(!fromPC11 || $('astraPart').value)setRadio('guitar',$('astraPart').value==='일렉기타 2'?2:$('astraPart').value.includes('기타')?1:0);
     $('diagOn').checked=false;guitarHint();
   }
-  loadFile(file);
+  loadFile(file,fromPC11);
   activeVideo.astraPair=auto;
 }
 $('vf').addEventListener('change',function(){const f=this.files[0];this.value='';chooseVideo(f);});
@@ -1282,7 +1335,7 @@ function acceptSystems(r, duration, fromUrl, sameSong){
     var clean = !f.flow && Cap7.trimVideoEdge ? Cap7.trimVideoEdge(f) : f;
     var src = frameToCanvas(clean);
     if(r.tabCapture) f.data = null;
-    return { src: src, g: f.g || 0, on: true, flow: !!f.flow, t: f.t };
+    return { src: src, g: f.g || 0, on: true, flow: !!f.flow, clock:r.tabCapture?null:f.clock, t: f.t };
   });   /* t: 이 줄이 영상에 처음 나타난 시각(초). 탭 공유 시각은 실제 재생 위치와 다르므로 넣지 않는다. */
   S.fromUrl = fromUrl; S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.aiTab = null;
   S.reviewOnly = false; S.pendingRi = null;
@@ -2736,6 +2789,13 @@ async function finishCapture(keepVideo){
     if(S.lines){
       var done = await rebuild(radio('draw') === 'new');
       saveLast();
+      if(done && cover?.capturePdf && S.finished && S.pages.length && captured===S.systems){
+        const result=await coverOriginal();
+        if(result?.ai){
+          const ids=result.clock?.rows.filter(r=>r.first).map(r=>r.first)||[];
+          $('coverHint').textContent='AI 악보 준비 완료 · '+result.ai.count+'마디'+(ids.length?' · 영상에서 읽은 줄 첫 마디 '+ids.join(', '):'');
+        }
+      }
       if(done && keepVideo!==true){
         releaseVideo(captured);
         if(standaloneAstra && $('autoAstra').checked && S.pages.length && window.SoohoDrums){
@@ -3112,7 +3172,7 @@ async function doSave(){
       S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
     S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + (bl.type==='image/png'?'.png':'.jpg'), type: bl.type, blob: bl }); });
-    for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h, t: s2.t }); }
+    for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h, clock:s2.clock, t: s2.t }); }
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
@@ -3212,7 +3272,7 @@ async function restoreLast(){
         m.sys.forEach(function(it){
           var bm = bms[it.sp]; if(!bm) return;
           var c = mk(it.w, it.h); c.getContext('2d').drawImage(bm, 0, it.y, it.w, it.h, 0, 0, it.w, it.h);
-          S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow, t: it.t });
+          S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow, clock:it.clock, t: it.t });
         });
         bms.forEach(function(b){ b.close(); });
       } else for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){      // 예전 방식(줄마다 한 장)으로 저장된 것
@@ -3425,6 +3485,7 @@ if(cover){
     const sound=cover.canAudio && activeVideo?.systems===S.systems && activeVideo?.file;
     $('coverSoundLabel').hidden=!sound;
     if(!sound)$('coverSound').checked=false;
+    else if(!activeVideo.soundShown){activeVideo.soundShown=true;$('coverSound').checked=true;}
     if(!sending)hint.textContent=applyMessage|| (ready?(cover.canAudio?'완성된 악보를 확인한 후 적용하세요.':'현재 악보에 연결된 음원을 유지합니다.'):'5단계에서 악보를 완성하면 적용할 수 있어요.');
   }
   const observer=new MutationObserver(update);
@@ -3440,19 +3501,24 @@ if(cover){
     try{
       // 자동 분리에서도 완성된 드럼을 PDF로 다시 인식하지 않는다.
       const drum=part ? part==='드럼' : !!S.drumGP || isDrumSheet();
-      if(!drum && cover.quick){
+      const prepared=cover.capturePdf?await coverOriginal():null;
+      if(cover.capturePdf && !prepared)return;
+      if(prepared?.stopped){coverResult=null;applyMessage='AI 작업을 중지했습니다. 다시 적용하면 재시도합니다.';return;}
+      if(prepared?.error&&!confirm('AI 악보 제작 미완료 · '+prepared.error+'\n기존 방식으로 검토할까요?')){coverResult=null;return;}
+      if(prepared?.ai && !confirm(prepared.role+' · AI가 만든 '+prepared.ai.count+'마디를 적용할까요?\n캡처 PDF가 이 파트의 원본으로 저장됩니다.'))return;
+      if(!prepared?.ai && !drum && cover.quick){
         const source=activeVideo;
         const current=()=>cover.quick.current()&&activeVideo===source&&captured===S.systems&&pages===S.pages&&S.finished&&!S.busy;
         if(!await reviewScorePages(part,pages,cover.quick,current)||!current()){applyMessage='검토를 중단했습니다. 기존 악보를 유지합니다.';return;}
       }
-      const result=drum ? await makeDrumGP(true,true) :
-        (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured,true);
+      const result=prepared?.ai || (drum ? await makeDrumGP(true,true) :
+        (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured,true));
       if(!result){applyMessage='검토를 취소했습니다. 악보는 변경하지 않았습니다.';return;}
       if(result.partial&&!confirm('일부 장면을 읽지 못했습니다. 누락된 부분이 있는 상태로 적용할까요?')){applyMessage='적용을 취소했습니다.';return;}
-      const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
+      const pdf=prepared?.file || (result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'}));
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
       if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
-      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,proof:result.proof,printedBpm:result.printedBpm,drumOnce:result.drumOnce});
+      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,clock:prepared?.clock,proof:result.proof,printedBpm:result.printedBpm,drumOnce:result.drumOnce});
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };

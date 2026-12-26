@@ -41,8 +41,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await p.waitForFunction(()=>window.testCover?.S.api);
   await p.evaluate(()=>{
     const {S,AT,loadScore}=testCover;
-    const tex='\\tempo 135 . \\track "Bass" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 '+Array(20).fill(':4 1.2 2.2 1.2 2.2').join(' | ');
-    loadScore(AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings),'band.gp',false);
+    const tex='\\tempo 135 . \\track "Bass" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 '+Array(4).fill(':4 1.2 2.2 1.2 2.2').join(' | ');
+    loadScore(AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings),'fixture draft.gp',false);
   });
   await p.waitForFunction(()=>testCover.S.layoutReady);
   const open=async part=>{

@@ -222,11 +222,12 @@ def ffmpeg_dir():
 MP3_RATES = ("128K", "192K", "256K", "320K")
 
 
-def build_args(exe, url, kind, quality):
-    out = str(SAVE_DIR / "%(title).150B [%(id)s].%(ext)s")
+def build_args(exe, url, kind, quality, folder=None):
+    folder = folder or SAVE_DIR
+    out = str(folder / "%(title).150B [%(id)s].%(ext)s")
     bitrate = quality if kind == "audio" and quality in MP3_RATES else "0"
     if bitrate != "0":
-        out = str(SAVE_DIR / ("%(title).150B [%(id)s] " + bitrate + ".%(ext)s"))
+        out = str(folder / ("%(title).150B [%(id)s] " + bitrate + ".%(ext)s"))
     args = [exe, "--no-playlist", "--restrict-filenames",
             "--print", "after_move:filepath", "--no-simulate",
             "-o", out]
@@ -242,13 +243,14 @@ def build_args(exe, url, kind, quality):
     return args + ["-f", fmt, "--merge-output-format", "mp4", url]
 
 
-def run_job(job_id, url, kind, quality, score4=False):
+def run_job(job_id, url, kind, quality, score4=False, player=False):
     started = time.monotonic()
-    target = SAVE_DIR
+    target = Path("D:/다운로드") if player else SAVE_DIR
     try:
+        target.mkdir(parents=True, exist_ok=True)
         exe = yt_dlp_path()
 
-        proc = subprocess.run(build_args(exe, url, kind, quality),
+        proc = subprocess.run(build_args(exe, url, kind, quality, target),
                               capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
         if proc.returncode != 0:
@@ -268,7 +270,7 @@ def run_job(job_id, url, kind, quality, score4=False):
                          "ext": saved.suffix.lower().lstrip("."),
                          "size": saved.stat().st_size, "mtime": time.time()})
         with LOCK:
-            if score4 and kind == 'video' and saved.suffix.lower() in ('.mp4','.webm','.mkv','.mov','.m4v'):
+            if (player and saved.suffix.lower()=='.mp3') or score4 and kind == 'video' and saved.suffix.lower() in ('.mp4','.webm','.mkv','.mov','.m4v'):
                 SCORE4_FILES[job_id]=(saved.resolve(),(st.st_dev,st.st_ino,st.st_mtime_ns,st.st_size),time.monotonic())
                 for old in list(SCORE4_FILES):
                     if time.monotonic()-SCORE4_FILES[old][2]>3600:
@@ -327,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             trusted = self.headers.get("Origin") == "https://hotuni-cpu.github.io"
             return self._json(200, {"items": public_history(trusted)})
         if parts.path == "/ping":
-            return self._json(200, {"ok": True, "version": VERSION, "mp3Rates": MP3_RATES})
+            return self._json(200, {"ok": True, "version": VERSION, "viewerMP3": True, "mp3Rates": MP3_RATES})
         self._json(404, {"error": "not found"})
 
     def capture7(self, data):
@@ -381,7 +383,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/capture7":
             return self.capture7(data)
-        if path == "/score4-source":
+        if path in ("/score4-source","/viewer-mp3"):
             if (self.headers.get("Origin")!="https://hotuni-cpu.github.io" or
                     self.headers.get("Host")!="127.0.0.1:47322" or
                     self.headers.get_content_type()!="application/json" or not isinstance(data,dict)):
@@ -391,6 +393,8 @@ class Handler(BaseHTTPRequestHandler):
             if not source or time.monotonic()-source[2]>3600:
                 return self._json(404,{"error":"저장한 영상 파일을 직접 선택해 주세요."})
             file,identity,_=source
+            if (path == "/viewer-mp3") != (file.suffix.lower()==".mp3"):
+                return self._json(404,{"error":"파일 형식이 다릅니다."})
             try:
                 stream=file.open('rb')
             except OSError:
@@ -401,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(409,{"error":"저장 후 파일이 변경되었습니다."})
                 self.send_response(200)
                 self._cors()
-                self.send_header('Content-Type',{'.webm':'video/webm','.mkv':'video/x-matroska','.mov':'video/quicktime'}.get(file.suffix.lower(),'video/mp4'))
+                self.send_header('Content-Type',{'.mp3':'audio/mpeg','.webm':'video/webm','.mkv':'video/x-matroska','.mov':'video/quicktime'}.get(file.suffix.lower(),'video/mp4'))
                 self.send_header('Content-Length',str(st.st_size))
                 self.send_header('Cache-Control','no-store')
                 self.end_headers()
@@ -431,6 +435,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "폴더를 만들지 못했어요 · " + str(exc)[:100]})
 
         if path == "/dl":
+            player = data.get("source")==1
+            if player and (self.headers.get("Origin")!="https://hotuni-cpu.github.io" or
+                    self.headers.get("Host")!="127.0.0.1:47322" or self.headers.get_content_type()!="application/json" or
+                    data.get("kind")!="audio" or not re.fullmatch(r"https://youtu\.be/[\w-]{11}",str(data.get("url","")),re.ASCII)):
+                return self._json(403,{"error":"음원 링크를 확인해 주세요."})
             url = str(data.get("url", "")).strip()
             kind = "audio" if data.get("kind") == "audio" else "video"
             quality = str(data.get("quality", "1080"))
@@ -439,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
             job_id = uuid.uuid4().hex
             with LOCK:
                 JOBS[job_id] = {"state": "running", "started": time.time()}
-            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4), daemon=True).start()
+            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4, player), daemon=True).start()
             return self._json(200, {"id": job_id})
 
         self._json(404, {"error": "not found"})

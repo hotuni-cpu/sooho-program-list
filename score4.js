@@ -323,8 +323,8 @@ if(bridge){
 target();
 async function reconnect(){
   try{
-    const old=JSON.parse(localStorage.getItem('score4.waiting'));
-    if(!old&&localStorage.getItem('score4.download'))return;
+    const old=await Score4State.get('score4.waiting');
+    if(!old&&await Score4State.get('score4.download'))return;
     if(old?.id&&old.models?.length&&!job)await run(()=>({...old,resume:true}),old.models);
     if(stopped||job||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
     const missing=await Score4AI.discover();

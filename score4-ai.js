@@ -41,12 +41,12 @@ async function send(file,{models,signal,say,receive,hint}){
   const startedAt=file.resume?file.startedAt:Date.now();
   const pending='score4.waiting';
   const waiting=new Set(models);
-  function persist(){
-    if(waiting.size)localStorage.setItem(pending,JSON.stringify({id,models:[...waiting],name:file.name,startedAt}));
-    else if(JSON.parse(localStorage.getItem(pending)||'null')?.id===id)localStorage.removeItem(pending);
+  async function persist(){
+    if(waiting.size)await Score4State.set(pending,{id,models:[...waiting],name:file.name,startedAt});
+    else if((await Score4State.get(pending))?.id===id)await Score4State.set(pending,null);
   }
-  persist();
-  localStorage.removeItem('score4.download');
+  await persist();
+  await Score4State.set('score4.download',null);
   const names={astra:'아스트라 6.3',claude:'클로드 오푸스 5.6'};
   const states=new Map(models.map(m=>[m,'응답 대기 중']));
   const update=()=>say([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
@@ -81,14 +81,14 @@ async function send(file,{models,signal,say,receive,hint}){
           states.set(ai,count+'개 파일 도착 · 계속 받는 중');update();
           await new Promise(resolve=>setTimeout(resolve,1000));continue;
         }
-        waiting.delete(ai);persist();
+        waiting.delete(ai);await persist();
         states.set(ai,count+'개 파일 저장 완료'+(data.note?' · '+data.note:''));
         update();return;
       }
     }catch(e){states.set(ai,e.message);update();throw e;}
   }));
   signal.throwIfAborted();
-  waiting.clear();persist();
+  waiting.clear();await persist();
   if(results.some(r=>r.status==='rejected'))throw Error([...states].map(([m,s])=>names[m]+' · '+s).join(' / '));
 }
 async function discover(){

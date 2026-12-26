@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 06:24">
+  <meta name="sooho-upgrade" content="2026-12-27 06:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2603,6 +2603,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="drum-score.js?v=f327e98a1d24"></script>
 <script src="capture7-core.js?v=f7a33a91343c"></script>
 <script src="cover-files.js?v=7"></script>
+<script src="score4-state.js?v=1"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -37386,24 +37387,79 @@ const GPV_BOOST = (() => {
           }
           return '';
         }
+        let linkingMP3=false;
+        async function attachLinkMP3(url,score){
+          const revision=S.mediaRev, prior=AUX.bytes;
+          linkingMP3=true;
+          async function helper(path,data){
+            const response=await fetch('http://127.0.0.1:47322'+path,{cache:'no-store',credentials:'omit',redirect:'error',
+              signal:AbortSignal.timeout(60000),...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+            if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'PC 도우미에서 음원을 받지 못했습니다.');
+            return path==='/viewer-mp3'?response.blob():response.json();
+          }
+          try{
+            if(!(await helper('/ping')).viewerMP3)throw Error('PC 다운로드 도우미를 최신판으로 실행해 주세요.');
+            const {id}=await helper('/dl',{source:1,kind:'audio',quality:'256K',url});
+            if(!id)throw Error('음원 다운로드를 시작하지 못했습니다.');
+            for(let n=0;n<1800;n++){
+              if(n%6===0)toast('MP3 다운로드 중 · D:\\다운로드',6500);
+              await new Promise(r=>setTimeout(r,1000));
+              const state=await helper('/status?id='+encodeURIComponent(id));
+              if(state.state==='error')throw Error(state.error||'MP3 다운로드 실패');
+              if(state.state!=='done')continue;
+              const blob=await helper('/viewer-mp3',{job:id});
+              if(!blob.size||blob.type!=='audio/mpeg')throw Error('저장한 MP3를 확인해 주세요.');
+              if(S.score!==score||revision!==S.mediaRev||prior!==AUX.bytes||S.readingScore||AUX.busy||AUX.sep||ENS.on||PART.cover)
+                return toast('D:\\다운로드에 저장했습니다. 악보나 작업 상태가 바뀌어 연결하지 않았습니다.',7000);
+              toast('D:\\다운로드 저장 완료 · 음원 연결 중',3500);
+              await auxAttach(new File([blob],state.file,{type:blob.type}));
+              return;
+            }
+            throw Error('다운로드가 지연됩니다. D:\\다운로드를 확인해 주세요.');
+          }catch(e){toast(e.name==='TypeError'?'PC 다운로드 도우미 실행과 로컬 네트워크 권한을 확인해 주세요.':e.message,8000);}
+          finally{linkingMP3=false;}
+        }
+        async function askLink4(url,canAttach){
+          if(!canAttach)return confirm('새 악보를 만들겠습니까?\n\n'+url+'\n기존 재생을 멈추고 빈 화면에서 4번 작업을 시작합니다.')?'new':null;
+          let title='',artist='';
+          try{
+            const res=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(url),{signal:AbortSignal.timeout(2800),credentials:'omit'});
+            if(res.ok){const info=await res.json();title=info.title||'';artist=info.author_name||'';}
+          }catch{}
+          const sheet=/커버|악보|타브|연주법|기타\s*강좌|\b(?:cover|tabs?|sheet music|guitar pro|tutorial|playthrough)\b/i.test(title);
+          const audio=!sheet&&(/(?:^|\s)- Topic$/i.test(artist)||/공식\s*음원|오디오|음원|가사|\b(?:official\s+(?:audio|music video|mv)|lyrics?|audio|ost|m\/v)\b/i.test(title));
+          const a={label:'음원 연결 · MP3 저장',value:'audio',main:audio};
+          const b={label:'새 악보 만들기 · 4번',value:'new',main:sheet};
+          return viewAsk((audio?'음원에 연결하겠습니까?':sheet?'새 악보를 만들겠습니까?':'이 링크로 무엇을 할까요?')+'\n'+(title||url)+'\n\n현재 악보 · '+S.fileName+'\n음원 연결 시 D:\\다운로드에 저장합니다.\n새 악보는 현재 재생을 멈추고 빈 화면에서 시작합니다.\n저장 권한이 있는 영상만 이용해 주세요.',sheet?[b,a]:[a,b],'취소');
+        }
         function videoDrag4(e){
-          return !e.target.closest?.('input,textarea,[contenteditable=true],#auxPad,#viewAsk,dialog')&&
+          return !e.target.closest?.('input,textarea,[contenteditable=true],#viewAsk,dialog')&&
             Array.from(e.dataTransfer?.types||[]).some(t=>['text/uri-list','text/x-moz-url','text/plain','text/html'].includes(t));
         }
         window.addEventListener('dragover',e=>{
           if(videoDrag4(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';}
         },true);
-        window.addEventListener('drop',e=>{
+        window.addEventListener('drop',async e=>{
           if(!videoDrag4(e))return;
           const url=droppedVideo4(e.dataTransfer);
           if(!url)return;
           e.preventDefault();e.soohoLink=true;
           if(PART.cover||PART.busy||PART.reading||S.readingScore||ENS.on||MET.counting)
             return toast('진행 중인 작업이나 합주를 마친 뒤 다시 놓아 주세요.');
-          if(active4?.busy()||localStorage.getItem('score4.download')||localStorage.getItem('score4.waiting'))
+          if(linkingMP3||AUX.busy||AUX.sep)return toast('진행 중인 음원 작업이 끝난 뒤 다시 놓아 주세요.');
+          const score=S.score;
+          const choice=await askLink4(url,score&&!S.isSample&&S.mode!=='doc'&&S.fileName);
+          if(!choice||score!==S.score||PART.cover||ENS.on||S.readingScore||linkingMP3)return;
+          if(choice==='audio')return attachLinkMP3(url,score);
+          if(active4?.busy()||await Score4State.get('score4.download')||await Score4State.get('score4.waiting'))
             return toast('4번에서 진행 중인 작업을 먼저 확인해 주세요.',4500);
-          if(!confirm('새 악보를 만들겠습니까?\n\n'+url+'\n4번에서 영상을 다운로드하고 선택한 AI에 원본을 보냅니다.\n현재 악보에는 추가하지 않습니다.'))return;
-          openScore4(null,url);
+          if(S.playing)togglePlay();
+          try{
+            await S.libFlush?.();
+            if(score!==S.score||ENS.on||S.readingScore)return;
+            history.replaceState({...history.state,blankVideo4:url},'');
+            location.reload();
+          }catch{toast('기존 악보 저장 상태를 확인한 뒤 다시 시도해 주세요.',6000);}
         },true);
         function openScore4(pending,videoURL=''){
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
@@ -37422,7 +37478,7 @@ const GPV_BOOST = (() => {
           function close(){
             if(applying)return;
             win.close();PART.cover=false;$('openScore4').focus();
-            if(!frame.contentWindow.Score4?.busy()&&!newSong&&!localStorage.getItem("score4.download")){ctl.abort();win.remove();active4=null;}
+            if(!frame.contentWindow.Score4?.busy()&&!newSong&&!frame.contentDocument?.getElementById("go")?.disabled){ctl.abort();win.remove();active4=null;}
           }
           async function apply(ids,confirmedTarget){
             if(applying||!current())return false;
@@ -37448,9 +37504,10 @@ const GPV_BOOST = (() => {
           }
           frame.score4={apply,close,notify,videoURL,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?'새 악보 · 영상에서 만들기':fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=9';
+          frame.src='score4.html?viewer=1&v=10';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
+        S.startBlank4=url=>openScore4(null,url);
         $('openScore4').onclick=()=>openScore4();
         if(new URLSearchParams(location.search).get('from')==='4'){
           const pending=sessionStorage.getItem('score4.open');
@@ -38078,6 +38135,14 @@ const GPV_BOOST = (() => {
     setupOutsideClose();
     busy('악보 엔진을 불러오는 중…');
     window.__gpv = S;
+    const blankVideo=history.state?.blankVideo4;
+    if(/^https:\/\/youtu\.be\/[\w-]{11}$/.test(blankVideo||'')&&S.startBlank4){
+      history.replaceState({...history.state,blankVideo4:null},'');
+      WORK.boot=Promise.resolve();
+      busy(null);
+      S.startBlank4(blankVideo);
+      return;
+    }
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
       await loadScriptOnce('upload-proof.js?v=885c484c5e37','UploadProof');

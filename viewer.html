@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 22:42">
+  <meta name="sooho-upgrade" content="2026-12-26 22:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6327,7 +6327,7 @@ const GPV_BOOST = (() => {
     if (score && tracks && tracks.length === 1 && !allPartsOn()) { r = edgeRange(score, tracks[0]); const E = S.edge, N = score.masterBars.length;
       if (E && E.score === score && E.track === tracks[0] && E.n === N) r = [Math.min(E.r[0], r[0]), Math.max(E.r[1], r[1])];
       S.edge = { score, track: tracks[0], n: N, r };
-      if (hasIntroAudio(score)) r = [0, r[1]];
+      if (hasIntroAudio(score)||tracks[0].staves[0]?.isPercussion) {r=[0,r[1]];S.edge.r=r;}
     } else S.edge = null;
     if (score && score.tracks.length) {
       const N = score.masterBars.length, keep = S.edge?.score === score ? S.edge.r[1] : -1, last = Math.max(scoreTail(score), keep);
@@ -19939,7 +19939,7 @@ const GPV_BOOST = (() => {
     if(!at||hits.length<8)return null;
     const candidates=[];
     // Only discard empty leading bars. Never discard a played note.
-    for(let d=-Math.min(8,hits[0][0]);d<=8;d++){
+    for(let d=-Math.min(8,hits[0][0]);d<=Math.min(32,Math.max(8,grid.length-1-T.barSec.length));d++){
       candidates.push({d,...drumMatch(at,hits,grid,d)});
     }
     const was=candidates.find(c=>!c.d).score;
@@ -22050,7 +22050,7 @@ const GPV_BOOST = (() => {
           score=S.score;
         }
         if (!S.layoutReady) { setTimeout(wait,80); return; }
-        auxApply(score,AUX.sync); auxLabel(); auxRerender();
+        projectDrumBars(score,AUX.sync);auxApply(score,AUX.sync); auxLabel(); auxRerender();
         // 표시용 빠르기만 계산한다. 완료 기록을 뒤늦게 덮거나 음원 길이로 다시 맞추지 않는다.
         try { if (!AUX.sync.barBpm) { auxBarBpm(AUX.sync,auxBarTimes(score),true); barBpmDraw(); } } catch (_) {}
         const same=()=>AUX.restoreSeq===seq && S.fileName===fileName && AUX.sync===rec.sync;
@@ -23054,8 +23054,75 @@ const GPV_BOOST = (() => {
     while(r-l>1){const k=(l+r)>>1;if(xs[k]<=x)l=k;else r=k;}
     return ys[l]+(x-xs[l])*(ys[r]-ys[l])/(xs[r]-xs[l]);
   }
+  // Match display labels to the recording without writing into either clock.
+  function sourceBarNumbers(score,sync,i){
+    const part=sync?.partClocks?.[i],n=score?.masterBars.length;
+    if(!part||part.name!==score.tracks[i]?.name||part.pts?.length!==n+1||n<2)return null;
+    const T=auxBarTimes(score),times=Array.from({length:n+1},(_,k)=>auxBarAt(sync,T,k));
+    if(![times,part.pts].every(a=>a.every((t,k)=>Number.isFinite(t)&&(!k||t>a[k-1]))))return null;
+    const votes=new Map(),pairs=[];
+    for(let k=0,j=0;k<n;k++){
+      const t=part.pts[k];
+      while(j<n-1&&Math.abs(times[j+1]-t)<Math.abs(times[j]-t))j++;
+      const duration=times[j+1]-times[j];
+      if(Math.abs(t-times[j])>.32*duration||Math.abs((part.pts[k+1]-t)/duration-1)>.35)continue;
+      const d=j-k;
+      votes.set(d,(votes.get(d)||0)+1);pairs.push([k,j]);
+    }
+    const [offset,count]=[...votes].sort((a,b)=>b[1]-a[1])[0]||[];
+    if(!offset||count<Math.max(3,Math.ceil((n-Math.abs(offset))*.6),pairs.length*.75))return null;
+    return Array.from({length:n},(_,k)=>k+offset>=0&&k+offset<n?k+offset:null);
+  }
+  // In a cropped part, reuse only empty trailing measures as introductory rests.
+  // Keep the saved clock intact, including the exact beat times of the first fill.
+  const drumDisplays=new WeakMap();
+  function alignDrumDisplay(score,sync,i){
+    const track=score?.tracks[i],part=sync?.partClocks?.[i];
+    if(!track?.staves[0]?.isPercussion||!part||track.name!==part.name||drumDisplays.has(track))return false;
+    const n=score.masterBars.length;
+    const shift=part.introBars||sourceBarNumbers(score,sync,i)?.[0];
+    if(!Number.isInteger(shift)||shift<=0||shift>=n||track.staves.some(st=>st.bars.length!==n))return false;
+    const sounding=k=>track.staves.some(st=>st.bars[k].voices.some(v=>v.beats.some(b=>b.notes?.length)));
+    let first=0,last=n-1;
+    while(first<n&&!sounding(first))first++;
+    while(last>=0&&!sounding(last))last--;
+    if(last<first||last+shift>=n||first>=shift||score.masterBars.some(m=>m.isRepeatStart||m.isRepeatEnd||m.isFreeTime))return false;
+    if(track.staves.some(st=>st.bars.slice(n-shift).some(b=>b.voices.some(v=>v.beats.some(bt=>bt.text||bt.chordId||bt.__ly?.some(l=>l&&l!==SOLFA_GAP))))))return false;
+    const T=auxBarTimes(score),intro=Array.from({length:shift},(_,k)=>auxBarAt(sync,T,k));
+    if(!part.introBars&&intro.at(-1)>=part.pts[0])return false;
+    const mapped=part.introBars?part:{...part,pts:intro.concat(part.pts.slice(0,n+1-shift)),
+      grid:part.grid?Array(shift).fill(null).concat(part.grid.slice(0,n-shift)):undefined};
+    // Check that importing against the destination meters preserves every drum attack.
+    const tmp=AT.importer.ScoreLoader.loadScoreFromBytes(new AT.exporter.Gp7Exporter().export(score,S.api.settings),S.api.settings);
+    const t=tmp.tracks[i];
+    for(const st of t.staves){
+      const bars=st.bars.slice(-shift).concat(st.bars.slice(0,-shift));
+      st.bars=[];for(const b of bars){b.previousBar=b.nextBar=null;st.addBar(b);}
+    }
+    const view=AT.importer.ScoreLoader.loadScoreFromBytes(new AT.exporter.Gp7Exporter().export(tmp,S.api.settings),S.api.settings).tracks[i];
+    const hits=b=>b.voices.flatMap(v=>v.beats.filter(bt=>bt.notes.length).map(bt=>[bt.playbackStart,...bt.notes.map(n=>n.percussionArticulation)]));
+    for(const [k,st] of track.staves.entries())for(let j=first;j<=last;j++){
+      if(JSON.stringify(hits(st.bars[j]))!==JSON.stringify(hits(view.staves[k].bars[j+shift])))return false;
+    }
+    for(const [k,st] of track.staves.entries()){
+      const bars=st.bars.slice(-shift).concat(st.bars.slice(0,-shift));st.bars=[];
+      for(const b of bars){b.previousBar=b.nextBar=null;st.addBar(b);}
+    }
+    drumDisplays.set(track,{part,mapped,shift});
+    drumMapCache=null;S.edge=null;S.tail=null;
+    return true;
+  }
+  function projectDrumBars(score,sync){
+    let changed=false;
+    for(const id of Object.keys(sync?.partClocks||{})){
+      try{if(alignDrumDisplay(score,sync,+id))changed=true;}catch(e){console.warn('드럼 마디 번호 유지',e);}
+    }
+    if(changed)applySolfa(score);
+    return changed;
+  }
   function drumMap(score,sync,i){
-    const tr=score?.tracks[i],part=sync?.partClocks?.[i],bars=score?.masterBars;
+    const tr=score?.tracks[i],rawPart=sync?.partClocks?.[i],view=drumDisplays.get(tr),bars=score?.masterBars;
+    const part=view&&rawPart&&!rawPart.introBars&&(view.part===rawPart||JSON.stringify(view.part)===JSON.stringify(rawPart))?view.mapped:rawPart;
     if(!part || !tr?.staves[0] || part.name!==tr.name || !Array.isArray(part.pts) || part.pts.length!==bars.length+1)return null;
     if(drumMapCache?.part===part && drumMapCache.score===score && drumMapCache.sync===sync && drumMapCache.cache===S.api?.tickCache)return drumMapCache;
     const T=auxBarTimes(score),ticks=bars.map(b=>b.start),last=bars.at(-1);
@@ -23141,9 +23208,15 @@ const GPV_BOOST = (() => {
     if(i<0||!score?.tracks[i]||!y||timingBlocked(i))return;
     if(pts?.length!==score.masterBars.length+1||!pts.every((t,j)=>Number.isFinite(t)&&(!j||t>pts[j-1])))throw Error('마디 시각 오류');
     const part={name:score.tracks[i].name,pts:pts.slice(),grid:grid?.map(r=>r?.slice()||null)};
+    const projection=drumDisplays.get(score.tracks[i]);
+    if(projection)part.introBars=projection.shift;
     const next={...y,partClocks:{...y.partClocks,[i]:part}};
     if(!drumMap(score,next,i))throw Error('파트 시각을 검증하지 못했습니다.');
     AUX.sync=next;drumMapCache=null;
+    if(projectDrumBars(score,next)){
+      NE.keep={page:S.page,top:el.stage.scrollTop,t:performance.now()};
+      S.api.renderScore(score,viewIdx());
+    }
     if(lockIds(next).length)AUX.saved=syncCopy(next);
     S.mixToken++;S.synthKey='';S.synthL=S.synthR=S.synMemUrl=null;
     if(S.sound==='mix'){S.mixReady=false;scheduleMix(0);}
@@ -36068,7 +36141,7 @@ const GPV_BOOST = (() => {
         // 먼저 맞춘 음원 싱크에 새 파트의 마디를 맞춘다.
         let plan=null;
         const video=part==='드럼'&&videoNumbers(opt?.clock,m);
-        const visual=video&&video.printed>=2&&video.base+m===n;
+        const visual=video&&video.printed>=2&&video.base+m<=n;
         const targetLocked=lockIds().includes(partSame(part));
         if(!targetLocked&&!vocal && !opt?.srcOf)try{plan=opt?.plan||await partPlan(ns,ns.tracks.indexOf(nt),()=>S.score===scoreAtStart,visual);}catch(e){console.warn('새 파트 음원 맞춤',e);}
         if(S.score!==scoreAtStart)return;

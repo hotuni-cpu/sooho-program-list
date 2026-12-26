@@ -28,3 +28,14 @@ assert.equal(fit.pts.length,11);
 V.rows[1].first=7;
 assert.equal(videoBarGrid(V,T,T,x,1000),null);
 console.log('PASS cursor crossing, printed bars, drum offset, visual priority, silence and conflicting OCR');
+
+const sourceBarNumbers=Function('auxBarTimes','auxBarAt',src.slice(src.indexOf('function sourceBarNumbers('),src.indexOf('const drumDisplays='))+';return sourceBarNumbers')(()=>({}), (sync,T,k)=>sync.pts[k]);
+const score={tracks:[{name:'drum'}],masterBars:Array(78)};
+const ref=Array.from({length:79},(_,i)=>2+i*3);
+const y={pts:ref,partClocks:{0:{name:'drum',pts:ref.map(t=>t+30.01)}}};
+const saved=JSON.stringify(y);
+assert.equal(sourceBarNumbers(score,y,0)[7],17);
+assert.equal(JSON.stringify(y),saved);
+y.partClocks[0].pts=ref;
+assert.equal(sourceBarNumbers(score,y,0),null);
+console.log('PASS original bar 18, unchanged clocks, no duplicate shift');

@@ -1,8 +1,9 @@
-"""Single PDF job. Only the supplied document and one GP output are exposed."""
+"""One PDF job with a single track or a synchronized vocal and bass pair."""
 import tempfile, base64, io, json, os, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
-PARTS=('보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼')
+DUET='보컬+베이스'
+PARTS=(DUET,'보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼')
 HERE=Path(__file__).resolve().parent
 def check(value,message):
     if not value:
@@ -72,6 +73,15 @@ class Job:
             +(DRUMS if part=='드럼' else '')+
             'Never reply with text notation, source code, JSON or a download link. After saving just acknowledge success.')
 
+        if part==DUET:
+            self.prompt=self.prompt.replace('Use save_gp once for the complete part.',
+                'Save TWO complete tracks in this job using save_gp twice, same tempo, time signatures and bar count. '
+                'First the top vocal melody as MIDI pitches with tuning=[] and printed syllables in beat option lyric. '
+                'Then the bass TAB as string/fret notes with four open pitches from highest to lowest. '
+                'The lower bass staff and TAB are the SAME instrument. Do not add another track. '
+                'In beat options use key for printed key changes (integer -7 to 7, flats negative). '
+                'Acknowledge only after both save_gp calls succeed.')
+
     def invoke(self,name,args):
         if name=='open_pdf':
             import pypdfium2 as pdfium
@@ -87,21 +97,46 @@ class Job:
         check(name=='save_gp','지원하지 않는 작업')
         check(len(self.read)==self.count,'모든 원본 페이지를 먼저 확인하세요.')
         title=safe_title(args.get('title',''))
-        data=json.dumps(dict(args,title=title,part=self.part)).encode()
+        role=self.part
+        if role==DUET:
+            role='보컬' if args.get('tuning')==[] else '베이스'
+            if role=='베이스' and len(args.get('tuning') or [])!=4:
+                raise Fix('Use empty tuning for vocals or four strings for bass.')
+            if role=='베이스' and not (self.work/'보컬.gp').exists():
+                raise Fix('Save vocals first.')
+            if (self.work/(role+'.gp')).exists():
+                raise Fix('Already saved '+role+'. Save the other part.')
+            signature=[args.get('bpm'),[b[:2] for b in args['bars']]]
+            if role=='베이스' and signature!=self.signature:
+                raise Fix('Match the vocal tempo, measure count and meters.')
+        data=json.dumps(dict(args,title=title,part=role)).encode()
         check(len(data)<=8_000_000,'악보가 너무 큽니다.')
         result=subprocess.run([node_path(),str(HERE/'pdf-gp.cjs')],input=data,capture_output=True,
                               timeout=60,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         note=result.stderr.decode('utf8','replace')
         if result.returncode or not result.stdout.startswith(b'PK\x03\x04'):
             raise Fix('Not saved. '+(note[6:300] if note.startswith('ERROR ') else 'Check the save_gp arguments.'))
-        if note.startswith('LENGTH ') and not self.checked:   # 박자가 안 맞는 마디는 AI 가 원본을 보고 한 번 다시 확인한다
+        if note.startswith('LENGTH ') and (not self.checked or self.part==DUET):   # 박자가 안 맞는 마디는 AI 가 원본을 보고 한 번 다시 확인한다
             self.checked=True
             raise Fix('Not saved yet. Check these measures against the page, then call save_gp again with the complete part: '+note[7:3000])
+        if self.part==DUET:
+            self.signature=signature
+            (self.work/(role+'.gp')).write_bytes(result.stdout)
+            return {'type':'text','text':'Saved '+role+('. Now save the bass.' if role=='보컬' else '. Both complete.')}
         check(not list(self.work.glob('*.gp')),'이미 GP가 저장됐습니다.')
         (self.work/(title+'.gp')).write_bytes(result.stdout)
         return {'type':'text','text':'Saved '+title+'.gp'}
 
     def result(self):
+        if self.part==DUET:
+            parts=[]
+            for role in ('보컬','베이스'):
+                path=self.work/(role+'.gp')
+                check(path.is_file() and 0<path.stat().st_size<=16000000,'보컬과 베이스 GP가 모두 필요합니다.')
+                with zipfile.ZipFile(path) as z:
+                    check('Content/score.gpif' in z.namelist(),'GP 악보 없음')
+                parts.append(dict(part=role,filename=path.name,gp=base64.b64encode(path.read_bytes()).decode()))
+            return dict(ok=True,parts=parts)
         paths=list(self.work.glob('*.gp'))
         check(len(paths)==1 and 0<paths[0].stat().st_size<=32_000_000,'AI가 GP 파일을 저장하지 않았습니다. 기존 악보를 유지합니다.')
         data=paths[0].read_bytes()
@@ -125,7 +160,8 @@ def run_pdf(body,work,ask,archive=None):
         try:
             folder.mkdir(exist_ok=True,parents=True)
             dest=Path(tempfile.mkdtemp(dir=folder,prefix='score-'))
-            shutil.copyfile(job.work/result['filename'],dest/result['filename'])
+            for item in result.get('parts',[result]):
+                shutil.copyfile(job.work/item['filename'],dest/item['filename'])
             result['archived']=True
         except OSError:
             result['archived']=False

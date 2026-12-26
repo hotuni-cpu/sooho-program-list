@@ -17,3 +17,12 @@ const tab={top:200,bot:300},rest={top:400,bot:450,restOnly:true},nb=(top,bot)=>(
 assert.equal(TabScan.partLayout([{staves:[tab,rest],noteBeat:{systems:[nb(100,140)]}}]).multi,false);
 assert.match(require('node:fs').readFileSync(require.resolve('../viewer.html'),'utf8'),/onParts: !input\[0\]\?\._guitarRows && /);
 console.log('PASS 찍힌 마디 번호와 빈자리');
+
+const bass={top:260,bot:320,lines:[260,280,300,320]};
+const staff=[nb(80,120),nb(170,210)];
+const pair=TabScan.partLayout([{staves:[bass],noteBeat:{systems:staff}}]);
+assert.equal(pair.bassMelody,true);
+assert.equal(pair.systems[0].nb,staff[0]);
+assert.equal(pair.tabParts,1);
+assert(!TabScan.partLayout([{staves:[bass],noteBeat:{systems:staff.slice(1)}}]).multi);
+assert(!TabScan.partLayout([{staves:[{...bass,lines:Array(6)}],noteBeat:{systems:staff}}]).bassMelody);

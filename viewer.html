@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-26 20:29">
+  <meta name="sooho-upgrade" content="2026-12-26 20:38">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2585,7 +2585,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=3baca6e46371"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
-<script src="tabgp.js?v=a3f5caa0ffd2"></script>
+<script src="tabgp.js?v=e698160b46f4"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
 const viewerRecognition = (() => {
@@ -2611,8 +2611,8 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=b24c674dabc7', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=946bc42511d4', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=b335c7fd0781', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=29125616d48d', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
@@ -30413,7 +30413,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -30479,7 +30479,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -30554,7 +30554,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -30569,7 +30569,7 @@ const GPV_BOOST = (() => {
       if (!progress) return;
       const report=progress.show;
       try {
-        const selected=opt?.uploadPart||'';
+        const selected=opt?.pdfMode==='duetLocal'?'베이스':opt?.uploadPart||'';
         let detected=selected,hint={};
         // 파트를 직접 고른 경우에는 다른 악기로 재판정하지 않는다.
         if(!selected){
@@ -30627,6 +30627,7 @@ const GPV_BOOST = (() => {
           onParts: !input[0]?._guitarRows && !opt?.swap && S.partFiles ? (parts, models, canvases) => S.partFiles(parts, title, files, opt, models, progress, canvases) : null
         });
         if (!result) return;
+        if(opt?.pdfMode==='duetLocal')throw Error('멜로디 오선과 베이스 4줄 TAB을 함께 찾지 못했습니다. 기존 악보는 유지합니다.');
         report('악보 파일 만드는 중…',{phase:'pack'});
         if(result.tab.tuning?.length===6 && !result.tab.report?.printedBpm){
           const tempo=hint.label?.match(/♩\s*=\s*(\d{2,3})(?!\d)/);
@@ -33712,7 +33713,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -35019,6 +35020,7 @@ const GPV_BOOST = (() => {
       } catch (e) { /* 저장 공간을 사용할 수 없어도 파일 생성은 계속한다. */ }
     }
     S.partFiles = async (P, title, srcFiles, opt, models, progress, canvases) => {
+      if(opt?.pdfMode==='duetLocal'&&!P.bassMelody)return false;
       const reviewTarget=S.score;
       const partStatus=progress?.show || busy;
       const readyParts=()=>progress ? progress.end(true) : busy(null);
@@ -35071,15 +35073,32 @@ const GPV_BOOST = (() => {
         ? '\nHOMR 결과를 읽지 못해 웹 인식 결과를 사용했어요.'
         : '\nHOMR 비교 ' + audit.compared + '마디 · 일치 ' + audit.same + ' · 반영 ' + audit.bars +
           (audit.review ? ' · 확인 ' + audit.review : '') + (audit.missing ? ' · 비교 불가 ' + audit.missing : '');
-      const a = opt?.part ? 'yes' : await viewAsk('이 악보는 한 줄에 ' + (1 + L.tabParts) + '단이에요 (오선 1 + 타브 ' + L.tabParts + ').\n' + names.map(n => n === '보컬' ? '보컬(멜로디)' : n).join(' · ') + ',\n' + parts.length + '가지 파트가 맞나요?\n\n마디 ' + ((L.repeat && L.repeat.from) || L.measures) + '개 · 줄 앞 마디 번호 ' + L.numbers + '개 읽음' + (L.bad.length ? ' · 번호와 마디 수가 안 맞는 줄 ' + L.bad.length + '개' : '') + (L.repeat && L.repeat.to > L.repeat.from ? '\n되돌이표: ' + (L.repeat.starts[0] || 1) + '~' + L.repeat.ends.join('·') + '마디 되풀이' + (L.repeat.voltas.length ? ' (' + L.repeat.voltas.join(', ') + ')' : '') + ' → 풀어서 ' + L.repeat.to + '마디 (악보에는 ' + L.repeat.from + '마디)' : '') + comparison,
+      const duet=P.bassMelody && srcFiles?.length===1 && fileKind(srcFiles[0])==='pdf';
+      const a = opt?.part || P.received ? 'yes' : duet ? await viewAsk(
+        '보컬 멜로디와 베이스를 찾았습니다. 보컬·베이스·공용 GP 세 개를 만듭니다.\n기기 인식 '+L.measures+'마디\nAI 선택 시 원본 PDF를 PC 도우미에 한 번 보내며 선택한 AI에 PDF 또는 페이지 이미지가 전달됩니다. 구독 사용량이 소모되며 원본과 공용 GP는 비공개 학습 보관함에 저장됩니다.',
+        [{label:'기기에서 세 파일 만들기',value:'yes',main:true},{label:'AI로 한 번에 만들기',value:'duet'},{label:'베이스만',value:'no'}]) : await viewAsk('이 악보는 한 줄에 ' + (1 + L.tabParts) + '단이에요 (오선 1 + 타브 ' + L.tabParts + ').\n' + names.map(n => n === '보컬' ? '보컬(멜로디)' : n).join(' · ') + ',\n' + parts.length + '가지 파트가 맞나요?\n\n마디 ' + ((L.repeat && L.repeat.from) || L.measures) + '개 · 줄 앞 마디 번호 ' + L.numbers + '개 읽음' + (L.bad.length ? ' · 번호와 마디 수가 안 맞는 줄 ' + L.bad.length + '개' : '') + (L.repeat && L.repeat.to > L.repeat.from ? '\n되돌이표: ' + (L.repeat.starts[0] || 1) + '~' + L.repeat.ends.join('·') + '마디 되풀이' + (L.repeat.voltas.length ? ' (' + L.repeat.voltas.join(', ') + ')' : '') + ' → 풀어서 ' + L.repeat.to + '마디 (악보에는 ' + L.repeat.from + '마디)' : '') + comparison,
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
-      if (a === 'no') return false; if (a !== 'yes') return true;
+      if(a==='duet'){
+        try{
+          await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
+          const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
+          if(!pair||reviewTarget!==S.score)return true;
+          if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
+          if(!L.order)pair.device=parts;
+          return S.partFiles(pair,title,srcFiles,opt,models,progress,canvases);
+        }catch(e){
+          if(reviewTarget!==S.score || await viewAsk(e.message+'\n기기 인식 결과로 세 파일을 만들까요?',[
+            {label:'기기에서 만들기',value:'yes',main:true},{label:'취소',value:'stop'}])!=='yes')return true;
+        }
+      }
+      if (a === 'no') return false; if (a !== 'yes' && a !== 'duet') return true;
       partStatus('파트별 악보를 만드는 중…',{phase:'pack'}); await new Promise(r => setTimeout(r, 30));
       try {
         const load = b => AT.importer.ScoreLoader.loadScoreFromBytes(b, S.api.settings), exp = sc => new AT.exporter.Gp7Exporter().export(sc, S.api.settings);
         const renum = sc => { const mx = { b: 0, v: 0, t: 0, n: 0 }; sc.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); };
         const N = parts[0].tab.bars.length, out = [];
         for (const x of parts) {
+          if(P.received){out.push({name:x.name,bytes:x.bytes});continue;}
           if (x.kind === 'tab') try {
             window.ScoreLearn?.tabFeedback?.review(x.tab, models, [[title + '(' + x.name + ').gp', 0], [title + '(공용).gp', out.length]], !!opt?.fresh, L.order);
           } catch (e) { console.warn('기기 프렛 학습 생략', e); }
@@ -35091,7 +35110,7 @@ const GPV_BOOST = (() => {
           if (x.kind === 'melody') { const sc = load(bytes);
             setPitchStaff(sc.tracks[0],x.name,info.program);renum(sc);
             bytes = writeNarrations(exp(sc),x.tab.bars.map(b=>({__narration:b.narration}))); }
-          if(opt?.part || (x.kind==='tab' && x.tab.tuning?.length===6)){
+          if((opt?.part && opt.pdfMode!=='duetLocal') || (x.kind==='tab' && x.tab.tuning?.length===6)){
             partStatus(null);
             bytes=await S.uploadReview(bytes,x.name,x.tab,models,canvases,true,reviewTarget,title,opt?.originalId,srcFiles,opt?.pdfMode);
             if(!bytes)return true;
@@ -35119,10 +35138,36 @@ const GPV_BOOST = (() => {
         });
         writePdfChecks(title + '(공용).gp', Array.from(allG).sort((a,b) => a-b));
         // 악기별 GP와 공용 GP가 이름을 바꾸거나 기기를 옮겨도 같은 원본을 갖는다.
+        // Per-bar features are candidates only. The PDF/GP pair is kept separately.
+        if(P.bassMelody && window.ProofLearning?.capture && srcFiles?.[0]) (async()=>{
+          const learning=window.ProofLearning;
+          const hex=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
+          const source=await hex(await srcFiles[0].arrayBuffer());
+          const row=b=>b.voices[0].beats.map(bt=>[bt.duration,bt.dots,bt.tupletNumerator>1?bt.tupletNumerator:0,
+            bt.notes.map(n=>[Math.max(0,n.string),n.string>0?n.fret:n.realValue,n.isHammerPullOrigin||n.slideOutType===2])]);
+          for(const [i,t] of base.tracks.entries()){
+            const device=P.device?.[i]?.tab;
+            const before=device?load(TG.writeGp(device)).tracks[0].staves[0].bars:null;
+            const bars=t.staves[0].bars;
+            const keys=await Promise.all(bars.map((_,j)=>hex(new TextEncoder().encode(source+'|'+i+'|'+j))));
+            const records=bars.map((b,j)=>{
+              const result=row(b), prior=before?.[j]?row(before[j]):P.received?null:result;
+              const diff=prior && JSON.stringify(prior)!==JSON.stringify(result);
+              return learning.bar(j,prior,result,P.received?result:null,'candidate',
+                diff?'general':parts[i].tab.doubt?.includes(j)?'detail':'same',[]);
+            });
+            await learning.capture(P.received?'direct':'device',keys,records);
+          }
+        })().catch(e=>console.warn('마디 학습 기록',e));
+        if(P.received){
+          window.ProofLearning?.pair?.(title+'(보컬+베이스)',srcFiles,all)?.then(r=>{
+            if(!r?.ok)console.warn('학습 자료 저장 실패',r?.why);
+          }).catch(console.warn);
+        }
         const originals=gpOriginal(srcFiles || []).files;
         for(const o of out)o.bytes=await gpAddSrc(o.bytes,originals);
         const partFilesL=out.map(o=>file(o.name,o.bytes)),allFile=file('공용',await gpAddSrc(all,originals));
-        try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
+        try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, ...(P.bassMelody?{method:P.received?'pdf-ai':'device',confirmed:false,review:parts.map(x=>x.tab.doubt||[])}:{}), parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
         const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개' + ((parts[i].tab.doubt || []).length ? ' · 초록 마디 ' + parts[i].tab.doubt.length + '개' : '') + (parts[i].tab.report.userFretFixes ? ' · 직접 고친 프렛 ' + parts[i].tab.report.userFretFixes + '개 반영' : ''))).join(' · ');
         if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
           try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
@@ -35142,7 +35187,7 @@ const GPV_BOOST = (() => {
           try { if (melDoubt.length && ref && S.fileName && S.score && ref.arr.length === S.score.masterBars.length && S.score.tracks.some(t => String(t.name || '').trim() === '보컬')) { const dS = new Set(melDoubt), gk = 'gpv.fitGreen.' + recHash(songKey(S.fileName)); let G = null; try { G = JSON.parse(localStorage.getItem(gk) || 'null'); } catch (e) { G = null; } G = G && typeof G === 'object' ? G : { ver: 2 };
               const set = new Set(G.green || []); ref.arr.forEach((j, i) => { if (j >= 0 && dS.has(j)) set.add(i); }); G.green = Array.from(set).sort((x, y) => x - y); G.at = Date.now(); localStorage.setItem(gk, JSON.stringify(G)); try { fitGreenDraw(); } catch (e) { /* 무시 */ } } } catch (e) { console.warn('악보 올리기: 초록 마디', e); }
           readyParts(); return true; }
-        try { if (window.__gpvLibAdd) partFilesL.forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
+        try { if (window.__gpvLibAdd) (P.bassMelody?partFilesL.concat([allFile]):partFilesL).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
         if(progress){
           if(!await progress.open(allFile))return true;
         } else { openFiles([allFile]); }
@@ -36226,10 +36271,26 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
+              if(pdfMode==='duet'){
+                try{
+                  const pair=await proof.pdfOnce(AT,ok[0],'보컬+베이스',()=>target.score===S.score);
+                  if(!pair||target.score!==S.score)return;
+                  await S.partFiles(pair,ok[0].name.replace(/\.pdf$/i,''),ok,{part:add},[],null,[]);
+                  return;
+                }catch(e){
+                  if(target.score!==S.score||await viewAsk(e.message+'\n기기에서 대신 읽을까요?',[
+                    {label:'기기에서 읽기',value:'yes',main:true},{label:'취소',value:'stop'}])!=='yes')return;
+                  pdfMode='duetLocal';
+                }
+              }
+              if(pdfMode==='duetLocal'){
+                await S.convertToGp(ok,false,{fresh:true,pdfMode,part:add});
+                return;
+              }
               if(pdfMode==='once'){
                 const result=await proof.pdfOnce(AT,ok[0],target.part,()=>target.score===S.score);
                 if(!result||target.score!==S.score)return;
@@ -36550,7 +36611,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=d8eb194c1f87','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=65fef4898659','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

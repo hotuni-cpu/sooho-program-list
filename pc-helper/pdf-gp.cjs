@@ -44,6 +44,9 @@ for(const [num,den,...beats] of bars){
     if(more.tuplet){check(Array.isArray(more.tuplet)&&integer(more.tuplet[0],64,2)&&integer(more.tuplet[1],64,1));[bt.tupletNumerator,bt.tupletDenominator]=more.tuplet;}
     if(more.grace)bt.graceType=m.GraceType.BeforeBeat;
     else ticks+=3840/duration*(2-2**-dots)*(more.tuplet?more.tuplet[1]/more.tuplet[0]:1);
+    if(part==='보컬' && typeof more.lyric==='string' && more.lyric.trim())bt.lyrics=[more.lyric.slice(0,120)];
+    if(integer(more.key,7,-7))bar.keySignature=more.key;
+    else if(at>1 && beats[0][0]===duration && !v.beats.length)bar.keySignature=st.bars[at-2].keySignature;
     if(more.text)bt.text=String(more.text).slice(0,60);
     v.addBeat(bt);
     for(const val of notes){

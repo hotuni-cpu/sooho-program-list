@@ -6,7 +6,7 @@ const bridge=window.frameElement?.score4;
 const status=$('state4'),results=$('results4'),stop=$('stop4');
 let applying=false;
 const jobs=new Map(), sessionRequests=new Set(), downloads=new Set();
-const busy=()=>jobs.size>0||downloads.size>0||applying||draining||pendingGP.length>0;
+const busy=()=>!!bridge?.lyricsBusy?.()||jobs.size>0||downloads.size>0||applying||draining||pendingGP.length>0;
 const queue=$('queue4');
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
@@ -357,7 +357,10 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
     await Score4AI.send(file,{models:providers,signal,say:report,hint,
       registered:async id=>{
-        if(!file.resume)sessionRequests.add(id);
+        if(!file.resume){
+          sessionRequests.add(id);
+          bridge?.prepareLyrics?.();
+        }
         await registered?.(id);
       },receive:(parts,meta)=>store(file,parts,signal,meta)});
     ui.row.remove();

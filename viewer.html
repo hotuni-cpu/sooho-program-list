@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 02:34">
+  <meta name="sooho-upgrade" content="2026-12-27 02:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1150,7 +1150,11 @@ html:not(.phone-mode) .drawer { top: var(--menuBottom, 0px); bottom: var(--stage
 .veq-knob { position: absolute; left: 0; width: 26px; height: 14px; margin-top: -7px; border-radius: 7px; background: #fff; border: 2px solid #2a9d8f; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none; }
 .tfx-capo { display: flex; align-items: center; gap: 10px; justify-content: center; }
 .tfx-capo output { min-width: 110px; text-align: center; font-weight: 700; }
-.track-body { display: grid; grid-template-columns: 1fr 120px; gap: 10px; align-items: center; }
+.track-body { display:grid; grid-template-columns:minmax(0, 38fr) minmax(126px, 62fr) 44px; gap:6px; align-items:center; min-width:0; }
+.track-body .inst-pick { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.track-body .pm-wrap { width:100%; }
+.track-body .track-level { text-align:center; font:700 14px/28px system-ui; font-variant-numeric:tabular-nums; white-space:nowrap; border:1px solid var(--line); border-radius:7px; color:var(--ink); background:var(--chrome-2); }
+@media(max-width:360px){.track-body{grid-template-columns:minmax(0,1fr) 44px}.track-body .inst-pick{grid-column:1/-1}}
 .track-body select { max-width: none; width: 100%; min-height: 40px; }
 .track-body input[type=range] { width: 100%; }
 .drum { color: var(--ink-2); font-size: 14px; }
@@ -12642,11 +12646,13 @@ const GPV_BOOST = (() => {
     btn('return').onclick=toneBack;
     btn('original').onclick=()=>chooseTone(null);
     inst.disabled=btn('mute').disabled=btn('solo').disabled=!st;
-    slider(inst,st?st.volume*100:0,v=>{
-      st.volume=v/100;rememberMix(i);
+    partLevelControl(inst,st?.volume||0,inst.nextElementSibling);
+    inst.oninput=()=>{
+      if(!valid()||!st)return;
+      st.volume=+inst.value/PART_BASE;rememberMix(i);
       if(S.sound==='midi')S.api.changeTrackVolume([source],st.volume*instGainOf(i));
-      const r=$('vol-'+i);if(r)r.value=String(v);
-    });
+      const r=$('vol-'+i);if(r)setPartLevel(r,st.volume);
+    };
     inst.onchange=()=>{if(valid() && S.sound!=='midi')changed();};
     for(const key of ['mute','solo'])btn(key).onclick=()=>{
       if(!valid() || !st)return;
@@ -29875,9 +29881,9 @@ const GPV_BOOST = (() => {
     /* 제목 바로 밑에 이 악기의 소리 크기 (2026-12-08 수호: 「여기 바로 밑에 음원 볼륨 넣어줘」) — 소리를 바꿔 가며 들을 때 바로 맞추게. 「소리」 창의 이 트랙 볼륨과 같은 값 */
     { const vr = document.createElement('div'); vr.style.cssText = 'display:flex;align-items:center;gap:10px';
       const lb = document.createElement('span'); lb.textContent = '소리 크기'; lb.style.cssText = 'flex:none;font-weight:600';
-      const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(st.volume * 100)); vol.style.cssText = 'flex:1 1 auto;min-width:0;min-height:36px'; vol.setAttribute('aria-label', '이 악기 소리 크기');
-      const out = document.createElement('span'); out.textContent = volNo(vol.value); out.style.cssText = 'flex:none;min-width:48px;text-align:right;font-variant-numeric:tabular-nums';
-      vol.addEventListener('input', () => { st.volume = Number(vol.value) / 100;at.keep(); out.textContent = volNo(vol.value); const m = document.getElementById('vol-' + at.id); if (m) m.value = vol.value;
+      const vol = document.createElement('input'); vol.type = 'range'; vol.style.cssText = 'flex:1 1 auto;min-width:0;min-height:36px'; vol.setAttribute('aria-label', '이 악기 소리 크기');
+      const out = partLevelControl(vol,st.volume); out.style.cssText = 'flex:none;min-width:48px;text-align:right;font-variant-numeric:tabular-nums';
+      vol.addEventListener('input', () => { st.volume = Number(vol.value) / PART_BASE;at.keep(); const m = document.getElementById('vol-' + at.id); if (m) setPartLevel(m,st.volume);
         try { if (S.sound === 'midi' && !g) S.api.changeTrackVolume([t], st.volume * instGainOf(i)); } catch (e) { /* 무시 */ } });
       vol.addEventListener('change', () => { if (g) stemInstSync(); if (S.sound === 'mix' && !(g && g.mute)) onTrackSoundChanged(false); });
       vr.appendChild(lb); vr.appendChild(vol); vr.appendChild(out); pop.appendChild(vr); }
@@ -30642,6 +30648,22 @@ const GPV_BOOST = (() => {
   }
 
   /* ---------- mixer UI ---------- */
+  const PART_BASE=7;
+  function setPartLevel(r,volume){
+    const level=clamp(Math.round(volume*PART_BASE),0,14);
+    r.value=String(level);
+    const label=level+'/14';
+    if(r.levelOutput)r.levelOutput.textContent=label;
+    r.setAttribute('aria-valuetext',level+'단계 (최대 14)');
+  }
+  function partLevelControl(r,volume,out=document.createElement('output')){
+    r.type='range';r.min='0';r.max='14';r.step='1';
+    r.levelOutput=out;out.className='track-level';
+    if(r.id)out.setAttribute('for',r.id);
+    setPartLevel(r,volume);
+    r.addEventListener('input',()=>setPartLevel(r,+r.value/PART_BASE));
+    return out;
+  }
   function instrumentSelect(i) {
     /* 서랍의 악기 칸 — 전에는 브라우저의 펼침 목록(select)이라 이미 고른 악기가 목록 맨 아래에 놓여 불편했다. 이제 악기 고르는 창(instPopOpen)을 연다 */
     const {st, t, g, id} = toneAt(i);
@@ -30796,16 +30818,15 @@ const GPV_BOOST = (() => {
       body.className = 'track-body';
       body.appendChild(instrumentSelect(i));
       const vol = document.createElement('input');
-      vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '20';   // 200% 까지 (2026-12-02 수호)
       vol.id = 'vol-' + i;
-      vol.value = String(Math.round(st.volume * 100));
+      const level=partLevelControl(vol,st.volume);
       vol.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 볼륨');
       vol.addEventListener('input', () => {
-        st.volume = Number(vol.value) / 100;rememberMix(i);
-        if (S.sound === 'midi') S.api.changeTrackVolume([t], st.volume);
+        st.volume = Number(vol.value) / PART_BASE;rememberMix(i);
+        if (S.sound === 'midi') S.api.changeTrackVolume([t], st.volume*instGainOf(i));
       });
       vol.addEventListener('change', () => { if (S.sound === 'mix') onTrackSoundChanged(false); });
-      body.appendChild(vol);
+      body.append(vol,level);
       row.appendChild(body);
       row.appendChild(pane);
       el.trackList.appendChild(row);
@@ -30822,10 +30843,10 @@ const GPV_BOOST = (() => {
       b.addEventListener('click', () => { g.mute = !g.mute; if (!g.mute && !(g.volume > 0)) g.volume = 1; change(); });
       ms.appendChild(b); head.append(name, ms);
       const body = document.createElement('div'); body.className = 'track-body';
-      const vol = document.createElement('input'); vol.type = 'range'; vol.id = 'vol-g-' + g.part; vol.min = '0'; vol.max = '200'; vol.step = '20'; vol.value = String(Math.round(g.volume * 100)); vol.setAttribute('aria-label', g.part + ' 볼륨');
-      vol.addEventListener('input', () => { g.volume = Number(vol.value) / 100; rememberGuest(g); });
+      const vol = document.createElement('input'); vol.type = 'range'; vol.id = 'vol-g-' + g.part; const level=partLevelControl(vol,g.volume); vol.setAttribute('aria-label', g.part + ' 볼륨');
+      vol.addEventListener('input', () => { g.volume = Number(vol.value) / PART_BASE; rememberGuest(g); });
       vol.addEventListener('change', () => { if (g.mute) stemInstSync(); else change(); });
-      body.append(instrumentSelect(g), vol); row.append(head, body); el.trackList.appendChild(row);
+      body.append(instrumentSelect(g), vol,level); row.append(head, body); el.trackList.appendChild(row);
     });
     if (el.trackList.offsetParent) S.readSolo?.();
     if (!S.soloWatch && window.IntersectionObserver) { S.soloWatch = new IntersectionObserver(x => { if (x.some(e => e.isIntersecting)) S.readSolo?.(); }); S.soloWatch.observe(el.trackList); }   // 이 창이 보일 때만 다른 파트를 읽는다

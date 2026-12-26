@@ -21,10 +21,6 @@ async function put(item){
   });
   refresh();channel?.postMessage('refresh');
 }
-function visible4(name,part){
-  return !String(name).includes('[vCjF1g2fZ38]')||['일렉기타 1','일렉기타 2'].includes(part);
-}
-const listed=item=>item?.source!==4||visible4(item.folder,item.part);
 async function recent(){
   const d=await open(),out=[];
   return new Promise((resolve,reject)=>{
@@ -33,7 +29,7 @@ async function recent(){
     r.onsuccess=()=>{
       const c=r.result;
       if(!c)return resolve(out);
-      if(listed(c.value))out.push(c.value);c.continue();
+      out.push(c.value);c.continue();
     };
   });
 }
@@ -88,7 +84,7 @@ async function get(id){
   const d=await open();
   return new Promise((resolve,reject)=>{
     const req=d.transaction('parts').objectStore('parts').get(id);
-    req.onsuccess=()=>resolve(listed(req.result)?req.result:undefined);req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
 }
 function draw(host,items){
@@ -131,7 +127,7 @@ async function refresh(){
 }
 function mount(h){hosts.add(h);refresh();}
 try{channel=new BroadcastChannel('sooho-cover-files');channel.onmessage=refresh;}catch(_){}
-root.CoverFiles={visible4,put,mount,recent,download,putBatch,markApplied,get};
+root.CoverFiles={put,mount,recent,download,putBatch,markApplied,get};
 document.querySelectorAll('[data-cover-files]').forEach(mount);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 })(window);

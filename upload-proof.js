@@ -584,7 +584,7 @@ async function pdfOnce(a,file,part,current){
     const saved=await keep.get(key).catch(()=>null);
     if(!alive())return;
     let result,model;
-    if(saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
+    if(part!=='보컬+베이스'&&saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
       d.close();
       const action=await keep.ask(part+' '+saved.count+'마디',saved,'pdf-gp');
       if(!alive()||!action)return;
@@ -601,6 +601,26 @@ async function pdfOnce(a,file,part,current){
       for(let i=0;i<raw.length;i+=32768)binary+=String.fromCharCode(...raw.subarray(i,i+32768));
       result=await call({whole:'pdf-gp',part,pdf:btoa(binary)},info.session,ctl.signal);
       if(!alive())return;
+      if(part==='보컬+베이스'){
+        if(result.model!==model||result.parts?.length!==2)throw Error('보컬·베이스를 지원하는 최신 PC 도우미가 필요합니다.');
+        let meter,tempo;
+        const parts=['보컬','베이스'].map((name,i)=>{
+          const item=result.parts.find(x=>x.part===name);
+          if(!item || typeof item.gp!=='string'||item.gp.length>22000000)throw Error(name+' 파일을 받지 못했습니다.');
+          const bytes=Uint8Array.from(atob(item.gp),c=>c.charCodeAt(0));
+          const sc=a.importer.ScoreLoader.loadScoreFromBytes(bytes,new a.Settings()),t=sc.tracks[0],st=t?.staves[0];
+          const grid=JSON.stringify(sc.masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]));
+          if(sc.tracks.length!==1||t.name!==name||t.staves.length!==1||st.isPercussion||
+             st.tuning.length!==(i?4:0)||!sc.masterBars.length||st.bars.length!==sc.masterBars.length||
+             (i&&(grid!==meter||sc.tempo!==tempo)))throw Error('보컬과 베이스의 악기, 마디 수 또는 박자가 맞지 않습니다.');
+          meter=grid;tempo=sc.tempo;
+          const beats=st.bars.flatMap(b=>b.voices.flatMap(v=>v.beats));
+          const notes=beats.reduce((n,b)=>n+b.notes.length,0);
+          if(!notes)throw Error(name+' 음표가 없습니다.');
+          return {kind:i?'tab':'melody',bytes,tab:{instrument:i?'bass4':'electric',bars:st.bars,report:{notes,lyrics:beats.filter(b=>b.lyrics?.some(Boolean)).length}}};
+        });
+        return {parts,bassMelody:true,received:true,layout:{measures:parts[0].tab.bars.length,printedBpm:tempo,bad:[],tabParts:1}};
+      }
       if(result.model!==model||typeof result.gp!=='string'||result.gp.length>45000000)throw Error('선택한 파트의 GP 파일을 받지 못했습니다.');
     }
     let bytes,score;
@@ -633,6 +653,15 @@ function choosePart(part,words={}){
       d.querySelector('[data-mode=once] strong').textContent='AI 한 번에 모드 · PDF → 제목.gp';
       d.querySelector('[data-mode=once] .sub').textContent='PDF 원본을 PC 도우미에 한 번 보내고 제목.gp로 받습니다. 아스트라는 원본의 전체 페이지를 열어 보고 클로드는 PDF를 첨부받습니다. 원본과 GP는 잠긴 학습 보관함에도 저장합니다.';
       d.querySelector('.notice').textContent='AI 한 번에 모드는 원본 PDF를 도우미에 보냅니다. 선택한 AI에 따라 OpenAI에 전체 페이지 이미지 또는 Anthropic에 PDF와 페이지 이미지가 전송되며 구독 사용량이 소모됩니다. 다른 AI 모드는 마디 이미지와 음표 정보를 전송합니다.';
+    }
+    if(words.pdf && ['보컬','베이스'].includes(part)){
+      for(const [mode,label,sub] of [
+        ['duet','AI 한 번에 · 보컬 + 베이스','원본 PDF 한 번으로 보컬·베이스·공용 GP를 만듭니다. 원본과 공용 GP를 비공개 학습 보관함에 전달합니다.'],
+        ['duetLocal','기기에서 · 보컬 + 베이스','멜로디 오선, 베이스 오선, 4줄 TAB을 함께 읽습니다.']]){
+        const option=d.querySelector('[data-mode=once]').cloneNode(true);
+        option.dataset.mode=mode;option.querySelector('strong').textContent=label;option.querySelector('.sub').textContent=sub;
+        d.querySelector('[data-mode=once]').before(option);
+      }
     }
     d.querySelector('[data-mode=device]').hidden=!words.device;
     if(words.pdf&&/기타/.test(part)){

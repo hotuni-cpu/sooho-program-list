@@ -151,7 +151,7 @@
     const [num, den] = tab.timeSig;
     w('<MasterBars>');
     tab.bars.forEach((bar, i) => {
-      const k = tab.key;
+      const k = bar.printedKey || tab.key;
       const count = bar.repeatEnd === true ? 2 : bar.repeatEnd, end = Number.isInteger(count) && count >= 2;
       const repeat = bar.repeatStart || end ? `<Repeat start="${!!bar.repeatStart}" end="${end}"${end ? ` count="${count}"` : ''}/>` : '';
       w(`<MasterBar><Key><AccidentalCount>${k ? k.accidentals : 0}</AccidentalCount><Mode>${k && k.mode === 'minor' ? 'Minor' : 'Major'}</Mode><Sharps>Sharps</Sharps></Key><Time>${num}/${den}</Time><Bars>${pno ? `${2 * i} ${2 * i + 1}` : i}</Bars>` +

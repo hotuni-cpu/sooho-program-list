@@ -28,6 +28,18 @@ def test():
         assert r['filename']=='테스트.gp'
         assert 'Content/score.gpif' in zipfile.ZipFile(io.BytesIO(data)).namelist()
         subprocess.run([p.node_path(),'tests/pdf-gp.cjs',str(Path(d)/r['filename'])],check=True)
+    with tempfile.TemporaryDirectory() as d:
+        def duet(job):
+            job.invoke('open_pdf',{'page':1})
+            job.invoke('save_gp',dict(args,tuning=[],bars=[[4,4,[1,0,64,{'lyric':'test'}]]]))
+            bass=dict(args,tuning=[43,38,33,28],bars=[[4,4,[1,0,[1,3,0]]]])
+            try:job.invoke('save_gp',dict(bass,bpm=90))
+            except p.Fix:pass
+            else:raise AssertionError('mismatched tempos')
+            job.invoke('save_gp',bass)
+        pair=p.run_pdf(dict(body,part=p.DUET),d,duet)
+        assert [t['part'] for t in pair['parts']]==['보컬','베이스']
+        subprocess.run([p.node_path(),'tests/pdf-gp.cjs',str(Path(d)/'보컬.gp'),str(Path(d)/'베이스.gp')],check=True)
     # 잇단음·꾸밈음·주법·고스트가 남고, 길이가 안 맞는 마디는 한 번만 다시 묻는다
     with tempfile.TemporaryDirectory() as d:
         Path(d,'source.pdf').write_bytes(f.getvalue())

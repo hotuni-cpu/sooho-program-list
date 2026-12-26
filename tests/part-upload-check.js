@@ -97,7 +97,7 @@ async function check(browser, remote = false) {
     const {tab,viewerRecognition}=viewerTest;
     // Conversion proof has independent rendering and cancellation coverage in upload-proof.cjs.
     viewerTest.inspected=[];
-    window.UploadProof={...window.UploadProof,verify:async o=>{viewerTest.inspected.push(o.part);return o.bytes;}};
+    window.UploadProof={...window.UploadProof,choosePart:async()=> 'device',verify:async o=>{viewerTest.inspected.push(o.part);return o.bytes;}};
 
     viewerRecognition.load = async () => ({recognize:async (_,opt)=>{
       if (opt.ask) throw Error('설치 질문');

@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),v=fs.readFileSync(path.join(root,'viewer.html'),'utf8');
 const cut=(a,b)=>{const i=v.indexOf(a),j=v.indexOf(b,i);assert(i>0&&j>i,a);return v.slice(i,j);};
-const code=cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 끄기·켜기가 기기에서')+cut('  function stemInstTracks(n) {','  /* 원곡과 악보 길이 견주기');
+const code='const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));'+cut('  const volNo =','\n')+cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 끄기·켜기가 기기에서')+cut('  function stemInstTracks(n) {','  /* 원곡과 악보 길이 견주기');
 (async()=>{
   const b=await chromium.launch(),c=await b.newContext(),p=await c.newPage();
   await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.pathname==='/t.html')return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><div id="auxStem" hidden></div><script src="stems.js"></script>'});if(u.hostname==='t.invalid'&&u.pathname==='/stems.js')return r.fulfill({contentType:'text/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'stems.js'),'utf8')});return r.abort();});
@@ -15,13 +15,13 @@ const code=cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 
     const A=make(11),B=make(99),song=wav(A),late=wav(A,900),other=wav(B);
     await E.save({name:'퇴사할게요.mp3',size:song.length,dur:N/SR},A);
     const S={score:{tracks:[]},tracks:[]},AUX={},el={},bassMuteSync=()=>{},stemForTrack=()=>'bass',stemLogAdd=()=>{},afterPlay=()=>{},soundStemsUpload=()=>{},stemRemix=()=>{},auxPanel=()=>{},stemRun=()=>{AUX.ran=1;},STEM=()=>E;
-    const F=new Function('S','AUX','el','bassMuteSync','stemForTrack','stemLogAdd','afterPlay','soundStemsUpload','stemRemix','auxPanel','stemRun','STEM','guestParts','allPartsOn',code+';return {stemLook,stemPanel,stemSame}')(S,AUX,el,bassMuteSync,stemForTrack,stemLogAdd,afterPlay,soundStemsUpload,stemRemix,auxPanel,stemRun,STEM,()=>[],()=>false);
-    const box=document.getElementById('auxStem'),go=async(name,bytes)=>{Object.assign(AUX,{name,bytes,stem:null,stemKey:'',mix:null,sep:false});await F.stemLook(false);F.stemPanel();return {key:AUX.stem&&AUX.stem.key,sliders:box.querySelectorAll('input[type=range]').length,names:[...box.querySelectorAll('.sr .t')].map(x=>x.textContent)};};
+    const F=new Function('S','AUX','el','bassMuteSync','stemForTrack','stemLogAdd','afterPlay','soundStemsUpload','stemRemix','auxPanel','stemRun','STEM','guestParts','allPartsOn','scopeCompleted',code+';return {stemLook,stemPanel,stemSame}')(S,AUX,el,bassMuteSync,stemForTrack,stemLogAdd,afterPlay,soundStemsUpload,stemRemix,auxPanel,stemRun,STEM,()=>[],()=>false,()=>false);
+    const box=document.getElementById('auxStem'),go=async(name,bytes)=>{Object.assign(AUX,{name,bytes,stem:null,stemKey:'',mix:null,sep:false});await F.stemLook(bytes===other);if(AUX.ran)throw Error("auto separation");F.stemPanel();return {key:AUX.stem&&AUX.stem.key,sliders:box.querySelectorAll('input[type=range]').length,names:[...box.querySelectorAll('.sr .t')].map(x=>x.textContent)};};
     const r={};r.same=await go('소연 (SOYEON) - 퇴사할게여.mp3',song);r.alias=localStorage.getItem('sooho.stemAlias');
     r.late=await go('조금 밀린 것.mp3',late);r.other=await go('크기만 같은 다른 곡.mp3',other);
     const t=performance.now();r.again=await go('소연 (SOYEON) - 퇴사할게여.mp3',song);r.ms=Math.round(performance.now()-t);return r;
   },code);
   console.log(JSON.stringify(out,null,1));
-  assert(out.same.key&&out.same.sliders===8&&out.late.key&&out.again.key);assert.equal(out.other.key,null);assert.equal(out.other.sliders,0);
+  assert(out.same.key&&out.same.sliders===9&&out.same.names.includes('기타')&&out.late.key&&out.again.key);assert.equal(out.other.key,null);assert.equal(out.other.sliders,0);
   console.log('통과: 이름만 다른 같은 음원은 찾고, 크기만 같은 다른 곡은 쓰지 않음');await b.close();
 })().catch(e=>{console.error(e);process.exit(1);});

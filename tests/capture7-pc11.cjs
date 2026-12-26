@@ -9,12 +9,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
     p.on('pageerror',e=>errors.push(e.message));
     await p.route('**/*',r=>{
       const f=new URL(r.request().url()).pathname.split('/').pop();
-      if(f==='capture7.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(f,'utf8').replace('window.__cap7 = S;', 'window.__cap7 = S; window.test11={openVideoUrl,urlInput,$,collect(files){chooseVideo=file=>{files.push(file.name);activeVideo={};cancelUrl()}}};')});
+      if(f==='capture7.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(f,'utf8').replace('window.__cap7 = S;', 'window.__cap7 = S; window.test11={captureMeter,openVideoUrl,urlInput,$,collect(files){chooseVideo=file=>{files.push(file.name);activeVideo={};cancelUrl()}}};')});
       if((/^[\w.-]+\.js$/.test(f))&&fs.existsSync(f))return r.fulfill({path:f});
       return r.abort();
     });
     await p.goto('https://hotuni-cpu.github.io/sooho-program-list/capture7.html');
     const result=await p.evaluate(async()=>{
+      const meter=window.test11.captureMeter;
+      let now=0;
+      const actual=performance.now.bind(performance);
+      performance.now=()=>now;
+      const advance=(t,at)=>{now=t;meter.progress('',0,{phase:'page',at,total:100,rows:3,shots:25})};
+      advance(0,0);advance(1000,10);advance(2000,20);
+      if(!document.getElementById('capStats').textContent.includes('0:08 남음'))throw Error('estimate');
+      advance(17000,35);
+      if(document.getElementById('capStats').textContent.includes('0:08 남음'))throw Error('speed change');
+      meter.stop();performance.now=actual;
       const calls=[],files=[];
       let ready=false;
       const prompts=[],links=[];

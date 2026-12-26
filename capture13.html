@@ -3,7 +3,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-27 00:00">
+<meta name="sooho-upgrade" content="2026-12-27 00:12">
 <title>유튜브 악보 캡처 13 · 기타 1·2 한 번에</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -14,7 +14,11 @@
   #btnHome{flex:none;padding:8px 16px;border-radius:999px;border:2px solid #cfd8e3;background:#fff;color:var(--ink);font-weight:700;text-decoration:none;white-space:nowrap}
   #btnHome.done{background:var(--ok);border-color:var(--ok);color:#fff}
   #topProg{flex:1;min-width:0}
-  #st{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #st{font-weight:700;font-size:14px;color:#132f51;line-height:1.35;overflow-wrap:anywhere}
+  #capStats{display:flex;flex-wrap:wrap;gap:2px 12px;color:#435774;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.45}
+  #capStats b{color:#1459ba}
+  #capStats:empty{display:none}
+  @media(max-width:520px){#topBar{padding:6px 8px;gap:8px}#capStats{font-size:12px;column-gap:8px}#st{font-size:13px}}
   #bar{height:8px;background:#e4eaf3;border-radius:6px;overflow:hidden;margin-top:4px}
   #barIn{height:100%;width:0;background:var(--accent);transition:width .2s}
   #barIn.done{background:var(--ok)}
@@ -80,7 +84,7 @@
 <body>
 <div id="topBar">
   <a id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기">🏠 홈</a>
-  <div id="topProg"><div id="st" role="status">영상 주소를 넣거나 파일을 골라 주세요.</div><div id="bar"><div id="barIn"></div></div></div>
+  <div id="topProg"><div id="st" role="status">영상 주소를 넣거나 파일을 골라 주세요.</div><div id="capStats" translate="no"></div><div id="bar" role="progressbar" aria-label="현재 작업 진행률"><div id="barIn"></div></div></div>
 </div>
 <div class="wrap">
   <h1>🎼 유튜브 악보 캡처 13 · 기타 1·2 한 번에</h1>
@@ -312,10 +316,10 @@
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=f0df3884d5be"></script>
 <script src="drum-score.js?v=f327e98a1d24"></script>
-<script src="capture7-core.js?v=60bfd4bc998e"></script>
+<script src="capture7-core.js?v=f7a33a91343c"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=343c967c0ae9"></script>
+<script src="upload-proof.js?v=660256db5c07"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=54fb5fcda381"></script>
@@ -343,7 +347,79 @@ function lyFontReady(){ var v = $('lyFont') ? $('lyFont').value : 'gothic'; if(!
 
 $('ver').textContent = '엔진 ' + (window.Cap7 ? Cap7.version : '?') + ' · 최종 업그레이드 ' + document.querySelector('meta[name="sooho-upgrade"]').content;
 
-function setSt(t, pct, done){
+// Estimate only the active stage. Survey samples and video seconds have different costs.
+const captureMeter=(()=>{
+  const stats=$('capStats'), bar=$('bar');
+  let state=null,timer=0;
+  const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s)%60).padStart(2,'0');
+  function stop(){
+    clearInterval(timer);timer=0;state=null;
+    stats.replaceChildren();
+  }
+  function draw(){
+    if(!state)return;
+    const now=performance.now()/1000,s=state,lag=now-s.last;
+    const elapsed=Math.floor(now-s.start);
+    let remaining='속도 측정 중';
+    if(!s.total)remaining='완료 시간 미정';
+    else if(lag>Math.max(10,4/(s.rate||1)))remaining='최근 '+Math.floor(lag)+'초간 진행 변화 없음';
+    else if(s.rate){
+      const seconds=Math.max(1,Math.ceil((s.total-s.at)/s.rate-lag));
+      remaining='약 '+clock(seconds)+' 남음';
+    }
+    const pieces=[s.detail,'경과 '+clock(elapsed)];
+    cover?.progress?.(s.total?Math.min(99,Math.floor(s.at*100/s.total))+'% '+(s.rate&&lag<10?remaining:clock(elapsed)):clock(elapsed));
+    if(s.video&&s.rate)pieces.push('처리 속도 '+s.rate.toFixed(2)+'배');
+    pieces.push(remaining);
+    stats.replaceChildren(...pieces.filter(Boolean).map(text=>{
+      const el=document.createElement(text===remaining?'b':'span');
+      el.textContent=text;return el;
+    }));
+  }
+  function step(phase,title,detail='',at=0,total=0,video=false){
+    const now=performance.now()/1000;
+    if(!state||state.phase!==phase||at<state.at||total!==state.total){
+      stop();
+      state={phase,start:now,last:now,at,total,video,rate:0,samples:[[now,at]]};
+      timer=setInterval(draw,1000);
+    }
+    const s=state;
+    if(at>s.at){
+      s.last=now;s.at=at;
+      const samples=s.samples;
+      if(now-samples.at(-1)[0]>=.2)samples.push([now,at]);
+      while(samples.length>2&&samples[1][0]<now-15)samples.shift();
+      const [t,x]=samples[0];
+      if(now-t>=1.5&&samples.length>=3){
+        const recent=(at-x)/(now-t);
+        s.rate=s.rate ? .75*s.rate+.25*recent : recent;
+      }
+    }
+    s.detail=detail;
+    const pct=total?Math.min(99,Math.floor(at/total*100)):0;
+    setSt(title,pct,false,true);
+    if(total)$('st').textContent=title+' · '+pct+'%';
+    else bar.removeAttribute('aria-valuenow');
+    draw();
+  }
+  function progress(text,frac,d){
+    if(!d){step('capture',text||'악보 캡처 중','',frac,1);return;}
+    const {phase,at,total}=d;
+    if(phase==='region'||phase==='motion'){
+      step(phase,phase==='region'?'악보 위치 찾는 중':'고정 화면과 스크롤 구분 중',
+        '표본 '+at+' / '+total+'개',at,total);
+    }else{
+      const page=phase==='page';
+      const count=page?'장면 '+(d.shots||0)+'장 · 악보 '+d.rows+'줄'+(d.refreshed?' · 가림 교체 '+d.refreshed+'줄':''):'모은 구간 '+d.strips+'개';
+      step(phase,page?'악보 캡처 중':'스크롤 악보 연결 중',
+        '영상 '+clock(at)+' / '+clock(total)+' · '+count,at,total,true);
+    }
+  }
+  return {step,progress,stop};
+})();
+function setSt(t, pct, done,measuring=false){
+  if(!measuring){captureMeter.stop();cover?.progress?.(done?'완료':String(t).slice(0,12),!!done);}
+  if(pct!=null)$('bar').setAttribute('aria-valuenow',Math.round(pct));
   $('st').textContent = t + (pct != null && pct > 0 && pct < 100 ? ' · ' + Math.round(pct) + '%' : '');
   if(pct != null) $('barIn').style.width = Math.max(0, Math.min(100, pct)) + '%';
   $('barIn').classList.toggle('done', !!done); $('btnHome').classList.toggle('done', !!done);
@@ -464,6 +540,7 @@ function parseName(base){
 function urlNote(message, invalid){
   urlInput.setAttribute('aria-invalid', invalid ? 'true' : 'false');
   urlHelp.textContent = message;
+  if(invalid&&urlJob)setSt(message,0);
 }
 function cancelUrl(){
   if(urlJob){ urlJob.abort(); urlJob = null; }
@@ -724,6 +801,7 @@ async function readFrom11(id, key, job){
   });
   let reason='11번 PC 도우미를 켜고 브라우저의 로컬 네트워크 접근을 허용해 주세요.';
   try{
+    captureMeter.step('check11','11번 저장 영상 확인 중');
     urlNote('11번에서 이 PC에 저장된 영상을 확인합니다.');
     let response=await request('capture7',{video:id});
     const stored=response.ok;
@@ -733,6 +811,7 @@ async function readFrom11(id, key, job){
         throw Error();
       }
       urlNote('11번으로 1080p 영상을 받습니다. 저장이 끝나면 악보 캡처가 시작됩니다.');
+      captureMeter.step('download11','11번에서 영상 다운로드 중','1080p · 저장 후 자동 캡처');
       const start=await request('dl',{url:'https://youtu.be/'+id,kind:'video',quality:'1080'});
       const task=await start.json();
       if(!start.ok || !task.id)throw Error();
@@ -751,14 +830,17 @@ async function readFrom11(id, key, job){
     }
     reason='11번 저장 폴더에서 MP4 또는 WebM 파일을 직접 선택해 주세요.';
     if(!response.ok)throw Error();
+    captureMeter.step('load11','11번 영상 파일 읽는 중');
     const blob=await response.blob();
     if(!blob.size || !/^video\/(mp4|webm)$/.test(blob.type))throw Error();
     if(job!==urlJob || signal.aborted || S.busy || $('astraPick').disabled)return;
     const filename=decodeURIComponent(response.headers.get('X-Sooho-Name')||id+'.'+blob.type.slice(6));
     if(stored&&!confirm('11번에 이 영상이 저장되어 있습니다.\n'+filename+'\n이 파일로 캡처할까요?')){
       coverJob=job.previous;coverResult=job.result;showLinkReceipt(coverJob);
+      setSt('저장 영상 사용 취소 · 기존 악보 유지',0);
       urlNote('저장된 영상 사용을 취소했습니다. 기존 악보를 유지합니다.');return;
     }
+    setSt('영상 파일 준비 완료 · 재생 정보 읽는 중',0);
     chooseVideo(new File([blob],filename,{type:blob.type}),true);
     activeVideo.watch=Promise.resolve(key);
     if(cover?.quick?.youtube)activeVideo.autoReview=true;
@@ -802,13 +884,15 @@ async function openWatch(url, job){
   }
   if(!systems.length || S.requestedPart !== +radio('guitar')){
     if(!source || !S.vw){ urlNote('이 영상은 아직 읽는 중입니다. 잠시 뒤 악보 캡처하기를 눌러 주세요.'); return; }
-    var result = await Cap7.run(makeSource(vid, job.signal), { guitar: +radio('guitar')%3, mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, n){
+    var result = await Cap7.run(makeSource(vid, job.signal), { guitar: +radio('guitar')%3, mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, n,d){
+      if(!job.signal.aborted)captureMeter.progress(t,n,d);
       if(!job.signal.aborted) urlNote(S.vw + '×' + S.vh + ' · 이 기기의 영상에서 악보 추출 ' + Math.round(n * 100) + '%');
     });
     if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems || S.busy) return;
     if(!result.systems.length){ urlNote(+radio('guitar') === 2 ? '기타 2의 6줄 타브를 찾지 못했습니다.' : '이 기기의 영상에서 악보를 찾지 못했습니다.', true); return; }
     acceptSystems(result, vid.duration, true, source.stavesPick || !!systems.length);
     scoreWatch = key; source.systems = systems = S.systems;
+    setSt('캡처 완료 · '+systems.length+'줄',100,true);
     $('result').textContent = '원본 ' + S.vw + '×' + S.vh + ' · 악보 ' + systems.length + '줄';
     renderSysList(); clearAfterCapture(); saveLast();
   }
@@ -844,6 +928,7 @@ async function openVideoUrl(){
     return;
   }
   beginCover(url.origin+url.pathname,url.pathname.split('/').pop());
+  captureMeter.step('download','영상 파일 받는 중');
   var job = urlJob = new AbortController(), signal = job.signal, objectUrl = '', player = document.createElement('video');
   var reason = '영상을 열 수 없습니다. 주소가 만료됐거나 원본 사이트에서 외부 읽기를 허용하지 않을 수 있습니다.';
   var timer = setTimeout(function(){ reason = '영상 응답 시간이 초과됐습니다. 다시 시도해 주세요.'; job.abort(); }, 180000);
@@ -874,7 +959,8 @@ async function openVideoUrl(){
     await initialRestore;
     signal.throwIfAborted();
     if(S.busy) throw new Error('busy');
-    var result = await Cap7.run(makeSource(player, signal), { guitar: +radio('guitar')%3, mode: radio('mode'), perLine: +$('perLine').value || 0 }, function(t, progress){
+    var result = await Cap7.run(makeSource(player, signal), { guitar: +radio('guitar')%3, mode: radio('mode'), perLine: +$('perLine').value || 0 }, function(t, progress,d){
+      if(!signal.aborted)captureMeter.progress(t,progress,d);
       if(!signal.aborted) urlNote(size + ' · 악보 추출 ' + Math.round(progress * 100) + '%');
     });
     signal.throwIfAborted();
@@ -890,6 +976,7 @@ async function openVideoUrl(){
     $('info').textContent = '또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
     $('result').textContent = '원본 ' + size + ' · 악보 ' + S.systems.length + '줄';
     renderSysList(); clearAfterCapture(); saveLast();
+    setSt('캡처 완료 · '+S.systems.length+'줄',100,true);
     urlInput.value = ''; urlNote(size + ' 영상에서 악보 ' + S.systems.length + '줄을 추출했습니다. 영상은 저장하지 않습니다.');
     $('finishBtn').click();
   }catch(e){
@@ -1004,15 +1091,20 @@ async function coverOriginal(){
   const role=cover.part||videoInstrument(S.systems.filter(x=>x.on));
   const valid=()=>!cover.signal?.aborted&&pages===S.pages&&job===coverJob&&S.finished&&!S.busy;
   const work=(async()=>{
-    const file=new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
+    const file=new File([await capturePdfBytes(pages)],stageName('.pdf'),{type:'application/pdf'});
     if(!valid())return null;
     const obj={file,role,clock:coverVideoData()};
     if(!role||!cover.capturePdf)return obj;
     try{
       $('coverHint').textContent=role+' 원본 PDF 보관 · AI 악보를 먼저 만드는 중…';
+      captureMeter.step('pdfSave','원본 PDF 저장 및 GP 제작 준비',role+' · '+pages.length+'쪽');
       obj.ai=await cover.capturePdf(job?.id||crypto.randomUUID(),file,role,valid,obj.clock,job?.frames);
       if(!obj.ai)obj.stopped=true;
     }catch(e){obj.error=e.message||String(e);}
+    if((obj.stopped||obj.error)&&coverResult?.work===work)coverResult=null;
+    if(valid())setSt(obj.ai?'GP 제작 완료 · '+role+' '+obj.ai.count+'마디':obj.error||'GP 제작 중지',obj.ai?100:0,!!obj.ai);
+    else captureMeter.stop();
+    if(valid()&&!obj.ai)cover.progress?.(obj.error?'오류':'중지',true);
     return valid()?obj:null;
   })();
   coverResult={pages,job,work};
@@ -1426,7 +1518,6 @@ function acceptSystems(r, duration, fromUrl, sameSong){
 
 /* ───── 악보 만들기 ───── */
 var T0 = 0;
-function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000, left = el * (1 - frac) / frac; if(el < 3) return ''; return ' · 약 ' + (left >= 60 ? Math.floor(left / 60) + '분 ' : '') + Math.round(left % 60) + '초 남음'; }
 $('go').addEventListener('click', async function(){
   if(urlInput.value.trim()){ openVideoUrl(); return; }
   if(!S.vw || S.busy) return;
@@ -1444,10 +1535,11 @@ $('go').addEventListener('click', async function(){
     if(first)$('capturePreview').scrollIntoView({block:'nearest'});
   }
   $('saveMsg').textContent = '';
+  captureMeter.step('prepare','영상 읽기 준비 중',vid.videoWidth+'×'+vid.videoHeight);
   T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked && window.claude && window.claude.use) diagStart(); else DIAG = null;
   try{
     if(source !== activeVideo) return;
-    var r = await Cap7.run(makeSource(), { onPreview, guitar: +radio('guitar')%3, mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
+    var r = await Cap7.run(makeSource(), { onPreview, guitar: +radio('guitar')%3, mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t,f,d){if(source===activeVideo)captureMeter.progress(t,f,d);});
     if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { guitar: +radio('guitar')%3, mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     if(!r.systems.length){
@@ -1463,6 +1555,7 @@ $('go').addEventListener('click', async function(){
     if(source && source.pending){ setCaptureName(source.pending.name, source.pending); source.pending = null; }
     if(source){ source.systems = S.systems; scoreWatch = source.watch; }
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
+    if(r.info?.shots)kind+=' · 장면 '+r.info.shots+'장 확인';
     if(r.info?.refreshed) kind += ' · 제목이 사라진 장면으로 '+r.info.refreshed+'줄 교체';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
@@ -1493,7 +1586,7 @@ $('go').addEventListener('click', async function(){
       source.autoReview=false;
       const captured=S.systems;
       await finishCapture.call($('finishBtn'));
-      if(cover.quick.current() && captured===S.systems && activeVideo===source && S.finished && S.pages.length)
+      if(!cover.background?.() && cover.quick.current() && captured===S.systems && activeVideo===source && S.finished && S.pages.length)
         await $('coverApply').onclick();
     }
   }
@@ -2016,6 +2109,10 @@ function playImages(images,plan){
   return strips.map(({j,bars})=>{
     const im=images[j], row=plan.rows[j], scale=im.width/row.w, g=row.gap;
     const first=bars[0],last=bars.at(-1);
+    // Keep the full upper margin (chords, numbers) and both staves in one printable item.
+    if(first===row.bars[0] && last===row.bars.at(-1) && !plan.ranges?.length &&
+       row.staves?.length===2 && row.staves[0].n===5 && row.staves[1].n===6)
+      return joinScoreTab(im,row,first,scale,0,0,true);
     const left=first===row.bars[0]?0:Math.floor(first.left*scale), right=last===row.bars.at(-1)?im.width-1:Math.ceil(last.right*scale);
     // 반복 구간을 자를 때 판독하지 못한 숫자도 마디선 왼쪽 획까지 보존한다.
     const extra=left ? Math.min(left,Math.ceil(1.6*g*scale)) : 0;
@@ -2141,7 +2238,9 @@ $('drumGp').onclick=()=>makeDrumGP(!!S.drumGP?.pdf);
 function drumLines(lines){
   return lines.flatMap(line=>{
     const src=line.rsrc || line.src;
-    const slices=SoohoDrums.rowSlices(canvasToFrame(src));
+    const raw=canvasToFrame(src),pair=Cap7.pairedSheet(raw);
+    if(pair)return [pair===raw?line:{...line,src:frameToCanvas(pair),rsrc:null,clean:null}];
+    const slices=SoohoDrums.rowSlices(raw);
     if(slices.length<2)return [line];
     return slices.map(({y,end,g},k)=>{
       const c=mk(src.width,end-y);
@@ -2294,7 +2393,7 @@ async function reviewVideoPair(){
     const current=()=>same()&&S.finished&&pages===S.pages&&lines===S.lines&&id===rebuildN;
     if(!current())return;
     show(part+' · PDF 전체를 한 번에 GP로 변환합니다.');
-    const [pdf]=await Promise.all([makePdf(pages),loadAT(),job?.early]);
+    const [pdf]=await Promise.all([capturePdfBytes(pages),loadAT(),job?.early]);
     if(!current()||job!==coverJob)return;
     const file=new File([pdf],stageName('.pdf'),{type:'application/pdf'});
     const result=await UploadProof.pdfOnce(window.alphaTab,file,part,()=>current()&&job===coverJob,
@@ -2595,6 +2694,10 @@ async function rebuild(allowRead, forceCap){
   if(o.lyric==='cap' && o.solfa==='off') o.preview='export';
   try{
     if(drumSheet)o.list=drumLines(S.lines);
+    else o.list=S.lines.map(line=>{
+      const raw=canvasToFrame(line.rsrc||line.src),pair=Cap7.pairedSheet(raw);
+      return !pair||pair===raw||line.clean||line.rsrc ? line : {...line,src:frameToCanvas(pair)};
+    });
     o.playPlan=playPlan(o.list||S.lines,null,drumSheet);
     if(o.playPlan.unknown && !(S.autoPart && !drumSheet && $('playedOrder').checked))throw Error('마디선을 모두 읽지 못했어요. 빠진 줄이 없도록 악보 영역을 다시 확인해 주세요.');
     if(drumSheet){
@@ -2928,7 +3031,14 @@ function pdfMessage(how,name,count){
   return count+'쪽 · '+(how==='claude'?'「'+name+'」 저장 완료':TabGP.savedText(how));
 }
 /* 작은 PDF 쓰기: 쪽마다 JPEG 그림 한 장 (바깥 라이브러리 없이) */
-async function makePdf(pages, sizeOf){
+async function capturePdfBytes(pages){
+  try{
+    const bytes=await makePdf(pages,null,(i,n)=>captureMeter.step('pdf','캡처 PDF 만드는 중',(i+1)+' / '+n+'쪽',i,n));
+    setSt('원본 PDF 준비 완료 · '+pages.length+'쪽',100,true);
+    return bytes;
+  }catch(e){setSt('PDF 제작 실패 · '+e.message,0);throw e;}
+}
+async function makePdf(pages, sizeOf, progress){
   var enc = new TextEncoder(), parts = [], offs = [], len = 0, n = pages.length, i;
   function put(s){ var b = typeof s === 'string' ? enc.encode(s) : s; parts.push(b); len += b.length; }
   function obj(id, body){ offs[id] = len; put(id + ' 0 obj\n'); body(); put('\nendobj\n'); }
@@ -2937,6 +3047,7 @@ async function makePdf(pages, sizeOf){
   obj(1, function(){ put('<< /Type /Catalog /Pages 2 0 R >>'); });
   obj(2, function(){ put('<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>'); });
   for(i = 0; i < n; i++){
+    if(progress)progress(i,n);
     var paint = fullPage.get(pages[i]), c = paint ? paint() : pages[i], blob;
     var w = c.width, h = c.height;
     try {
@@ -3549,9 +3660,16 @@ if(cover){
   $('coverActions').hidden=false;
   apply.textContent=cover.newSong?'새 악보로 열기':(part?part+' 파트에 적용':'현재 악보에 적용');
   let sending=false, applyMessage='';
+  cover.trayReady=()=>{
+    if($('tuckCapture'))return;
+    const tuck=document.createElement('button');tuck.type='button';tuck.id='tuckCapture';
+    tuck.textContent='작업 바로';tuck.style.cssText='flex:none;padding:7px 9px;font-size:13px';tuck.onclick=()=>{cover.tuck();cover.progress?.($('st').textContent.slice(0,16),S.finished);};
+    $('btnHome').after(tuck);
+  };
+  if(cover.tuck)cover.trayReady();
   cover.working=()=>!!(!S.coverRestored||S.busy||sending||urlJob||watchSession||activeStitch?.drawing);
   cover.stop=()=>{
-    clearTimeout(saveT);
+    captureMeter.stop();clearTimeout(saveT);
     coverJob=null;coverResult=null;activeVideo=null;
     ++rebuildN;
     if(watchSession)cancelShare(watchSession);
@@ -3597,6 +3715,7 @@ if(cover){
       if(cover.capturePdf && !prepared)return;
       if(prepared?.stopped){coverResult=null;applyMessage='AI 작업을 중지했습니다. 다시 적용하면 재시도합니다.';return;}
       if(prepared?.error){coverResult=null;throw Error('AI 악보 제작 미완료 · '+prepared.error);}
+      if(prepared?.ai && cover.background?.()){applyMessage='GP 제작 완료 · 악보에 적용하려면 적용 버튼을 누르세요.';return;}
       if(prepared?.ai && !confirm(prepared.role+' · AI가 만든 '+prepared.ai.count+'마디를 적용할까요?\n캡처 PDF가 이 파트의 원본으로 저장됩니다.'))return;
       if(cover.capturePdf&&!prepared?.ai){coverResult=null;throw Error('PDF를 변환할 파트를 선택해 주세요.');}
       if(!cover.capturePdf && !drum && cover.quick){

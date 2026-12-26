@@ -66,6 +66,9 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.equal(await f.locator('[name=draw]:checked').inputValue(),'new');
   await f.locator('#finishBtn').click();
   await f.waitForFunction(()=>__cap7.finished&&__cap7.drumGP?.bytes?.length&&!document.querySelector('#coverApply').disabled,null,{timeout:24000});
+  await p.waitForSelector('#workTray.need');
+  assert.equal(await p.locator('dialog:modal').count(),0);
+  await p.locator('#workTray').click();
   const before=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return {count:__cap7.drumGP.count,notes:s.tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(bt=>[bt.duration,bt.dots,bt.notes.map(n=>n.percussionArticulation)]))),image:__cap7.systems[0].src.toDataURL()}});
   await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
   // Complete draft and same exact capture survive a close and re-open; test the actual GP cached from preview.

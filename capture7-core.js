@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.6';
+  var VERSION = '7.15.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -108,7 +108,7 @@
       /* 악보 종이는 「거의 순백」이다. 먼저 순백 기준으로 찾고(밝은 회색 연주 영상·흰 옷이 악보 자리에 섞이지 않게), 못 찾으면 느슨한 기준(누런 종이)으로 다시 찾는다. */
       var cntW = new Uint16Array(aw * ah), cntG = new Uint16Array(aw * ah);
       for (i = 0; i < n; i++) {
-        if (onP) onP('영상을 살펴보는 중 (악보 자리 찾기)', 0.6 * i / n);
+        if (onP) onP('영상을 살펴보는 중 (악보 자리 찾기)', 0.6 * i / n, {phase:'region',at:i,total:n});
         var f = await src.grab(times[i], null, aw, ah), d = f.data, pc = 0;
         for (p = 0; p < aw * ah; p++) if (isPaper(d, p * 4)) pc++;
         if (pc < aw * ah * 0.06) continue;           // 악보가 안 보이는 장(검은 화면·인트로)
@@ -152,7 +152,7 @@
     var mode = opt.mode && opt.mode !== 'auto' ? opt.mode : null, speed = 0;
     var pw = Math.min(480, region.w), ph = Math.max(8, Math.round(pw * region.h / region.w)), FB = 6, GAP = 0.3, shifts = [], pairs = 0, np = 14;
     for (i = 0; i < np && (!mode || mode === 'flow'); i++) {
-      if (onP) onP('영상을 살펴보는 중 (악보가 흐르는지 보기)', 0.6 + 0.4 * i / np);
+      if (onP) onP('영상을 살펴보는 중 (악보가 흐르는지 보기)', 0.6 + 0.4 * i / np, {phase:'motion',at:i,total:np});
       var t0 = dur * (i + 0.7) / (np + 0.6); if (t0 + GAP >= dur) break;
       var fa = await src.grab(t0, region, pw, ph), fb = await src.grab(t0 + GAP, region, pw, ph);
       var pa = 0; for (p = 0; p < pw * ph; p++) if (isPaper(fa.data, p * 4)) pa++;
@@ -497,6 +497,30 @@
   }
   // 오선 위의 덧줄까지 여섯 줄로 읽은 경우, 양쪽 마디선이 맞는 하단 TAB만 연주한다.
   // 원본 오선은 박자 판독과 출력에 그대로 사용한다.
+  // Some scrolling pages show the first few pixels of the following chord row.
+  // Only remove an isolated edge fragment below the TAB rhythm and a clear gap.
+  function pairBottom(g,w,h,tab){
+    const d=(tab.bot-tab.top)/5;
+    let start=h-1;
+    const ink=y=>{
+      let n=0;
+      for(let x=1;x<w-1;x++)if(g[y*w+x]<190&&++n>=3)return true;
+      return false;
+    };
+    if(h-tab.bot<d*3 || !ink(start)&&!ink(start-1)&&!ink(start-2))return h;
+    while(start>tab.bot+2*d&&!ink(start))start--;
+    while(start>tab.bot+2*d&&ink(start))start--;
+    if(h-start>d*1.5)return h;
+    let y=start;
+    while(y>tab.bot+1.8*d&&!ink(y))y--;
+    return start-y>=d*.55 ? Math.round((start+y)/2) : h;
+  }
+  function pairedSheet(f){
+    const g=gray(f), staves=groupStaves(staffRows(g,f.w,f.h,0,f.w-1,.35)).staves;
+    if(!scoreTabPair(g,f.w,staves))return null;
+    const h=pairBottom(g,f.w,f.h,staves[1]);
+    return h<f.h ? {...f,...crop(f,0,0,f.w,h)} : f;
+  }
   function scoreTabGrid(f){
     const g=gray(f), staves=groupStaves(staffRows(g,f.w,f.h,0,f.w-1,.35)).staves;
     return scoreTabPair(g,f.w,staves) ? staves[1] : null;
@@ -822,7 +846,7 @@
     if (index === 2) top = Math.max(top,tupletBottom(tabs[0],tab.top)+1);
     if(tabs.length===1 && scoreTabPair(g,w,groupStaves(rows).staves)){
       // 종이 위쪽을 통째로 남겨 떨어져 있는 코드와 옅은 마디 번호도 보존한다.
-      var pair=crop(f,0,0,w,end+1);
+      var pair=crop(f,0,0,w,Math.min(end+1,pairBottom(g,w,h,tab)));
       pair.g=d; pair.lines=11; pair.guitar=part;
       return {frame:pair};
     }
@@ -1214,10 +1238,12 @@
       scene.frames.push(f);
       if (scene.frames.length > maxKeep) { scene.frames = scene.frames.filter(function (_, i) { return i % 2 === 0; }); scene.stride *= 2; }
     }
-    for (t = 0; t < dur - 0.03; t += dt) {
-      if (onP) onP('악보를 여러 장 찍어 모으는 중 · 찾은 줄 ' + systems.length, t / dur);
+    let shots=0, extraShots=0;
+    // Sample transitions more often, keeping short flashes out of the two-frame check.
+    for (t = 0; t < dur - 0.03; t += (pending || t<Math.min(8,dur*.30)) && dur>12 ? (extraShots++,dt*.5) : dt) {
+      if (onP) onP('악보를 여러 장 찍어 모으는 중 · 찾은 줄 ' + systems.length, t / dur, {phase:'page',at:t,total:dur,rows:systems.length,refreshed,shots,extraShots});
       var f = await src.grab(t, R, W, H), sg = inkSig(f);
-      f={...f,captureTime:t};
+      shots++;f={...f,captureTime:t};
       if (sg.bright < 0.45) { dropped++; continue; }                         // 악보가 안 보이는 장
       if (scene && sigDiff(scene.ref, sg) < 0.10) { add(f, sg, t); pending = null; continue; }
       /* 몇 화소 옆으로 밀렸을 뿐인 같은 화면인지: 어긋남을 재서 되돌린 뒤 다시 견줌 */
@@ -1252,7 +1278,7 @@
     /* 맨 처음 장면에서만 보표를 못 찾았고(제목 그림이 덮어 줄이 안 보임) 나머지는 거의 다 보표가 있으면, 그 첫 장면은 가려진 화면이라 뺀다 */
     if (systems.length >= 3 && !systems[0].lines && systems[0].n < 12 && systems.slice(1).filter(function (x) { return x.lines; }).length >= (systems.length - 1) * 0.8) { systems.shift(); occluded++; }
     if(opt.guitarState)opt.guitarState.active=sections.active;
-    return { systems: systems, info: { scenes: scenes, otherParts: sections.other, skipped: dropped, same: dups, refreshed, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
+    return { systems: systems, info: { scenes: scenes, otherParts: sections.other, skipped: dropped, same: dups, refreshed, shots,extraShots, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
   }
 
   /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
@@ -1330,7 +1356,7 @@
       out.frames = cur.frames; strips.push(out); cur = null;
     }
     for (var t = 0; t < dur - 0.03; t += dt) {
-      if (onP) onP('흐르는 악보를 따라가며 모으는 중', t / dur);
+      if (onP) onP('흐르는 악보를 따라가며 모으는 중', t / dur, {phase:'flow',at:t,total:dur,strips:strips.length});
       var fr = await getF(t);
       if (!fr.valid) { skipped++; continue; }
       if (!prev && !strips.length && opt.onPreview) opt.onPreview(fr.f);
@@ -1925,7 +1951,7 @@
   /* ───────── 6. 전체 ───────── */
   async function run(src, opt, onP) {
     opt = opt || {};
-    var P = function (a, b) { return function (t, f) { if (onP) onP(t, a + (b - a) * Math.max(0, Math.min(1, f))); }; };
+    var P = function (a, b) { return function (t, f, detail) { if (onP) onP(t, a + (b - a) * Math.max(0, Math.min(1, f)), detail); }; };
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
     else res = await runPage(src, sv.region, Object.assign({}, opt, { mode: 'page' }), P(0.12, 1));
@@ -2005,6 +2031,7 @@
       }
     }
     const {gray:g,staves,groups}=grid,w=f.w,h=f.h;
+    if(drums&&scoreTabPair(g,w,staves))drums=false;
     const staff=staves.find(s=>s.n>=4 && s.n<=6);
     if(!staff)return null;
     const {top,bot,n}=staff, gap=(bot-top)/(n-1);
@@ -2263,5 +2290,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { sceneClock, alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameMeasures: sameMeasures, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { pairedSheet, sceneClock, alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameMeasures: sameMeasures, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

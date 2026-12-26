@@ -628,6 +628,10 @@ public class MainActivity extends Activity {
         try {
             Uri d = it == null ? null : it.getData();
             if (d == null || !"sooho".equals(d.getScheme()) || !"files".equals(d.getHost())) return false;
+            if ("1".equals(d.getQueryParameter("cleanup"))) {
+                startActivity(new Intent(this, StorageCleanup.class));
+                return true;
+            }
             MicService.fsMove(); java.io.File dir = MicService.fsRoot(); try { if (MicService.fsOk()) dir.mkdirs(); } catch (Exception e) { /* 무시 */ }
             try { Intent s = new Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES"); s.setPackage("com.sec.android.app.myfiles"); s.putExtra("samsung.myfiles.intent.extra.START_PATH", dir.getAbsolutePath()); s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(s); return true; } catch (Exception e) { /* 다음 */ }
             try { Intent v = new Intent(Intent.ACTION_VIEW); v.setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsooho-program"), "vnd.android.document/directory"); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(v); return true; } catch (Exception e) { /* 다음 */ }

@@ -52,7 +52,7 @@ async function send(file,{models,signal,say,receive,hint}){
   update();
   const results=await Promise.allSettled(models.map(async ai=>{
     try{
-      let revision=0,received=0;
+      let revision=0;
       while(true){
         signal.throwIfAborted();
         let data;
@@ -69,13 +69,12 @@ async function send(file,{models,signal,say,receive,hint}){
           await new Promise(resolve=>setTimeout(resolve,3000));continue;
         }
         if(data.wait){if(states.get(ai)!=='응답 대기 중'){states.set(ai,'응답 대기 중');update();}await new Promise(r=>setTimeout(r,1600));continue;}
-        const parts=data.parts.filter(p=>CoverFiles.visible4(data.folder||file.name,p.part)).map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
+        const parts=data.parts.map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
           gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
         const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
-        revision=data.revision??count;
-        if(count>received){
+        if(count>revision){
           await receive(parts,{ai,label:names[ai],folder:data.folder,id});
-          received=count;
+          revision=count;
         }
         if(data.pending){
           states.set(ai,count+'개 파일 도착 · 계속 받는 중');update();

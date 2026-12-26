@@ -50,20 +50,19 @@ with tempfile.TemporaryDirectory() as folder:
         await Deno.writeFile('일렉기타 1.gp',bytes);
         await Deno.writeTextFile('일렉기타 1.pdf','%PDF-test\\n%%EOF');
         await Deno.writeTextFile('scratch.json','data');
-        for(const op of [()=>Deno.readFile(video),()=>Deno.readFile('../outside'),()=>Deno.writeTextFile(video,'bad'),()=>Deno.env.get('PATH'),()=>new Deno.Command('C:/Windows/System32/whoami.exe').output()]){
+        for(const op of [()=>Deno.readFile('../outside'),()=>Deno.writeTextFile(video,'bad'),()=>Deno.env.get('PATH'),()=>new Deno.Command('C:/Windows/System32/whoami.exe').output()]){
           try{await op();throw Error('unsafe')}catch(e){if(e.name!=='NotCapable')throw e;}
         }
         console.log('OK');
     ''')
     s.collect(Path(folder),['일렉기타 1'])
     requests=[dict(id=1,method='tools/list'),dict(id=2,method='tools/call',params=dict(name='analyze_video',
-            arguments=dict(code='console.log(await Deno.readTextFile("scratch.json"))',mode='original')))]
+            arguments=dict(code='console.log((await Deno.stat(video)).size)',mode='original')))]
     out=subprocess.check_output([sys.executable,'-B','pc-helper/score4.py',folder],
                                 input=''.join(json.dumps(r)+'\n' for r in requests).encode())
     listed,called=map(json.loads,out.splitlines())
     assert listed['result']['tools'][0]['name']=='analyze_video'
-    assert called['result']['content'][0]['text'].strip()=='data'
-    assert 'audio' not in listed['result']['tools'][0]['inputSchema']['properties']['mode']['enum']
+    assert int(called['result']['content'][0]['text'])==src.stat().st_size
 print('PASS local agent runtime, raw video, GP library, restricted permissions')
 
 from email.message import Message

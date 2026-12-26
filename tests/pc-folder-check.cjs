@@ -50,7 +50,9 @@ console.log('\n## '+name+' 받은 파일 '+big.length+' · 폴더 파일 '+(D.si
  {const ix=JSON.parse(D.get(R+'목록.json')),n0=D.size;for(const f of Object.values(ix.files))if(f.p.includes('나눈 음원')||f.p.includes('일렉기타 1')){const q=f.p.replace(/^시험곡\//,'옛 폴더/');D.set(R+q,D.get(R+f.p));D.delete(R+f.p);f.p=q;}D.set(R+'목록.json',Buffer.from(JSON.stringify(ix)));assert(has(R+'옛 폴더'));
   const rm=await run('폴더가 둘로 나뉜 곡',ids[0],true);assert.deepEqual(rm.big,[],'모을 때 받지 않음');assert(!has(R+'옛 폴더'),'옛 폴더가 남음: '+[...D.keys()].filter(k=>k.includes('옛 폴더')));assert.equal(D.size,n0);for(const [k,f] of Object.entries(JSON.parse(D.get(R+'목록.json')).files)){assert(f.p.startsWith('시험곡/'),f.p);assert.equal(D.get(R+f.p).length,f.size,k);}}
  const r2=await run('브라우저 저장이 빈 새 창(다른 버전)',ids[0],true);assert.deepEqual(r2.big,[],'폴더에 있는 것은 받지 않음');assert(r2.stem);
+ const beforeResume=new Map(D); // 이어 열기 시험에서 지운 가상 폴더는 다음 시험 전에 복원한다.
  const rs=await run('켤 때 이어서 열린 곡',ids[0],false,true);console.log([...D.keys()].map(k=>k.replace(R,'')).join(' · '),JSON.stringify(rs.notes.rows.map(x=>x.s)));assert.equal(rs.asks,1);assert.deepEqual(rs.got,[],'받지 않고 채움');for(const f of ['시험곡/시험곡(베이스).gp','시험곡/시험곡.wav','시험곡/나눈 음원/보컬.mp3','목록.json'])assert(D.has(R+f),f);assert(rs.notes.rows.some(x=>x.s==='저장함'));
+ D.clear();for(const [k,v] of beforeResume)D.set(k,v);
  const nm=ids[0]+'.json',d=JSON.parse(files[nm]);d.at+=99;files[nm]=Buffer.from(JSON.stringify(d));rows.find(x=>x.id===ids[0]).at=d.at;const r3=await run('새 판이 올라온 뒤',ids[0]);assert.deepEqual(r3.big,[ids[0]+'.gp'],'새 판 악보만 받음');
  const keys=Object.keys(JSON.parse(D.get(R+'목록.json')).files).filter(k=>k.startsWith('gp:'+ids[0]));assert.equal(keys.length,1);assert(keys[0].endsWith('|'+d.at));
  D.set(R+'시험곡/시험곡.wav',Buffer.from('broken'));const r4=await run('폴더 음원이 깨졌을 때',ids[0]);assert.deepEqual(r4.big,[ids[1].replace(/./g,'e')+'.audio'],'깨진 음원은 다시 받음');

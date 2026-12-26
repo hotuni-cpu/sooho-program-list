@@ -73,6 +73,11 @@ class Job:
             +(DRUMS if part=='드럼' else '')+
             'Never reply with text notation, source code, JSON or a download link. After saving just acknowledge success.')
 
+        self.cover=(self.work/'cover.flag').exists()
+        if self.cover:
+            self.prompt+=(' Each PDF page is one captured system in video order. Include sourcePages in save_gp: '
+                'the ascending 1-based page numbers showing the requested part only. Look for changes in instrument labels, '
+                'restarts at bar 1 and guitar numbers. Never duplicate another part. If the part is absent do not save.')
         if part==DUET:
             self.prompt=self.prompt.replace('Use save_gp once for the complete part.',
                 'Save TWO complete tracks in this job using save_gp twice, same tempo, time signatures and bar count. '
@@ -81,6 +86,16 @@ class Job:
                 'The lower bass staff and TAB are the SAME instrument. Do not add another track. '
                 'In beat options use key for printed key changes (integer -7 to 7, flats negative). '
                 'Acknowledge only after both save_gp calls succeed.')
+
+    def tools(self):
+        if not self.cover:
+            return TOOLS
+        import copy
+        tools=copy.deepcopy(TOOLS)
+        schema=tools[1]['inputSchema']
+        schema['properties']['sourcePages']=dict(type='array',items=dict(type='integer'))
+        schema['required'].append('sourcePages')
+        return tools
 
     def invoke(self,name,args):
         if name=='open_pdf':
@@ -109,6 +124,11 @@ class Job:
             signature=[args.get('bpm'),[b[:2] for b in args['bars']]]
             if role=='베이스' and signature!=self.signature:
                 raise Fix('Match the vocal tempo, measure count and meters.')
+        if self.cover:
+            pages=args.get('sourcePages')
+            if not (isinstance(pages,list) and pages and all(type(i) is int and 1<=i<=self.count for i in pages)
+                    and sorted(set(pages))==pages):
+                raise Fix('Provide the ordered sourcePages for this part.')
         data=json.dumps(dict(args,title=title,part=role)).encode()
         check(len(data)<=8_000_000,'악보가 너무 큽니다.')
         result=subprocess.run([node_path(),str(HERE/'pdf-gp.cjs')],input=data,capture_output=True,
@@ -124,6 +144,11 @@ class Job:
             (self.work/(role+'.gp')).write_bytes(result.stdout)
             return {'type':'text','text':'Saved '+role+('. Now save the bass.' if role=='보컬' else '. Both complete.')}
         check(not list(self.work.glob('*.gp')),'이미 GP가 저장됐습니다.')
+        if self.cover:
+            import pypdfium2 as pdfium
+            with pdfium.PdfDocument(str(self.path)) as src, pdfium.PdfDocument.new() as dst:
+                dst.import_pages(src,[i-1 for i in pages])
+                dst.save(str(self.work/'part.pdf'))
         (self.work/(title+'.gp')).write_bytes(result.stdout)
         return {'type':'text','text':'Saved '+title+'.gp'}
 
@@ -151,9 +176,16 @@ def run_pdf(body,work,ask,archive=None):
     check(buf.startswith(b'%PDF-') and len(buf)<=32*1024**2,'원본 PDF는 최대 32MB까지 지원합니다.')
     check(node_path() and (HERE/'pdf-gp.cjs').is_file(),'GP 저장 도구를 설치하세요.')
     (Path(work)/'source.pdf').write_bytes(buf)
+    if body.get('coverPages') is True:
+        check(body.get('part')!=DUET,'파트 선택 오류')
+        (Path(work)/'cover.flag').touch()
     job=Job(work,body.get('part'))
     ask(job)
     result=job.result()
+    if job.cover:
+        pdf=(job.work/'part.pdf').read_bytes()
+        check(pdf.startswith(b'%PDF-') and len(pdf)<=32*1024**2,'파트 PDF 용량 오류')
+        result['partPdf']=base64.b64encode(pdf).decode()
     if archive:
         # Preserve prior versions, including different parts of the same title.
         folder=Path(archive)/'gp'/job.part
@@ -162,6 +194,8 @@ def run_pdf(body,work,ask,archive=None):
             dest=Path(tempfile.mkdtemp(dir=folder,prefix='score-'))
             for item in result.get('parts',[result]):
                 shutil.copyfile(job.work/item['filename'],dest/item['filename'])
+            if job.cover:
+                shutil.copyfile(job.work/'part.pdf',dest/(Path(result['filename']).stem+'.pdf'))
             result['archived']=True
         except OSError:
             result['archived']=False
@@ -179,7 +213,7 @@ if __name__=='__main__':
         if method=='initialize':
             out['result']=dict(protocolVersion=msg['params']['protocolVersion'],capabilities={'tools':{}},serverInfo=dict(name='score',version='1'))
         elif method=='tools/list':
-            out['result']={'tools':TOOLS}
+            out['result']={'tools':job.tools()}
         elif method=='tools/call':
             params=msg['params']
             try:

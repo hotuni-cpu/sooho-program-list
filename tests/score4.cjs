@@ -1,0 +1,143 @@
+// Synthetic binary fixtures only. All browser requests intercepted by viewerPage.
+const {chromium,viewerPage}=require('./viewer-browser.js');
+const {execFileSync}=require('node:child_process'),assert=require('node:assert/strict');
+const parts=['일렉기타 1','일렉기타 2','베이스'];
+const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.cjs'],{input:JSON.stringify({
+  title:'연습',part,bpm:120,artist:'',tuning:i===2?[43,38,33,28]:[64,59,55,50,45,40],bars:[[4,4,[1,0,[1,i+1,0]]]]
+})}).toString('base64'));
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+ try{
+ const errors=[];
+ const p=await viewerPage(browser,false,async p=>{
+   p.on('pageerror',e=>errors.push(e.message));
+   await p.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
+ });
+ p.setDefaultTimeout(7000);
+ await p.locator('#openScore4').click();
+ const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
+ await f.waitForFunction(()=>window.Score4);
+ assert(!await f.locator('#history4').isVisible());
+ await f.locator('#fold4').click();
+ assert(await f.locator('#history4').isVisible());
+ await f.locator('#fold4').click();
+ const calls=[];let second=false,release=false;
+ await p.route('http://127.0.0.1:47863/score4-*',async route=>{
+   const req=route.request(),op=req.url().split('score4-').pop();
+   if(req.method()==='OPTIONS')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}});
+   calls.push(op);
+   if(op==='run'){
+     assert.equal(req.postDataBuffer().toString(),'original video');
+     assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later':'original'));
+   }
+   const json=op==='open'?{key:'key'}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!release?(second?{wait:true}:{error:'오프라인'}):
+     {folder:'AI',parts:parts.map((part,i)=>({part,gp:gps[i],pdf:Buffer.from('%PDF-test').toString('base64')}))};
+   await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
+ });
+ assert.equal(await f.locator('#models4 input:checked').count(),2);
+ const before=await p.evaluate(()=>viewerTest.S.fileName);
+ await f.locator('#local4').setInputFiles({name:'original.mp4',mimeType:'video/mp4',buffer:Buffer.from('original video')});
+ await f.locator('.part4').last().waitFor();
+ assert.equal(await f.locator('.part4').count(),3);
+ assert.deepEqual(calls,['open','run','result','result']);
+ assert.match(await f.locator('#state4').textContent(),/오프라인/);
+ for(const name of ['PDF 저장','GP 저장','적용 선택'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
+ assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
+ for(let i=0;i<3;i++)await f.locator('.apply4').nth(i).click();
+ assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
+ await f.locator('.save4').click();
+ await f.getByText('저장만 하고 끝내기').click();
+ assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
+ assert.equal(await f.evaluate(async()=>(await CoverFiles.recent()).filter(x=>x.source===4).length),3);
+ await f.evaluate(()=>{
+   window.saved=[];
+   window.showDirectoryPicker=async()=>({name:'test',getFileHandle:async(name,opt)=>{
+     if(!opt)throw new DOMException('','NotFoundError');
+     return {createWritable:async()=>({write:async file=>saved.push(file.name),close:async()=>{}})};
+   }});
+ });
+ await f.locator('.save4').click();
+ await f.getByText('따로 받기',{exact:true}).click();
+ await f.waitForFunction(()=>saved.length===6);
+ assert.equal(new Set(await f.evaluate(()=>saved)).size,6);
+ await f.locator('.finish4').click();
+ await f.waitForFunction(()=>document.querySelector('#state4').textContent.includes('먼저'));
+ assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
+ await f.locator('#return4').click();
+ await p.evaluate(gp=>viewerTest.openFiles([new File([Uint8Array.from(atob(gp),c=>c.charCodeAt(0))],'연습.gp')]),gps[0]);
+ await p.waitForFunction(()=>viewerTest.S.fileName==='연습.gp'&&viewerTest.S.layoutReady&&!viewerTest.S.readingScore);
+ await p.locator('#openScore4').click();
+ const g=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
+ await g.locator('.finish4').waitFor();
+ assert.equal(await g.locator('[aria-pressed=true].apply4').count(),3);
+ assert.equal(await p.evaluate(()=>viewerTest.S.score.tracks.length),1);
+ await g.locator('.finish4').click();
+ await p.locator('#score4Window').waitFor({state:'hidden'});
+ assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),parts);
+ assert.deepEqual(await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.map(t=>t.part)),parts);
+ second=true;
+ await p.locator('#openScore4').click();
+ const later=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
+ const downloads=[];
+ await p.route('http://127.0.0.1:47322/**',async r=>{
+   const req=r.request(),path=new URL(req.url()).pathname;
+   const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, POST'};
+   if(req.method()==='OPTIONS')return r.fulfill({headers});
+   downloads.push(path);
+   if(path==='/dl')assert.equal(req.postDataJSON().source,4);
+   if(path==='/score4-source'){
+     assert.equal(req.postDataJSON().job,'test4');
+     return r.fulfill({contentType:'video/mp4',headers,body:'original video'});
+   }
+   return r.fulfill({headers,json:path==='/dl'?{id:'test4'}:path==='/status'?{state:'done',file:'later.mp4'}:{}});
+ });
+ await later.locator('#url').fill('https://youtu.be/testonly004');
+ await later.locator('#go').click();
+ await later.locator('#arrival4').waitFor();
+ assert.match(await later.locator('#arrival4').textContent(),/아스트라/);
+ assert(downloads.includes('/score4-source'));
+ await later.locator('#return4').click();
+ release=true;
+ await p.locator('#openScore4').filter({hasText:'새 악보 도착'}).waitFor();
+ await p.locator('#openScore4').click();
+ assert.match(await later.locator('#arrival4').textContent(),/클로드/);
+ assert.equal(await later.locator('.group4[open]').count()>=2,true);
+ assert.equal(await later.locator('.group4').count(),3);
+ assert.deepEqual(await later.locator('.rank4').allTextContents(),['1','2','3']);
+ assert.equal(await later.locator('.group4').last().locator('.apply4').first().textContent(),'다시 적용 선택');
+ await later.locator('#return4').click();
+ await p.evaluate(async()=>{
+   const rows=await CoverFiles.recent();
+   window.lateRows=rows.filter(r=>r.request==='b'&&r.ai==='claude');
+   await CoverFiles.putBatch(lateRows.map(r=>({...r,pdf:null})));
+ });
+ const [standalone]=await Promise.all([p.waitForEvent('popup'),p.evaluate(()=>{window.open('about:blank');})]);
+ standalone.setDefaultTimeout(6500);
+ await standalone.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
+ await standalone.goto('http://127.0.0.1:47777/score4.html');
+ await standalone.locator('#target4').filter({hasText:'연습.gp'}).waitFor();
+ await standalone.locator('.group4').first().locator('.apply4').first().click();
+ standalone.once('dialog',d=>d.dismiss());
+ await standalone.locator('.finish4').first().click();
+ assert.equal(await standalone.locator('.apply4').first().getAttribute('aria-pressed'),'true');
+ standalone.once('dialog',d=>d.accept());
+ await standalone.locator('.finish4').first().click();
+ await standalone.locator('#state4').filter({hasText:'적용했습니다'}).waitFor();
+ assert(!await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.some(f=>f.part==='일렉기타 1')));
+ await standalone.evaluate(async()=>{
+   const rows=await CoverFiles.recent();
+   const other=rows.find(r=>r.request==='b'&&r.ai==='astra'&&r.part==='일렉기타 1');
+   await CoverFiles.putBatch([{...other,pdf:new File(['%PDF-wrong'],'wrong.pdf',{type:'application/pdf'})}]);
+ });
+ await p.waitForTimeout(400);
+ assert(!await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.some(f=>f.name==='wrong.pdf')));
+ await standalone.evaluate(async()=>{
+   const row=(await CoverFiles.recent()).find(r=>r.request==='b'&&r.ai==='claude'&&r.part==='일렉기타 1');
+   await CoverFiles.putBatch([{...row,pdf:new File(['%PDF-right'],'right.pdf',{type:'application/pdf'})}]);
+ });
+ await p.waitForFunction(()=>viewerTest.S.gpOriginal.rec.files.some(f=>f.name==='right.pdf'));
+ await standalone.close();
+ assert.deepEqual(errors,[]);
+ console.log('PASS 4 opens from 1, collapsible downloads, unchanged before Apply, 3 PDF + 3 GP, target required, batch application');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

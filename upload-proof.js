@@ -614,7 +614,7 @@ async function pdfOnce(a,file,part,current,options={}){
     const saved=await keep.get(key).catch(()=>null);
     if(!alive())return;
     let result,model;
-    if(part!=='보컬+베이스'&&saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
+    if(!options.coverPages&&part!=='보컬+베이스'&&saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
       if(chip)chip.tuck();else d.close();
       const action=await keep.ask(part+' '+saved.count+'마디',saved,'pdf-gp');
       if(!alive()||!action)return;
@@ -630,6 +630,10 @@ async function pdfOnce(a,file,part,current,options={}){
       let binary='';
       for(let i=0;i<raw.length;i+=32768)binary+=String.fromCharCode(...raw.subarray(i,i+32768));
       const request={whole:'pdf-gp',part,pdf:btoa(binary)};
+      if(options.coverPages){
+        if(!info.coverParts)throw Error('영상 파트 분리를 지원하는 PC 도우미가 필요합니다.');
+        request.coverPages=true;
+      }
       if(info.videoInfo&&/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(options.url))request.video={url:options.url,part};
       if(info.videoSheet&&options.frames&&/claude/i.test(model)){
         const sheet=await Promise.race([options.frames,new Promise(resolve=>setTimeout(resolve,1200))]);
@@ -679,12 +683,20 @@ async function pdfOnce(a,file,part,current,options={}){
       const sec=(performance.now()-started)/1000;
       if(sec>=1)try{localStorage.setItem(modelKey,String(estimate?estimate*.6+sec*.4:sec));}catch(_){}
     }
+    let partPdf;
+    if(options.coverPages){
+      if(typeof result.partPdf!=='string'||result.partPdf.length>45000000||!result.partPdf.startsWith('JVBERi'))
+        throw Error(part+' PDF를 받지 못했습니다.');
+      const raw=Uint8Array.from(atob(result.partPdf),c=>c.charCodeAt(0));
+      if(String.fromCharCode(...raw.subarray(0,5))!=='%PDF-')throw Error('파트 PDF 형식 오류');
+      partPdf=new File([raw],title+' - '+part+'.pdf',{type:'application/pdf'});
+    }
     if(!options.capture)saveGP(bytes,title);
-    if(model)await keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
-    if(model)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
+    if(model&&!options.coverPages)await keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
+    if(model&&!options.coverPages)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
       if(!r?.ok)console.warn('학습 자료 저장 실패',r?.why);
     }).catch(console.warn);
-    return alive()?{bytes,name:result.filename,count}:null;
+    return alive()?{bytes,name:result.filename,count,partPdf}:null;
   }catch(e){
     if(!alive())return;
     throw e;

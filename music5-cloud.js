@@ -96,6 +96,7 @@
   // 비밀번호는 이 기기에서 바꾼 값만 보낸다
   async function secret(id, pw) { return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc('sooho-music|' + id.normalize('NFC').trim().toLowerCase()), iterations: 200000 }, await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveBits']), 256)); }
   async function enter(id, pw, fresh, code) { const r = await (await door('POST', fresh ? 'join' : 'login', { id, pw: await secret(id, pw), code }, '', true)).json(); if (r.token) localStorage.setItem(GUEST, JSON.stringify({ id: r.id, token: r.token })); return r; }
+  const knock = code => door('POST', 'door', { code }, '', true);   // 아이디를 만들기 전에 입장 번호부터 확인
   // 입장 번호가 바뀐 기기는 인터넷이 없어도 새 번호를 넣을 때까지 잠가 둔다
   const LOCK = 'sooho.m5.lock', locked = () => !!me && localStorage.getItem(LOCK) === me.uid, renew = async code => { await door('POST', 'code', { code }); localStorage.removeItem(LOCK); };
   const leave = () => { localStorage.removeItem(GUEST); localStorage.removeItem(LOCK); }, admin = async o => (guests = await (await door('POST', 'admin', o)).json());
@@ -260,5 +261,5 @@
     delete out.pic; ['title', 'artist', 'genre'].forEach(k => { if (!out[k]) delete out[k]; else out[k] = out[k].slice(0, 200); }); return out;
   }
 
-  root.Music5Cloud = { owner, me, enter, leave, admin, secret, lib, named, index, publish, sets, locked, renew, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
+  root.Music5Cloud = { owner, me, knock, enter, leave, admin, secret, lib, named, index, publish, sets, locked, renew, guests: () => guests, door, shared, id, list, getMeta, putMeta, space, where, fromOne, two: () => !!two, at, target, connect, kv, move, push, pull, remove, tags, _shiftOf: shiftOf, _sign: sign };
 })(window);

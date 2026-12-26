@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 05:02">
+<meta name="sooho-upgrade" content="2026-12-27 05:10">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -222,12 +222,12 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <div id="toast" role="status" hidden></div>
 <div id="drop" hidden>여기에 놓으면 노래를 넣어요</div>
 <input type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.flac,.ogg,.zip" multiple hidden>
-<div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg" role="status"></p><div id="gUs" hidden><input type="text" id="gId" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="아이디" placeholder="아이디"><input type="password" id="gPw" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><input type="password" id="gPw2" autocomplete="new-password" aria-label="비밀번호 한 번 더" placeholder="비밀번호 한 번 더" hidden><input type="password" id="gCode" autocomplete="off" aria-label="입장 번호" placeholder="입장 번호 (공유악보와 같은 번호)" hidden><button class="cta" id="gGo">로그인</button><button type="button" class="ln" id="gNew">처음이에요. 아이디 만들기</button></div><div id="gIn" hidden><input type="password" id="gKey" autocomplete="off" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><button type="button" class="ln" id="gWho" hidden>수호로 들어가기</button><p><a href="index.html">🏠 홈</a></p></form></div>
+<div id="gate"><form><h1>수호 뮤직</h1><p id="gMsg" role="status"></p><div id="gUs" hidden><input type="text" id="gId" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="아이디" placeholder="아이디"><input type="password" id="gPw" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><input type="password" id="gPw2" autocomplete="new-password" aria-label="비밀번호 한 번 더" placeholder="비밀번호 한 번 더" hidden><input type="password" id="gCode" autocomplete="off" aria-label="입장 번호" placeholder="입장 번호" hidden><button class="cta" id="gGo">로그인</button><button type="button" class="ln" id="gNew">처음이에요. 아이디 만들기</button></div><div id="gIn" hidden><input type="password" id="gKey" autocomplete="off" aria-label="수호 암호" placeholder="공유악보 관리자 암호"><button class="cta">열기</button></div><button type="button" class="ln" id="gWho" hidden>수호로 들어가기</button><p><a href="index.html">🏠 홈</a></p></form></div>
 <script src="band-store.js?v=1"></script>
 <script src="stems.js?v=5m3"></script>
 <script src="chords5.js?v=3"></script>
 <script src="downbeat.js?v=5m1"></script>
-<script src="music5-cloud.js?v=11"></script>
+<script src="music5-cloud.js?v=12"></script>
 <script>
 (async () => {
 'use strict';
@@ -886,19 +886,21 @@ click('pMet', metroSheet); click('pKey', keySheet); click('pSec', () => { const 
 /* ---------- 시작 ---------- */
 async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); nick = LS.get('names', {}); mixed(); paintCount(); await reload(); farList().then(() => { syncLists(); syncNames(); return tidy(); }); queue(); }
 /* 들어오기: 수호는 관리자 암호, 멤버는 자기 아이디와 비밀번호. 멤버로 들어온 기기는 다음부터 바로 열린다 */
-let making = false; function face(owner) { $('gate').dataset.who = owner ? 'owner' : 'guest'; $('gIn').hidden = !owner; $('gUs').hidden = owner; $('gWho').hidden = false; $('gWho').textContent = owner ? '멤버로 들어가기' : '수호로 들어가기'; }
-function make(on) { making = on; $('gPw2').hidden = $('gCode').hidden = !on; $('gPw').autocomplete = on ? 'new-password' : 'current-password'; $('gGo').textContent = on ? '아이디 만들기' : '로그인'; $('gNew').textContent = on ? '이미 아이디가 있어요' : '처음이에요. 아이디 만들기'; $('gMsg').textContent = on ? '비밀번호는 6자 이상으로 정하세요. 내가 넣은 노래는 나와 수호만 볼 수 있어요.' : '아이디로 들어오면 내 노래와 수호의 노래를 연습할 수 있어요.'; }
+let making = 0; function face(owner) { $('gate').dataset.who = owner ? 'owner' : 'guest'; $('gIn').hidden = !owner; $('gUs').hidden = owner; $('gWho').hidden = false; $('gWho').textContent = owner ? '멤버로 들어가기' : '수호로 들어가기'; }
+/* 처음 온 사람: 입장 번호가 맞은 뒤에만 아이디를 만든다(수호 2026-12-27: 「입장 번호를 먼저 물어봐야지」). making 0 로그인, 1 입장 번호, 2 아이디 만들기 */
+function make(step) { making = step; ['gId', 'gPw'].forEach(i => { $(i).hidden = step === 1; }); $('gPw2').hidden = step !== 2; $('gCode').hidden = step !== 1; $('gPw').autocomplete = step ? 'new-password' : 'current-password'; $('gGo').textContent = ['로그인', '다음', '아이디 만들기'][step]; $('gNew').textContent = step ? '이미 아이디가 있어요' : '처음이에요. 아이디 만들기'; $('gMsg').textContent = ['아이디로 들어오면 내 노래와 수호의 노래를 연습할 수 있어요.', '입장 번호를 먼저 넣으세요. 공유악보를 열 때 쓰는 번호와 같아요. 모르면 수호에게 물어보세요.', '번호가 맞아요. 이제 아이디와 비밀번호를 정하세요. 비밀번호는 6자 이상이에요.'][step]; }
 /* 수호가 입장 번호를 바꾸면(2026-12-27) 이미 들어와 있던 멤버도 새 번호를 넣어야 한다. 노래와 아이디는 그대로 남는다 */
 function shut() { if ($('gate').dataset.who === 'code' && !$('gate').hidden) return; try { pause(); } catch (e) { /* 재생 전 */ } if ($('dlg').open) $('dlg').close(); closePop(); $('gate').dataset.who = 'code'; $('gate').hidden = false; $('gIn').hidden = true; $('gUs').hidden = $('gWho').hidden = false; ['gId', 'gPw', 'gPw2', 'gNew'].forEach(i => { $(i).hidden = true; }); $('gCode').hidden = false; $('gCode').value = ''; $('gCode').placeholder = '새 입장 번호'; $('gGo').textContent = '들어가기'; $('gWho').textContent = '다른 아이디로 들어가기'; $('gMsg').textContent = '입장 번호가 바뀌었어요. 수호에게 받은 새 번호를 넣으세요. 내가 넣은 노래는 그대로 있어요.'; }
 async function unlock() { const c = $('gCode').value.trim(); if (!c) return; $('gGo').disabled = true; $('gMsg').textContent = '확인하는 중'; try { await C.renew(c); return location.reload(); } catch (e) { if (e.status === 401) { C.leave(); return location.reload(); } $('gMsg').textContent = e.message; $('gCode').value = ''; $('gCode').focus(); } $('gGo').disabled = false; }
 if (ME) { addEventListener('m5lock', shut); let last = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 6e5) { last = Date.now(); C.door('GET', 'me').catch(() => {}); } }); }
-async function gate(k) { if (ME) { if (!C.locked()) await Promise.race([C.door('GET', 'me').catch(() => {}), new Promise(ok => setTimeout(ok, 4000))]); return C.locked() ? shut() : start(); } const r = await C.owner(k); if (r === 'ok') return start(); if (!k) { face(false); make(false); } if (r === 'offline') $('gMsg').textContent = '처음 한 번은 인터넷 연결이 필요해요.'; else if (k) $('gMsg').textContent = '암호가 맞지 않아요.'; }
+async function gate(k) { if (ME) { if (!C.locked()) await Promise.race([C.door('GET', 'me').catch(() => {}), new Promise(ok => setTimeout(ok, 4000))]); return C.locked() ? shut() : start(); } const r = await C.owner(k); if (r === 'ok') return start(); if (!k) { face(false); make(0); } if (r === 'offline') $('gMsg').textContent = '처음 한 번은 인터넷 연결이 필요해요.'; else if (k) $('gMsg').textContent = '암호가 맞지 않아요.'; }
 async function enter() {
+  if (making === 1) { const c = $('gCode').value.trim(); if (!c) return $('gCode').focus(); $('gGo').disabled = true; $('gMsg').textContent = '확인하는 중'; try { await C.knock(c); make(2); $('gId').focus(); } catch (e) { $('gMsg').textContent = e.message; $('gCode').value = ''; $('gCode').focus(); } $('gGo').disabled = false; return; }
   const id = $('gId').value.trim(), pw = $('gPw').value, say = t => { $('gMsg').textContent = t; }; if (!id || !pw) return say('아이디와 비밀번호를 넣으세요.');
-  if (making && !/^[\p{L}\p{N}._-]{2,20}$/u.test(id.normalize('NFC'))) return say('아이디는 띄어쓰기 없이 글자와 숫자로 2~20자예요.'); if (making && pw.length < 6) return say('비밀번호는 6자 이상이어야 해요.'); if (making && pw !== $('gPw2').value) return say('비밀번호 두 개가 서로 달라요.'); if (making && !$('gCode').value.trim()) return say('입장 번호를 넣으세요. 모르면 수호에게 물어보세요.');
-  $('gGo').disabled = true; say('확인하는 중'); try { const r = await C.enter(id, pw, making, $('gCode').value.trim()); if (r.wait) { make(false); say('아이디를 만들었어요. 수호가 허락하면 들어올 수 있어요.'); } else location.reload(); } catch (e) { say(e.message); } $('gGo').disabled = false;
+  if (making && !/^[\p{L}\p{N}._-]{2,20}$/u.test(id.normalize('NFC'))) return say('아이디는 띄어쓰기 없이 글자와 숫자로 2~20자예요.'); if (making && pw.length < 6) return say('비밀번호는 6자 이상이어야 해요.'); if (making && pw !== $('gPw2').value) return say('비밀번호 두 개가 서로 달라요.');
+  $('gGo').disabled = true; say('확인하는 중'); try { const r = await C.enter(id, pw, !!making, $('gCode').value.trim()); if (r.wait) { make(0); say('아이디를 만들었어요. 수호가 허락하면 들어올 수 있어요.'); } else location.reload(); } catch (e) { if (making && e.status === 403) make(1); say(e.message); } $('gGo').disabled = false;
 }
-click('gNew', () => make(!making)); click('gWho', () => { if ($('gate').dataset.who === 'code') return logout(); const o = $('gate').dataset.who !== 'owner'; face(o); if (o) { $('gMsg').textContent = '수호만 쓰는 문이에요.'; $('gKey').focus(); } else make(false); });
+click('gNew', () => { make(making ? 0 : 1); $('gCode').value = ''; $(making ? 'gCode' : 'gId').focus(); }); click('gWho', () => { if ($('gate').dataset.who === 'code') return logout(); const o = $('gate').dataset.who !== 'owner'; face(o); if (o) { $('gMsg').textContent = '수호만 쓰는 문이에요.'; $('gKey').focus(); } else make(0); });
 if (ME) $('mine').textContent = '넣은 노래는 나와 수호만 볼 수 있어요.';
 document.querySelector('#gate form').addEventListener('submit', e => { e.preventDefault(); if ($('gate').dataset.who === 'code') return unlock(); if ($('gate').dataset.who !== 'owner') return enter(); const k = $('gKey').value.trim(); if (k) gate(k); }); gate('');
 })();

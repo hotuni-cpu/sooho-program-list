@@ -113,13 +113,16 @@ async function renew(env, me, code, ip) {
   await pass(env, code, mark, day); await edit(env, 'state', blank(), st => clear(st, mark)); await edit(env, 'u/' + me.uid, null, u => { u.cv = was; }); return { ok: true };
 }
 const clear = (st, mark) => { if (st.bad && st.bad[mark]) { delete st.bad[mark]; st.wrong = Math.max(0, (st.wrong || 0) - 1); } };   // 맞게 넣은 것은 틀린 횟수에서 뺀다
+// 아이디를 만들기 전에 번호부터 묻는다(수호 2026-12-27). 오늘 가입할 수 없는 때도 여기서 먼저 알린다. 번호는 join 에서 한 번 더 본다
+const seat = (st, mark) => { if (st.members >= LIMIT.members) throw new No(429, '더는 가입할 수 없어요. 수호에게 말해 주세요.'); if (st.joins >= LIMIT.day || (st.ips[mark] || 0) >= LIMIT.ip) throw new No(429, '오늘은 가입이 너무 많아요. 내일 다시 하세요.'); };
+async function knock(env, code, ip) { const day = new Date().toISOString().slice(0, 10), mark = hex(await hmac(env.GUEST_SECRET, 'ip|' + day + '|' + ip)).slice(0, 12); await pass(env, code, mark, day); const st = await edit(env, 'state', blank(), x => { today(x, day); clear(x, mark); return x; }); seat(st, mark); return { ok: true }; }
 async function join(env, o, ip) {
   const id = tidy(o.id); if (!/^[\p{L}\p{N}._-]{2,20}$/u.test(id)) throw new No(400, '아이디는 글자와 숫자로 2~20자예요'); if (!/^[0-9a-f]{64}$/.test(o.pw || '')) throw new No(400, '비밀번호를 확인하세요');
   const uid = await uidOf(id), day = new Date().toISOString().slice(0, 10), from = (await hmac(env.GUEST_SECRET, 'ip|' + day + '|' + ip)); const mark = hex(from).slice(0, 12);
   await pass(env, o.code, mark, day); if (await env.MODELS.head(PRE + 'u/' + uid)) { await edit(env, 'state', blank(), st => clear(st, mark)); throw new No(409, '이미 있는 아이디예요'); }
   const { mode, cv } = await edit(env, 'state', blank(), st => {
-    today(st, day); clear(st, mark); if (st.members >= LIMIT.members) throw new No(429, '더는 가입할 수 없어요. 수호에게 말해 주세요.');
-    if (st.joins >= LIMIT.day || (st.ips[mark] || 0) >= LIMIT.ip) throw new No(429, '오늘은 가입이 너무 많아요. 내일 다시 하세요.'); st.joins++; st.members++; st.ips[mark] = (st.ips[mark] || 0) + 1; return { mode: st.mode, cv: st.cv || 0 };
+    today(st, day); clear(st, mark); seat(st, mark);
+    st.joins++; st.members++; st.ips[mark] = (st.ips[mark] || 0) + 1; return { mode: st.mode, cv: st.cv || 0 };
   });
   const u = { id, salt: rnd(16), ver: 1, at: Date.now(), fail: 0, cv }; u.hash = await proof(u, o.pw); if (mode === 'ask') u.wait = true;
   if (!await env.MODELS.put(PRE + 'u/' + uid, JSON.stringify(u), { onlyIf: { etagDoesNotMatch: '*' } })) throw new No(409, '이미 있는 아이디예요');
@@ -221,6 +224,7 @@ export async function guestRoute(request, env) {
     if (!env.MODELS || !env.GUEST_SECRET) throw new No(503, '저장소가 연결되지 않았어요');
     const m = request.method, [, , act, at, name] = new URL(request.url).pathname.split('/').map(decodeURIComponent), body = async () => { if (+(request.headers.get('content-length') || 0) > 20000) throw new No(413, '너무 커요'); const t = await request.text(); if (t.length > 20000) throw new No(413, '너무 커요'); try { return JSON.parse(t) || {}; } catch (e) { throw new No(400, '잘못된 요청이에요'); } };
     if (m === 'POST' && act === 'join') return json(await join(env, await body(), request.headers.get('cf-connecting-ip') || ''));
+    if (m === 'POST' && act === 'door') return json(await knock(env, (await body()).code, request.headers.get('cf-connecting-ip') || ''));
     if (m === 'POST' && act === 'login') return json(await login(env, await body()));
     if (act === 'b') return await bandRoute(env, request, at, CORS, json);
     if (act === 'code' && m === 'POST') { const o = await body(); return json(await renew(env, await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), true), o.code, request.headers.get('cf-connecting-ip') || '')); }

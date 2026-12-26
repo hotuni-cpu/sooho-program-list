@@ -36684,10 +36684,12 @@ const GPV_BOOST = (() => {
                   t.staves.some(st=>st.bars.length!==ns.masterBars.length||!!st.isPercussion!==(role==='드럼')||
                     (/기타/.test(role)&&st.tuning.length!==6)||(role==='베이스'&&st.tuning.length!==4)))
                   throw Error('파트 구성을 확인하세요. '+role);
-                if(songTitle(base)&&songTitle(ns)&&songTitle(base)!==songTitle(ns))
-                  throw Error('곡명이 달라 자동 적용을 멈췄습니다. AI 악보 받기에서 파일을 확인하세요.');
+                const placeholder=item.from4&&/^source(?:\.mp4)?$/i.test(String(ns.title||'').trim());
+                if(placeholder&&!item.confirmedTarget)throw Error('4번을 새로 열고 적용할 악보 제목을 확인하세요.');
+                if(!placeholder&&songTitle(base)&&songTitle(ns)&&songTitle(base)!==songTitle(ns))
+                  throw Error(role+' · 받은 곡 ‘'+ns.title+'’과 현재 곡 ‘'+base.title+'’이 다릅니다. 1번에서 해당 곡을 열고 다시 적용하세요.');
                 if(!samePartGrid(base,ns)||base.tempo!==ns.tempo)
-                  throw Error(role+' · 마디나 빠르기가 달라 자동 적용을 멈췄습니다. AI 악보 받기에서 파일을 확인하세요.');
+                  throw Error(role+' · 1번은 '+base.masterBars.length+'마디, '+base.tempo+' BPM이고 받은 GP는 '+ns.masterBars.length+'마디, '+ns.tempo+' BPM입니다. 마디 수·박자·빠르기가 맞는 결과를 선택하세요.');
                 used.add(role);
                 let k=partSame(role,base);
                 if(!newSong&&k>=0&&lockIds().includes(k))throw Error(role+' 파트가 잠겨 있습니다.');
@@ -36762,7 +36764,7 @@ const GPV_BOOST = (() => {
               if(opened)coverPending.delete(opened);
             }
         }
-          async function apply4Parts(ids,score,current){
+          async function apply4Parts(ids,score,current,confirmedTarget){
             const fresh=()=>!score||S.isSample||!S.fileName;
             if(!current()||S.readingScore||PART.reading||PART.busy)return false;
             if(fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
@@ -36773,7 +36775,7 @@ const GPV_BOOST = (() => {
               const items=await Promise.all(records.map(async item=>{
                 if(item?.source!==4||!item.gp?.size||!item.batch||item.batch!==records[0].batch)
                   throw Error('같은 작업에서 받은 파트 파일을 선택하세요.');
-                return {from4:true,part:item.part,bytes:new Uint8Array(await item.gp.arrayBuffer()),pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
+                return {from4:true,confirmedTarget,part:item.part,bytes:new Uint8Array(await item.gp.arrayBuffer()),pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
               }));
               if(!current()||fresh())return false;
               const ok=await placePreparedParts(items,{current,score,newSong:false,part:items.length===1?items[0].part:''});
@@ -36812,7 +36814,7 @@ const GPV_BOOST = (() => {
             try{
               if(!current()||PART.cover)throw Error('1번에서 악보가 바뀌었거나 다른 작업 중입니다. 다시 확인하세요.');
               if(S.playing)togglePlay();
-              reply.ok=await apply4Parts(data.ids,ref,current);
+              reply.ok=await apply4Parts(data.ids,ref,current,data.confirmedTarget===S.fileName);
             }catch(e){reply.error=e.message;}
             channel.postMessage(reply);
           };
@@ -36835,11 +36837,11 @@ const GPV_BOOST = (() => {
             win.close();PART.cover=false;$('openScore4').focus();
             if(!frame.contentWindow.Score4?.busy()){ctl.abort();win.remove();active4=null;}
           }
-          async function apply(ids){
+          async function apply(ids,confirmedTarget){
             if(applying||!current())return false;
             applying=true;
             try{
-              const ok=await apply4Parts(ids,score,current);
+              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName);
               if(ok){score=S.score;original=S.curFiles?.[0];}
               return ok;
             }finally{applying=false;}
@@ -36858,7 +36860,7 @@ const GPV_BOOST = (() => {
           }
           frame.score4={apply,close,notify,signal:ctl.signal,pending,target:()=>fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1';
+          frame.src='score4.html?viewer=1&v=3';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         $('openScore4').onclick=()=>openScore4();

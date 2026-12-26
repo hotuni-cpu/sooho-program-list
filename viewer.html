@@ -20066,7 +20066,7 @@ const GPV_BOOST = (() => {
     return {pts,off:pts[0],method:'video-bars',by:'video',scoreBpm:T.bpm,bpm:T.bpm*T.endSec/(pts.at(-1)-pts[0]),
       nudge:0,shifts:[],videoMarks:m.length,drumMatch:match||null};
   }
-  async function auxAttach(file,clock=null,preferDrums=false) {
+  async function auxAttach(file,clock=null,preferDrums=false,deferReview=false) {
     if (!S.score || S.mode === 'doc') { toast('먼저 기타프로 악보를 열어 주세요. (PDF·사진은 「수정」으로 바꾼 뒤에)'); return; }
     if (AUX.busy || S.readingScore) return;
     const rev = S.connecting = mediaHold();
@@ -20098,7 +20098,7 @@ const GPV_BOOST = (() => {
       const mono0 = auxMonoOf(buf);
       let report=null;
       const videoSync=isVid&&Math.abs(clock?.dur-buf.duration)<.25&&videoBarGrid(clock,T,drumT,mono0,buf.sampleRate);
-      if(!videoSync&&T.drum&&drumT?.notes.length>=4){
+      if(!deferReview&&!videoSync&&T.drum&&drumT?.notes.length>=4){
         busy(null);
         report=await drumAutoAudit(drumT,{mono:mono0,sr:buf.sampleRate},()=>!stale()&&scanScore===S.score);
         if(!report?.ok||stale()||scanScore!==S.score){
@@ -20106,7 +20106,7 @@ const GPV_BOOST = (() => {
           return;
         }
       }
-      let sync = videoSync||(T.drum&&report?verifiedDrumTimeline(report,T):await auxSyncFromMono(mono0, buf.sampleRate, T, ''));
+      let sync = deferReview?null:videoSync||(T.drum&&report?verifiedDrumTimeline(report,T):await auxSyncFromMono(mono0, buf.sampleRate, T, ''));
       if (stale()) return;
       if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm }, auxAnalyze(E.env, E.dur, T));
       if (AUX.freshSync || AUX.name !== file.name || AUX.bytes?.length !== bytes.length || AUX.saved?.pts && AUX.saved.pts.length !== S.score.masterBars.length + 1) AUX.saved = null; AUX.mark = null;   // 같은 음원을 다시 연결한 것이면 저장된 싱크는 그대로 둔다
@@ -20115,7 +20115,7 @@ const GPV_BOOST = (() => {
          진짜 Kiss Me 음원으로 돌려 보니: 처음 자동 맞춤(DTW)은 음원 ♩=69.45·첫 마디 −10.25초(확신 1.4)로 크게 틀렸고, 「다른 싱크 추천」의 1번 후보(악보 빠르기 그대로)가 수호가 「싱크 완료」한 정답(♩=100·10.93초, 확신 2.9)이었다.
          → 처음 맞춤이 확실하지 않거나(확신 1.6 아래) 악보 빠르기와 20% 넘게 다르면 추천 후보를 바로 계산해, 1번이 뚜렷이 더 확실할 때(확신 2 이상·0.6 넘게 높음) 그것으로 시작한다. 처음 맞춤은 「틀린 싱크」로 적지 않는다 */
       let recAuto = '';
-      if(!videoSync){
+      if(!videoSync&&!deferReview){
       const gT = auxSongTempoOf(T);
       if (vsP) {
         const scan=await Promise.race([vsP, new Promise(r=>setTimeout(r,45000))]);
@@ -20131,16 +20131,16 @@ const GPV_BOOST = (() => {
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       /* 전에 「✅ 싱크 완료」한 싱크로 바꿔 쓰던 것(auxOkLoad, 12-06)은 뺌 — 그전 싱크는 쓰지 않는다 (12-14 03:15·03:57 수호: 「이전 씽크 쓰지 말라고」「너 또 이전 거 참고했지?」) */
-      if(!T.drum)try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); await barMatchApply(sync, T, mono0, buf.sampleRate); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      if(!deferReview&&!T.drum)try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); await barMatchApply(sync, T, mono0, buf.sampleRate); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       if (stale()) return;
-      if(!T.drum)auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
-      const savedTimeline = T.drum&&report?null:await auxOkLoad().catch(()=>null);
+      if(!deferReview&&!T.drum)auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
+      const savedTimeline = deferReview||T.drum&&report?null:await auxOkLoad().catch(()=>null);
       if (stale() || S.score!==scanScore || bytes!==AUX.bytes) { busy(null); return; }
       if (savedTimeline) { sync = savedTimeline; AUX.sync = savedTimeline; }
-      else if(!T.drum)await reviewNewSync(sync,T,mono0,buf.sampleRate,{fresh:!!AUX.freshSync});
+      else if(!deferReview&&!T.drum)await reviewNewSync(sync,T,mono0,buf.sampleRate,{fresh:!!AUX.freshSync});
       if (stale() || S.score!==scanScore || bytes!==AUX.bytes) { busy(null); return; }   // 「✅ 싱크 완료」한 같은 곡·같은 음원이면 그 싱크를 (12-14 23:43)
       }
-      busy(null); if(!videoSync&&!sync.drumVerified)await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
+      busy(null); if(!deferReview&&!videoSync&&!sync.drumVerified)await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       if (stale()) return;
       auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
       try { LAST.delKey('audfresh:' + songKey(S.fileName)); } catch (e) { /* 무시 */ }   // 새로 맞췄으면 「음원만 기억」은 지움
@@ -37307,7 +37307,7 @@ const GPV_BOOST = (() => {
               if(opened)coverPending.delete(opened);
             }
         }
-          async function apply4Parts(ids,score,current,confirmedTarget,newSong=false){
+          async function apply4Parts(ids,score,current,confirmedTarget,newSong=false,autoPart=null){
             const fresh=()=>!score||S.isSample||!S.fileName;
             if(!current()||S.readingScore||PART.reading||PART.busy)return false;
             if(!newSong&&fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
@@ -37330,7 +37330,18 @@ const GPV_BOOST = (() => {
               }
               const audio=AUX.bytes,sync=AUX.sync;
               const stable=()=>current()&&audio===AUX.bytes&&sync===AUX.sync;
-              if(!newSong)await alignGuitars4(items,score,stable);
+              if(autoPart){
+                if(items.length!==1||items[0].part!==autoPart)throw Error('파트 정보가 변경됐습니다.');
+                if(!newSong){
+                  const incoming=AT.importer.ScoreLoader.loadScoreFromBytes(items[0].bytes,S.api.settings);
+                  const count=incoming.masterBars.length,n=score.masterBars.length;
+                  if(!count||!n)throw Error('마디가 없는 악보입니다.');
+                  // Preserve all played bars. Pad only the end with rests.
+                  if(count<n)items[0].bytes=partRelay(items[0].bytes,Array.from({length:n},(_,i)=>i<count?i:-1));
+                  items[0].bars=count;
+                  items[0].aligned=true;
+                }
+              }else if(!newSong)await alignGuitars4(items,score,stable);
               if(!stable())return false;
               const ok=await placePreparedParts(items,{current:stable,score:newSong?null:score,newSong,part:items.length===1?items[0].part:''});
               if(ok){
@@ -37531,24 +37542,38 @@ const GPV_BOOST = (() => {
             win.close();PART.cover=false;$('openScore4').focus();
             if(!audio&&!frame.contentWindow.Score4?.busy()&&!newSong&&!frame.contentDocument?.getElementById("go")?.disabled){ctl.abort();win.remove();active4=null;}
           }
-          async function apply(ids,confirmedTarget){
+          function autoState(part){
+            if(applying||applying4||latePDFBusy||S.renderingSong||S.readingScore||PART.reading||PART.busy||PART.choosing||
+               AUX.busy||AUX.sep||S.connecting||S.restoringSound||ENS.on||MET.counting||S.playing||
+               document.getElementById('viewAsk')||(!newSong&&score&&!S.layoutReady))return 'wait';
+            if(!current())return '보류 · 대상 악보 변경';
+            if(!newSong){
+              if(fresh()||S.mode==='doc')return '보류 · 적용 대상 없음';
+              const k=partSame(part,score);
+              if(k>=0&&hasPartNotes(score.tracks[k]))return '기존 연주 유지 · 교체는 수동 선택';
+            }
+            return 'ready';
+          }
+          async function apply(ids,confirmedTarget,autoPart=null){
+            if(autoPart&&autoState(autoPart)!=='ready')return false;
             if(applying||!current())return false;
             applying=true;
             try{
-              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong);
+              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart);
               if(ok){
                 newSong=false;score=S.score;original=S.curFiles?.[0];
                 if(audio){
-                  win.close();PART.cover=false;
+                  const reopen=!autoPart&&win.open;
+                  if(reopen){win.close();PART.cover=false;}
                   frame.contentDocument.querySelector('#audioStart4 audio')?.pause();
                   AUX.freshSync=true;
-                  try{await auxAttach(audio);}
+                  try{await auxAttach(audio,null,false,!!autoPart);}
                   finally{
                     AUX.freshSync=false;
                     if(AUX.name===audio.name&&AUX.bytes?.length){
                       audio=null;frame.score4.audio=null;frame.contentWindow.Score4.clearAudio();
                     }else toast('악보는 적용됐어요. 4번에서 기준 음원을 다시 확인해 주세요.',6000);
-                    if(current()){PART.cover=true;win.showModal();}
+                    if(reopen&&current()){PART.cover=true;win.showModal();}
                   }
                 }
               }
@@ -37562,7 +37587,10 @@ const GPV_BOOST = (() => {
             creating:()=>newSong,
             dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url){
             if(applying)return;
-            if(!current()&&!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요?'))return;
+            if(!current()){
+              if(!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요? 이전 결과는 수동 적용으로 전환됩니다.'))return;
+              frame.contentWindow.Score4?.resetAuto?.();
+            }
             score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
             frame.contentWindow.Score4?.target();shortcut.textContent=normal;
             if(url)frame.contentWindow.Score4?.addVideo(url);
@@ -37572,9 +37600,9 @@ const GPV_BOOST = (() => {
             shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={apply,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
+          frame.score4={apply,autoState,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>fallback.remove()};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=11';
+          frame.src='score4.html?viewer=1&v=12';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

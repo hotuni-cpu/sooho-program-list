@@ -6,7 +6,7 @@ const bridge=window.frameElement?.score4;
 const status=$('state4'),results=$('results4'),stop=$('stop4');
 let applying=false;
 const jobs=new Map(), sessionRequests=new Set(), downloads=new Set();
-const busy=()=>jobs.size>0||downloads.size>0;
+const busy=()=>jobs.size>0||downloads.size>0||applying||draining||pendingGP.length>0;
 const queue=$('queue4');
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
@@ -102,7 +102,55 @@ function applyRemote(v,ids){
 let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
 function remember(){sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
-async function apply(items){
+// Only files submitted from this frame may change its bound score.
+const pendingGP=[], seenGP=new Set(), winners=new Map();
+const autoToggle=$('autoEnable4'),autoList=$('autoList4');
+let draining=false,timer=0;
+if(bridge?.autoState){
+  $('auto4').hidden=false;
+  autoToggle.onchange=()=>{if(autoToggle.checked)scheduleGP(0);};
+}
+function scheduleGP(ms=450){
+  if(timer||draining||!pendingGP.length||!autoToggle.checked||bridge.signal.aborted)return;
+  timer=setTimeout(()=>{timer=0;void drainGP();},ms);
+}
+function offerGP(items){
+  if(!bridge?.autoState||!autoToggle.checked)return;
+  for(const item of items){
+    if(!sessionRequests.has(item.request)||!item.gp?.size||item.appliedAt||seenGP.has(item.id))continue;
+    seenGP.add(item.id);
+    if(winners.has(item.part))continue;
+    const row=node('div','');
+    const report=text=>row.textContent=item.part+' · '+item.label+' · '+text;
+    autoList.append(row);
+    report('적용 대기');
+    pendingGP.push({item,report});
+  }
+  pendingGP.sort((a,b)=>a.item.gpAt-b.item.gpAt);
+  scheduleGP();
+}
+async function drainGP(){
+  if(draining)return;
+  draining=true;
+  try{
+    while(pendingGP.length&&autoToggle.checked&&!bridge.signal.aborted){
+      const {item,report}=pendingGP[0];
+      if(winners.has(item.part)){report('다른 GP 적용됨 · 보관만');pendingGP.shift();continue;}
+      const state=applying?'wait':bridge.autoState(item.part);
+      if(state==='wait'){report('1번 작업 완료 대기');break;}
+      pendingGP.shift();
+      if(state!=='ready'){report(state);continue;}
+      report('1번에 적용 중');
+      try{
+        const ok=await apply([item],true);
+        if(ok){report('적용 완료');bridge.notify(item.part+' · '+item.label+' GP 적용 완료');}
+        else report('보류 · 수동 적용 가능');
+      }catch(e){report('보류 · '+e.message);}
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
+  }finally{draining=false;scheduleGP(500);}
+}
+async function apply(items,automatic=false){
   if(applying||!items.length)return;
   if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
@@ -120,13 +168,15 @@ async function apply(items){
     }else{
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
-      if(unknown&&!bridge.isNew?.()&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
-      if(!await bridge.apply(ids,unknown?name:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
+      if(!automatic&&unknown&&!bridge.isNew?.()&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
+      if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
+    for(const i of items)winners.set(i.part,i.id);
     for(const id of ids){applied.add(id);selected.delete(id);}
     remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
-    if(!busy()&&sessionRequests.size<=1)bridge?.close();
+    if(!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge?.close();
     else await draw();
+    return true;
   }finally{applying=false;}
 }
 async function downloadParts(items){
@@ -275,6 +325,7 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
   }
   signal.throwIfAborted();
   await CoverFiles.putBatch(items);
+  offerGP(items);
 
   await draw(batch);
   if(arrivals.length)notify(label,arrivals);
@@ -324,6 +375,9 @@ $('local4').onchange=e=>{
 };
 window.Score4={
   target,models,busy,run,downloads,refresh,taskRow,
+  resetAuto(){
+    pendingGP.length=0;winners.clear();sessionRequests.clear();autoList.replaceChildren();
+  },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
   completed:(id,name,providers,registered)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',

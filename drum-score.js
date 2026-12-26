@@ -1179,6 +1179,26 @@ function lowerRests(r,bar){
       }
       return info;
     };
+    // Keep neighbouring drum beams and their open-hat rings on the same line.
+    // Resolve note and rest clearance for every group before the first stem is painted.
+    const ensure=r.ensureBeamDrawingInfo;
+    if(ensure)r.ensureBeamDrawingInfo=function(h,direction){
+      if(h.drawingInfos.has(direction))return;
+      ensure.call(this,h,direction);
+      if(direction!==0||h.beats.length<2||h.graceType||h.isRestBeamHelper)return;
+      const groups=this.helpers.beamHelpers[h.beats[0].voice.index]||[];
+      const infos=[];
+      for(const g of groups){
+        if(g.beats.length<2||g.graceType||g.isRestBeamHelper||this.getBeamDirection(g)!==direction)continue;
+        ensure.call(this,g,direction);
+        const d=g.drawingInfos.get(direction);
+        if(d&&Number.isFinite(d.startY))infos.push(d);
+      }
+      if(infos.length<2)return;
+      const y=Math.min(...infos.map(d=>d.startY));
+      if(infos.some(d=>d.startY-y>this.getLineHeight(1)*1.5))return;
+      for(const d of infos)d.startY=d.endY=y;
+    };
   }
   if(!bar.isMultiVoice) return r;
   const c=r.collisionHelper, base=c?.applyRestCollisionOffset;

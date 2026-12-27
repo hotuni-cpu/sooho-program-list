@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:33">
+  <meta name="sooho-upgrade" content="2026-12-27 23:38">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -27975,7 +27975,7 @@ const GPV_BOOST = (() => {
   const LY_FRESH = { on: false };
   async function lyAlignLines(lines, say) {
     if (!lines.length || (!AUX.bytes && !window.__gpvSttAudio)) return null;
-    const key = 'gpv.lyAlign.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '') + '|' + (AUX.stem && AUX.stem.key ? 'v' : 'm'));
+    const key = 'gpv.lyAlign2.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '') + '|' + (AUX.stem?.key||'m')+'|'+AUX.bytes?.byteLength);
     let memo = {}; try { memo = LY_FRESH.on ? {} : (JSON.parse(localStorage.getItem(key) || '{}') || {}); } catch (e) { memo = {}; }   // 다시 맞추기: 전에 잰 글자 시각을 쓰지 않음
     const lk = l => l.T.toFixed(2) + '|' + (l.t1 != null ? l.t1.toFixed(2) : '') + '|' + l.text;
     const need = lines.filter(l => !memo[lk(l)]);
@@ -28141,67 +28141,91 @@ const GPV_BOOST = (() => {
   async function lyAutoFix(p, say) {
     if (lyDoneStop(true)) return 0;
     const ta = p && p.querySelector('#lySyncText'); if (!ta || LYAF.busy || STT.busy) return 0;
-    const raw = ta.value, h = recHash(raw); if (LYAF.done === h) return 0; LYAF.done = h;
+    const raw=ta.value,source=AUX.bytes,file=S.fileName,h=recHash(raw);
+    if(!source||LYAF.done===h&&LYAF.source?.has(source))return 0;
+    LYAF.done=h;LYAF.source=new WeakSet([source]);
     const W = lyReadW(raw); if (!W) return 0;
     LYAF.busy = true; let n = 0;
-    try { if (!lyFixLines() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))); if (d && d.fixed && (+d.t || 0) > (+localStorage.getItem('gpv.lyFreshAt.' + voxUserKey()) || 0)) lyFixLinesSave(d.fixed); } } catch (e) { /* 무시 */ }   // 처음부터 받아 적은 뒤에는 그전 고친 가사를 가져오지 않음
-    try { n = lyJoinShort(W); n += await lyWordFix(W, say || (() => {})); if (!n || ta.value !== raw) return 0;
-      lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = lyWriteW(W).join('\n').trim(); LYAF.done = recHash(ta.value);
+    try { n = await lyWordFix(W, say || (() => {}));
+      if(source!==AUX.bytes||file!==S.fileName)return 0;
+      if(ta.value!==raw||lyDoneStop(true)){say?.('가사가 변경되어 분석 결과를 적용하지 않았어요.');return 0;}
+      if(!n)return 0;
+      lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = lyWriteW(W).join('\n').trim(); LYAF.done = recHash(ta.value);say?.('음원 대조 완료 · 단어 '+n+'개 시각 수정 · ↶ 되돌리기 가능');
       try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
-      if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value); } finally { LY_FRESH.measured = false; } }
-    } catch (e) { console.warn('어긋난 시각 저절로 고치기', e); } finally { LYAF.busy = false; }
+      if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
+    } catch (e) { LYAF.done='';say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
     return n;
   }
   const LYAF = { busy: false, done: '' };
-  /* 어긋난 낱말 시각 고치기 (12-13 20:49·20:51 수호: 「단어 순서는 절대로 안 바꾼다, 그 시각은 AI 가 예측한다, 권한을 AI 에게 준다」 「1을 보고 클로드가 예측하여 결론」)
-     W = 문장마다 [[초, 낱말], …](가사 글 순서 그대로). 같은 줄에서 ① 앞 낱말보다 이르거나 ② 다음 문장 시작 이후거나 ③ 앞 낱말과 LYF_GAP 초 넘게 떨어진 낱말을 찾아
-     (1) 앞 낱말 바로 뒤 몇 초만 글자 시각 엔진(AlignEngine)으로 그 낱말을 다시 재고 → (2) Claude 가 원래 잰 값·다시 잰 값·앞뒤 낱말 간격을 보고 시각을 정한다(묻지 않음).
-     Claude 가 없으면(깃허브 버전) 다시 잰 값(확신과 상관없이 — 20:54 「안 고쳐서 나쁜 것이 더 나쁘다」), 그것도 없으면 앞 낱말 간격으로. 낱말 순서는 절대 바꾸지 않는다 — 정한 시각은 늘 앞 낱말과 뒤 낱말(또는 다음 문장) 사이 */
-  const LYF_GAP = 3;
-  async function lyWordFix(W, say) {
-    const sus = [];
-    W.forEach((ws, i) => { const nxT = W[i + 1] && W[i + 1][0] && W[i + 1][0][0] != null ? W[i + 1][0][0] : Infinity, t0 = ws[0] ? ws[0][0] : null; if (t0 == null) return;
-      /* 순서가 어긋난 곳은 차례가 맞는 가장 긴 줄(가장 긴 증가 부분 수열)에 못 든 낱말만 범인 — 첫 낱말(줄 시작)은 기준이라 고치지 않음 */
-      const idx = []; for (let k = 1; k < ws.length; k++) if (ws[k][0] != null && ws[k][0] >= t0 - 0.05) idx.push(k);
-      const tails = [], prevI = {}; idx.forEach(k => { let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ws[tails[m]][0] <= ws[k][0] + 0.05) lo = m + 1; else hi = m; } prevI[k] = lo > 0 ? tails[lo - 1] : -1; tails[lo] = k; });
-      const good = new Set([0]); for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = prevI[k]) good.add(k);
-      let pvT = t0;
-      for (let k = 1; k < ws.length; k++) { const t = ws[k][0]; if (t == null) continue;
-        const why = !good.has(k) ? 'early' : t >= nxT - 0.05 ? 'pastNext' : t - pvT > LYF_GAP ? 'gap' : '';
-        if (why) sus.push({ i, k, why, t0: t }); else pvT = t; } });
-    if (!sus.length) return 0;
-    say('시각이 어긋난 낱말 ' + sus.length + '개를 다시 재는 중…');
-    let a = null; try { if (!window.AlignEngine) await loadJs('align.js?v=1'); a = await lySttAudio(); } catch (e) { a = null; }
-    const bounds = s => { const ws = W[s.i], pv = ws[s.k - 1][0], nxT = W[s.i + 1] && W[s.i + 1][0] ? W[s.i + 1][0][0] : Infinity;
-      let up = nxT; for (let k = s.k + 1; k < ws.length; k++) { const t = ws[k][0]; if (t != null && t > pv && t < nxT && !sus.some(q => q.i === s.i && q.k === k)) { up = t; break; } }
-      return { pv, up }; };
-    for (const s of sus) { const { pv, up } = bounds(s), ws = W[s.i];
-      const g0 = s.k >= 2 && ws[s.k - 2][0] != null ? pv - ws[s.k - 2][0] : 0.5; s.est = pv + Math.max(0.15, Math.min(1.2, g0 || 0.5));
-      if (!a || !window.AlignEngine) continue;
-      try { const t1 = Math.min(up, pv + LYF_GAP), r = await window.AlignEngine.align(a.mono, a.sr, [{ t0: Math.max(0, pv + 0.03), t1: Math.max(pv + 0.6, t1) + 0.1, text: ws[s.k][1] }], {});
-        const u = r && r.lines && r.lines[0] && r.lines[0][0]; if (u && u.t != null) { s.re = Math.round(u.t * 100) / 100; s.conf = Math.round((u.conf || 0) * 100); } } catch (e) { /* 다시 재기 실패 — 어림·Claude 로 */ } }
-    let ai = null;
-    try { if (window.AIHelp && AIHelp.askJson) {
-      const items = sus.map((s, n) => { const { pv, up } = bounds(s), ws = W[s.i];
-        return { n, line: ws.map(q => (q[0] != null ? q[0].toFixed(2) : '?') + ' ' + q[1]).join(' | '), word: ws[s.k][1], index: s.k, prevWordT: +pv.toFixed(2), mustBeBefore: isFinite(up) ? +up.toFixed(2) : null,
-          problem: { early: '줄 안 순서가 어긋남', pastNext: '다음 줄 시작보다 늦음', gap: '앞 낱말과 ' + (s.t0 - pv).toFixed(1) + '초 떨어짐' }[s.why], firstMeasured: s.t0, remeasured: s.re != null ? s.re : null, remeasureConfPct: s.conf != null ? s.conf : null, estimateByPrevGap: +s.est.toFixed(2) }; });
-      const q = '노래 가사 낱말의 시각(초)을 정해 주세요. 받아쓰기·글자 시각 엔진이 잰 시각 가운데 같은 줄 안에서 어긋난 낱말들입니다.\n' +
-        '규칙: 낱말 순서는 절대 바꾸지 않습니다. 정하는 시각 t 는 반드시 prevWordT 보다 크고 mustBeBefore 보다 작아야 합니다(null 이면 위쪽 제한 없음).\n' +
-        '사람은 한 줄의 낱말을 이어서 부릅니다(예: 「So kiss me」의 me 는 kiss 바로 뒤). 다만 길게 끄는 노래도 있으니 remeasured(앞 낱말 바로 뒤 몇 초만 다시 들은 값, 확신 %)와 줄의 다른 낱말 간격을 보고 판단하세요.\n' +
-        '항목: ' + JSON.stringify(items) + '\n' +
-        'JSON 만 답하세요: {"fix":[{"n":항목번호,"t":초,"why":"짧은 까닭(한국어)"}]}';
-      const r = await AIHelp.askJson(q); if (r && Array.isArray(r.fix)) ai = r.fix; } } catch (e) { ai = null; }
-    let nAi = 0, nRe = 0, nEst = 0; const log = [];
-    sus.forEach((s, n) => { const { pv, up } = bounds(s), lo = pv + 0.02, hi = isFinite(up) ? up - 0.02 : Infinity, ok = t => t != null && isFinite(t) && t > lo && t < hi;
-      const f = ai && ai.find(x => +x.n === n); let t = null, by = '';
-      if (f && ok(+f.t)) { t = +f.t; by = 'claude'; nAi++; }
-      else if (ok(s.re)) { t = s.re; by = 'remeasure'; nRe++; }
-      else { t = Math.min(s.est, isFinite(hi) ? pv + (hi - pv) * 0.5 : s.est); if (!(t > pv)) t = pv + 0.02; by = 'estimate'; nEst++; }
-      t = Math.round(t * 100) / 100; log.push({ word: W[s.i][s.k][1], was: s.t0, re: s.re, conf: s.conf, t, by, why: f ? String(f.why || '').slice(0, 80) : s.why }); W[s.i][s.k][0] = t; });
-    try { if (window.AIHelp && AIHelp.record) AIHelp.record('ly-wordfix', { file: S.fileName || '', audio: AUX.name || '', items: log }); } catch (e) { /* 무시 */ }
-    try { localStorage.setItem('gpv.lyWordFix', JSON.stringify({ at: Date.now(), file: S.fileName || '', items: log })); } catch (e) { /* 무시 */ }
-    say('시각이 어긋난 낱말 ' + sus.length + '개를 고쳤어요' + (nAi ? ' (Claude ' + nAi + ')' : '') + (nRe ? ' (다시 잼 ' + nRe + ')' : '') + (nEst ? ' (어림 ' + nEst + ')' : ''));
-    return sus.length;
+  // 한 단어만 좁은 구간에 강제로 배치하지 않는다. 앞뒤 문장을 포함해 두 번 측정한다.
+  function lyricWindows(W,i,duration){
+    const start=W[i][0][0], tail=W[i].at(-1)[0];
+    let lo=i,hi=i;
+    if(i&&start-W[i-1][0][0]<9)lo--;
+    if(i+1<W.length&&W[i+1][0][0]-tail<10)hi++;
+    const left=W[lo][0][0],right=W[hi][0][0];
+    const text=W.slice(lo,hi+1).flat().map(w=>w[1]).join(' ');
+    const jobs=[1,.4].map((pad,k)=>({
+      t0:Math.max(0,left-pad),
+      t1:Math.min(duration,W[hi+1]?.[0][0]??Infinity,
+        Math.max(W[hi].at(-1)[0]+(k ? 0.4 : 1),right+(k?3:5))),text
+    }));
+    return {lo,hi,jobs};
+  }
+  function lyricConsensus(W,plan,lines,first){
+    const updates=[];
+    let offset=0;
+    for(let i=plan.lo;i<=plan.hi;i++){
+      const row=W[i],n=row.length;
+      const trials=lines.map(line=>row.map((_,k)=>line?.find(x=>x.w===offset+k)));
+      offset+=n;
+      if(i<first||trials.length!==2)continue;
+      const [a,b]=trials;
+      if(trials.some(u=>u.some(x=>!Number.isFinite(x?.t))||u.reduce((v,x)=>v+(x.conf||0),0)/n<.09))continue;
+      const times=a.map((x,k)=>Math.round((x.t+b[k].t)*50)/100);
+      if(times.some((t,k)=>Math.abs(a[k].t-b[k].t)>.25||Math.abs(t-row[k][0])>6||
+        (k&&t-times[k-1]<.085)||t<plan.jobs[1].t0||t>=plan.jobs[1].t1))continue;
+      updates.push({i,times});
+    }
+    return updates;
+  }
+  async function lyWordFix(W,say,manual=null){
+    const ids=[];
+    W.forEach((ws,i)=>{
+      if(manual!=null){if(i===manual)ids.push(i);return;}
+      const next=W[i+1]?.[0][0];
+      if(ws.some(([t],k)=>!Number.isFinite(t)||(next!=null&&t>=next)||
+        (k&&(t-ws[k-1][0]<.095||t-ws[k-1][0]>3))))ids.push(i);
+    });
+    if(!ids.length)return 0;
+    const bytes=AUX.bytes,song=S.fileName;
+    const a=await lySttAudio();
+    if(!a||!a.sr||!a.mono?.length)throw Error('분석할 보컬 음원이 없습니다.');
+    if(bytes!==AUX.bytes||song!==S.fileName)return 0;
+    const plans=ids.map(i=>({i,...lyricWindows(W,i,a.mono.length/a.sr)}))
+      .filter(plan=>plan.jobs.every(j=>j.t1-j.t0>=.5&&j.t1-j.t0<=30));
+    if(!plans.length)return 0;
+    if(!window.AlignEngine)await loadJs('align.js?v=1');
+    say((a.vocal?'보컬':'원곡')+'로 '+plans.length+'줄을 두 번 대조 중…');
+    const result=await window.AlignEngine.align(a.mono,a.sr,plans.flatMap(x=>x.jobs),{
+      onStatus:say,onProgress:m=>say('단어 시각 대조 중 · '+m.i+'/'+m.n)
+    });
+    if(bytes!==AUX.bytes||song!==S.fileName)return 0;
+    const changes=new Map();
+    plans.forEach((plan,k)=>{
+      for(const u of lyricConsensus(W,plan,result.lines.slice(k*2,k*2+2),plan.i)){
+        if(manual!=null&&u.i!==manual)continue;
+        if(u.i!==plan.i&&Math.abs(u.times[0]-W[u.i][0][0])<.35)continue;
+        if(!changes.has(u.i)||u.i===plan.i)changes.set(u.i,u.times);
+      }
+    });
+    let count=0;
+    for(const [i,times] of [...changes].sort((a,b)=>a[0]-b[0])){
+      if(times[0]<=(W[i-1]?.at(-1)[0]??-1)||times.at(-1)>=(W[i+1]?.[0][0]??Infinity))continue;
+      W[i].forEach((word,k)=>{if(word[0]!==times[k]){word[0]=times[k];count++;}});
+    }
+    say(count?'두 번 대조해 단어 '+count+'개 수정 후보를 찾았어요.':'일치하는 새 시각이 없어 기존 값을 유지했어요.');
+    return count;
   }
   /* 이 곡 음원에서 받아 적은 글인지 (12-13 23:14 수호: 「그냥 처음부터 하라고」 — Creep 을 열었는데 글 칸에 남은 그전 곡 글로 틀린 가사 검사를 해 Oasis 가사로 고쳤다)
      이 곡 받아적기 결과(.stt)가 없거나, 글 칸 낱말이 그 결과와 30% 도 안 겹치면 아니다 → 처음부터 이 곡 음원으로 받아 적는다 */
@@ -29489,20 +29513,16 @@ const GPV_BOOST = (() => {
       if(LYAF.busy||STT.busy)return toast('가사 분석을 마친 뒤 다시 눌러 주세요.');
       const words=group.flatMap(r=>r.words).filter(w=>w.text.trim());
       if(!words.length)return;
-      const groupNode=box.querySelectorAll(".ln")[index],src=AUX.bytes,raw=ta.value,song=S.fileName,after=firstTime(blocks[index+1]);
-      const before=blocks[index-1]?.flatMap(r=>r.words.map(w=>tSec(w.pre)??tSec(r.head))).filter(t=>t!=null).pop()??0;
+      const groupNode=box.querySelectorAll(".ln")[index],src=AUX.bytes,raw=ta.value,song=S.fileName;
       p.__stopLine?.();if(S.playing)togglePlay();
       alignRow.disabled=true;alignRow.textContent=(index+1)+'번 분석 중…';
       try{
-        const a=await lySttAudio();
-        if(!a)throw Error('음원을 읽지 못했어요.');
-        if(!window.AlignEngine)await loadJs('align.js?v=1');
-        const t0=Math.max(before,start-2),t1=Math.min(a.mono.length/a.sr,after??start+Math.max(6,words.length*1.2));
-        if(!(t1>t0))throw Error('앞뒤 줄 시각을 확인해 주세요.');
-        const result=await window.AlignEngine.align(a.mono,a.sr,[{t0,t1,text:words.map(w=>w.text).join(' ')}],{onStatus:()=>{},onProgress:()=>{}});
-        if(src!==AUX.bytes||song!==S.fileName||ta.value!==raw||!box.contains(groupNode))return;
-        const times=words.map((w,k)=>result.lines[0]?.find(q=>q.w===k)?.t);
-        if(times.some((t,k)=>!Number.isFinite(t)||t<t0||t>=t1||(k&&t<=times[k-1])))throw Error('단어 시각을 구분하지 못해 기존 가사를 유지했어요.');
+        const W=blocks.map(b=>b.flatMap(r=>r.words.filter(w=>w.text.trim()).map(w=>[tSec(w.pre)??tSec(r.head),w.text])));
+        if(W.some(row=>!row.length))throw Error('빈 줄을 확인해 주세요.');
+        const changed=await lyWordFix(W,msg=>{alignRow.textContent=msg;},index);
+        if(src!==AUX.bytes||song!==S.fileName||ta.value!==raw||!box.contains(groupNode)||lyDoneStop(true))return;
+        if(!changed)throw Error('두 번의 분석에서 확실한 변경을 찾지 못해 기존 시각을 유지했어요.');
+        const times=W[index].map(w=>w[0]);
         lyHistPush(raw,'줄 음원 맞추기 전');
         let k=0;const locate=lyBarFinder();
         for(const row of group){
@@ -29515,14 +29535,14 @@ const GPV_BOOST = (() => {
           }
         }
         write();LYAF.done=recHash(ta.value);draw();markBad();
-        toast((index+1)+'번 · '+(a.vocal?'보컬':'원곡')+' 기준 '+times.length+'단어 수정 · ↶ 되돌리기 가능');
+        toast((index+1)+'번 · 음원 대조 '+times.length+'단어 수정 · ↶ 되돌리기 가능');
         if(!p.hidden&&!box.hidden&&!p.__lineAudio&&!p.__preparing&&!S.playing&&p.__lyRow===index)box.querySelectorAll('.ln-no')[index]?.click();
       }catch(e){toast('줄 싱크 · '+e.message,5000);}
       finally{alignRow.disabled=false;alignRow.textContent='이 줄 음원에 맞추기';}
     };
     draw(); box.hidden = false; ta.hidden = true; undoSync(); try { markBad(); } catch (e) { /* 무시 */ }
     /* 빨간 칸·끊긴 문장이 있으면 묻지 않고 저절로 고침 (12-13 20:54 수호: 「모든 권한을 프로그램에 준다」 · 21:07 「So kiss | me 이렇게 붙여서」) — 가사 창을 열어 칸을 그릴 때만(손으로 시각을 고치는 중에는 안 건드림) */
-    if (!LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if (ms) ms.textContent = t; }).catch(e => console.warn(e)); }, 300);
+    if (!LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if(ms){ms.hidden=false;ms.textContent=t;} }).catch(e => console.warn(e)); }, 300);
     /* 재생하는 동안 지금 부르는 낱말 칸에 파란 테두리가 따라감 (12-13 19:36 수호: 「재생 때 이 테두리도 같이 움직였으면 좋겠네, 파란색 테두리가 좋겠다 재생이니까」)
        0.03초마다 지금 음원 시각과 칸 밑 시각을 견줌(가벼운 일만). 그 칸이 안 보이면 칸 목록만 살짝 굴려 보이게. 노란 테두리(고른 칸)는 그대로 */
     if (p.__playT) clearInterval(p.__playT);

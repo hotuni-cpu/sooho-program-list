@@ -1,0 +1,15 @@
+# 9번 일렉 솔로 레슨: 교재와 동영상 만들기 (2026-12-27 수호)
+- 신호: 수호가 「교재 만들어」라고 하면 다음 장의 레슨 동영상과 교재 PDF 를 만든다. 순서는 교재·동영상 먼저, 프로그램은 그다음(23:17 수호).
+- script.py = 대본·시간표(영상의 원본), audio.py = 목소리와 반주, draw.py = 화면, book.py = 교재 PDF. 핵심 그림은 「말풍선 악보」(길이·높낮이·속으로 할 말).
+- 준비: sherpa-onnx 의 supertonic-3(목소리 9번), tinysoundfont, cairocffi. 악기는 guitar-more/·bass-more/·drum-sets/ 의 sf3. 영상 끝에 출처를 적는다.
+- 순서: python3 audio.py → python3 draw.py 0 2 와 1 2 → ffmpeg concat → python3 book.py
+
+## 2026-12-27 23:37 수호가 바꾼 방식 (위의 교재 방식보다 우선)
+- 「기업에서 프레젠테이션 하듯이 동영상이랑 사진」. 스크롤하는 문서가 아니다. 말로 끝까지 발표하고, 보는 사람은 가만히 앉아 듣기만 하면 이해된다. 따라 치라고 멈추는 부분을 넣지 않는다.
+- pscript.py(대본) → paudio.py → pdraw.py 0 2 · 1 2 → ffmpeg concat. 영상은 Mixkit(Stock Video Free License), 사진은 Pexels. 원본은 저장소에 넣지 않고 번호로 다시 받는다.
+
+## 영상 올리는 법 (2026-12-28 수호 허락: 새 편은 알아서 만들고 올린다)
+- 자리: 개인곡 저장소(둘째 R2)의 video/. 첫째 R2 에는 영상을 두지 않는다. 한 편은 95MB 아래로(crf 24, preset medium 이면 6분에 40MB 안팎).
+- 1) 무작위 열쇠를 만들고 그 SHA-256 을 Cloudflare API 로 sooho-models 의 guest/v1/video-pass 에 적는다: {hash, until(밀리초), id:'solo-2', title, desc, dur(초), size(바이트)}
+- 2) curl -X PUT -H "Authorization: Bearer 열쇠" -H 'Content-Type: video/mp4' --data-binary @파일 https://sooho-guest.hotuni.workers.dev/g/v/solo-2.mp4 → 답에 used·left(남은 공간)가 온다. 표는 한 번 쓰면 사라진다.
+- 3) 대표 그림 solo9/solo-2.jpg(640px)를 저장소에 넣는다. solo9.html 은 고치지 않는다.

@@ -1,0 +1,20 @@
+# 수호 뮤직 멤버 문 + 9번 일렉 솔로 영상 서버(sooho-guest) 저절로 올리기 (2026-12-28 수호 허락)
+# 비밀값(GUEST_SECRET)은 Cloudflare 에 그대로 남는다. 공유 서버(sooho-sound)는 worker.yml 이 맡는다.
+name: 멤버 문 서버 올리기
+on:
+  push:
+    branches: [main]
+    paths: ['worker/guest.js', 'worker/wrangler-guest.toml', '.github/workflows/guest-worker.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/solo9-video.mjs && node tests/guest-door.mjs
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          wranglerVersion: '4.176.0'
+          workingDirectory: worker
+          command: deploy --config wrangler-guest.toml --keep-vars

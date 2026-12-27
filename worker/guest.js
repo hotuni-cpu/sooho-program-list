@@ -6,6 +6,7 @@
  *   GET  /g/f/<곳>/<파일>
  *   POST /g/start {song, files:{이름:크기}}  자리를 먼저 잡는다(한 사람 몫과 전체 한도를 여기서 막는다) → PUT /g/f/me/<파일> · DELETE /g/song/<곳>/<노래>
  *   GET  /g/b · GET·PUT /g/b/<파일> · DELETE /g/b/<번호>   다른 밴드의 공유악보(band-store.js). 공유악보 서버와 같은 약속: 받기와 올리기는 누구나, 지우기는 수호만
+ *   GET /g/v · GET /g/v/<번호>.mp4   9번 일렉 솔로 영상(누구나 본다). 개인곡 저장소의 video/ 에 둔다. PUT 은 Cloudflare 에 적어 둔 한 번 쓰는 표가 있어야 한다
  *   POST /g/lists[/names] {lists}                            내가 만든 세트리스트를 내 기기끼리 맞춘다(사람마다 따로)
  *   POST /g/code {code}                                    입장 번호가 바뀐 뒤 새 번호 넣기(그 전에는 모든 요청이 428)
  *   POST /g/admin {action}                수호만: status · keys · mode · cap · off · on · pw
@@ -47,13 +48,13 @@ async function stores(env) {
 async function keepStores(env, c) { const iv = crypto.getRandomValues(new Uint8Array(12)); await env.MODELS.put(PRE + 'keys', JSON.stringify({ iv: b64(iv), d: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(env), enc(JSON.stringify(c)))) })); }
 const strict = t => encodeURIComponent(t).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 /* S3 요청 (AWS 서명 4판) */
-export async function s3(c, method, name, query, body, type, size) {
+export async function s3(c, method, name, query, body, type, size, more) {
   const t = new Date().toISOString().replace(/[-:]|\.\d+/g, ''), region = c.region || 'auto', scope = `${t.slice(0, 8)}/${region}/s3/aws4_request`, h = 'host;x-amz-content-sha256;x-amz-date', un = 'UNSIGNED-PAYLOAD';
   const path = '/' + c.bucket + (name ? '/' + name.split('/').map(strict).join('/') : ''), q = Object.keys(query || {}).sort().map(k => strict(k) + '=' + strict(query[k])).join('&');
   let k = 'AWS4' + c.secret; for (const x of [t.slice(0, 8), region, 's3', 'aws4_request']) k = await hmac(k, x);
   const want = [method, path, q, 'host:' + new URL(c.url).host, 'x-amz-content-sha256:' + un, 'x-amz-date:' + t, '', h, un].join('\n');
   const headers = { Authorization: `AWS4-HMAC-SHA256 Credential=${c.id}/${scope}, SignedHeaders=${h}, Signature=${hex(await hmac(k, ['AWS4-HMAC-SHA256', t, scope, await sha(want)].join('\n')))}`, 'x-amz-content-sha256': un, 'x-amz-date': t };
-  if (type) headers['Content-Type'] = type;
+  if (type) headers['Content-Type'] = type; if (more) Object.assign(headers, more);
   if (size != null && typeof FixedLengthStream === 'function' && body && body.pipeThrough) body = body.pipeThrough(new FixedLengthStream(size));
   return fetch(c.url + path + (q ? '?' + q : ''), { method, headers, body, ...(body && body.getReader ? { duplex: 'half' } : {}) });
 }
@@ -176,7 +177,7 @@ async function admin(env, o) {
   return { mode: st.mode, code: !!st.code, cap: st.cap, limit: LIMIT.total, two: !!all.two, stores: (all.guests || []).map((g, i) => ({ bucket: g.bucket, used: total(st, i), band: bands(st, i) })), members };
 }
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range', 'Access-Control-Max-Age': '86400' };
 /* ---------- 다른 밴드의 공유악보 ----------
    번호가 b2b2b2 로 시작하는 것만. 게스트 노래가 설 자리를 남기려고 저장소마다 절반까지만 쓰고, 한 곳에서 하루에 보내는 양도 막는다 */
 const BAND = /^((?:stm1-|fix-)?b2b2b2[0-9a-f]{18})\.(json|audio|gp|pdf|jpg|png|s-(?:vocal|bass|drums|other|guitar|piano)\.mp3)$/;
@@ -217,6 +218,29 @@ async function lists(env, me, sent, names) {   // names: 수호가 알아보기 
   const key = (names ? 't/' : 'l/') + (me.admin ? 'owner' : me.uid), old = await read(env, key); if (old && JSON.stringify(merge(old.lists)) === JSON.stringify(old.lists)) return old;
   return edit(env, key, { lists: [] }, v => { v.lists = merge(v.lists); return { lists: v.lists }; });
 }
+/* ---------- 9번 일렉 솔로 영상 (2026-12-28 수호: 「처음부터 자리를 잘 잡아야 돼」) ----------
+   영상은 개인곡 저장소(two)의 video/ 에, 차례표는 guest/v1/videos 에 둔다. 저장소 전체가 LIMIT.total 을 넘기 전에 올리기를 막는다.
+   올리는 표 guest/v1/video-pass {hash, until, id, title, desc, dur, size} 는 Cloudflare 계정에 들어갈 수 있는 사람만 적을 수 있고, 한 번 쓰면 지운다 */
+const VIDEO = /^([a-z0-9][a-z0-9-]{0,40})\.mp4$/;
+async function videoRoute(env, request, name, CORS, json) {
+  const m = request.method, two = (await stores(env)).two;
+  if (!name && m === 'GET') { const v = (await read(env, 'videos')) || { items: [] }; return json({ ready: !!two, items: v.items }); }
+  const f = VIDEO.exec(name || ''); if (!f) throw new No(404, '없어요'); if (!two) throw new No(503, '영상 저장소가 아직 연결되지 않았어요');
+  if (m === 'GET' || m === 'HEAD') {
+    const range = request.headers.get('range'), r = await s3(two, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null);
+    if (r.status === 416) return new Response(null, { status: 416, headers: Object.assign({}, CORS) }); if (!r.ok) throw new No(r.status === 404 ? 404 : 502, r.status === 404 ? '없어요' : '영상을 받지 못했어요 (' + r.status + ')');
+    const h = Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }, CORS); for (const k of ['content-length', 'content-range', 'etag']) { const v = r.headers.get(k); if (v) h[k] = v; }
+    return new Response(m === 'HEAD' ? null : r.body, { status: r.status, headers: h });
+  }
+  if (m !== 'PUT') throw new No(405, '할 수 없는 일이에요');
+  const p = await read(env, 'video-pass'), key = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!p || !(p.until > Date.now()) || p.id !== f[1] || key.length < 32 || !same(p.hash, await sha(key))) throw new No(403, '올릴 수 없어요');
+  const len = +(request.headers.get('content-length') || NaN); if (!(len > 0) || len !== p.size) throw new No(400, '크기가 달라요');
+  const used = (await s3List(two, '')).reduce((a, o) => a + (o.name === 'video/' + name ? 0 : o.size), 0); if (used + len > LIMIT.total) throw new No(507, '저장소가 거의 차서 올리지 않았어요');
+  const r = await s3(two, 'PUT', 'video/' + name, {}, request.body, 'video/mp4', len); if (!r.ok) throw new No(502, '저장하지 못했어요 (' + r.status + ')');
+  const c = await s3(two, 'HEAD', 'video/' + name); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요');
+  await edit(env, 'videos', { items: [] }, v => { const x = { id: p.id, title: String(p.title).slice(0, 80), desc: String(p.desc || '').slice(0, 200), dur: +p.dur || 0, size: len, at: Date.now() }, i = v.items.findIndex(o => o.id === p.id); if (i < 0) v.items.push(x); else v.items[i] = x; });
+  await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, used: used + len, left: LIMIT.total - used - len });
+}
 export async function guestRoute(request, env) {
   const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -227,6 +251,7 @@ export async function guestRoute(request, env) {
     if (m === 'POST' && act === 'door') return json(await knock(env, (await body()).code, request.headers.get('cf-connecting-ip') || ''));
     if (m === 'POST' && act === 'login') return json(await login(env, await body()));
     if (act === 'b') return await bandRoute(env, request, at, CORS, json);
+    if (act === 'v') return await videoRoute(env, request, at, CORS, json);
     if (act === 'code' && m === 'POST') { const o = await body(); return json(await renew(env, await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), true), o.code, request.headers.get('cf-connecting-ip') || '')); }
     const me = await who(env, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
     if (act === 'lists' && m === 'POST') { const t = await request.text(); if (t.length > 1e6) throw new No(413, '너무 커요'); let o; try { o = JSON.parse(t); } catch (e) { throw new No(400, '잘못된 요청이에요'); } return json(await lists(env, me, o && o.lists, at === 'names')); }

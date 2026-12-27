@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 17:58">
+  <meta name="sooho-upgrade" content="2026-12-27 18:02">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -566,11 +566,21 @@ button { cursor: pointer; }
 #shBack.btn { background:#1266c3; color:white; border-color:#0859b5; font-weight:700 }
 #shBack.btn:active {background:#084e9c}
 #btnCountGo { touch-action:manipulation; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none }
-#ciDialog {width:min(320px,86vw);box-sizing:border-box;background:#fff;color:#123454;border:1px solid #b9d4ed;border-radius:16px;box-shadow:0 10px 40px #12345438;padding:20px;font-size:16px}
-#ciDialog::backdrop {background:#09274455}
-#ciDialog input {width:100%;height:44px;accent-color:#1266c3;margin:10px 0;touch-action:pan-y}
-#ciDialog output {float:right;color:#1266c3;font-weight:700}
-#ciDialog button {width:100%;min-height:44px;background:#1266c3;color:#fff;border:0;border-radius:10px;font-weight:700}
+#ciDialog{width:min(380px,94vw);max-height:92dvh;box-sizing:border-box;background:white;color:#123454;border:1px solid #b9d4ed;border-radius:16px;box-shadow:0 10px 40px #12345438;padding:18px;font-size:16px;overflow:auto}
+#ciDialog::backdrop{background:#09274455}
+#ciDialog .ci-head{display:flex;align-items:center;justify-content:space-between;font-weight:700}
+#ciDialog output{color:#1266c3;font-variant-numeric:tabular-nums}
+#ciDialog .ci-slider{margin:10px 0 14px}
+#ciDialog .pm-wrap{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+#ciDialog input[type=range]{min-width:0;width:100%;flex:1 1 0;height:42px;margin:0;accent-color:#1266c3;touch-action:pan-y}
+#ciDialog button{font:inherit;font-weight:700;border:1px solid #b9d4ed;border-radius:10px;min-height:42px;min-width:0;cursor:pointer}
+#ciDialog .pm-btn{width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:#eaf4ff;color:#1266c3;font-size:22px;padding:0}
+#ciDialog section{border-top:1px solid #d6e4ef;padding-top:14px}
+#ciDialog p,#ciDialog small{font-size:13px;color:#44617b;margin:6px 0 12px;line-height:1.45}
+#ciDialog .fill-options{flex-wrap:wrap;gap:8px}
+#ciDialog .fill-options button{flex:1 1 44%;padding:6px 2px;font-size:14px}
+#ciDialog .fill-options small{width:100%;margin:3px 0 0;font-weight:700;color:#12579b}
+#ciDialog .ci-done{width:100%;background:#1266c3;color:white;border:0}
 #btnCountGo.ci-on { background: #ffd54a; border-color: #e0a800; color: #3a2a00; box-shadow: 0 0 0 2px rgba(245,196,0,.45), 0 0 10px rgba(245,196,0,.6); }   /* 카운트 모드 불 */   /* 공유 악보에서 받은 파일 (2026-12-08 수호: 「공유 악보에서 받은 파일은 아이콘에 노란색 테두리」) */
 .gd-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-meta { font-size: 12px; color: var(--ink-2); }
@@ -1561,6 +1571,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
         <span aria-hidden="true">🎯</span><span class="btn-text">튜너</span>
       </button>
+      <button class="btn score-only" id="fillOpen" type="button" aria-haspopup="dialog">필인</button>
       <!-- 합주 모드 (2026-12-05 수호: 「악보 소리 켜고 끄기 오른편에 합주 모드 버튼」) -->
       <button class="btn score-only" id="btnEns" type="button" aria-pressed="false" title="합주 모드: 마디를 누르면 스틱 소리 4번(가장 크게) 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 음원·악기 소리 없이 커서만, 전체 화면으로">
         <span aria-hidden="true">🥁</span><span class="btn-text" id="ensText">합주</span>
@@ -4149,14 +4160,23 @@ const GPV_BOOST = (() => {
     let d=$('ciDialog');
     if (!d) {
       d=document.createElement('dialog');d.id='ciDialog';d.setAttribute('aria-labelledby','ciLabel');
-      d.innerHTML='<output id="ciValue" for="ciLevel"></output><label id="ciLabel" for="ciLevel"><b>카운트 볼륨</b></label><input id="ciLevel" type="range" min="0" max="100" step="1"><button type="button">완료</button>';
+      d.innerHTML=`<div class="ci-head"><label id="ciLabel" for="ciLevel">카운트 볼륨</label><output id="ciValue" for="ciLevel"></output></div>
+        <div class="ci-slider"><input id="ciLevel" type="range" min="0" max="100" step="1"></div>
+        <section><strong>드럼 필인</strong><p>카운터 → 드럼 네 박 → 곡 시작</p>
+        <div class="fill-options"><button data-a="fill-add">필인 넣기</button><button data-a="fill-hide">필인 빼기</button>
+        <button data-a="fill-original">원본 보기</button><button data-a="fill-lock">고정</button><small></small></div>
+        <p>고정하면 곡과 악기를 바꿔도 설정이 유지됩니다.</p></section>
+        <button type="button" class="ci-done">완료</button>`;
+      for(const b of d.querySelectorAll('[data-a]'))b.onclick=()=>chooseFill(b.dataset.a.slice(5));
       document.body.appendChild(d);
       const slider=$('ciLevel');
       slider.oninput=()=>ciVolume(+slider.value);
       slider.onchange=()=>{if(!MET.counting&&!S.playing){const c=metCtx();if(c)metClick(c.currentTime+.02,true,MET.ciVol*CI_K,undefined,true);}};
-      d.querySelector('button').onclick=()=>d.close();
+      d.querySelector('.ci-done').onclick=()=>d.close();
       d.addEventListener('click',e=>{if(e.target===d && (e.clientY<d.getBoundingClientRect().top || e.clientY>d.getBoundingClientRect().bottom))d.close();});
     }
+    d.querySelector('section').hidden=!S.score||S.mode==='doc'||!!S.isSample;
+    fillControls(d.querySelector('.fill-options'));
     $('ciLevel').value=ciPercent();$('ciValue').textContent=ciPercent()+'%';
     if (!d.open) d.showModal();
   }
@@ -4252,6 +4272,11 @@ const GPV_BOOST = (() => {
   function metPlaying(on) {
     clearInterval(MET.timer); MET.timer = 0;
     MET.moving = false; MET.lastTick = -1;
+    if(!ENS.on)clearFillHits();
+    if(on&&!ENS.on&&fillActive()&&fillView.add&&fillView.i<0&&S.sound==='midi'&&(S.lastTick||0)<60){
+      const ctx=metCtx();
+      if(ctx)for(let j=0;j<4;j++)playVoice(ctx,MET.out,ctx.currentTime+.01+j*60/(S.score.tempo||120)/spd(),false,1,'hat',MET.fillNodes);
+    }
     if (on && !ENS.on && metOwn() && S.metronome) { metCtx(); metBeats(); MET.timer = setInterval(metSchedule, 25); }
   }
   // 오디오 트랙에서 카운트인: 지금 마디의 박자로 한 마디를 세고 재생을 시작한다
@@ -4345,7 +4370,12 @@ const GPV_BOOST = (() => {
       }
     },0);
   }
+  function clearFillHits(){
+    for(const node of MET.fillNodes||[])try{node.stop();}catch{}
+    MET.fillNodes=[];
+  }
   function ensStop() {
+    clearFillHits();
     ciCancel();
     ENS.countLeader = false; ensMetroClear();
     torchClear();
@@ -4909,6 +4939,9 @@ const GPV_BOOST = (() => {
     MET.counting = true; MET.ciNodes = [];
     const target = performance.now() + dt * 1000;
     ensAtSet(tsUnc() < 1e6 ? Math.round(performance.timeOrigin + target + TS.off) : null, '내 시계');
+    if(e.index===0&&ctx&&(fillActive()?fillView.add:fillPref().mode==='add'&&fillInfo().has)){
+      for(let j=0;j<4;j++)playVoice(ctx,MET.out,ctx.currentTime+dt-outLat+j*beat,false,1,'hat',MET.fillNodes);
+    }
     ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
     bandSend(tick, e.index, target, beat, den, num);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
@@ -6342,7 +6375,7 @@ const GPV_BOOST = (() => {
   const barHasNote = (t, i) => t.staves.some(st => st.bars[i] && st.bars[i].voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)));
   const barHasAny = (t, i) => t.staves.some(st => st.bars[i] && st.bars[i].voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || bt.chordId || (bt.text && String(bt.text).trim()) || (bt.lyrics || []).some(x => x && String(x).trim()))));
   function edgeRange(score, t) {   // [처음 보일 마디, 끝 보일 마디]
-    const N = score.masterBars.length, all = [0, scoreTail(score)]; if (score.tracks.length < 2) return all;
+    const N = score.masterBars.length, all = [0, scoreTail(score)]; if (score.tracks.length < 2||fillActive()&&fillView.add&&score===S.score) return all;
     let a = 0, b = N - 1; while (a < N && !barHasAny(t, a)) a++; if (a >= N) return all; while (b > a && !barHasAny(t, b)) b--;
     const by = score.tracks.filter(o => o !== t && (partNamed(t) || partNamed(o))), cause = (x, y) => { for (let i = x; i <= y; i++) if (by.some(o => barHasNote(o, i))) return true; return false; };
     if (a > 0 && !cause(0, a - 1)) a = 0; if (b < N - 1 && !cause(b + 1, N - 1)) b = Math.max(b, scoreTail(score)); return [a, b];
@@ -12968,6 +13001,7 @@ const GPV_BOOST = (() => {
 
     S.fitPasses = 0;
     S.layoutReady = true;
+    scheduleFillOption();
     try { viewSoundSync(); } catch (e) { /* 무시 */ }
     // alphaTab 1.8.4 가로 모드의 바깥 폭만 확대 배율이 빠져 있다. 조각의 실제 끝을 기준으로 맞춘다.
     if (S.hz && surface) {
@@ -16083,7 +16117,7 @@ const GPV_BOOST = (() => {
   function fillBarBytes(bytes,i){
     const settings=S.api.settings,read=b=>AT.importer.ScoreLoader.loadScoreFromBytes(b,settings);
     const sc=read(bytes),t=sc.tracks[i],first=sc.masterBars[0];
-    if(!t?.staves[0]?.isPercussion)throw Error('드럼 파트를 확인하세요.');
+    if(i<0){first.timeSignatureNumerator=4;first.timeSignatureDenominator=4;return new AT.exporter.Gp7Exporter().export(sc,settings);}
     const kit=t.percussionArticulations||[];
     {
       first.timeSignatureNumerator=4;first.timeSignatureDenominator=4;
@@ -16125,7 +16159,7 @@ const GPV_BOOST = (() => {
     if(S.score!==state.preview)return;
     S.score=state.score;AUX.sync=state.sync;AUX.saved=state.saved;
     S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
-    if(render){auxApply(S.score,AUX.sync);auxRerender();drumSyncPanel();}
+    if(render){if(AUX.sync&&AUX.bytes)auxApply(S.score,AUX.sync);auxRerender();drumSyncPanel();}
   }
   function fillPreview(bytes,add,i){
     const score=S.score,sync=AUX.sync,n=score.masterBars.length;
@@ -16140,6 +16174,13 @@ const GPV_BOOST = (() => {
     const clock=score.__wordClock;
     if(clock?.n===n)preview.__wordClock={...clock,n:m,rows:clock.rows.map(r=>({...r,bi:r.bi+delta})).filter(r=>r.bi>=0)};
     preview.masterBars.forEach((b,j)=>{b.__narration=score.masterBars[j-delta]?.__narration;});
+    if(add&&i<0){
+      for(const t of preview.tracks)for(const st of t.staves){
+        const v=st.bars[0].voices[0];if(v?.beats[0])v.beats[0].text='×　×　×　×';
+      }
+    }
+    let projected=null;
+    if(sync&&AUX.bytes){
     const copy=syncCopy(sync);
     const next=add?syncPushBack(copy,score,1,m,-1):neTrimIntro(copy,score,1);
     if(add)next.pts[0]=next.off=Math.min(next.pts[0],next.pts[1]-240/(score.tempo||120));
@@ -16151,23 +16192,88 @@ const GPV_BOOST = (() => {
       next.pts=next.pts.map(t=>t-start);next.off=0;
       if(next.beats)next.beats=next.beats.map(row=>row?.map(v=>v-start)||null);
     }
+    projected=fillClock(next,sync,add,n,cut);
+    }
     fillView={score,sync,saved:AUX.saved,preview,add,i};
-    S.score=preview;AUX.sync=fillClock(next,sync,add,n,cut);AUX.saved=null;
+    S.score=preview;AUX.sync=projected;AUX.saved=null;
     try{
       S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
-      applySolfa(preview);auxApply(preview,AUX.sync);auxRerender();drumSyncPanel();
+      applySolfa(preview);if(AUX.sync&&AUX.bytes)auxApply(preview,AUX.sync);auxRerender();drumSyncPanel();
       toast(add?'필인 포함 보기 · 카운터 → 드럼 네 번 → 곡 시작':'필인 제외 보기 · 카운터 → 곡 시작');
     }catch(e){fillReset();throw e;}
   }
-  function drumFillToggle(add){
-    const score=S.score,i=syncScopeIndex();
-    if(NEB.busy||S.readingScore||AUX.busy||NE.on||S.playing||MET.counting){toast('재생과 편집을 멈춘 뒤 보기를 바꿔 주세요.');return;}
-    if(AUX.pad)AUX.pad.hidden=true;
-    if(fillActive()){if(fillView.add!==add)fillReset();return;}
-    if(add===null||!score?.tracks[i]?.staves[0]?.isPercussion||!AUX.sync||!AUX.bytes)return;
-    if(!add&&!fillAvailable(score,i)){toast('드럼만 연주하는 첫 마디가 있어야 뺄 수 있어요.');return;}
-    void neBarStruct(add?'push':'del',{track:i,quiet:true,fill:score});
+  const fillLockKey='gpv.fill.lock.v1',fillSeen=new WeakSet();
+  let fillTimer;
+  function fillKey(){
+    const sc=fillActive()?fillView.score:S.score;
+    return 'gpv.fill.song.v1:'+JSON.stringify([shSongs.parse(S.fileName||sc?.title).base,sc?.artist||'']);
   }
+  function fillPref(){
+    try{const lock=localStorage.getItem(fillLockKey);return {lock:!!lock,mode:lock||localStorage.getItem(fillKey())||'original'};}
+    catch{return {lock:false,mode:'original'};}
+  }
+  function fillInfo(){
+    const score=fillActive()?fillView.score:S.score,i=score.tracks.findIndex(t=>t.staves[0]?.isPercussion);
+    const only=i>=0&&fillAvailable(score,i);
+    const has=only&&(!!auxLead(fillActive()?fillView.sync:AUX.sync)||!!S.drumFillFirst?.(score.tracks[i])||
+      score.tracks.some((t,j)=>j!==i&&barHasNote(t,1))||
+      score.tracks[i].staves[0].bars[0].voices.some(v=>v.beats.filter(b=>b.notes.length).length===4));
+    return {score,i,has};
+  }
+  function fillControls(row){
+    if(!row||!S.score)return;
+    const {mode,lock}=fillPref();
+    row.style.display='flex';
+    for(const b of row.querySelectorAll('button')){
+      const action=b.dataset.a.slice(5),locked=action==='lock',on=locked?lock:action===mode;
+      b.setAttribute('aria-pressed',String(on));
+      b.style.background=on?'#1557b0':'#f4f8fc';b.style.color=on?'white':'#173047';
+      if(locked)b.textContent=lock?'🔒 고정 해제':'고정';
+    }
+    row.querySelector('small').textContent=(lock?'모든 곡에 고정':'현재 곡만')+' · '+({add:'필인 넣기',hide:'필인 빼기',original:'원본 보기'})[mode]+' · 원본 유지';
+  }
+  function runFillOption(){
+    if(!S.score||S.mode==='doc'||S.isSample||fillActive())return;
+    const {score,i,has}=fillInfo(),{mode}=fillPref();
+    fillSeen.add(score);
+    if(mode==='original'||(mode==='add')===has)return;
+    void neBarStruct(mode==='add'?'push':'del',{track:i<0?S.trackIndex:i,quiet:true,fill:score,drumIndex:i});
+  }
+  function scheduleFillOption(){
+    clearTimeout(fillTimer);
+    const sc=S.score;
+    if(!sc||fillActive()||S.isSample||S.mode==='doc')return;
+    $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
+    if(fillSeen.has(sc)||fillPref().mode==='original')return;
+    const check=()=>{
+      if(sc!==S.score||fillSeen.has(sc))return;
+      if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.()){
+        fillTimer=setTimeout(check,350);return;
+      }
+      runFillOption();
+    };
+    fillTimer=setTimeout(check,250);
+  }
+  function chooseFill(action){
+    if(!S.score||S.mode==='doc'||S.isSample)return toast('악보를 먼저 열어 주세요.');
+    if(action!=='lock'&&(NEB.busy||S.readingScore||AUX.busy||NE.on||S.playing||MET.counting))return toast('재생과 편집을 멈춘 뒤 바꿔 주세요.');
+    const {lock,mode}=fillPref();
+    try{
+      if(action==='lock'){
+        if(lock){localStorage.setItem(fillKey(),mode);localStorage.removeItem(fillLockKey);}
+        else {localStorage.setItem(fillLockKey,mode==='original'?(fillInfo().has?'add':'hide'):mode);localStorage.removeItem(fillKey());}
+      }else{
+        localStorage.setItem(lock?fillLockKey:fillKey(),action);
+        if(fillActive())fillReset();
+        if(AUX.pad)AUX.pad.hidden=true;
+        runFillOption();
+      }
+    }catch(e){toast('필인 설정을 저장하지 못했습니다.');console.warn(e);}
+    fillControls(AUX.pad?.querySelector('#drumFillRow'));
+    fillControls(document.querySelector('#ciDialog .fill-options'));
+    $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
+  }
+  $('fillOpen').addEventListener('click',ciDialog);
   async function neBarStruct(kind, at) {
     if (NEB.busy || !S.score || (NE.barRange && !at && kind !== 'del')) return;
     const lead = kind === 'lead', push = kind === 'push' ? Math.max(1, at?.count | 0) : 0; if (lead || push) kind = 'ins';   // push = 이 악보 전체 앞에 빈 마디를 두고 음원도 같이 뒤로
@@ -16267,7 +16373,7 @@ const GPV_BOOST = (() => {
       const out = new TextEncoder().encode(xml); ge.data = out; ge.method = 0; ge.flags = 0; ge.cs = ge.us = out.length; ge.crc = zcrc(out);
       let bytes = zipMake(ents); const m = own ? n + (grow ? 1 : 0) : kind === 'ins' ? n + K : n - cnt, shift = k => kind === 'ins' ? (k >= bi ? k + K : k) : (k > be2 ? k - cnt : k >= bi ? -1 : k);
       if(at?.fill){
-        try{if(S.score===at.fill&&!S.playing)fillPreview(bytes,!!push,focus.track);}
+        try{if(S.score===at.fill&&!S.playing)fillPreview(bytes,!!push,at.drumIndex);}
         finally{NEB.busy=false;}
         return;
       }
@@ -20076,7 +20182,7 @@ const GPV_BOOST = (() => {
     const p = auxWarpPlanAt(score, sync);
     if(fillActive()&&score===S.score){
       p.fillPreview=true;
-      p.fillClicks=fillView.add&&S.sound==='audio';
+      p.fillClicks=fillView.add&&(S.sound==='audio'||fillView.i<0);
       p.sig=JSON.stringify(['fill-view',p.fillClicks,p.sig]);
     }
     if (SPEED_CAL !== 1) { p.cal = SPEED_CAL; p.plain = p.plain || !p.rate && !p.wp.some(Boolean); p.sig = JSON.stringify(['x' + SPEED_CAL, p.plain && !p.pad && !p.skips ? 'plain' : p.sig]); }   // 늘일 마디가 없는 곡은 싱크를 고쳐도 같은 파일을 쓴다
@@ -24023,18 +24129,7 @@ const GPV_BOOST = (() => {
     const idx=syncScopeIndex(),locked=lockIds();
     row.querySelector('span').textContent=(idx<0?'한 파트만 맞추려면 악기를 선택하세요.':syncPartName(idx)+'만 맞춥니다.')+(locked.length?' 🔒 완료 '+locked.map(syncPartName).join(', '):'');
     const find=p.querySelector('[data-a="part-find"]'),whole=p.querySelector('[data-a="syncgo"]');
-    const fillRow=p.querySelector('#drumFillRow');
-    const percussion=idx>=0&&S.score.tracks[idx]?.staves[0]?.isPercussion;
-    fillRow.style.display=percussion||fillActive()?'flex':'none';
-    if(percussion||fillActive()){
-      const only=fillActive()?fillView.add:fillAvailable(S.score,idx);
-      const has=fillActive()?fillView.add:only&&(!!auxLead(AUX.sync)||!!S.drumFillFirst?.(S.score.tracks[idx]));
-      const add=fillRow.querySelector('[data-a="fill-add"]'),hide=fillRow.querySelector('[data-a="fill-hide"]');
-      add.disabled=off||has;hide.disabled=off||!only;
-      add.setAttribute('aria-pressed',String(!!has));hide.setAttribute('aria-pressed',String(!has));
-      fillRow.querySelector('[data-a="fill-original"]').disabled=!fillActive();
-      fillRow.querySelector('small').textContent=(fillActive()?(fillView.add?'필인 포함':'필인 제외'):'원본')+' 보기 · 재생만 변경, 원본 저장 내용 유지';
-    }
+    fillControls(p.querySelector('#drumFillRow'));
     find.hidden=idx<0;find.style.display=idx<0?'none':'';
     find.disabled=off||locked.includes(idx);
     whole.hidden=idx>=0;whole.style.display=idx>=0?'none':'';whole.disabled=off||!!locked.length;
@@ -29092,7 +29187,7 @@ const GPV_BOOST = (() => {
         /* 하는 일이 다른 단추를 칸으로 나눔 (2026-12-24 22:54 수호: 「첫 박자를 맞추는 건지 아니면 전체 싱크를 맞추는 건지 … 명확하게 구분해서 버튼을 만들어줘」).
            파란 칸 = 전체 싱크(마디 자리를 옮김, syncGo) · 초록 칸 = 마디 안 첫 박만(마디 자리 그대로, firstBeatGo) · 흰 칸 = 저장·되돌리기 */
         '<section class="sync-box whole"><b class="sync-h">① 전체 싱크</b><small class="sync-d">악보와 음원이 <b>다른 마디</b>를 연주할 때 눌러요. 곡 전체에서 마디 자리를 다시 찾아요.</small>' +
-        '<div class="r act" id="drumFillRow" style="display:none;flex-wrap:wrap"><button type="button" data-a="fill-add" style="flex:1;min-height:44px">필인 넣기</button><button type="button" data-a="fill-hide" style="flex:1;min-height:44px">필인 빼기</button><button type="button" data-a="fill-original">원본 보기</button><small style="width:100%">보기·재생 전용 · 원본 악보는 그대로 유지됩니다.</small></div>' +
+        '<div class="r act" id="drumFillRow" style="display:none;flex-wrap:wrap"><button type="button" data-a="fill-add" style="flex:1;min-height:44px">필인 넣기</button><button type="button" data-a="fill-hide" style="flex:1;min-height:44px">필인 빼기</button><button type="button" data-a="fill-original">원본 보기</button><button type="button" data-a="fill-lock">고정</button><small style="width:100%">보기·재생 전용 · 원본 악보는 그대로 유지됩니다.</small></div>' +
         '<div class="r act"><button type="button" data-a="part-find" style="flex:1;min-height:48px;font-weight:700;background:#d9f5ff">🎯 이 파트 싱크 찾기</button></div>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="곡 전체에서 마디 자리를 찾아 맞춰요. 지금보다 잘 맞을 때만 바꿔요.">🎼 전체 싱크 맞추기</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 전체 싱크 방법 고르기</button></div><div id="auxAlgoList" hidden></div></section>' +
@@ -29162,7 +29257,7 @@ const GPV_BOOST = (() => {
         if (a === 'vidsync') { const fi = document.getElementById('vidSyncInput'); if (fi) { if (!fi.__on) { fi.__on = 1; fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; fi.value = ''; if (f) vidSyncRun(f); }); } fi.click(); } return; }
         if (a === 'gapfill') { barGapFill(); return; }
         if(a==='unlock-sync'){unlockScope();return;}
-        if(a==='fill-add'||a==='fill-hide'||a==='fill-original'){drumFillToggle(a==='fill-original'?null:a==='fill-add');return;}
+        if(a?.startsWith('fill-')){chooseFill(a.slice(5));return;}
         if(a==='part-find'){if(syncScopeIndex()>=0)syncGo();return;}
         if (a === 'syncok') { syncOk(); return; }
         if (a === 'algolist') { syncAlgoToggle(); return; }
@@ -36151,6 +36246,7 @@ const GPV_BOOST = (() => {
        올린 악보(PDF·사진은 인식 엔진으로 기타프로로 바꿈)를 연결해 둔 음원에 싱크 엔진(auxSyncFromMono)으로 따로 맞춰 마디마다의 시각을 재고, 지금 악보의 마디 시각과 가장 가까운 마디에 넣는다.
        그전 마디의 싱크는 그대로. 올린 악보가 지금 악보보다 앞에서 시작하거나 뒤까지 가면 악보 마디를 앞·뒤로 늘린다(12-15 07:05), 올린 악보에 없는 마디는 쉼표. 음원이 없거나 못 맞추면 첫 마디부터 차례로. 끝나면 공유 악보에도(shAutoUpdate) */
     const PART = { busy: false, reading: false };
+    S.fillBusy=()=>PART.busy||PART.reading||PART.cover;
     function samePartGrid(base, incoming) {
       const a=base.masterBars,b=incoming.masterBars;
       return a.length===b.length && a.length>0 && a.every((x,i)=>{

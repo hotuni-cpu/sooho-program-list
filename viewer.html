@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 09:07">
+  <meta name="sooho-upgrade" content="2026-12-27 09:22">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1050,11 +1050,13 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 .app.hl-green.hl-noline #ovl .curbeat, .app.hl-green.hl-noline #ovl .curbeat.idle, .app.hl-green.hl-noline .docov .beat { display: none !important; }
 /* 2026-12-05 18:26 수호: 「마디에 빨간색 0.1초 다시 흰색, 2번째 박에서 초록색 0.1초 다시 하얀색, 3·4박은 초록색 다시 흰색」 → 마디 칠은 평소 없음(흰색), 박마다 0.1초만 */
 .app.hl-green #ovl .curbar, .app.hl-green .docov .hl { background: transparent !important; }
-.app.hl-green.ens-grn .docov .hl { background: rgb(0 200 83 / 40%) !important; }
-.app.hl-green.ens-red .docov .hl { background: rgb(229 57 53 / 45%) !important; }
+.app.hl-green.ens-grn .docov .hl { background: rgb(0 200 83 / 20%) !important; }
+.app.hl-green.ens-red .docov .hl { background: rgb(229 57 53 / 22%) !important; }
+.hz-vocal .vocal-pulse { display:none; position:absolute; z-index:1; pointer-events:none; }
+.app.hl-green:not(.ne-on) #ovl .curbar .cbs.pinned { display:none; }
 #ovl .curbar .cbs { position: absolute; left: 0; right: 0; display: none; }
-.app.hl-green.ens-grn #ovl .curbar .cbs { display: block; background: rgb(0 200 83 / 45%); }
-.app.hl-green.ens-red #ovl .curbar .cbs { display: block; background: rgb(229 57 53 / 50%); }
+.app.hl-green.ens-grn #ovl .curbar .cbs, .app.hl-green.ens-grn .hz-vocal .vocal-pulse { display:block; background:rgb(0 200 83 / 22%); }
+.app.hl-green.ens-red #ovl .curbar .cbs, .app.hl-green.ens-red .hz-vocal .vocal-pulse { display:block; background:rgb(229 57 53 / 24%); }
 .app.hl-green #ovl .curbeat, .app.hl-green .docov .beat, .app.hl-green .playhead { background: #e53935 !important; }
 body.gpv-playing #nePad { display: none !important; }
 #lyPad button.ly-done { background: #1f9d55 !important; color: #fff !important; border-color: #15803d !important; min-width: 96px; }
@@ -12519,7 +12521,16 @@ const GPV_BOOST = (() => {
       const font = size + 'px/1 ' + family;
       for (const group of surface.querySelectorAll('svg g.at')) group.style.font = font;
     }
-    S.hzPin = {host,band,observer,top};
+    // 고정 멜로디는 원본과 세로 스크롤 좌표가 다르다. 복제된 보표 안에 박 표시를 둔다.
+    const staff = S.systems[0]?.staffs[idx];
+    const flash = document.createElement('i');
+    flash.className = 'vocal-pulse';
+    if (staff && !staff.lyricsOnly) {
+      flash.style.top = (Math.floor(here.y) - top - 1) + 'px';
+      flash.style.height = (Math.ceil(here.y + here.h) - Math.floor(here.y) + 2) + 'px';
+      band.append(flash);
+    }
+    S.hzPin = {host,band,observer,top,staff,flash};
     el.paper.classList.add('hz-stack');
     el.clip.prepend(host);
   }
@@ -13572,14 +13583,19 @@ const GPV_BOOST = (() => {
     if (!bar) { bar = document.createElement('div'); bar.className = 'curbar'; ovl.appendChild(bar); }
     if (!beat) { beat = document.createElement('div'); beat.className = 'curbeat'; ovl.appendChild(beat); }
     if (bar.hidden) bar.hidden = false; if (beat.hidden) beat.hidden = false;
+    const pin = S.hzPin;
+    if (pin && pin.flash.dataset.bar !== String(bb.x)+','+bb.w) {
+      pin.flash.dataset.bar = String(bb.x)+','+bb.w;
+      pin.flash.style.left = bb.x+'px'; pin.flash.style.width = bb.w+'px';
+    }
     const idle = !S.playing;
     if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
-    { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' }); hzFollow(bb.x, bb.w);
+    { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k || bar._staffRow !== sy || bar._pin !== pin) { bar._pin = pin; bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' }); hzFollow(bb.x, bb.w);
       // 합주 깜빡임은 오선·타브 줄 안쪽만 (2026-12-05 18:52 수호: 「깜빡이는 영역을 탭이나 오선지 안쪽만」) — 줄마다 칸을 하나씩
       if (!S.hzSmooth || bar._staffRow !== sy || beat._staffRow !== sy) {
         bar._staffRow = beat._staffRow = sy;
         const rows=(sy.staffs||[]).filter(t=>!t.lyricsOnly);
-        const st = rows.map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = sy.staffs?.length ? st : '<i class="cbs" style="top:0;height:100%"></i>';
+        const st = rows.map(t => '<i class="cbs' + (t===pin?.staff ? ' pinned' : '') + '" style="top:' + (Math.floor(t.y)-1) + 'px;height:' + (Math.ceil(t.y+t.h)-Math.floor(t.y)+2) + 'px"></i>').join(''); bar.innerHTML = sy.staffs?.length ? st : '<i class="cbs" style="top:0;height:100%"></i>';
         beat.innerHTML = rows.map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
       }
     } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)

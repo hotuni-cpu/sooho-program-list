@@ -3828,6 +3828,7 @@ const GPV_BOOST = (() => {
     });
     api.playerPositionChanged.on(e => {
       if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
+      if (ENS.on && !S.playing && (MET.counting || (ENS.posTick != null && S.lastTick === ENS.posTick))) return; // 합주 대기 중 늦게 도착한 플레이어 위치로 선택 마디를 덮지 않는다.
       if (S.pendingSeek || CLK.silent || (S.hz && endTimer && !S.playing)) return; // player is reloading; keep showing where we were
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
          끝난 직후의 「처음으로」는 따라가지 않고 마지막 장에 그대로 둔다 — 10초 뒤 scheduleReturnToStart 가 첫 장으로 보낸다 (2026-12-07 수호: 「곡을 마치면 마지막 장에 10초 있다 처음으로 올라갈 것」) */
@@ -4283,7 +4284,7 @@ const GPV_BOOST = (() => {
   function metCancelCount() {
     if (!MET.counting) return false;
     MET.counting = false; clearTimeout(MET.ciTimer);
-    if(ENS.on){torchClear();ensPortraitStop();}
+    if(ENS.on){ensMetroClear();torchClear();ensPortraitStop();}
     MET.ciNodes.forEach(o => { try { o.stop(); } catch (e) { /* ignore */ } }); MET.ciNodes = [];
     el.btnPlay.classList.remove('is-playing');
     updateTransportText();
@@ -4382,7 +4383,7 @@ const GPV_BOOST = (() => {
     if (MET.counting) metCancelCount();
     clearTimeout(BAND.timer); BAND.timer = 0;
     if (CLK.silent) silentStop(); else if (S.playing) { try { S.api.pause(); } catch (e) { /* 무시 */ } }
-    ENS.clock = null;
+    ENS.clock = null; ENS.timing = null;
   }
   /* 합주 중에는 반복(곡 전체 반복·마디 구간 반복)을 하지 않는다 (2026-12-05 수호: 「합주 버튼을 누른 상태에는 반복 모드가 실행되지 않아야 한다」).
      켤 때 반복 설정을 잠시 치워 두고(이 기기에 저장된 설정은 그대로), 끌 때 되돌린다 */
@@ -4929,7 +4930,7 @@ const GPV_BOOST = (() => {
     ensStop();
     ENS.clock = ensBuildClock();   // 카운트부터 연주 끝까지 같은 시간표를 고정
     try { if (WORK.timer) { clearTimeout(WORK.timer); WORK.timer = 0; workPush(); } } catch (x) { /* 무시 */ }   // 고친 싱크가 아직 안 올라갔으면 시작 전에 바로 올린다 (2026-12-12)
-    const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
+    const e = es[Core.findEntry(es, tick)]; tick = e.start; // 한 마디 카운트 뒤에는 선택한 마디 첫 박에서 출발
     seekTick(tick, false); ensJump(tick); S.playStart = tick;
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
     const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
@@ -4943,9 +4944,14 @@ const GPV_BOOST = (() => {
       for(let j=0;j<4;j++)playVoice(ctx,MET.out,ctx.currentTime+dt-outLat+j*beat,false,1,'hat',MET.fillNodes);
     }
     ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
+    // 첫 화면이 늦어져도 카운트 다음 첫 박은 같은 오디오 시계에 미리 예약한다.
+    if (ctx && S.metronome && target > performance.now()) {
+      metClick(ctx.currentTime + Math.max(0,(target-performance.now())/1000-outLat),true,MET.vol,ENS.clickNodes);
+      ENS.clickAt=target;
+    }
     bandSend(tick, e.index, target, beat, den, num);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
-    MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStartAt(tick, Math.min(target, performance.now())); ensJump(clockNowTick()); ensJumpLater(tick); bandBeat(); }, Math.max(0, target - performance.now()));
+    MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStartAt(tick, target); ensJump(clockNowTick()); ensJumpLater(tick); bandBeat(); }, Math.max(0, target - performance.now()));
   }
   /* ---------- GitHub 버전·섞인 기기 (2026-12-05 수호: 「깃허브 버전에서도 클로드 버전에서도 둘 다 돼야 해, 다른 악보를 보고 있더라도 돼야 해 — 개인적인 악보 선호가 있을 수 있어」
      「합주 버전에서는 다른 빠르기로 세팅이 되어 있다고 해도 리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
@@ -5069,7 +5075,7 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 서버가 아직 옛 버전이거나 막힘 → 예전 방식 */ } finally { TS.busy = false; bandInfo(); }
   }
   // 소리 없는 재생을 「이 순간(performance 시각)에 이 자리」로 고정해 시작 — 타이머가 늦게 울려도 커서는 제자리
-  function silentStartAt(tick, wallPerf) { silentStart(tick); if (CLK.silent && wallPerf <= performance.now() + 1) CLK.wall0 = wallPerf; if(ENS.on && CLK.silent)torchClock(); try { if (ENS.on) helpStart(tick, wallPerf); } catch (e) { console.warn('도움악기', e); } }
+  function silentStartAt(tick, wallPerf) { silentStart(tick); if (CLK.silent && Number.isFinite(wallPerf)) CLK.wall0 = wallPerf; if(ENS.on && CLK.silent)torchClock(); try { if (ENS.on) helpStart(tick, wallPerf); } catch (e) { console.warn('도움악기', e); } }
   /* ---------- 🎸 도움악기 (2026-12-10 05:03 수호: 「합주 버튼을 누르면 도움악기 버튼이 생겨. 그 버튼은 음원에서 어떤 멤버들이 빠지면 음원에서 소리를 낼 거야.
      도움악기는 기존과 비슷하게 만들고 끄기 대신 켜기를 만들어. 켜기를 누르면 회색이었던 볼륨 줄이 검게 변하고(활성화) 그 크기에 맞게 같이 연주해 주면 돼」).
      합주 모드에서는 원래 음원을 틀지 않는다 → 켠 악기(악기별로 나눈 음원)만 섞어 소리 판(MET.ctx)에서 합주 시계에 맞춰 같이 튼다.
@@ -5081,21 +5087,11 @@ const GPV_BOOST = (() => {
   function helpSave(o) { try { localStorage.setItem('gpv.help', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
   /* 악보 자리(틱) → 음원 시각(초): 마디 시각 사이를 고르게 */
   function helpTickSec(tick) {
-    const es = entries(); if (!es.length || !AUX.sync || !S.score) return null;
-    const e = es[Core.findEntry(es, tick)], i = e.index;
-    const sync = AUX.sync, bars = S.score.masterBars, n = bars.length;
-    // Explicit anchors already include tempo. Otherwise use only the two boundaries.
-    let start = 0, end = 0;
-    if (!sync.pts || sync.pts.length !== n + 1) {
-      const tm = auxTempoMap(S.score);
-      start = tm.beat(bars[i].start);
-      end = tm.beat(i + 1 < n ? bars[i + 1].start : bars[i].start + bars[i].calculateDuration());
-    }
-    const a = syncBarTime(sync, n, i, start), b = syncBarTime(sync, n, i + 1, end);
-    const f = e.end > e.start ? Math.max(0, Math.min(1, (tick - e.start) / (e.end - e.start))) : 0;
-    const bt = sync.pts?.length === n + 1 ? ensBarTiming(sync, i) : null;
-    if (bt) { let j = 0; while (j + 2 < bt.f.length && f >= bt.f[j + 1]) j++; return bt.t[j] + (bt.t[j+1]-bt.t[j]) * (f-bt.f[j]) / (bt.f[j+1]-bt.f[j]); }
-    return a + (b - a) * f;
+    const es=entries(), map=ENS.clock;
+    if (!es.length || !map) return null;
+    const e=es[Core.findEntry(es,tick)], bar=ENS.timing?.bars[e.index];
+    if (!bar) return null;
+    return bar.t[0]+(clockTickToMs(map,tick)-clockTickToMs(map,e.start))/1000;
   }
   /* ---------- 악기 소리 한 엔진 STP (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로 하자, 동시에 틀어서 바로 꺼지고 바로 켜지도록」 「최대한 가볍게」) ----------
      전에는 음원 연결의 악기 끄기는 「켠 악기를 한 파일로 다시 섞고(+악보대로면 4.8초 다시 늘이고) 재생 중인 소리와 바꿔 끼우기」(화면 0.2초 멈춤),
@@ -5283,9 +5279,11 @@ const GPV_BOOST = (() => {
     }
     stpUnmute(ae);
     if (STP.mode === 'help') {
-      const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), sec = helpTickSec(clockNowTick()), r = ensSpeed();
+      const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), r = ensSpeed();
+      const audibleMs=CLK.ms0+(performance.now()+lat*1000-CLK.wall0)*r;
+      const sec=ENS.clock ? helpTickSec(clockMsToTick(ENS.clock,audibleMs)) : null;
       const started = performance.now() >= CLK.wall0 - lat * 1000;
-      stpPost({ at: ctx.currentTime, src: sec == null ? 0 : skipFull(AUX.sync, sec + lat * r), ratio: r, play: !!(sec != null && started && helpWant), vol: 1, g: helpLevels(hc || undefined) });
+      stpPost({ at: ctx.currentTime, src: sec == null ? 0 : skipFull(ENS.timing, sec), ratio: r, play: !!(sec != null && started && helpWant), vol: 1, g: helpLevels(hc || undefined) });
       return;
     }
     if (STP.node) stpPost({ play: false });
@@ -5362,7 +5360,13 @@ const GPV_BOOST = (() => {
     const valid = sy => Array.isArray(sy?.pts) && sy.pts.length === n + 1 && sy.pts.every(Number.isFinite);
     const rec = S.ensTiming, shared = rec?.key === auxKey(S.fileName, sc) && valid(rec.sync) ? rec.sync : null;
     if (valid(AUX.sync) && (!shared || !AUX.sync.shareAt || AUX.sync.shareAt >= rec.at)) return AUX.sync;
-    return shared;
+    if (shared) return shared;
+    // 예전 BPM·시작점 방식도 음원에서 쓰던 마디 시각을 한 번만 계산한다.
+    const sy=AUX.sync || (rec?.key===auxKey(S.fileName,sc) ? rec?.sync : null);
+    if (!sy || sy.pts?.length || !(sy.bpm>0) || !Number.isFinite(sy.off)) return null;
+    const tm=auxBarTimes(sc);
+    const pts=tm.bars.concat(tm.end).map((beat,i)=>syncBarTime(sy,n,i,beat));
+    return pts.every(Number.isFinite) ? {...sy,pts,bars:[],nudge:0,beats:null} : null;
   }
   function ensBarTiming(sy, i) {
     const offset = j => (Number(sy.bars?.[j]) || 0) + (Number(sy.nudge) || 0);
@@ -5380,11 +5384,13 @@ const GPV_BOOST = (() => {
   }
   function ensBuildClock() {
     const base = clockMap(), es = entries(), sy = ensTimingOf();
+    ENS.timing=null;
     if (!base || !es.length || !sy) return base;
+    ENS.timing={skips:skipsOf(sy).map(pair=>pair.slice()),bars:[]};
     let ms = 0, out = [];
     for (const e of es) {
       if (!(e.end > e.start)) continue;
-      const bar = ensBarTiming(sy, e.index);
+      const bar = ENS.timing.bars[e.index] = ensBarTiming(sy, e.index);
       // 손상된 마디만 원래 악보의 시간으로 진행. 나머지는 실제 음원 박 길이를 보존한다.
       const f = bar ? bar.f : [0, 1], ts = bar ? bar.t : [0, (clockTickToMs(base, e.end) - clockTickToMs(base, e.start)) / 1000];
       for (let j = 0; j + 1 < f.length; j++) {
@@ -5815,7 +5821,7 @@ const GPV_BOOST = (() => {
     BAND.follow = d.id; BAND.lead = ''; BAND.how = how; BAND.startAt = rt; BAND.startBar = Math.round(d.bar);
     const go = () => {
       MET.counting = false; MET.ciNodes = []; BAND.timer = 0;
-      silentStartAt(tick, Math.min(target, performance.now())); ensJump(clockNowTick()); ensJumpLater(tick);   // 합주 모드: 음원·악기 소리 없이 커서만, 첫 박 시각에 고정(늦게 울려도 제자리)
+      silentStartAt(tick, target); ensJump(clockNowTick()); ensJumpLater(tick);   // 합주 모드: 음원·악기 소리 없이 커서만, 첫 박 시각에 고정(늦게 울려도 제자리)
       BAND.follow = d.id;
     };
     seekTick(tick, false); ensJump(tick);

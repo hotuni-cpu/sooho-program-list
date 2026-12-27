@@ -6361,7 +6361,9 @@ const GPV_BOOST = (() => {
     const rank=Math.floor(partRank(t)), vocal=rank===0, drum=rank===10;
     const isTab=st=>!st.isPercussion && st.stringTuning?.tunings?.length>0;
     // 멜로디·드럼은 오선, 줄이 있는 다른 악기는 타브. 건반처럼 줄이 없으면 오선 한 단.
-    const first=(drum?t.staves.find(st=>st.isPercussion):vocal?t.staves.find(st=>!st.isPercussion):t.staves.find(isTab))||t.staves[0];
+    // 베이스 GP에 빈 타브와 실제 연주 줄이 함께 있으면 음표가 있는 쪽을 우선한다.
+    const played=rank===5 && t.staves.length>1 ? t.staves.filter(st=>hasPartNotes({staves:[st]})) : [];
+    const first=played.find(isTab)||played[0]||(drum?t.staves.find(st=>st.isPercussion):vocal?t.staves.find(st=>!st.isPercussion):t.staves.find(isTab))||t.staves[0];
     for(const st of t.staves){
       if(!allStaffFlags.has(st))allStaffFlags.set(st,staffFlags(st));
       const tab=st===first&&!vocal&&!drum&&isTab(st);
@@ -6614,6 +6616,10 @@ const GPV_BOOST = (() => {
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
       if(now!==ALLP) S.stopPartRead?.();
+      if(pressed && now===ALLP && was==='베이스' && omittedParts.size){
+        const bass=S.score.tracks[S.trackIndex];
+        if(bass && partRank(bass)===5 && hasPartNotes(bass) && omittedParts.delete(mixKey(bass))) persistOmittedParts();
+      }
       const restore=now===ALLP && S.oneStaffOwner===S.score;
       if(restore){
         S.oneStaffOwner=null;
@@ -12742,13 +12748,16 @@ const GPV_BOOST = (() => {
   function updateOmittedParts(track) {
     if(track)omittedParts.add(mixKey(track));
     else omittedParts.clear();
+    persistOmittedParts();
+    viewSoundSync();
+    allPartsRedraw();
+  }
+  function persistOmittedParts() {
     if (omitStore) try {
       if (omittedParts.size) localStorage.setItem(omitStore,JSON.stringify([...omittedParts]));
       else localStorage.removeItem(omitStore);
     } catch (_) { toast('이 기기에 악기 선택을 저장하지 못했어요.'); }
     $('restoreParts').hidden=!omittedParts.size;
-    viewSoundSync();
-    allPartsRedraw();
   }
   function clearPartMenu(){
     $('partMix')?.close();
@@ -37380,7 +37389,9 @@ const GPV_BOOST = (() => {
       const active=sc.tracks.filter(hasPartNotes);
       const anchor=declared(selection?.anchor);
       if(active.length===1 && PART_ORDER.includes(anchor))active[0].name=anchor;
-      for(const t of sc.tracks)if(hasPartNotes(t)||partRank(t)!==0 && meaningful(t))used.add(label(t));
+      for(const t of sc.tracks)if(hasPartNotes(t)||![0,5].includes(partRank(t)) && meaningful(t))used.add(label(t));
+      // 코드·가사만 있는 베이스는 실제 베이스 파일을 막지 않는다. 대체 파일이 없으면 원래 줄을 유지한다.
+      const emptyBass=sc.tracks.some(t=>partRank(t)===5 && !hasPartNotes(t));
       for(const {row,score} of parts){
         const tracks=score.tracks.filter(meaningful), hint=declared(row);
         const single=tracks.filter(hasPartNotes);
@@ -37393,7 +37404,7 @@ const GPV_BOOST = (() => {
       incoming.sort((a,b)=>Number(hasPartNotes(b.t))-Number(hasPartNotes(a.t))||Number(b.specific)-Number(a.specific)||(b.row.at||0)-(a.row.at||0));
       const additions=[];
       for(const item of incoming){
-        if(used.has(item.kind))continue;
+        if(used.has(item.kind) || (item.kind==='베이스' && emptyBass && !hasPartNotes(item.t)))continue;
         used.add(item.kind); additions.push(item); extra.set(item.kind,item.row);
       }
       if(!used.has('보컬') && !sc.tracks.some(t=>partRank(t)===0)){

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:16">
+  <meta name="sooho-upgrade" content="2026-12-27 23:21">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -29079,8 +29079,8 @@ const GPV_BOOST = (() => {
     H.last = ta.value;
     const write0 = () => blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n');
     const write = typing => { const before = ta.value, nv = write0(); if (nv !== before) { const now = Date.now(); if (!(typing && H.typing && now - H.at < 800)) { H.u.push(before); if (H.u.length > 100) H.u.shift(); } H.r.length = 0; H.at = now; H.typing = !!typing; } ta.value = nv; H.last = nv; lyDraftSave(); undoSync(); };
-    const playSync = () => { const b2 = mini && mini.querySelector('[data-ed="play"]'); if (b2) b2.textContent = (S.playing||p.__lineAudio) ? '⏸' : '▶'; };
-    if (!p.__playPoll) p.__playPoll = setInterval(() => { if (p.hidden || !p.isConnected) return; const b2 = p.querySelector('#lyEdBar [data-ed="play"]'); if (b2) { const t = (S.playing||p.__lineAudio) ? '⏸' : '▶'; if (b2.textContent !== t) b2.textContent = t; } }, 700);   // 다른 곳(두 번 톡톡 등)에서 재생·멈춤해도 단추 모양 맞춤
+    const playSync = () => { const b2 = mini && mini.querySelector('[data-ed="play"]'); if (b2) b2.textContent = p.__preparing?'⏳':(S.playing||p.__lineAudio) ? '⏸' : '▶'; };
+    if (!p.__playPoll) p.__playPoll = setInterval(() => { if (p.hidden || !p.isConnected) return; const b2 = p.querySelector('#lyEdBar [data-ed="play"]'); if (b2) { const t = p.__preparing?'⏳':(S.playing||p.__lineAudio) ? '⏸' : '▶'; if (b2.textContent !== t) b2.textContent = t; } }, 700);   // 다른 곳(두 번 톡톡 등)에서 재생·멈춤해도 단추 모양 맞춤
     const undoSync = () => { const u = mini && mini.querySelector('[data-ed="undo"]'), r2 = mini && mini.querySelector('[data-ed="redo"]'); if (u) { u.disabled = !H.u.length; u.style.opacity = H.u.length ? '1' : '.4'; } if (r2) { r2.disabled = !H.r.length; r2.style.opacity = H.r.length ? '1' : '.4'; } };
     p.__lyUndo = dir => { const from = dir < 0 ? H.u : H.r, to = dir < 0 ? H.r : H.u; if (!from.length) return; to.push(ta.value); ta.value = from.pop(); H.last = ta.value; H.typing = false; lyDraftSave(); const keep = act; lyChips(p); if (keep) { const e = box.querySelector('input[data-k="' + keep.bi + '.' + keep.ri + '.' + keep.wi + '"]') || box.querySelector('input[data-k]'); if (e) e.focus(); } };
     if (!box.__undoKey) { box.__undoKey = 1; box.addEventListener('keydown', ev => {
@@ -29115,18 +29115,51 @@ const GPV_BOOST = (() => {
     /* ▶ 재생·멈춤은 누르는 순간 창(window) 맨 앞에서 바로 처리 (12-13 21:06·21:20 수호: 「재생 버튼이 안 먹네」) — 다른 창의 「밖을 누르면 닫기」(swallowTap)나 칸이 다시 그려지는 것에
        누름을 빼앗기지 않게. 원인은 아직 확인 못 함 → 누를 때마다 그때 상태와 1초 뒤 재생 여부를 기록(journal ly-play, 이 기기 gpv.lyPlayLog)에 남겨 다음에 원인을 찾는다 */
     // 가사 시각은 원음 기준이다. 악보의 반복 범위나 악기 믹서와 별도로 한 플레이어를 재사용한다.
+    function lyricClockOnly(bytes){
+      if(stemRefs.has(bytes))return true;
+      const b=bytes instanceof ArrayBuffer?new Uint8Array(bytes):bytes;
+      if(b.length<=44||b[0]!==82||b[22]!==1||b[24]!==64||b[25]!==31||b[34]!==8)return false;
+      for(let k=44;k<b.length;k++)if(b[k]!==128)return false;
+      return true;
+    }
+    async function lyricMixBuffer(ctx,player){
+      const E=STEM(),key=AUX.stem?.key||AUX.stemKey;
+      if(!key||!E)throw Error('분리 음원 연결이 필요합니다.');
+      let buf,L,R;
+      for(const name of E.SOURCES){
+        const pcm=await E.stemInt16(key,name);
+        if(p.__preview!==player)throw Error('재생 취소');
+        if(!pcm?.length)throw Error(name+' 분리 음원을 찾지 못했습니다.');
+        if(!buf){
+          buf=ctx.createBuffer(2,pcm.length>>1,E.SR);
+          L=buf.getChannelData(0);R=buf.getChannelData(1);
+        }
+        const end=Math.min(L.length,pcm.length>>1);
+        for(let i=0;i<end;i++){L[i]+=pcm[2*i]/32768;R[i]+=pcm[2*i+1]/32768;}
+      }
+      return buf;
+    }
+    function lyricHasSound(buf,start,end){
+      const from=Math.floor(start*buf.sampleRate),to=Math.min(buf.length,Math.ceil(end*buf.sampleRate));
+      for(let c=0;c<buf.numberOfChannels;c++){
+        const data=buf.getChannelData(c);
+        for(let i=from;i<to;i++)if(Math.abs(data[i])>.00001)return true;
+      }
+      return false;
+    }
     function lyricOutput(bytes,sec){
       if(!p.__preview){
         const ctx=new AudioContext(),gain=ctx.createGain(),meter=ctx.createAnalyser();
         gain.connect(meter);meter.connect(ctx.destination);
-        const copy=bytes instanceof ArrayBuffer?bytes.slice(0):bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-        const player=p.__preview={ctx,bytes,gain,meter,decoded:ctx.decodeAudioData(copy),seq:0,
+        const player=p.__preview={ctx,bytes,gain,meter,mixed:lyricClockOnly(bytes),seq:0,
           offset:0,node:null,get paused(){return !this.node;},
           get currentTime(){return this.offset+(this.node?Math.max(0,ctx.currentTime-this.started):0);}};
+        player.decoded=player.mixed?lyricMixBuffer(ctx,player):ctx.decodeAudioData(
+          bytes instanceof ArrayBuffer?bytes.slice(0):bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
         p.__stopLine=()=>{
           player.seq++;player.offset=player.currentTime;
           if(player.node){player.node.onended=null;player.node.stop();player.node.disconnect();player.node=null;}
-          clearInterval(player.watch);p.__lineAudio=null;playSync();
+          clearInterval(player.watch);p.__preparing=false;p.__lineAudio=null;playSync();
         };
         p.__releaseLine=()=>{
           p.__stopLine();ctx.close().catch(()=>{});p.__preview=p.__releaseLine=p.__stopLine=null;
@@ -29139,28 +29172,31 @@ const GPV_BOOST = (() => {
       player.mainStopped=!S.playing;
       if(sec!=null)player.offset=Math.max(0,sec);
       box.__userT=-Infinity;
-      p.__lineAudio=player;playSync();
+      p.__preparing=true;playSync();
       const pending=setTimeout(()=>{if(player.seq===seq&&!player.node)toast('가사 미리듣기 음원을 준비하고 있어요.');},900);
-      Promise.all([player.decoded,ctx.resume()]).then(([buf])=>{
+      Promise.all([player.decoded,ctx.resume()]).then(async ([buf])=>{
         if(player.seq!==seq)return;
         if(player.offset>=buf.duration){p.__stopLine();toast('이 줄의 시각이 연결된 음원 길이를 넘었어요.');return;}
+        if(!lyricHasSound(buf,player.offset,player.offset+3)&&!lyricHasSound(buf,0,buf.duration)){
+          if(!player.mixed&&hasSix(AUX.stem)){
+            player.mixed=true;
+            buf=await (player.decoded=lyricMixBuffer(ctx,player));
+            if(player.seq!==seq)return;
+          }
+          if(!lyricHasSound(buf,0,buf.duration)){p.__releaseLine();toast('저장된 음원 전체가 무음입니다. 원곡을 다시 연결해 주세요.');return;}
+        }
         const node=ctx.createBufferSource();node.buffer=buf;node.connect(gain);
         gain.gain.value=isMuted()?0:Math.min(1,S.vol.audio);
         player.started=ctx.currentTime;player.node=node;
         node.onended=()=>{if(player.seq===seq){p.__stopLine();player.offset=0;}};
-        node.start(0,player.offset);
-        const samples=new Float32Array(meter.fftSize);
-        let quiet=0;
+        node.start(0,player.offset);p.__preparing=false;p.__lineAudio=player;playSync();
         player.watch=setInterval(()=>{
-          if(player.seq!==seq)return;
-          gain.gain.value=isMuted()?0:Math.min(1,S.vol.audio);
-          meter.getFloatTimeDomainData(samples);
-          quiet=samples.some(x=>Math.abs(x)>.0001)?0:quiet+1;
-          if(quiet===12)toast(gain.gain.value?'이 구간에서 원곡 소리가 감지되지 않아요. 연결한 음원을 확인해 주세요.':'음원 볼륨이 꺼져 있어요.');
+          if(player.seq===seq)gain.gain.value=isMuted()?0:Math.min(1,S.vol.audio);
         },250);
       }).catch(err=>{
         if(player.seq!==seq)return;
         const at=player.offset;p.__releaseLine();console.warn('가사 음원 디코딩',err);
+        if(player.mixed){toast('분리 음원 준비 실패 · '+err.message);return;}
         p.__mediaBytes=bytes;p.__previewLine(at);
       }).finally(()=>clearTimeout(pending));
     }
@@ -29176,6 +29212,7 @@ const GPV_BOOST = (() => {
         try{lyricOutput(bytes,sec);return true;}
         catch(err){console.warn(err);p.__releaseLine?.();p.__mediaBytes=bytes;}
       }
+      if(!p.__preview&&lyricClockOnly(bytes)){toast('분리 음원을 재생하려면 크롬에서 열어 주세요.');return true;}
       if(!p.__preview){
         const url=URL.createObjectURL(new Blob([bytes],{type:AUX.type||''}));
         const audio=new Audio(url);
@@ -29208,12 +29245,12 @@ const GPV_BOOST = (() => {
     if (!window.__lyPlayCap) { window.__lyPlayCap = true;
       window.addEventListener('pointerdown', ev => { const b = ev.target && ev.target.closest && ev.target.closest('#lyEdBar [data-ed="play"]'); if (!b) return;
         ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
-        if(p.__lineAudio){p.__stopLine();return;}
+        if(p.__lineAudio||p.__preparing){p.__stopLine();return;}
         if(!S.playing&&p.__previewLine())return;
         const was = !!S.playing, st = { t: Date.now(), was, mode: S.mode, ne: !!NE.on, counting: !!MET.counting, pend: !!S.pendingSeek, ready: !!(S.api && S.api.isReadyForPlayback), aux: !!AUX.name,
           open: Array.from(document.querySelectorAll('.popover:not([hidden]),.drawer:not([hidden]),#auxPad:not([hidden])')).map(e => e.id || e.className).slice(0, 6) };
         let err = ''; try { togglePlay(); } catch (er) { err = String(er && er.message || er); console.warn(er); }
-        setTimeout(() => { const t2 = b.isConnected ? b : document.querySelector('#lyEdBar [data-ed="play"]'); if (t2) t2.textContent = (S.playing||p.__lineAudio) ? '⏸' : '▶'; }, 250);
+        setTimeout(() => { const t2 = b.isConnected ? b : document.querySelector('#lyEdBar [data-ed="play"]'); if (t2) t2.textContent = p.__preparing?'⏳':(S.playing||p.__lineAudio) ? '⏸' : '▶'; }, 250);
         setTimeout(() => { st.after = !!S.playing; st.err = err; try { const L = JSON.parse(localStorage.getItem('gpv.lyPlayLog') || '[]'); L.push(st); localStorage.setItem('gpv.lyPlayLog', JSON.stringify(L.slice(-20))); } catch (e) { /* 무시 */ }
           try { if (window.AIHelp && AIHelp.record) AIHelp.record('ly-play', st); } catch (e) { /* 무시 */ } }, 1000);
       }, true);

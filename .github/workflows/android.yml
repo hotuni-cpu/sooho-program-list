@@ -1,6 +1,6 @@
 # 수호의 프로그램 — 안드로이드 앱 만들기 (2026-12-09)
 # android/ 가 바뀌면 깃허브가 앱 설치 파일(APK)을 만들어 「android-app」 릴리스에 올린다.
-# 받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk
+# 받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-github.apk
 name: 안드로이드 앱
 on:
   push:
@@ -31,18 +31,16 @@ jobs:
       - name: 노란 앱 시작 회귀 검사
         run: node tests/yellow-launch-check.cjs
       - name: 앱 만들기
-        run: gradle -p android assembleGithubRelease assembleClaudeRelease --no-daemon --stacktrace
+        run: gradle -p android assembleGithubRelease --no-daemon --stacktrace
       - name: 파일 이름
         run: |
           cp android/app/build/outputs/apk/github/release/app-github-release.apk sooho-github.apk
-          cp android/app/build/outputs/apk/claude/release/app-claude-release.apk sooho-claude.apk
           # 서명 열쇠(Secrets)가 있을 때만 새 판을 알림 — 임시 열쇠 판은 덮어 설치가 안 되므로 앱이 묻지 않게 0
           if [ -n "$SOOHO_KS_PASS" ]; then CODE="$GITHUB_RUN_NUMBER"; else CODE=0; fi
           # Old builds use this shared manifest and can deadlock in self-install.
           # Disable legacy auto-install, advertise new versions on separate manifest URLs.
           echo '{"code": 0}' > version.json
           printf '{"code": %s}\n' "$CODE" > yellow-version.json
-          printf '{"code": %s}\n' "$CODE" > claude-version.json
       - name: 구형 앱 자동 설치 일시 중지
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,15 +54,13 @@ jobs:
           overwrite_files: true
           files: |
             sooho-github.apk
-            sooho-claude.apk
           body: |
             핸드폰에 설치하는 「수호의 프로그램」 앱입니다. 화면은 깃허브 버전 그대로이고, 녹음·튜너는 핸드폰 마이크로 들어서 블루투스 이어폰이 통화 모드(먹먹한 소리)로 바뀌지 않습니다.
-            sooho-github.apk = 「수호의 프로그램」(노란 아이콘, 깃허브 버전) · sooho-claude.apk = 「수호 프로그램 (클로드)」(주황 아이콘, Claude 버전). 둘 다 같이 설치할 수 있어요.
 
       - name: 새 전용 버전 정보 공개
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload android-app yellow-version.json claude-version.json --clobber -R ${{ github.repository }}
+        run: gh release upload android-app yellow-version.json --clobber -R ${{ github.repository }}
       - name: 가상 기기 검사 APK
         uses: actions/upload-artifact@v4
         with:

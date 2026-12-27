@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 00:38">
+  <meta name="sooho-upgrade" content="2026-12-28 00:44">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28140,32 +28140,50 @@ const GPV_BOOST = (() => {
      가사 칸에 시각이 어긋난 낱말(빨간 칸)이 있으면 묻지 않고 lyWordFix 로 고친 뒤, 고친 시각 그대로 악보에 다시 붙인다(글자 시각을 또 재지 않음). 같은 글은 한 번만 */
   function lyricReviewTargets(W,before){
     const key=row=>JSON.stringify([row[0][0],row.map(w=>w[1])]);
-    const prior=new Set((lyReadW(before)||[]).map(key)), ids=new Set();
+    const prior=new Set(lyricTimedDraft(before).W.map(key)), ids=new Set();
     W.forEach((row,i)=>{
       if(!prior.has(key(row))||row.some(([t],k)=>k&&t===row[k-1][0]))ids.add(i);
     });
     return ids;
   }
+  function lyricTimedDraft(raw){
+    const parts=raw.split(/(\r?\n[ \t]*\r?\n(?:[ \t]*\r?\n)*)/),W=[],refs=[];
+    parts.forEach((part,index)=>{
+      if(index%2)return;
+      const row=lyReadW(part)?.[0];
+      if(!row?.length)return;
+      refs.push({index,original:JSON.stringify(row)});
+      W.push(row);
+    });
+    return {W,write(){
+      W.forEach((row,i)=>{
+        const ref=refs[i];
+        if(ref.original!==JSON.stringify(row))parts[ref.index]=lyWriteW([row]).join('\n').trim();
+      });
+      return parts.join('');
+    }};
+  }
   async function lyAutoFix(p, say, review=null) {
     if (lyDoneStop(true)) return 0;
     const ta = p && p.querySelector('#lySyncText'); if (!ta || LYAF.busy || STT.busy) return 0;
-    const raw=ta.value,source=AUX.bytes,file=S.fileName,h=recHash(raw);
-    if(!source||!review&&LYAF.done===h&&LYAF.source?.has(source))return 0;
-    LYAF.done=h;LYAF.source=new WeakSet([source]);
-    const W = lyReadW(raw); if (!W) return 0;
+    const raw=ta.value,source=AUX.bytes,file=S.fileName,h=recHash(raw),stem=AUX.stem?.key,score=S.score;
+    if(!review&&LYAF.done===h&&LYAF.source?.has(source))return 0;
+    const draft=lyricTimedDraft(raw),W=draft.W;
+    if(!W.length){if(review)review.error='시작 시각이 있는 가사 줄을 찾지 못했습니다.';return 0;}
+    LYAF.done=h;LYAF.source=new WeakSet(source?[source]:[]);
     LYAF.busy = true; let n = 0;
     try {
       const targets=review?lyricReviewTargets(W,review.before):null;
       if(review)review.total=targets.size;
       n = await lyWordFix(W, say || (() => {}),null,null,targets);
       if(review)review.pending=targets.size;
-      if(source!==AUX.bytes||file!==S.fileName)return 0;
-      if(ta.value!==raw||lyDoneStop(true)){say?.('가사가 변경되어 분석 결과를 적용하지 않았어요.');return 0;}
+      if(source!==AUX.bytes||file!==S.fileName||stem!==AUX.stem?.key||score!==S.score){if(review)review.error='곡 또는 음원이 변경됐습니다.';return 0;}
+      if(ta.value!==raw||lyDoneStop(true)){if(review)review.error='가사가 변경됐습니다.';say?.('가사가 변경되어 분석 결과를 적용하지 않았어요.');return 0;}
       if(!n){LYAF.done="";return 0;}
-      lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = lyWriteW(W).join('\n').trim(); LYAF.done = recHash(ta.value);say?.('음원 대조 완료 · 단어 '+n+'개 시각 수정 · ↶ 되돌리기 가능');
+      lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = draft.write(); LYAF.done = recHash(ta.value);say?.('음원 대조 완료 · 단어 '+n+'개 시각 수정 · ↶ 되돌리기 가능');
       try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
-    } catch (e) { LYAF.done='';say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
+    } catch (e) { LYAF.done='';if(review)review.error=e.message;say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
     return n;
   }
   const LYAF = { busy: false, done: '' };
@@ -28218,6 +28236,7 @@ const GPV_BOOST = (() => {
     });
     if(!ids.length)return 0;
     const bytes=AUX.bytes,song=S.fileName;
+    say('단어 시각 '+ids.length+'줄 · 음원 준비 중…');
     const a=firstPass?.audio||await lySttAudio();
     if(!a||!a.sr||!a.mono?.length)throw Error('분석할 보컬 음원이 없습니다.');
     if(firstPass?!firstPass.valid():bytes!==AUX.bytes||song!==S.fileName)return 0;
@@ -28468,24 +28487,35 @@ const GPV_BOOST = (() => {
         try { b.animate([{ filter: 'brightness(1.9)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' }); } catch (e) { /* 무시 */ } });   /* 다시 눌러도 풀리지 않음 (12-15 00:14 수호: 「다시 누르면 풀려요 ← 이건 누가 하라 그랬어」 — 가사 완성, 프로그램이 바꾸지 않음) */
       p.querySelector('.resync').addEventListener('click', () => { lyricTask('가사 싱크',lyResync).catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
       /* 🔍 틀린 가사 검사 (2026-12-12 23:04 수호: 「여기에 틀린 가사 없는지 검사하는 버튼 만들어 주고 클로드에게 검토하게 해」) — 글 칸의 가사를 Claude 가 보고 잘못 들은 낱말만 고침(줄·낱말 수·시각 그대로) */
+      const checkStatus=document.createElement('div');
+      checkStatus.setAttribute('role','status');
+      checkStatus.style.cssText='font-size:14px;color:#124882;font-weight:bold;white-space:normal;overflow-wrap:anywhere';
+      p.querySelector('#lyChips').after(checkStatus);
+      const reportCheck=msg=>{checkStatus.textContent=msg;};
       p.__lyCheck = async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;
 
-        if(lyDoneStop()||STT.busy)return;
-        if(LYAF.busy)return toast('단어 시각을 분석 중입니다. 끝난 뒤 검사해 주세요.');
+        if(lyDoneStop())return reportCheck('가사 싱크 완료 상태입니다. 완료를 해제한 뒤 검사하세요.');
+        if(STT.busy)return reportCheck('보컬 받아쓰기 진행 중입니다.');
+        if(LYAF.busy){
+          reportCheck('자동 시각 분석이 끝나면 인터넷 검사를 시작합니다.');
+          while(LYAF.busy)await new Promise(resolve=>setTimeout(resolve,250));
+        }
         const checkedScore=S.score,checkedFile=S.fileName;
-        b.disabled = true; const before = ta.value; let n = 0;
-        try { busy('🔍 박자·가사 싱크를 살펴보는 중…'); const tc0 = ta.value.trim()?await lyTimingCheck(ta.value):{list:[],voice:false};
-          if(checkedScore!==S.score || checkedFile!==S.fileName || before!==ta.value)return;
-          busy('🔍 LRCLIB · Lyrics.ovh · 잔잔 가사 대조 중…'); const rv = await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', null, { full: true, timing: tc0.list }); n = rv.n;
+        const oldTitle=b.textContent;b.textContent='검사 중…';b.disabled = true; const before = ta.value; let n = 0;
+        try { reportCheck('🔍 박자·가사 싱크를 살펴보는 중…'); const tc0 = ta.value.trim()?await lyTimingCheck(ta.value):{list:[],voice:false};
+          if(checkedScore!==S.score || checkedFile!==S.fileName || before!==ta.value)return reportCheck('곡이나 가사가 변경되어 검사를 중지했습니다.');
+          reportCheck('🔍 LRCLIB · Lyrics.ovh · 잔잔 가사 대조 중…'); const rv = await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', null, { full: true, timing: tc0.list }).catch(e=>({n:0,web:false,note:'인터넷 대조 실패 · '+e.message})); n = rv.n;
           if(checkedScore!==S.score || checkedFile!==S.fileName)return;
           if (ta.value !== before) { lyHistPush(before, '틀린 가사 검사 전'); lyDraftSave(); }
           const review={before};
-          if(rv.web||ta.value!==before){
-            const measured=await lyAutoFix(p,t=>busy(t),review);
+          {
+            const measured=await lyAutoFix(p,reportCheck,review);
             if(checkedScore!==S.score||checkedFile!==S.fileName)return;
             if(ta.value!==before&&!measured){p.dataset.raw='';lyChips(p);}
             if(review.total!==0)rv.note=(rv.note||'')+' · '+(measured?'음원 재검사로 단어 '+measured+'개 시각 수정'+(review.pending?' · '+review.pending+'줄 확인 필요':''):'단어 시각 변경 없음 · 음원과 측정 결과 확인 필요');
           }
+          const resultText=(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
+          reportCheck(resultText);
           const tc = ta.value !== before ? await lyTimingCheck(ta.value) : tc0;
           /* 말풍선으로 결과와 Claude 의견 (23:07 「다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」) */
           const msg = '🔍 ' + (rv.web ? '인터넷 가사 대조 완료' : '인터넷 가사 미확인') + (rv.n ? ' · '+rv.n+'곳 고침' : rv.web?' · 자동 수정 없음':'') + (rv.moved ? ', 마디 자리 ' + rv.moved + '줄 옮김' : '') + '.' +
@@ -28504,9 +28534,13 @@ const GPV_BOOST = (() => {
           details.firstChild.textContent='인터넷 가사 검사 · '+(rv.added?rv.added+'줄 추가':rv.web?'대조 완료':'미확인')+' · 결과 보기';
           details.lastChild.textContent=msg;
           toast(msg, 15000);
-        } catch (e) { console.warn('틀린 가사 검사', e); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
-        finally { busy(''); b.disabled = false; } };
-      p.querySelector('.lycheck').addEventListener('click', () => { void lyricTask('가사 대조',p.__lyCheck); });
+        } catch (e) { console.warn('틀린 가사 검사', e); reportCheck('검사 실패 · '+e.message); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
+        finally { b.textContent=oldTitle;b.disabled = false; } };
+      p.querySelector('.lycheck').addEventListener('click', async () => {
+        if(lyricTasks.size||S.autoLyricActive?.())return reportCheck('다른 가사 작업 진행 중 · '+[...lyricTasks].join(', '));
+        reportCheck('검사 준비 중…');
+        try{await lyricTask('가사 대조',p.__lyCheck);}catch(e){reportCheck('검사 실패 · '+e.message);}
+      });
       /* 「✏️ 악보에서 고치기」 단추는 뺌 (12-12 23:45 수호: 「없애면 안돼?」) — 악보에서 가사 고치기는 위 「수정」 단추로 */
       p.querySelector('.raw').addEventListener('click', () => { const bx = p.querySelector('#lyChips'); p.dataset.raw = bx && !bx.hidden ? '1' : '0'; lyChips(p); });
       p.querySelector('#lySyncText').addEventListener('input', () => { const rb = p.querySelector('.raw'), t2 = p.querySelector('#lySyncText'); if (rb && t2) { rb.hidden = !t2.value.trim(); if (!rb.hidden) rb.textContent = '칸으로 보기'; } });
@@ -29750,7 +29784,7 @@ const GPV_BOOST = (() => {
     };
     draw(); box.hidden = false; ta.hidden = true; undoSync(); try { markBad(); } catch (e) { /* 무시 */ }
     /* 빨간 칸·끊긴 문장이 있으면 묻지 않고 저절로 고침 (12-13 20:54 수호: 「모든 권한을 프로그램에 준다」 · 21:07 「So kiss | me 이렇게 붙여서」) — 가사 창을 열어 칸을 그릴 때만(손으로 시각을 고치는 중에는 안 건드림) */
-    if (!LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if(ms){ms.hidden=false;ms.textContent=t;} }).catch(e => console.warn(e)); }, 300);
+    if (!LYAF.busy) setTimeout(() => { if(lyricTasks.size)return;const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if(ms){ms.hidden=false;ms.textContent=t;} }).catch(e => console.warn(e)); }, 300);
     /* 재생하는 동안 지금 부르는 낱말 칸에 파란 테두리가 따라감 (12-13 19:36 수호: 「재생 때 이 테두리도 같이 움직였으면 좋겠네, 파란색 테두리가 좋겠다 재생이니까」)
        0.03초마다 지금 음원 시각과 칸 밑 시각을 견줌(가벼운 일만). 그 칸이 안 보이면 칸 목록만 살짝 굴려 보이게. 노란 테두리(고른 칸)는 그대로 */
     if (p.__playT) clearInterval(p.__playT);

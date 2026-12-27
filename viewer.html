@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 11:53">
+  <meta name="sooho-upgrade" content="2026-12-27 17:03">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -13749,10 +13749,30 @@ const GPV_BOOST = (() => {
     resetBarPulse();
   }
   // 4/4는 네 번, 변박은 실제 박자표대로. 악보 위치만 맞추고 음원과 스크롤 시계는 유지한다.
+  // 음원 재생 중 화면의 박만 미리 보여 준다. 실제 시계·악보 싱크·스크롤은 유지한다.
+  const AUDIO_CURSOR_LEAD_MS = 100;
   function curSnap(tick) {
     if (!S.playing) return tick;
     let x = beatOf(tick);
     if (!x) return tick;
+    let earlyAge=null;
+    if(S.hasAudio && S.sound!=='midi' && !CLK.silent && clockMap()){
+      const es=entries(), end=S.loop?.active && S.api?.playbackRange?.endTick || es[es.length-1].end;
+      const speed=Math.max(.05,spd()), target=metMs(tick)+AUDIO_CURSOR_LEAD_MS*speed;
+      for(let j=0;j<8;j++){
+        const e=es[Core.findEntry(es,x.bs)];
+        if(!e)break;
+        const step=Core.TICKS_PER_QUARTER*4/(S.score.masterBars[e.index]?.timeSignatureDenominator||4);
+        const next=Math.min(e.end,x.bs+step);
+        if(!(next>x.bs && next<end))break;
+        const delta=target-metMs(next);
+        if(!Number.isFinite(delta)||delta<0)break;
+        const ahead=beatOf(next);
+        if(!ahead || ahead.bs<=x.bs)break;
+        x=ahead;
+        earlyAge=delta/speed;
+      }
+    }
     // 박 경계 직후 조금 늦은 위치 알림이 와도 앞 박으로 되튀지 않는다.
     const prev = CUR.beat;
     if (prev && tick < prev.bs && prev.bs - tick < 120 && prev.bs - x.bs >= 240) x = prev;
@@ -13764,7 +13784,7 @@ const GPV_BOOST = (() => {
         age = map ? (clockTickToMs(map, tick) - clockTickToMs(map, x.bs)) / silentSpeed()
                   : (metMs(tick) - metMs(x.bs)) / Math.max(0.05, spd());
       }
-      showBarPulse(x.key, x.b === 0, age);
+      showBarPulse(x.key, x.b === 0, earlyAge ?? age);
     }
     return x.bs;
   }

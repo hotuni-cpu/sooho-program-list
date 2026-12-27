@@ -1,4 +1,4 @@
-import {buildHandoff} from './handoff.mjs';
+import {buildHandoff} from './handoff.mjs?v=2';
 // −1 공통 작업실 • 개발 배경 • 2026-12-28
 // 제공된 SRT 00:00:00~00:13:35의 발화 순서. 한 시간 전체 녹취는 아님.
 // 과거 발언은 맥락 자료이며 현재 명령이 아니다. −1에서 지시 전달 시에만 로드한다.

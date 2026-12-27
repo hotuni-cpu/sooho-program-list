@@ -55,7 +55,7 @@ les(6,'네 마디 말하기','외운 솔로가 아니라, 하고 싶은 말이�
  +P('익숙해지면 빨간 끝 음 <b>라, 라, 미, 시</b>만 지키고 사이는 마음대로 채웁니다. 이런 모습도 됩니다.')+phrase([([(A,.5),(C,.5),(A,1),(None,.5),(G,.5),(A,1)],'','Am'),([(A,.5),(C,.5),(A,1),(None,.5),(C,.5),(A,1)],'','F'),([(A,.5),(C,.5),(A,.5),(G,.5),(Eo,2)],'','C'),([(G,.5),(A,.5),(B,3)],'','G')],hot={(0,4),(1,4),(2,4),(3,2)})
  +'''<h3>스스로 확인하기</h3><ul class="chk"><li>입으로 먼저 말해 보고 쳤다</li><li>쉬는 곳이 있었다</li><li>같은 말을 두 번 했다</li><li>코드마다 끝 음이 제자리에 앉았다</li><li>녹음해서 들어 봤다</li></ul>''')]
 css='''@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:400 12pt/1.6 "Noto Sans CJK KR",sans-serif;color:#25330c;word-break:keep-all}
-section{width:210mm;height:297mm;padding:15mm 16mm 26mm;position:relative;break-after:page;overflow:hidden;background:#fbfdf3}p{margin:0 0 2mm}section>*+*{margin-top:5.5mm}
+section{width:210mm;height:297mm;padding:15mm 16mm 26mm;position:relative;break-after:page;overflow:hidden;background:#fbfdf3}p{margin:0 0 2mm}section>*+*{margin-top:4mm}
 header{display:flex;align-items:center;gap:5mm;margin:-15mm -16mm 0;padding:7mm 16mm;background:#a9cf46}header b{font:900 30pt/1 "Noto Sans CJK KR";}h2{margin:0;font:900 23pt/1.1 "Noto Sans CJK KR"}h3{margin:0 0 2mm;font:900 13pt/1.3 "Noto Sans CJK KR"}
 .ph,.bd{display:block;width:100%}.bd{width:88%;margin-inline:auto}.ch{font:700 13px "Noto Sans CJK KR";fill:#5d7420}.sy{font:900 15px "Noto Sans CJK KR"}.tb{font:900 14px "Noto Sans CJK KR"}.nt{font:700 11px "Noto Sans CJK KR";fill:#5d7420}.fb{font:700 11px "Noto Sans CJK KR";fill:#e9dfc8}
 table{border-collapse:collapse;width:100%;font-size:11pt}th{text-align:left;background:#e3efbd;padding:1.8mm 3mm;font-weight:700}td{padding:1.8mm 3mm;border-bottom:1px solid #d3e0ab}td:first-child{width:36%;font-weight:700}

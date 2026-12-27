@@ -21224,22 +21224,34 @@ const GPV_BOOST = (() => {
     if(!sixJobs.has(key))sixJobs.set(key,(async()=>{
       const cached=await E.find({key});
       if(hasSix(cached))return cached;
-      let base=src, rev=hash||d.at, names=d.stems||[];
-      if(!E.SOURCES.every(n=>names.includes(n)) && /^[a-f0-9]{64}$/i.test(hash)){
-        base='stm1-'+SoohoBand.name(hash.slice(0,24),SoohoBand.is(src));
-        const man=await shGet(base+'.json',true).catch(()=>null);
-        names=man?.stems||[]; rev=man?.rev||1;
+      const alternate=/^[a-f0-9]{64}$/i.test(hash)?'stm1-'+SoohoBand.name(hash.slice(0,24),SoohoBand.is(id)):'';
+      let manifest;
+      async function fallback(){
+        if(!alternate)throw Error('분리 음원 정보 없음');
+        manifest ||= shGet(alternate+'.json',true);
+        const m=await manifest;
+        if(!E.SOURCES.every(n=>m?.stems?.includes(n)))throw Error('분리 음원 준비 필요 · 6파트가 모두 필요합니다');
+        return m.rev||1;
       }
-      if(!E.SOURCES.every(n=>names.includes(n)))throw Error('분리 음원 준비 필요 · 6파트가 모두 필요합니다');
+      const direct=E.SOURCES.every(n=>d.stems?.includes(n));
+      if(!direct)await fallback();
       let length=0, count=0, error=null;
       const info={key,name:d.name||d.title,size:0,backend:'shared-six'},getters={};
       for(const n of E.SOURCES)getters[n]=async()=>{
         if(error)return null;
         try{
           progress('분리 음원 저장 중 · '+(++count)+'/6 '+(STEM_KO[n]||n));
-          const part=base+'.s-'+SH_STEM[n];
-          const bytes=await PCF.file('stem:'+part+'|'+rev,PCF.song(d,{id}),'나눈 음원/'+STEM_KO[n]+'.mp3',()=>DLB.on?dlbGet(part+'.mp3',4):shGet(part+'.mp3'));
-          const dec=await E.decode(bytes);
+          const load=async(base,rev)=>{
+            const part=base+'.s-'+SH_STEM[n];
+            const bytes=await PCF.file('stem:'+part+'|'+rev,PCF.song(d,{id}),'나눈 음원/'+STEM_KO[n]+'.mp3',()=>DLB.on?dlbGet(part+'.mp3',4):shGet(part+'.mp3'));
+            const decoded=await E.decode(bytes);
+            if(!decoded?.left?.length)throw Error('빈 분리 음원');
+            return decoded;
+          };
+          let dec;
+          if(direct)try{dec=await load(src,hash||d.at);}
+          catch(e){if(!alternate || alternate===src)throw e;}
+          if(!dec)dec=await load(alternate,await fallback());
           if(!length){length=dec.left.length; info.dur=length/E.SR;}
           if(!length||Math.abs(dec.left.length-length)>E.SR*.1)throw Error('파트 길이 불일치');
           return [dec.left,dec.right||dec.left].map(ch=>{

@@ -84,7 +84,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       }, function (er) { me.port.postMessage({ err: String((er && er.message) || er) }); });
     };
     Proc.prototype.msg = function (d) {
-      if (d.stem) { if(d.stem==="drums") this.intro=d.kick || null; this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem }); return; }
+      if (d.stem) { if(d.stem==="drums") this.intro=d.kick || null; this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem, serial:d.serial }); return; }
       if (d.clear) { this.kick = this.intro = null; this.st = {}; this.g = {}; this.gNow = {}; this.attack = null; this.play = false; return; }
       if (d.g) { for (var k in d.g) this.g[k] = +d.g[k] || 0; }
       if (d.vol != null) this.vol = Math.max(0, +d.vol || 0);
@@ -120,6 +120,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       var M = this.M, sr = sampleRate, w = this.want, ratio = w.ratio;
       if(this.kick && w.src*sr>this.kick.end)this.kick=null;
       var target = w.src + (currentTime - w.at) * ratio;                                  // 지금 들려야 할 음원 자리(초)
+      if(this.fresh && this.attack){target=this.attack.pos/sr;w.at=currentTime;}
       var heard = (this.next - this.inLat) / sr - ratio * this.outLat / sr;              // 지금 나가는 소리의 음원 자리(초)
       var diff = heard - target, mem, bytes = this.cap * 4, c;
       if (this.fresh || Math.abs(diff) > 0.05) {                                        // 처음·자리 옮김: 그 자리로 건너뛰기

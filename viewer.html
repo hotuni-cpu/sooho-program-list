@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:21">
+  <meta name="sooho-upgrade" content="2026-12-27 22:29">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -5133,7 +5133,7 @@ const GPV_BOOST = (() => {
     if (STP.mk && STP.ctx === ctx) return STP.mk;
     STP.ctx = ctx;
     STP.mk = (async () => {
-      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=5', location.href).href);
+      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=6', location.href).href);
       const node = new AudioWorkletNode(ctx, 'sooho-stem', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       const ready = new Promise((res, rej) => { node.port.onmessage = e => { const d = e.data || {}; if (d.ready) { STP.info = d; res(); } else if (d.err) rej(new Error(d.err)); else if (d.pos != null) STP.info = Object.assign({}, STP.info, { pos: d.pos, diff: d.diff }); }; setTimeout(() => rej(new Error('소리 일꾼이 대답이 없어요')), 15000); });
       const out = ctx.createGain(); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
@@ -5298,7 +5298,7 @@ const GPV_BOOST = (() => {
         STP.countStart=null;
         // 첫 블록만 실제 시작점부터. 마디를 바꾸거나 늦게 준비된 경우에는 기존 시계를 따른다.
         if(start.ae===ae && start.score===S.score && start.key===key && performance.now()<=start.until &&
-           Math.abs(ae.currentTime-start.pos)<.025) {src=stpMap(start.pos)[0];countAttack=true;}
+           Math.abs(ae.currentTime-start.pos)<.12) {src=stpMap(start.pos)[0];countAttack=true;}
       }
       stpPost({ at: ctx.currentTime, src, countAttack, ratio: m[1] * rate, play: playing, vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
@@ -5900,7 +5900,7 @@ const GPV_BOOST = (() => {
             !prepBusy() && !S.pendingSeek && SYN.countReady();
         } catch (_) { ok=false; }
       }
-      if (ok && sixReady()) { el.posBar.textContent='카운트인 ' + num + '박'; begin(); return; }
+      if (ok && ctx.state==='running' && sixReady() && firstHitReady()) { el.posBar.textContent='카운트인 ' + num + '박'; begin(); return; }
       if (performance.now()-w0>=(VParts.building?300000:90000)) {
         metCancelCount(); toast('악기 준비가 끝나지 않아 카운트를 취소했어요.'); return;
       }
@@ -14094,7 +14094,7 @@ const GPV_BOOST = (() => {
   const FLM = { k: '', top: 0, h: 0 };
   function flowMeasure() {
     const k = (S.renderAt || 0) + '|' + window.innerWidth + 'x' + window.innerHeight + '|' + S.scale + '|' + (S.a4 ? S.a4.pages : 0);
-    if (FLM.k !== k) { FLM.k = k; FLM.top = el.at.getBoundingClientRect().top - el.stage.getBoundingClientRect().top + el.stage.scrollTop; FLM.h = el.stage.clientHeight; FLM.sh = el.stage.scrollHeight; }
+    if (FLM.k !== k) { FLM.k = k; FLM.top = el.at.getBoundingClientRect().top - el.stage.getBoundingClientRect().top + el.stage.scrollTop - (parseFloat(el.clip.style.translate?.split(' ')[1])||0); FLM.h = el.stage.clientHeight; FLM.sh = el.stage.scrollHeight; }
     return FLM;
   }
   function flowAtTop() { return flowMeasure().top; }
@@ -14153,36 +14153,48 @@ const GPV_BOOST = (() => {
     const ms = Core.tickToSynthMs(map, S.posTick) + Math.min(300, performance.now() - S.posAt) * spd();
     return clockMsToTick(map, ms);
   }
-  let flowY = null, flowT = 0, flowN = 0;
+  let flowY=null,flowT=0,flowBase=null;
+  function releaseFlow(){
+    flowY=flowBase=null;flowT=0;
+    el.clip.style.translate='';
+  }
   function flowStep() {
     flowRaf = 0;
     // 재생 중일 때만 따라 움직인다. 멈춘 뒤에는 손으로 하는 스크롤을 절대 붙잡지 않는다.
-    if (!isFlow() || S.flowGoal == null || !S.playing) { S.flowGoal = null; flowY = null; return; }
+    if (!isFlow() || S.flowGoal == null || !S.playing) { S.flowGoal = null; releaseFlow(); return; }
     const now = performance.now();
-    if (now < (S.userScrollUntil || 0)) { flowY = null; flowRaf = requestAnimationFrame(flowStep); return; }
-    const tick = estTickNow();
-    const sys = systemForTick(tick);
-    if (sys) S.flowGoal = flowTarget(sys, sysProgress(sys, tick));
-    /* 자리 읽기(scrollTop)는 8화면에 한 번만 — 우리가 매 화면 자리를 쓰니(scrollTop =) 바로 다음 읽기가 화면 재계산을 강제했다 (12-19 19:19). 그 사이에는 우리가 쓴 값(flowY)을 믿는다 */
-    const st = el.stage, stTop = (flowY != null && (flowN = (flowN + 1) & 7)) ? flowY : st.scrollTop;
+    if (now < (S.userScrollUntil || 0)) { releaseFlow(); flowRaf = requestAnimationFrame(flowStep); return; }
+    const st=el.stage,stTop=st.scrollTop;
+    const tick=drumViewTick(estTickNow());
+    const sys=systemForTick(tick);
+    if(sys)S.flowGoal=flowTarget(sys,sysProgress(sys,tick));
     /* 손으로 아래(앞쪽 악보)를 내려 봤으면, 연주가 그 화면까지 올 때까지 끌어올리지 않는다 (최대 20초) — 2026-12-02 수호: 「마우스 휠로 스크롤하는데 악보가 올라갔다 내려갔다만 하고 안 내려가」 */
     if (S.userAheadT) {
-      if (stTop > S.flowGoal + 8 && now - S.userAheadT < 20000) { flowY = null; flowRaf = requestAnimationFrame(flowStep); return; }
+      if (stTop > S.flowGoal + 8 && now - S.userAheadT < 20000) { releaseFlow(); flowRaf = requestAnimationFrame(flowStep); return; }
       S.userAheadT = 0;
     }
-    if (flowY == null || Math.abs(flowY - stTop) > 3) flowY = stTop;   // 손으로 움직였으면 거기서부터
-    const dt = Math.min(64, now - (flowT || now)) || 16;
-    flowT = now;
-    let d = S.flowGoal - flowY;
-    const P = linePitch();
-    if (d < 0 && d > -P * 0.8) d = 0;                 // 살짝 뒤로 가는 목표는 무시 → 절대 올라갔다 내려오지 않는다 (도돌이표처럼 크게 돌아갈 때만 내려감)
-    if (Math.abs(d) <= 24) flowY += d;                // 박자에 맞춰 움직이는 목표를 그대로 따라감
-    else flowY += d * (1 - Math.exp(-dt / 180));      // 멀리 떨어졌을 때만 부드럽게 따라잡기
-    if (Math.abs(stTop - flowY) >= 0.5) st.scrollTop = flowY;
+    if(flowY==null||flowBase==null||Math.abs(stTop-flowBase)>2){
+      flowY=flowBase=stTop;
+      flowT=0;
+    }
+    const dt=flowT?clamp(now-flowT,1,64):16;
+    flowT=now;
+    const d=S.flowGoal-flowY;
+    // Use a single visual position for the score and overlays. Keep subpixel
+    // travel even when the browser rounds the native scroll offset.
+    if(d>0||d<=-linePitch()*.8){
+      flowY+=d*(1-Math.exp(-dt/(Math.abs(d)>60?145:62)));
+    }
+    const scale=window.devicePixelRatio||1;
+    const base=Math.round(flowY*scale)/scale;
+    if(Math.abs(stTop-base)>.01)st.scrollTop=base;
+    flowBase=base;
+    el.clip.style.translate='0px '+(base-flowY).toFixed(3)+'px';
     flowRaf = requestAnimationFrame(flowStep);
   }
   function flowScroll(target, mode) {
     if (target == null) return;
+    if(mode==='instant'||mode==='smooth')releaseFlow();
     if (mode === 'instant') { S.flowGoal = null; el.stage.scrollTop = target; return; }
     if (mode === 'smooth') { S.flowGoal = null; S.userScrollUntil = 0; el.stage.scrollTo({ top: target, behavior: 'smooth' }); return; }
     S.flowGoal = target;
@@ -14368,7 +14380,7 @@ const GPV_BOOST = (() => {
       else {
       api.tickPosition = tick;
       if (CLK.active || CLK.pending) clockAnchor(tick);
-      if (play && api.playerState !== AT.synth.PlayerState.Playing) api.play();
+      if (play && api.playerState !== AT.synth.PlayerState.Playing) {if(VParts.active())VParts.arm(stpAe());armCountStems();api.play();}
       }
     } else if (play) {
       toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.');
@@ -14461,6 +14473,7 @@ const GPV_BOOST = (() => {
     // 함께 보기 대기 중에는 카운트 준비나 첫 마디 이동 전에 멈춘다.
     if (ENS.on && !NE.on && !viewCanStart()) return;
     if(S.pendingSeek) S.pendingSeek.play=false;
+    if(!ENS.on&&!isMuted())try{metCtx();S.api?.player?.output?.activate?.();}catch{}
     const job=ciJobFor(S.score);
     if (S.recArming && S.recArming()) {
       const after=()=>{if(ciJob===job && S.score===job.score)countGo(barIndex, offset);};
@@ -14522,7 +14535,7 @@ const GPV_BOOST = (() => {
     const play=()=>{
       if(S.playing){ciCancel();return;}
       if(isMuted()){ciCancel();startLoopIfArmed();silentStart(S.lastTick);return;}
-      if(ready() && !prepBusy() && !S.pendingSeek) {
+      if(ready() && !prepBusy() && !S.pendingSeek && firstHitReady() && sixReady()) {
         try { armCountStems(); } catch (_) { STP.countStart=null; }
         try {if(S.api.play()!==false){ciCancel();return;}}catch(_){}
         STP.countStart=null;
@@ -14726,8 +14739,17 @@ const GPV_BOOST = (() => {
     if(!STEM().SOURCES.some(n=>levels[n]>0))return true;
     return STP.ready&&STP.key===AUX.stem.key&&STP.mode==='link'&&STP.ctx?.state==='running';
   }
+  function firstHitReady(){
+    if(ENS.on||CLK.silent||isMuted()||S.sound==='midi')return true;
+    const ae=stpAe();
+    if(ae&&(ae.seeking||ae.readyState<3))return false;
+    if(S.sound!=='mix'||S.vol.synth<=0)return true;
+    if(!S.mixReady||!SYN.countReady())return false;
+    if(VParts.active()&&ae?.paused)VParts.arm(ae);
+    return true;
+  }
   function startReady() {
-    if(!sixReady())return false;
+    if(!sixReady()||!firstHitReady())return false;
     if(!ENS.on&&!isMuted()&&VParts.active()&&S.vol.synth>0&&(!VParts.ready||VParts.building||VParts.ctx.state!=='running'))return false;
     // 모든 파트를 받아 붙이는 동안에는 기다린다 — 재생 중에는 다시 그리지 않아서 파트가 붙어도 안 보였다 (12-19 19:34)
     return S.score && S.layoutReady && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length &&
@@ -14822,6 +14844,7 @@ const GPV_BOOST = (() => {
     if (!S.playing) startLoopIfArmed();
     if (!S.playing && S.countIn && !NE.on && metOwn() && ciWanted() && metCountIn()) return;   // 수정 모드에서 재생할 때는 카운트인 없이 바로 (2026-12-02 수호)
     if (!S.playing && metOwn() && S.metronome) metCtx();   // 누르는 순간에 소리 길을 열어 둔다 (태블릿은 손가락으로 눌러야 소리가 난다)
+    if(!S.playing){if(VParts.active())VParts.arm(stpAe());armCountStems();}
     S.api.playPause();
   }
 
@@ -27232,7 +27255,7 @@ const GPV_BOOST = (() => {
   async function ciMuteAll() {
     try {
       const st = S.tracks && S.tracks[S.trackIndex];
-      const keepDrums = S.sound==='mix' && !S.pracStem && S.score?.tracks?.[S.trackIndex]?.staves?.[0]?.isPercussion;
+      const keepDrums = !S.pracStem && S.score?.tracks?.[S.trackIndex]?.staves?.[0]?.isPercussion;
       if (st && !st.mute && !keepDrums) { st.mute = true; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); try { window.__gpvInstMuteSync && window.__gpvInstMuteSync(); renderMixerSoon(); } catch (e) { /* 무시 */ } }
     } catch (e) { console.warn('카운트: 악기 끄기', e); }
     try {
@@ -31208,7 +31231,11 @@ const GPV_BOOST = (() => {
     clear(){
       this.listeners?.abort();this.listeners=null;this.ae=null;
       this.node?.port.postMessage({clear:true});
-      this.slots.clear();this.owner=null;this.ready=false;this.building=false;this.shape='';
+      this.attackAt=null;this.slots.clear();this.owner=null;this.ready=false;this.building=false;this.shape='';
+    },
+    arm(ae){
+      if(ae&&ae.paused&&!ae.seeking&&Number.isFinite(ae.currentTime))
+        this.attackAt={ae,pos:ae.currentTime};
     },
     stop(){if(this.running)this.node?.port.postMessage({play:false});this.running=false;},
     signature(){
@@ -31248,7 +31275,11 @@ const GPV_BOOST = (() => {
       if(!ae||this.ae===ae)return;
       this.listeners?.abort();this.listeners=new AbortController();this.ae=ae;
       for(const name of ['playing','play','pause','waiting','seeking','seeked','ratechange','ended'])
-        ae.addEventListener(name,()=>{if(name==='waiting'||name==='seeking')this.stop();else this.sync();},{signal:this.listeners.signal});
+        ae.addEventListener(name,()=>{
+          if(name==='seeking')this.attackAt=null;
+          if(name==='pause'||name==='seeked')this.arm(ae);
+          if(name==='waiting'||name==='seeking')this.stop();else this.sync();
+        },{signal:this.listeners.signal});
     },
     levels(){
       if(!this.active())return;
@@ -31264,11 +31295,13 @@ const GPV_BOOST = (() => {
       this.bind();
       const ae=this.ae,ctx=this.ctx;
       if(!ae||ae.paused||ae.ended||ae.seeking||ae.readyState<2||SYN.vol()<=0){this.stop();return;}
-      this.running=true;
+      const first=!this.running,armed=this.attackAt;
+      this.running=true;this.attackAt=null;
       const rate=(ae.playbackRate||1)/SPEED_CAL;
       const lag=Math.min(.2,ctx.outputLatency||ctx.baseLatency||0)+.006;
-      this.node.port.postMessage({at:ctx.currentTime,src:ae.currentTime/SPEED_CAL+lag*rate,
-        ratio:rate,play:true,vol:SYN.vol()});
+      const pos=first&&armed?.ae===ae&&Math.abs(ae.currentTime-armed.pos)<.18?armed.pos:ae.currentTime;
+      this.node.port.postMessage({at:ctx.currentTime,src:first?pos/SPEED_CAL:ae.currentTime/SPEED_CAL+lag*rate,
+        countAttack:first,ratio:rate,play:true,vol:SYN.vol()});
     },
     async install(id,key,hit,alive){
       if(!alive())return false;
@@ -31286,7 +31319,16 @@ const GPV_BOOST = (() => {
         [L,R]=[0,1].map(i=>Int16Array.from(b.getChannelData(i),x=>clamp(Math.round(x*32768),-32768,32767)));
       }
       if(!alive())return false;
-      this.node.port.postMessage({stem:id,L,R},[L.buffer,R.buffer]);
+      // Wait for the audio thread to acknowledge this exact buffer before counting.
+      const port=this.node.port,serial=this.serial=(this.serial||0)+1;
+      await new Promise((resolve,reject)=>{
+        const finish=err=>{clearTimeout(timer);port.removeEventListener('message',ack);if(err)reject(err);else resolve();};
+        const ack=({data})=>{if(data?.got===id&&data.serial===serial)finish();};
+        const timer=setTimeout(()=>finish(Error('악기 소리 수신 확인 시간 초과')),12000);
+        port.addEventListener('message',ack);port.start();
+        try{port.postMessage({stem:id,L,R,serial},[L.buffer,R.buffer]);}catch(e){finish(e);}
+      });
+      if(!alive())return false;
       this.slots.set(id,key);
       return true;
     }

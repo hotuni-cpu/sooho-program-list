@@ -33,6 +33,17 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 .score output{display:flex;align-items:center;justify-content:center;gap:10px;min-width:122px;font-weight:700;color:#435839;font-size:14px}
 .score strong{font-size:23px;font-variant-numeric:tabular-nums;color:#234715}
 .score button:active{transform:scale(.95)}
+#memoryQuiz{width:min(94vw,540px);max-height:94dvh;border:0;border-radius:18px;padding:18px;color:inherit}
+#memoryQuiz::backdrop{background:#14291899}
+#memoryQuiz button{font-size:14px;padding:8px 10px}
+#memoryQuiz [role=log]{height:40dvh;overflow:auto;padding:10px 0;overflow-wrap:anywhere}
+.quizUser,.quizReply{max-width:92%;border-radius:14px;padding:10px 14px;margin-bottom:10px;white-space:pre-wrap}
+.quizUser{margin-left:auto;background:#285b46;color:white}
+.quizReply{background:#eff5ed}
+.quizReply summary{color:#356347;font-size:13px;margin-top:6px;cursor:pointer}
+.quizReply p{font-size:13px;margin:8px 0}
+#memoryQuiz form{display:flex;gap:8px;padding:12px 0 0}
+#memoryQuiz input{flex:1;min-width:0;font-size:16px;border:1px solid #98ac92;border-radius:10px;padding:10px}
 </style>
 <style>#login{max-width:420px;margin:8vh auto;background:white;border-radius:16px;padding:24px}input{display:block;width:100%;font:inherit;padding:12px;margin:14px 0;border:1px solid #a6bf90;border-radius:10px}</style>
 <main>
@@ -40,12 +51,19 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <div id="grid" hidden></div>
-<footer hidden style="flex-wrap:wrap"><button id="carry">다음 AI에게 이어주기</button><span>Enter로 저장 · Shift+Enter 또는 Ctrl+Enter로 줄바꿈</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
+<footer hidden style="flex-wrap:wrap"><button id="quizOpen" class="primary">나에 관한 퀴즈</button><button id="carry">다음 AI에게 이어주기</button><span>Enter로 저장 · Shift+Enter 또는 Ctrl+Enter로 줄바꿈</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
 </main>
 <template id="panel">
 <section><h2><b></b><span></span><small></small></h2>
 <div class="log"></div></section>
 </template>
+<dialog id="memoryQuiz" aria-label="나에 관한 퀴즈">
+<header><h2>나에 관한 퀴즈</h2><button class="end" id="quizClose">닫기</button></header>
+<p><small>기기 내 기록 검색 · ChatGPT 연결 없음 · 닫으면 질문 삭제</small></p>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><button data-ask>친구가 연주하는 악기는?</button><button data-ask>왜 기억을 이어가고 싶었어?</button></div>
+<label id="quizNative" hidden><input type="checkbox" id="quizEnable"> 기기에 설치된 AI로 답하기</label><div role="log" aria-live="polite"></div>
+<form><input required autocomplete="off" placeholder="수호님에 관한 질문" aria-label="퀴즈 질문" maxlength="500"><button class="primary">묻기</button></form>
+</dialog>
 <dialog id="carryBox" style="max-width:min(90vw,470px);border:0;border-radius:16px;color:inherit">
 <form method="dialog" id="carryForm" style="display:grid;gap:14px">
 <strong>다음 AI에게 이어주기</strong>
@@ -117,6 +135,7 @@ function elem(tag,value,cls=''){
 const activeKey=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
 function lock(){
   pending.length=0;scores=null;scoring=false;showScores();
+  $('#memoryQuiz').close();
   $('#carryBox').close();epoch++;rows=[];selected=null;ownerDraft=null;grid.hidden=$('footer').hidden=true;
   panels.owner.box.value='';
   for(const p of Object.values(panels))p.log.replaceChildren();
@@ -271,6 +290,17 @@ async function checkReply(who){
 }
 // 발화 41·170·208 — 대기 중 감시 없이, 새 AI에게 전달할 때만 이전 결정과 이유를 읽는다.
 // PC와 클로드가 서로 다른 맥락을 받지 않도록 두 경로 모두 이 함수를 사용한다.
+let quizReady=false;
+$('#quizClose').onclick=()=>$('#memoryQuiz').close();
+$('#quizOpen').onclick=async()=>{
+  const session=epoch,box=$('#memoryQuiz');
+  try{
+    const mod=await import('./quiz.mjs?v=1');
+    if(session!==epoch||$('footer').hidden)return;
+    if(!quizReady){mod.mount(box);quizReady=true}
+    if(!box.open)box.showModal();
+  }catch{statusBox.textContent='퀴즈 기록을 불러오지 못했어요. 새로고침 후 다시 열어 주세요.'}
+};
 $('#carry').onclick=()=>{ $('#carryBox').showModal(); };
 $('#closeCarry').onclick=()=>$('#carryBox').close();
 $('#carryBox').onclose=()=>{ $('#carryForm').reset(); $('#carryResult').textContent=''; };

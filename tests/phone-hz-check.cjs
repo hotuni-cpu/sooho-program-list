@@ -369,6 +369,32 @@ async function beatSteps(browser,hz) {
   console.log('PASS',hz?'horizontal':'page',result);
  }finally{await p.close()}
 }
+async function pinnedNumbers(browser,canvas) {
+ const p=await fixture(browser,root+'/viewer.html',true,true,canvas,true);
+ try{
+  await p.setViewportSize({width:844,height:390});
+  await p.waitForFunction(()=>testHz.S.layoutReady && testHz.S.hzPin && testHz.el.paper.scrollHeight>testHz.el.paper.clientHeight);
+  await p.waitForTimeout(800);
+  const out=await p.evaluate(async()=>{
+   const {S,el}=testHz, sy=S.systems[0],paper=el.paper;
+   const bar=sy.barBounds[4],span=document.querySelector('#scoreHeaders [data-bar="'+(bar.index+1)+'"] span');
+   const wait=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   const sample=()=>{
+    const r=span.getBoundingClientRect(),b=S.hzPin.band.getBoundingClientRect();
+    return [r.top,r.left+r.width/2,b.top,el.at.getBoundingClientRect().left+bar.x,paper.scrollTop];
+   };
+   paper.scrollLeft=bar.x-200;paper.scrollTop=0;await wait();
+   const a=sample();paper.scrollTop=paper.scrollHeight;await wait();
+   const b=sample();paper.scrollLeft+=105;await wait();
+   const c=sample();paper.scrollTop=0;await wait();
+   return [a,b,c,sample()];
+  });
+  const [a,b,c]=out;
+  assert(b[4]>40 && a[1]-c[1]>60,JSON.stringify(out));
+  for(const r of out)assert(Math.abs(r[0]-a[0])<1 && r[0]>=r[2] && Math.abs(r[1]-r[3])<1,JSON.stringify(out));
+  console.log('PASS pinned numbers',canvas?'canvas':'SVG',JSON.stringify(out));
+ }finally{await p.close()}
+}
 async function phoneGlide(browser,canvas) {
  const p=await fixture(browser,root+'/viewer.html',true,true,canvas,!canvas);
  try {
@@ -468,6 +494,7 @@ async function phoneGlide(browser,canvas) {
  }finally{await p.close()}
 }
 (async()=>{const b=await chromium.launch();try{
+ if(process.env.NUMBERS_ONLY){await pinnedNumbers(b,false);await pinnedNumbers(b,true);return;}
  if(!base){await beatSteps(b,true);await beatSteps(b,false);}
  if(process.env.BEAT_ONLY)return;
  if(!base){await phoneGlide(b,false);await phoneGlide(b,true);}

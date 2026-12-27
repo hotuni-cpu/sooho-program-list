@@ -4,7 +4,7 @@ const file=process.argv[2]||path.join(__dirname,'../viewer.html'),src=fs.readFil
 const cut=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);assert(i>0&&j>i,a);return src.slice(i,j);};
 const has=src.includes('function waitBacking(');
 (async()=>{const br=await pw.chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--autoplay-policy=no-user-gesture-required','--no-sandbox']}),p=await br.newPage();
-await p.setContent('<script>const GPV_BOOST={level:"",outGain:()=>1},ENS={},MET={},S={sound:"mix",vol:{synth:1,audio:1}},JANK={mark(){}};let AE=null;const stpAe=()=>AE,synRevoke=()=>{},synMemPut=()=>{},SPEED_CAL=1;'+cut('  const FASTWAV','  function spd()')+cut('  const SYN = { el: null','  window.__gpvSynMute')+`
+await p.setContent('<script>const VParts={active:()=>false,stop(){},arm(){}},GPV_BOOST={level:"",outGain:()=>1},ENS={},MET={},S={sound:"mix",vol:{synth:1,audio:1}},JANK={mark(){}};let AE=null;const stpAe=()=>AE,synRevoke=()=>{},synMemPut=()=>{},SPEED_CAL=1;'+cut('  const FASTWAV','  function spd()')+cut('  const SYN = { el: null','  window.__gpvSynMute')+`
 const W=(()=>{const sr=44100,n=16*sr,v=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
  for(let k=0;k<32;k++)for(let i=0;i<.18*sr;i++){const t=i/sr;v.setInt16(44+(Math.round(k*.5*sr)+i)*2,25000*Math.exp(-t*28)*Math.sin(2*Math.PI*(55*t+2.75*(1-Math.exp(-40*t)))),true);}return new Blob([v],{type:'audio/wav'});})();
 function slow(el,ms){const P=HTMLMediaElement.prototype,ct=Object.getOwnPropertyDescriptor(P,'currentTime');let busy=0;Object.defineProperty(el,'currentTime',{configurable:true,get:()=>ct.get.call(el),set:v=>{ct.set.call(el,v);busy=performance.now()+ms;}});Object.defineProperty(el,'seeking',{get:()=>performance.now()<busy});}
@@ -24,7 +24,7 @@ async function run(how,ms){const ctx=new AudioContext();await ctx.resume();AE=ne
  const pk=k=>{let m=0;for(let i=Math.max(0,s-400+k*.5*sr|0);i<s-400+(k*.5+.3)*sr;i++)m=Math.max(m,Math.abs(y[i]||0));return m;};const r=pk(4);
  const on=z=>{for(let i=s-1500;i<z.length;i++)if(Math.abs(z[i])>.02)return i;return 0;};return{kick:[0,1,2,3].map(k=>+(pk(k)/r).toFixed(2)),lag,gap:Math.round((on(y)-on(x))/sr*1000)};}
 <\/script>`);
-let bad=0;for(const [how,ms,name] of [['tap',0,'눌러서 시작'],['tap',180,'눌러서 시작(느린 기기)'],['playing',0,'재생 중 다른 마디 누름'],['tap',1500,'악기 소리가 끝내 준비 안 됨'],['ens',0,'합주(기다리지 않음)'],['stop',0,'누르고 바로 멈춤']]){
+let bad=0;for(const [how,ms,name] of [['tap',0,'눌러서 시작'],['tap',180,'눌러서 시작(느린 기기)'],['playing',0,'재생 중 다른 마디 누름'],['tap',1500,'악기 소리 준비 1.5초 지연'],['ens',0,'합주 첫 박'],['stop',0,'누르고 바로 멈춤']]){
  for(let i=0;i<2;i++){const r=await p.evaluate(([h,m])=>run(h,m),[how,ms]);console.log(name,JSON.stringify(r));
-  if(how==='stop'){if(!r.stopped)bad++;}else if(how==='ens'){if(r.lag>150)bad++;}else if(ms===1500){if(r.lag>1000)bad++;}else if(how==='playing'){/* 손대지 않은 길: 참고로만 잰다 */}else if(r.kick[0]<.9||Math.abs(r.gap)>12)bad++;}}
+  if(how==='stop'){if(!r.stopped)bad++;}else if(how==='ens'){if(r.lag>150||r.kick[0]<.9||Math.abs(r.gap)>20)bad++;}else if(ms===1500){if(r.lag<1450||r.kick[0]<.9||Math.abs(r.gap)>20)bad++;}else if(how==='playing'){/* 손대지 않은 길: 참고로만 잰다 */}else if(r.kick[0]<.9||Math.abs(r.gap)>12)bad++;}}
 await br.close();console.log(bad?bad+'건 실패':'첫 킥 통과');if(bad)process.exit(1);})().catch(e=>{console.error(e);process.exit(1);});

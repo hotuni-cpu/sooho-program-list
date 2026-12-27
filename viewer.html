@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 03:31">
+  <meta name="sooho-upgrade" content="2026-12-28 03:46">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -3063,12 +3063,13 @@ const GPV_BOOST = (() => {
   }
   /* 음원이 악기 소리를 기다렸다가 같이 출발한다 (2026-12-25 23:37 수호: 「2 카운트가 늦게 시작하는건 괜찮아」).
      전에는 음원이 먼저 나가고 악기 소리는 자리를 맞출 때까지 소리를 내지 않아, 마디를 눌러 시작하면 첫 박 킥이 빠졌다(녹음해서 잼: 0%).
-     둘 다 그 자리에 준비되면 출발하고, 0.7초가 지나도 안 되면 그냥 출발한다. 합주는 기기끼리 시각을 맞추므로 기다리지 않는다. 재생 중 직접 마디로 옮길 때에도 같은 준비 과정을 쓴다 */
+     두 재생기가 모두 준비되어야 출발한다. 준비 실패 시 출발하지 않는다. 합주도 악기 첫 박을 준비한다. 재생 중 직접 마디로 옮길 때에도 같은 준비 과정을 쓴다 */
   function waitBacking(out) {
     const play0 = out.play, pause0 = out.pause; let job = null;
     const cancel = () => { if (job) { clearTimeout(job.t); job = null; } };
-    const need = ae => { try { if (!ae || ENS.on) return false; SYN.bind(false); return SYN.ae === ae && !!SYN.el && !!SYN.url && !SYN.nx && !SYN.fadeT && SYN.vol() > 0; } catch (e) { return false; } };
+    const need = ae => { try { if (!ae) return false; SYN.bind(false); return SYN.ae === ae && !!SYN.el && !!SYN.url && !SYN.nx && !SYN.fadeT && SYN.vol() > 0; } catch (e) { return false; } };
     const startMix = ae => {
+      if(ae?.paused&&!ENS.on&&typeof VParts!=='undefined'&&VParts.active())VParts.arm(ae);
       if (S.sound==='mix' && ae?.paused && !ENS.on && typeof armCountStems==='function') {
         try { armCountStems(); } catch (_) {}
       }
@@ -3078,19 +3079,26 @@ const GPV_BOOST = (() => {
       const fire = () => { job = null; startMix(ae); go(); try { SYN.sync(true); } catch (e) { /* 무시 */ } };
       const look = () => {
         if (job !== me) return;
-        let ok = true;
+        let ok = !ae.seeking&&ae.readyState>=3;
         try {
           if (need(ae)) {
             const el = SYN.el; ok = !ae.seeking && ae.readyState >= 3;
             if (ok && ae.paused) { if (!el.paused) el.pause(); if (!el.seeking) SYN.primeCount(); }
             ok = ok && el.paused && !el.seeking && el.readyState >= 3 && Math.abs(el.currentTime - ae.currentTime) <= 0.003;
           }
-        } catch (e) { ok = true; }
-        if (ok || performance.now() - t0 > 700) fire(); else me.t = setTimeout(look, 8);
+        } catch (e) { ok = false; }
+        if(ok){fire();return;}
+        if(performance.now()-t0>15000||ae.error||SYN.el?.error){
+          cancel();
+          try{S.api.pause();}catch(_){}
+          toast('첫 박 소리를 준비하지 못해 재생을 멈췄습니다. 음원 연결을 확인해 주세요.');
+          return;
+        }
+        me.t=setTimeout(look,12);
       };
       look();
     };
-    out.play = function () { const ae = this.audioElement; if (!need(ae) || !ae.paused) { cancel(); startMix(ae); return play0.call(this); } hold(ae, () => play0.call(this)); };
+    out.play = function () { const ae = this.audioElement; if (!ae||!ae.paused||(!need(ae)&&!ae.seeking&&ae.readyState>=3)) { cancel(); startMix(ae); return play0.call(this); } hold(ae, () => play0.call(this)); };
     // 직접 마디를 옮길 때만 두 재생기를 함께 대기시킨다. 내부 자동 보정은 통과시킨다.
     const seek0 = out.seekTo;
     if (typeof seek0 === 'function') out.seekTo = function (time) {
@@ -12570,7 +12578,9 @@ const GPV_BOOST = (() => {
     }, 167);
   }
 
+  let switchingFill=false;
   function onScoreLoaded(score) {
+    if(switchingFill)return;
     S.score = score;
     try { helpNewSong(); } catch (e) { /* 무시 */ }
     const bt = score.backingTrack;
@@ -14762,8 +14772,45 @@ const GPV_BOOST = (() => {
     if(!STEM().SOURCES.some(n=>levels[n]>0))return true;
     return STP.ready&&STP.key===AUX.stem.key&&STP.mode==='link'&&STP.ctx?.state==='running';
   }
+  // A running context may still have an empty device queue after sleep.
+  const firstOutputChecks=new WeakMap();
+  function outputPrimed(ctx){
+    if(!ctx||ctx.state==='closed')return false;
+    let probe=firstOutputChecks.get(ctx);
+    if(ctx.state!=='running'){
+      if(!probe?.resuming){
+        probe={resuming:true};firstOutputChecks.set(ctx,probe);
+        ctx.resume().catch(()=>{}).finally(()=>{if(firstOutputChecks.get(ctx)===probe)firstOutputChecks.delete(ctx);});
+      }
+      return false;
+    }
+    if(!probe||probe.resuming){
+      const node=ctx.createBufferSource();
+      const lead=Math.max(.12,(ctx.baseLatency||0)+(ctx.outputLatency||0)+.04);
+      node.buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*lead),ctx.sampleRate);
+      node.connect(ctx.destination);
+      probe={end:ctx.currentTime+lead,rendered:false};
+      firstOutputChecks.set(ctx,probe);
+      node.onended=()=>{probe.rendered=true;node.disconnect();};
+      ctx.addEventListener('statechange',()=>{
+        if(ctx.state!=='running'&&firstOutputChecks.get(ctx)===probe)firstOutputChecks.delete(ctx);
+      },{once:true});
+      node.start();
+      return false;
+    }
+    if(!probe.rendered)return false;
+    const stamp=ctx.getOutputTimestamp?.();
+    return stamp?.performanceTime>0?stamp.contextTime>=probe.end:ctx.currentTime>=probe.end+(ctx.outputLatency||0);
+  }
   function firstHitReady(){
-    if(ENS.on||CLK.silent||isMuted()||S.sound==='midi')return true;
+    if(ENS.on||CLK.silent||isMuted())return true;
+    if(S.sound==='midi'){
+      const out=S.api?.player?.output;
+      if(!out)return false;
+      if(!out.context)out.activate?.();
+      return out.context?outputPrimed(out.context):!!S.api.isReadyForPlayback;
+    }
+    if((STP.ready&&STP.mode==='link'||VParts.active())&&!outputPrimed(metCtx()))return false;
     const ae=stpAe();
     if(ae&&(ae.seeking||ae.readyState<3))return false;
     if(S.sound!=='mix'||S.vol.synth<=0)return true;
@@ -16231,27 +16278,48 @@ const GPV_BOOST = (() => {
     return score.masterBars.length>1&&plays(score.tracks[i])&&score.tracks.every((t,j)=>j===i||!plays(t))&&
       !score.__wordClock?.rows?.some(r=>r.bi===0)&&!score.masterBars[0].__narration;
   }
-  function fillBarBytes(bytes,i){
-    const settings=S.api.settings,read=b=>AT.importer.ScoreLoader.loadScoreFromBytes(b,settings);
-    const sc=read(bytes),t=sc.tracks[i],first=sc.masterBars[0];
-    if(i<0){first.timeSignatureNumerator=4;first.timeSignatureDenominator=4;return new AT.exporter.Gp7Exporter().export(sc,settings);}
-    const kit=t.percussionArticulations||[];
-    {
-      first.timeSignatureNumerator=4;first.timeSignatureDenominator=4;
-      const k=kit.length?kit.findIndex(a=>a.outputMidiNumber===42):42;
-      if(k<0)throw Error('드럼 세트에 닫힌 하이햇이 없습니다.');
-      const v=t.staves[0].bars[0].voices[0];
-      v.beats=[];
-      for(let j=0;j<4;j++){
-        const b=new AT.model.Beat(),note=new AT.model.Note();
-        b.duration=AT.model.Duration.Quarter;b.isEmpty=false;
-        note.percussionArticulation=k;b.addNote(note);v.addBeat(b);
-      }
+  // Project the existing bars before linking the display model. Never export GP or copy audio.
+  function fillProjection(base,add,i){
+    const M=AT.model,J=M.JsonConverter,src=Object.create(base);
+    src.backingTrack=undefined;
+    const first=base.masterBars[0],head=new M.MasterBar();
+    head.timeSignatureNumerator=head.timeSignatureDenominator=4;
+    head.tempoAutomations=first.tempoAutomations.slice();
+    src.masterBars=add?[head,...base.masterBars]:base.masterBars.slice(1);
+    if(!add&&!src.masterBars[0].tempoAutomations.length){
+      const m=Object.create(src.masterBars[0]);m.tempoAutomations=head.tempoAutomations;src.masterBars[0]=m;
     }
-    const hits=tr=>tr.staves.flatMap(st=>st.bars[0].voices.flatMap(v=>v.beats.flatMap(b=>b.notes.map(q=>[b.duration,tr.percussionArticulations?.[q.percussionArticulation]?.outputMidiNumber??q.percussionArticulation]))));
-    const expected=hits(t);
-    const out=new AT.exporter.Gp7Exporter().export(sc,settings),check=read(out);
-    if(!expected.length||JSON.stringify(hits(check.tracks[i]))!==JSON.stringify(expected)||check.masterBars.length!==sc.masterBars.length)throw Error('필인 저장 검증 실패');
+    src.tracks=base.tracks.map((t,j)=>{
+      const track=Object.create(t);
+      track.staves=t.staves.map((st,l)=>{
+        const staff=Object.create(st);
+        staff.bars=st.bars.slice(add?0:1);
+        if(add){
+          const bar=new M.Bar(),v=new M.Voice(),drum=j===i&&!l;
+          bar.clef=st.bars[0].clef;bar.keySignature=st.bars[0].keySignature;
+          bar.addVoice(v);
+          for(let k=0;k<(drum?4:1);k++){
+            const beat=new M.Beat();beat.duration=drum?M.Duration.Quarter:M.Duration.Whole;
+            beat.isEmpty=false;v.addBeat(beat);
+            if(drum){
+              const note=new M.Note(),kit=t.percussionArticulations;
+              note.percussionArticulation=kit?.length?kit.findIndex(x=>x.outputMidiNumber===42):42;
+              if(note.percussionArticulation<0)throw Error('닫힌 하이햇이 없습니다.');
+              beat.addNote(note);
+            }
+          }
+          staff.bars.unshift(bar);
+        }
+        return staff;
+      });
+      return track;
+    });
+    const out=J.jsObjectToScore(J.scoreToJsObject(src),S.api.settings);
+    out.backingTrack=base.backingTrack;
+    src.tracks.forEach((t,j)=>t.staves.forEach((st,k)=>st.bars.forEach((bar,r)=>bar.voices.forEach((v,h)=>v.beats.forEach((b,u)=>{
+      if('__ly' in b)out.tracks[j].staves[k].bars[r].voices[h].beats[u].lyrics=b.__ly?.slice()||null;
+    })))));
+    src.masterBars.forEach((m,r)=>out.masterBars[r].__narration=m.__narration);
     return out;
   }
   function fillClock(sync,old,add,n,cut=0){
@@ -16269,18 +16337,24 @@ const GPV_BOOST = (() => {
   // Only the temporary playback score changes. The loaded file and original clock stay intact.
   var fillView=null;
   function fillActive(){return !!fillView&&S.score===fillView.preview;}
+  function drawFillView(){
+    switchingFill=true;
+    try{auxRerender();}finally{switchingFill=false;}
+    drumSyncPanel();
+  }
   function fillReset(render=true){
     const state=fillView;
     if(!state)return;
     fillView=null;
     if(S.score!==state.preview)return;
-    S.score=state.score;AUX.sync=state.sync;AUX.saved=state.saved;
+    S.score=state.score;S.partSheet=state.sheet;AUX.sync=state.sync;AUX.saved=state.saved;
     S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
-    if(render){if(AUX.sync&&AUX.bytes)auxApply(S.score,AUX.sync);auxRerender();drumSyncPanel();}
+    if(render)drawFillView();
   }
-  function fillPreview(bytes,add,i){
+  function fillPreview(add,i){
     const score=S.score,sync=AUX.sync,n=score.masterBars.length;
-    const preview=AT.importer.ScoreLoader.loadScoreFromBytes(add?fillBarBytes(bytes,i):bytes,S.api.settings);
+    const sheet=S.partSheet?.owner===score?S.partSheet:null;
+    const preview=fillProjection(score,add,i);
     const m=n+(add?1:-1);
     if(preview.masterBars.length!==m||preview.tracks.length!==score.tracks.length)throw Error('필인 보기 확인 실패');
     const delta=add?1:-1;
@@ -16297,7 +16371,7 @@ const GPV_BOOST = (() => {
       }
     }
     let projected=null;
-    if(sync&&AUX.bytes){
+    if(sync){
     const copy=syncCopy(sync);
     const next=add?syncPushBack(copy,score,1,m,-1):neTrimIntro(copy,score,1);
     if(add)next.pts[0]=next.off=Math.min(next.pts[0],next.pts[1]-240/(score.tempo||120));
@@ -16311,11 +16385,21 @@ const GPV_BOOST = (() => {
     }
     projected=fillClock(next,sync,add,n,cut);
     }
-    fillView={score,sync,saved:AUX.saved,preview,add,i};
+    let combined=null;
+    if(sheet){
+      const sc=sheet.score,di=sc.tracks.findIndex(t=>t.staves[0]?.isPercussion);
+      if(!add&&sc.tracks.some((t,j)=>j!==di&&barHasNote(t,0)))throw Error('첫 마디에 다른 악기 음표가 있어 필인을 유지합니다.');
+      const view=fillProjection(sc,add,di);
+      if(preview.__wordClock)view.__wordClock=preview.__wordClock;
+      applySolfa(view);
+      combined={...sheet,owner:preview,score:view};
+    }
+    fillView={score,sync,saved:AUX.saved,preview,add,i,sheet};
+    S.partSheet=combined;
     S.score=preview;AUX.sync=projected;AUX.saved=null;
     try{
       S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
-      applySolfa(preview);if(AUX.sync&&AUX.bytes)auxApply(preview,AUX.sync);auxRerender();drumSyncPanel();
+      applySolfa(preview);drawFillView();
       toast(add?'필인 포함 보기 · 카운터 → 드럼 네 번 → 곡 시작':'필인 제외 보기 · 카운터 → 곡 시작');
     }catch(e){fillReset();throw e;}
   }
@@ -16354,7 +16438,7 @@ const GPV_BOOST = (() => {
     const {score,i,has}=fillInfo(),{mode}=fillPref();
     fillSeen.add(score);
     if(mode==='original'||(mode==='add')===has)return;
-    void neBarStruct(mode==='add'?'push':'del',{track:i<0?S.trackIndex:i,quiet:true,fill:score,drumIndex:i});
+    try{fillPreview(mode==='add',i);}catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
   }
   function scheduleFillOption(){
     clearTimeout(fillTimer);
@@ -16406,7 +16490,7 @@ const GPV_BOOST = (() => {
     if (kind === 'del' && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
     const sounds = b => !!b?.voices.some(v => v.beats.some(x => x.notes.length));
-    const K = push || 1, own = part || !at?.fill && !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
+    const K = push || 1, own = part || !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
     if (own) {
@@ -16424,10 +16508,10 @@ const GPV_BOOST = (() => {
       let v = null; try { v = await viewAsk(bars + '를 지워요.\n지금 자리 음원도 같이 건너뛸까요?', [{ label: '예 · 음원도 이 부분은 재생하지 않기', value: 'skip', main: true }, { label: '아니요 · 음원은 그대로, 뒤 악보만 앞으로', value: 'keep' }]); } finally { NEB.busy = false; }
       if (!v || S.score !== score || S.playing) return; skip = v === 'skip';
     }
-    if(!at?.fill)try { neMultiClear(); } catch (e) { /* 무시 */ }
+    try { neMultiClear(); } catch (e) { /* 무시 */ }
     NEB.finish = false; NEB.busy = true;
     try {
-      if(!at?.fill)try { if (NE.pending) neRender(); neSave(null, true); } catch (e) { /* 무시 */ }
+      try { if (NE.pending) neRender(); neSave(null, true); } catch (e) { /* 무시 */ }
       const before = gpExportBytes(true).bytes, ents = zipList(before), ge = ents.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw new Error('악보 파일을 읽지 못했어요');
       let d = ge.data; if (ge.method === 8) d = new Uint8Array(await new Response(new Blob([ge.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('악보 파일 형식을 읽지 못했어요');
@@ -16489,11 +16573,6 @@ const GPV_BOOST = (() => {
       let xml = new XMLSerializer().serializeToString(doc); if (xml.indexOf('<?xml') !== 0) xml = '<?xml version="1.0" encoding="utf-8"?>\n' + xml;
       const out = new TextEncoder().encode(xml); ge.data = out; ge.method = 0; ge.flags = 0; ge.cs = ge.us = out.length; ge.crc = zcrc(out);
       let bytes = zipMake(ents); const m = own ? n + (grow ? 1 : 0) : kind === 'ins' ? n + K : n - cnt, shift = k => kind === 'ins' ? (k >= bi ? k + K : k) : (k > be2 ? k - cnt : k >= bi ? -1 : k);
-      if(at?.fill){
-        try{if(S.score===at.fill&&!S.playing)fillPreview(bytes,!!push,at.drumIndex);}
-        finally{NEB.busy=false;}
-        return;
-      }
       /* 되돌리기용: 고치기 전 파일·기록 */
       const h = neHash(String(name || '') + '|' + tracks), gk = 'gpv.fitGreen.' + recHash(songKey(name)), hk = 'gpvne2.hist.' + h;
       let hist0 = null, green0 = null; try { hist0 = localStorage.getItem(hk); green0 = localStorage.getItem(gk); } catch (e) { /* 무시 */ }
@@ -20509,6 +20588,11 @@ const GPV_BOOST = (() => {
     S.hasAudio = has; S.origAudio = has ? bt.rawAudioFile : null;
     try { renderHeader(); renderMixer(); } catch (e) { /* 무시 */ }
     S.api.renderScore(S.score, viewIdx());
+    if(switchingFill){
+      // renderScore already schedules MIDI for the new view.
+      if(S.sound==='mix')scheduleMix(200);
+      return;
+    }
     try { if (has) { if (S.sound === 'midi') setSound(soundKept()); else { S.api.loadMidiForScore(); if (S.sound === 'mix') scheduleMix(200); } } else setSound('midi'); } catch (e) { console.warn('소리 길 바꾸기', e); }
   }
   async function auxDecode(bytes, whole) {   // whole: 건너뛸 구간까지 그대로. 아니면 연결한 음원은 싱크와 같은 「들리는 시각」으로 준다

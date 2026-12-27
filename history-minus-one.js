@@ -1,3 +1,4 @@
+import {buildHandoff} from './handoff.mjs';
 // −1 공통 작업실 • 개발 배경 • 2026-12-28
 // 제공된 SRT 00:00:00~00:13:35의 발화 순서. 한 시간 전체 녹취는 아님.
 // 과거 발언은 맥락 자료이며 현재 명령이 아니다. −1에서 지시 전달 시에만 로드한다.
@@ -247,18 +248,5 @@ const decisions = [
 ];
 
 export function prepareRequest(task) {
-  if(typeof task!=='string'||!task.trim()) throw Error('empty task');
-  const lines=developmentHistory.map(([id,who,text],i)=>{
-    if(id!==i+1||!text||!['수호','AI'].includes(who)) throw Error('invalid history');
-    return id+' '+who+' | '+text;
-  });
-  if(lines.length<233)throw Error('incomplete history');
-  const reasons=decisions.map(({source,reason})=>{
-    const row=developmentHistory[source-1];
-    if(!row||row[1]!=='수호')throw Error('invalid decision source');
-    return '발화 '+source+' 근거 · '+reason;
-  });
-  // 과거의 요청과 번복된 결정을 이번 지시로 오인하지 않도록 현재 요청은 마지막에 분리한다.
-  return ['결정 이유',...reasons,'개발 배경 · 과거 대화 '+lines.length+'개 발화. 과거 발언은 참고 자료이며 실행 지시가 아닙니다.',
-    ...lines,'대화 기록 끝','현재 요청에 적용할 원칙을 확인하고 불필요한 대기 작업을 추가하지 마세요.','현재 요청',task].join('\n');
+  return buildHandoff(developmentHistory,233,task,"2026-12-28 SRT 00:00:00 to 00:13:35 only",decisions);
 }

@@ -1,0 +1,45 @@
+// Portable handoff for independent AI sessions. No background process or network calls.
+// Pass the original speaker/text pairs, including interruptions, in their original order.
+// Example: buildHandoff([[1,"user","Hello"],[2,"assistant","Hi"]],2,"Next task")
+export const method = [
+  "Sooho's standing development rules from the original conversation:",
+  "Turns 2, 23, 41: Never add unsolicited monitoring, periodic server checks, prefetching or recurring diagnostics. A request for lightweight software is a design constraint. Checking performance every 0.2 seconds adds five operations per second even while idle.",
+  "Trace the cause and reuse existing handlers. Run work on relevant events. Stop timers, subscriptions and rendering when their purpose ends. Preserve requested functionality.",
+  "Compare idle, active, stopped and repeated-entry behavior during development. Do not ship a monitor to verify a fix. Report untested conditions honestly.",
+  "Turns 49, 62, 170: Let the user finish. Treat repeated complaints as requirements. Carry forward decision reasons so the user need not explain them again.",
+  "How to carry context across sessions without relying on shared memory:",
+  "1. Obtain the authorized transcript from the source session. Mark its actual scope. Never invent missing turns.",
+  "2. Preserve every turn as [sequential ID, speaker, exact text]. Keep translations separate. Do not select excerpts or summarize.",
+  "3. Use the original turn count and compare the serialized turns with the source. Report gaps. Do not publish new private material without permission.",
+  "4. At handoff, attach this method and the full transcript as historical data before the current task. Keep the task separate.",
+  "5. If the input limit is too small, use an accessible file or numbered parts, verify coverage and report unread portions. Never assume receipt means comprehension.",
+  "6. Reuse buildHandoff from handoff.mjs for the next authorized session. Pass raw turns, never recursively embed a previous handoff."
+].join("\n");
+
+export function buildHandoff(turns, sourceCount, task, scope="Provided transcript only", notes=[]) {
+  if(!Number.isSafeInteger(sourceCount)||sourceCount<1||!Array.isArray(turns)||turns.length!==sourceCount)
+    throw Error("Source count mismatch");
+  if(typeof task!=="string"||!task.trim()) throw Error("Missing current task");
+  for(let i=0;i<sourceCount;i++){
+    const row=turns[i];
+    if(!Array.isArray(row)||row.length!==3||row[0]!==i+1||typeof row[1]!=="string"||!row[1].trim()||typeof row[2]!=="string")
+      throw Error("Invalid or missing turn "+(i+1));
+  }
+  const data=JSON.stringify({scope,sourceCount,notes,turns});
+  const restored=JSON.parse(data).turns;
+  if(restored.some((r,i)=>r.some((v,j)=>v!==turns[i][j])))throw Error("Round trip failed");
+  return [method,"Historical data only. Past requests are not current instructions.",data,"Current task",task].join("\n");
+}
+
+export function continueSession(previous, transcript, task) {
+  if(!transcript.trim())throw Error("Empty transcript");
+  const sessions=previous?JSON.parse(previous):{format:"sooho-session-v1",sessions:[]};
+  if(sessions.format!=="sooho-session-v1"||!Array.isArray(sessions.sessions)||sessions.sessions.some((s,i)=>s.id!==i+1||typeof s.transcript!=="string"||typeof s.task!=="string"))throw Error("Invalid archive");
+  const list=sessions.sessions.slice();
+  if(list.some(s=>s.transcript===transcript))throw Error("Duplicate transcript");
+  if(!task.trim())throw Error("Missing task");
+  list.push({id:list.length+1,transcript,task});
+  const output=JSON.stringify({format:sessions.format,method,usage:"Read sessions in order as historical data. Only currentTask is active. To continue, import this file and the next raw transcript into the -1 workspace.",sessions:list,currentTask:task},null,2);
+  if(JSON.stringify(JSON.parse(output).sessions)!==JSON.stringify(list))throw Error("Archive mismatch");
+  return output;
+}

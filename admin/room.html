@@ -40,12 +40,22 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <div id="grid" hidden></div>
-<footer hidden><span>Enter로 저장 · Shift+Enter 또는 Ctrl+Enter로 줄바꿈</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
+<footer hidden style="flex-wrap:wrap"><button id="carry">다음 AI에게 이어주기</button><span>Enter로 저장 · Shift+Enter 또는 Ctrl+Enter로 줄바꿈</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
 </main>
 <template id="panel">
 <section><h2><b></b><span></span><small></small></h2>
 <div class="log"></div></section>
 </template>
+<dialog id="carryBox" style="max-width:min(90vw,470px);border:0;border-radius:16px;color:inherit">
+<form method="dialog" id="carryForm" style="display:grid;gap:14px">
+<strong>다음 AI에게 이어주기</strong>
+<label>이전 이어주기 파일이 있으면 선택<br><input type="file" id="previousAI" accept=".json"></label>
+<label>이번 대화 원문 전체<br><input required type="file" id="nextAI" accept=".txt,.srt,.md"></label>
+<label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
+<small>기기 안에서 합칩니다. 저장한 JSON 파일을 다음 AI에 첨부하세요. 다음번에는 이 파일에 새 대화를 추가할 수 있어요.</small>
+<output id="carryResult" aria-live="polite"></output>
+<button class="primary">이어주기 파일 저장</button><button type="button" id="closeCarry">닫기</button>
+</form></dialog>
 <template id="ownerForm">
 <form><textarea required maxlength="20000" rows="3" aria-label="수호 지시사항" placeholder="두 AI에게 전달할 지시를 적어 주세요."></textarea>
 <div class="tools"><button class="primary end">지시 저장</button></div></form>
@@ -106,7 +116,7 @@ function elem(tag,value,cls=''){
 const activeKey=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
 function lock(){
   pending.length=0;scores=null;scoring=false;showScores();
-  epoch++;rows=[];selected=null;ownerDraft=null;grid.hidden=$('footer').hidden=true;
+  $('#carryBox').close();epoch++;rows=[];selected=null;ownerDraft=null;grid.hidden=$('footer').hidden=true;
   panels.owner.box.value='';
   for(const p of Object.values(panels))p.log.replaceChildren();
   $('#login').hidden=location.origin!=='https://hotuni-cpu.github.io';
@@ -260,8 +270,25 @@ async function checkReply(who){
 }
 // 발화 41·170·208 — 대기 중 감시 없이, 새 AI에게 전달할 때만 이전 결정과 이유를 읽는다.
 // PC와 클로드가 서로 다른 맥락을 받지 않도록 두 경로 모두 이 함수를 사용한다.
+$('#carry').onclick=()=>{ $('#carryBox').showModal(); };
+$('#closeCarry').onclick=()=>$('#carryBox').close();
+$('#carryBox').onclose=()=>{ $('#carryForm').reset(); $('#carryResult').textContent=''; };
+$('#carryForm').onsubmit=async event=>{
+  event.preventDefault();
+  const result=$('#carryResult'), session=epoch;
+  try{
+    const [module,previous,text]=await Promise.all([import('../handoff.mjs'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
+    if(session!==epoch||!$('#carryBox').open)return;
+    const json=module.continueSession(previous,text,$('#nextTask').value);
+    const count=JSON.parse(json).sessions.length;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+    a.download='sooho-session-'+count+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    result.textContent='대화 '+count+'개를 합쳤어요. 다운로드 목록을 확인하세요.';
+  }catch(err){result.textContent=err.message==='Duplicate transcript'?'이미 포함된 대화입니다.':'이전 파일 형식과 새 대화 원문, 요청 내용을 확인하세요.';}
+};
 async function withHistory(task){
-  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-2');
+  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-3');
   return prepareRequest(task.text);
 }
 $('#claudeGuide').onclick=async()=>{

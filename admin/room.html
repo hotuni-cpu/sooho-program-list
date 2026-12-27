@@ -258,8 +258,10 @@ async function checkReply(who){
     render();bridgeStatus(done);
   }catch{channel.retryAt=Date.now()+10000;if(session===epoch)bridgeStatus('저장 확인 실패 · 다시 확인합니다.')}
 }
+// 발화 41·170·208 — 대기 중 감시 없이, 새 AI에게 전달할 때만 이전 결정과 이유를 읽는다.
+// PC와 클로드가 서로 다른 맥락을 받지 않도록 두 경로 모두 이 함수를 사용한다.
 async function withHistory(task){
-  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-1');
+  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-2');
   return prepareRequest(task.text);
 }
 $('#claudeGuide').onclick=async()=>{

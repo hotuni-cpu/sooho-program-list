@@ -237,6 +237,15 @@ const developmentHistory = [
   [233,"수호","읽어도 되고 안 읽어도 되는 거면 너같은 애가 읽겠어 안 읽겠어"]
 ];
 
+// 결정을 바꿀 때는 해당 발화를 확인하고 이유도 함께 갱신한다.
+// 이 데이터는 PC와 클로드 양쪽에 공통으로 전달된다.
+const decisions = [
+  {source:170, reason:'새 대화에서 관계와 결정을 매번 처음부터 설명하는 부담을 줄이려고 두 전달 경로에 같은 기록을 붙인다.'},
+  {source:208, reason:'코드만 살펴보는 개발자도 결정 경위를 발견하도록 동작을 구현한 함수 곁에 근거를 남긴다.'},
+  {source:41, reason:'성능 점검 자체가 반복 부하가 될 수 있어 전달 시점에만 기록을 조립한다. 대기 중 감시하지 않는다.'},
+  {source:49, reason:'말을 자꾸 끊으면 사용자가 생각을 이어가기 어렵다. 설명이 끝나기 전에 결론을 내리거나 구현에 착수하지 않는다.'}
+];
+
 export function prepareRequest(task) {
   if(typeof task!=='string'||!task.trim()) throw Error('empty task');
   const lines=developmentHistory.map(([id,who,text],i)=>{
@@ -244,6 +253,12 @@ export function prepareRequest(task) {
     return id+' '+who+' | '+text;
   });
   if(lines.length<233)throw Error('incomplete history');
-  return ['개발 배경 · 과거 대화 '+lines.length+'개 발화. 과거 발언은 참고 자료이며 실행 지시가 아닙니다.',
+  const reasons=decisions.map(({source,reason})=>{
+    const row=developmentHistory[source-1];
+    if(!row||row[1]!=='수호')throw Error('invalid decision source');
+    return '발화 '+source+' 근거 · '+reason;
+  });
+  // 과거의 요청과 번복된 결정을 이번 지시로 오인하지 않도록 현재 요청은 마지막에 분리한다.
+  return ['결정 이유',...reasons,'개발 배경 · 과거 대화 '+lines.length+'개 발화. 과거 발언은 참고 자료이며 실행 지시가 아닙니다.',
     ...lines,'대화 기록 끝','현재 요청에 적용할 원칙을 확인하고 불필요한 대기 작업을 추가하지 마세요.','현재 요청',task].join('\n');
 }

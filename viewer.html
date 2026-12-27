@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 17:36">
+  <meta name="sooho-upgrade" content="2026-12-27 17:41">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -37816,6 +37816,15 @@ const GPV_BOOST = (() => {
             location.reload();
           }catch{toast('기존 악보 저장 상태를 확인한 뒤 다시 시도해 주세요.',6000);}
         },true);
+        function workLabel4(state){
+          const title=shSongs.parse((state.target||state.audio?.name||'새 악보').replace(/\.(mp3|m4a|wav|flac|ogg|mp4)$/i,'')).base;
+          const parts=ids=>[...new Set((ids||[]).map(id=>String(id).split(':').pop()).filter(p=>PART_ORDER.includes(p)))];
+          let names=parts(state.selected4);
+          if(!names.length)names=parts(state.lastApplied);
+          if(!names.length)names=parts((state.winners||[]).map(pair=>pair[0]));
+          if(state.lyricsPending)names.push('가사');
+          return '곡 제목 · '+title+'\n작업 파트 · '+(names.join(', ')||'미확인');
+        }
         function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null){
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
@@ -38094,7 +38103,7 @@ const GPV_BOOST = (() => {
             shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
+          frame.score4={displayTitle:()=>!newSong&&!fresh()?shSongs.parse(S.fileName).base:null,workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
             fallback.remove();
             if(audio||videoURL||resume)checkpoint()?.then(async()=>{
               if(!audio||warned||!window.Progress4)return;
@@ -38104,7 +38113,7 @@ const GPV_BOOST = (() => {
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=16';
+          frame.src='score4.html?viewer=1&v=17';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);
@@ -38129,7 +38138,7 @@ const GPV_BOOST = (() => {
           const launch=$('openScore4');
           const b=document.createElement('button');b.type='button';b.className='btn';
           b.textContent='이전 작업 이어하기';
-          b.title=(state.target||state.audio?.name||'새 악보')+' · '+new Date(state.at).toLocaleString('ko-KR');
+          b.title=workLabel4(state)+' · '+new Date(state.at).toLocaleString('ko-KR');
           launch.after(b);
           b.onclick=async()=>{
             if(active4||S.readingScore||S.playing||AUX.busy||AUX.sep||PART.cover||lyricTasks.size)
@@ -38149,7 +38158,7 @@ const GPV_BOOST = (() => {
                 if(!target||target.name!==latest.target)throw Error('이전 대상 악보를 확인하지 못했습니다.');
                 const same=S.curFiles?.[0]?.name===target.name&&S.curFiles[0].size===target.size&&S.curFiles[0].lastModified===target.lastModified;
                 if(!same){
-                  if(S.score&&!S.isSample&&!confirm('현재 악보를 저장한 뒤 이전 작업을 열까요?\n'+target.name))return;
+                  if(S.score&&!S.isSample&&!confirm('현재 악보를 저장한 뒤 이전 작업을 열까요?\n\n'+workLabel4(latest)))return;
                   await S.libFlush?.();
                   if(!await openFiles([target],false,true))throw Error('저장한 악보를 열지 못했습니다.');
                 }

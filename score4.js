@@ -61,9 +61,12 @@ $('fold4').onclick=()=>{
 const viewers=new Map(),pendingApply=new Map();
 const channel=!bridge&&window.BroadcastChannel?new BroadcastChannel('sooho.score4.viewer.v1'):null;
 let chosenViewer='',lastDisplay;
+let selected=new Set();
+try{selected=new Set(JSON.parse(bridge?.pending||(bridge?.resume?.selected4&&JSON.stringify(bridge.resume.selected4))||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
 function target(){
   const el=$('target4');
-  if(bridge){el.textContent='적용 대상 · '+bridge.target();return;}
+  if(bridge){const parts=[...new Set([...selected].map(id=>String(id).split(':').pop()))];
+    el.textContent='적용 대상 · '+(bridge.displayTitle?.()||bridge.target())+(parts.length?'　작업 파트 · '+parts.join(', '):'');return;}
   for(const [id,v] of viewers)if(Date.now()-v.time>6500)viewers.delete(id);
   const signature=JSON.stringify([...viewers.values()].map(v=>[v.tab,v.token,v.title]));
   if(lastDisplay===signature)return;
@@ -99,9 +102,7 @@ function applyRemote(v,ids){
     channel.postMessage({kind:'apply',request,ids,confirmedTarget:v.title,title:v.title,tab:v.tab,token:v.token});
   });
 }
-let selected=new Set();
-try{selected=new Set(JSON.parse(bridge?.pending||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
-function remember(){sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
+function remember(){bridge?.checkpoint?.({selected4:[...selected]});sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 // Only files submitted from this frame may change its bound score.
 const restored=bridge?.resume;
 const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
@@ -302,7 +303,7 @@ async function draw(arrived){
       const toggle=button('',()=>{
         if(applying)return;
         if(selected.has(item.id))selected.delete(item.id);else selected.add(item.id);
-        remember();update();
+        remember();update();target();
       },'apply4');
       toggles.set(item.id,toggle);row.append(toggle);
       box.append(row);

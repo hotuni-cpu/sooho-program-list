@@ -2423,7 +2423,17 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     function tickToAudio(tick) {
       return scoreMsToAudio(tickToSynthMs(tempoMap, tick));
     }
-    return { points: pts, tickToAudio, scoreMsToAudio, kAtTick: tick => k[segAtScoreMs(tickToSynthMs(tempoMap, tick))] };
+    const invertible=pts.every((p,i)=>Number.isFinite(p.audio)&&(!i||p.audio>pts[i-1].audio));
+    function audioToScoreMs(ms){
+      if(!invertible)return NaN;
+      let lo=0,hi=last;
+      while(lo<hi){
+        const mid=(lo+hi+1)>>1;
+        if(pts[mid].audio<=ms)lo=mid;else hi=mid-1;
+      }
+      return pts[lo].s+(ms-pts[lo].audio)*k[lo];
+    }
+    return { points: pts, tickToAudio, scoreMsToAudio, audioToScoreMs, kAtTick: tick => k[segAtScoreMs(tickToSynthMs(tempoMap, tick))] };
   }
 
   /* Tempo plan used only while generating the MIDI for the mixed export: every bar gets
@@ -4008,7 +4018,23 @@ const GPV_BOOST = (() => {
   /* 커서가 뒤로 조금씩 물러나지 않게 (2026-12-08 수호: 「재생할 때 조금 버벅이는 것 같아」 — 음원을 연결했을 때만, 커서·화면이 뚝뚝): 새 알림이 오면 셈한 자리가 앞서 그린 자리보다
      조금 뒤로 나올 때가 있어 커서가 앞뒤로 떨렸다 → 0.4초 거리 안으로 뒤로 가는 것은 그 자리에 잠깐 세워 두고, 그보다 크게 뒤로 가면(자리를 옮김) 그대로 따른다 */
   const bkNow = () => { const t = bkRaw(); if (BK.shown && t < BK.shown && BK.shown - t < BK.rate * 400) return BK.shown; BK.shown = t; return t; };
-  const bkRaw = () => { let t = Math.max(0, BK.tick + BK.rate * (Math.min(260, performance.now() - BK.wall) + BK_LEAD - btDelayMs()));
+  // 실제 재생 중인 오디오의 시각을 마디·박별 싱크로 역변환한다.
+  function audibleCursorTick(){
+    if(!S.playing || CLK.silent || CLK.active || !S.hasAudio || S.sound==='midi' || NAP.on)return null;
+    const ae=stpAe();
+    if(!ae || ae.paused || ae.seeking || ae.ended || ae.readyState<2)return null;
+    const map=clockMap(),model=map && metModel();
+    if(!model)return null;
+    const ms=ae.currentTime*1000, rate=ae.playbackRate||1;
+    // 탐색 직후 이전 음원 시각이 남아 있으면 새 위치 알림을 기다린다.
+    if(Math.abs(ms-model.tickToAudio(BK.tick))>700*rate)return null;
+    const scoreMs=model.audioToScoreMs(ms-btDelayMs()*rate);
+    if(!Number.isFinite(scoreMs))return null;
+    const tick=Math.max(0,clockMsToTick(map,scoreMs));
+    const end=S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
+    return end>0?Math.min(tick,end-1):tick;
+  }
+  const bkRaw = () => { let t = audibleCursorTick() ?? Math.max(0, BK.tick + BK.rate * (Math.min(260, performance.now() - BK.wall) + BK_LEAD - btDelayMs()));
     try { const R = S.loop && S.loop.active && S.api ? S.api.playbackRange : null; if (R && t >= R.endTick) t = R.endTick - 1; if (S.endTick > 0 && t >= S.endTick) t = S.endTick - 1; } catch (e) { /* 무시 */ } return t; };   // 반복 구간·곡 끝을 넘겨 그리지 않는다
   function bkFrame(frameTime) {
     BK.raf = 0;
@@ -4204,8 +4230,8 @@ const GPV_BOOST = (() => {
   }
   // 오디오 시간축: 싱크 포인트가 있으면 그것대로, 없으면 악보 빠르기대로
   function metModel() {
-    if (MET.modelRef === S.score && MET.model !== undefined) return MET.model;
-    MET.modelRef = S.score; MET.model = null;
+    if (MET.modelRef === S.score && MET.modelCache===S.api?.tickCache && MET.modelAudio===S.score?.backingTrack && MET.model !== undefined) return MET.model;
+    MET.modelRef = S.score; MET.modelCache=S.api?.tickCache; MET.modelAudio=S.score?.backingTrack; MET.model = null;
     try {
       const M = AT.midi, midi = new M.MidiFile(), h = new M.AlphaSynthMidiFileHandler(midi);
       const g = new M.MidiFileGenerator(S.score, S.api.settings, h);
@@ -6962,7 +6988,7 @@ const GPV_BOOST = (() => {
           if(!opening.waiting)return;
           opening.waiting=false;clearTimeout(timer);renderFirst();
         };
-        timer=setTimeout(finish,8000);
+        timer=setTimeout(finish,localScoreFiles.has(files?.[0])?160:8000);
         ready.then(finish,finish);
       });
     } else fontGateThen(renderFirst);
@@ -13303,6 +13329,8 @@ const GPV_BOOST = (() => {
   // 알림 두 개의 도착 시각 차이 대신 최근 구간의 평균 속도로 보간한다.
   // 반복과 탐색은 바로 반영하고, 짧은 통신·렌더 지연만 화면 속도에 조금씩 반영한다.
   function hzAudioTick(now) {
+    const direct=audibleCursorTick();
+    if(direct!=null){S.hzAudio=null;return direct;}
     let a = S.hzAudio;
     const dt = a && now - a.now;
     if (!a || dt < 0 || dt > 500 || BK.tick < a.source ||
@@ -13827,30 +13855,10 @@ const GPV_BOOST = (() => {
     resetBarPulse();
   }
   // 4/4는 네 번, 변박은 실제 박자표대로. 악보 위치만 맞추고 음원과 스크롤 시계는 유지한다.
-  // 음원 재생 중 화면의 박만 미리 보여 준다. 실제 시계·악보 싱크·스크롤은 유지한다.
-  const AUDIO_CURSOR_LEAD_MS = 100;
   function curSnap(tick) {
     if (!S.playing) return tick;
     let x = beatOf(tick);
     if (!x) return tick;
-    let earlyAge=null;
-    if(S.hasAudio && S.sound!=='midi' && !CLK.silent && clockMap()){
-      const es=entries(), end=S.loop?.active && S.api?.playbackRange?.endTick || es[es.length-1].end;
-      const speed=Math.max(.05,spd()), target=metMs(tick)+AUDIO_CURSOR_LEAD_MS*speed;
-      for(let j=0;j<8;j++){
-        const e=es[Core.findEntry(es,x.bs)];
-        if(!e)break;
-        const step=Core.TICKS_PER_QUARTER*4/(S.score.masterBars[e.index]?.timeSignatureDenominator||4);
-        const next=Math.min(e.end,x.bs+step);
-        if(!(next>x.bs && next<end))break;
-        const delta=target-metMs(next);
-        if(!Number.isFinite(delta)||delta<0)break;
-        const ahead=beatOf(next);
-        if(!ahead || ahead.bs<=x.bs)break;
-        x=ahead;
-        earlyAge=delta/speed;
-      }
-    }
     // 박 경계 직후 조금 늦은 위치 알림이 와도 앞 박으로 되튀지 않는다.
     const prev = CUR.beat;
     if (prev && tick < prev.bs && prev.bs - tick < 120 && prev.bs - x.bs >= 240) x = prev;
@@ -13862,7 +13870,7 @@ const GPV_BOOST = (() => {
         age = map ? (clockTickToMs(map, tick) - clockTickToMs(map, x.bs)) / silentSpeed()
                   : (metMs(tick) - metMs(x.bs)) / Math.max(0.05, spd());
       }
-      showBarPulse(x.key, x.b === 0, earlyAge ?? age);
+      showBarPulse(x.key, x.b === 0, age);
     }
     return x.bs;
   }
@@ -21338,7 +21346,7 @@ const GPV_BOOST = (() => {
   }
   // 같은 공유 판을 다시 선택해도 재생·커서·편집 상태와 현재 싱크를 유지한다.
   const sharedViews = new WeakMap();
-  const sharedPartSelections = new WeakMap();
+  const sharedPartSelections = new WeakMap(), localScoreFiles=new WeakSet();
   let openingShared = null;
   function sharedViewKey(it, at=it.at) {
     if(!at)return '';
@@ -21363,7 +21371,7 @@ const GPV_BOOST = (() => {
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2200);})
     ]).finally(()=>clearTimeout(timer));
     if(!fresh)return it;
-    if(complete && !recent)remember?.(fresh);
+    if(!recent)remember?.(fresh,complete);
     const songs=shSongs, group=songs.groups(fresh).find(g=>g.tracks.some(x=>x.id===it.id));
     if(!group)return it;
     const key=x=>songs.partKey(songs.part(x));
@@ -21381,7 +21389,7 @@ const GPV_BOOST = (() => {
       songSource:audio?{...(audio._m||audio),id:audio.id}:it.songSource};
   }
   // 동일한 목록에서 방금 확인한 파트만 재사용한다. 새 판은 즉시 확인한다.
-  const recentTrackChecks=new Map();
+  const recentTrackChecks=new Map(), checkingTracks=new Map();
   async function checkedChoice(it){
     const token=JSON.stringify(it.checkTracks.map(r=>[r.id,r.at,r.gpAt,r.audioHash]));
     const hit=recentTrackChecks.get(token);
@@ -21389,10 +21397,24 @@ const GPV_BOOST = (() => {
       const rows=hit.rows;
       return checkSharedChoice(it,rows);
     }
-    return checkSharedChoice(it,null,rows=>{
-      if(recentTrackChecks.size>=12)recentTrackChecks.delete(recentTrackChecks.keys().next().value);
-      recentTrackChecks.set(token,{at:performance.now(),rows});
-    });
+    // 같은 판을 이미 저장했으면 서버 응답을 기다리지 않고 연다. 확인한 새 판은 다음 열기에 적용한다.
+    let local=!!hit;
+    if(!local && it.at && it.checkTracks.every(r=>r._m?.gp && r.at===r._m.at)){
+      const rec=await BOX.get(it.id).catch(()=>null);
+      local=!!(rec?.gp?.size && rec.meta?.gp && rec.at===it.at);
+    }
+    if(!checkingTracks.has(token)){
+      let checked;
+      const task=checkSharedChoice(it,null,(rows,complete)=>{
+        checked=rows;
+        if(!complete)return;
+        if(recentTrackChecks.size>=12)recentTrackChecks.delete(recentTrackChecks.keys().next().value);
+        recentTrackChecks.set(token,{at:performance.now(),rows});
+      }).then(()=>checked).catch(()=>null).finally(()=>checkingTracks.delete(token));
+      checkingTracks.set(token,task);
+    }
+    const rows=local ? hit?.rows : await checkingTracks.get(token);
+    return rows ? checkSharedChoice(it,rows) : it;
   }
   async function reusableSix(prior,d,id,pend){
     if(pend?.audio || !prior?.six || !prior.blob?.size || !syncUsable(prior.sync))return false;
@@ -21501,6 +21523,7 @@ const GPV_BOOST = (() => {
         LAST.putKey('ens-sync:' + d.key, S.ensTiming).catch(() => {});
       } else S.ensTiming = null;
       const gpFile = new File([gp], name, { type: 'application/octet-stream' });
+      if(fromBox || libGp)localScoreFiles.add(gpFile);
       if(!lib && !audioFail && !it.resume)
         sharedViews.set(gpFile,{key:sharedViewKey(it,d.at),audio:!!d.hasAudio,ensembleOnly:audioSkip});
       S.allPartsFile = it.allParts ? gpFile : null;
@@ -37661,6 +37684,10 @@ const GPV_BOOST = (() => {
         selection=editedSelection || await window.__gpvShared.partGroup(link,file,owner.title);
         if(!current())return;
         const rows=selection?.others || [], results=new Array(rows.length);
+        const previous=S.partSheet?.owner===owner && S.partSheet.selection;
+        const sameRow=(a,b)=>a?.id===b?.id && a?.at===b?.at && !!a?.at;
+        if(!opening && previous && !selection?.missing && sameRow(previous.anchor,selection?.anchor)
+           && previous.others.length===rows.length && rows.every((r,i)=>sameRow(r,previous.others[i])))return;
         const versions=new Set(rows.map(row=>row.id+'|'+row.at));
         for(const key of partFiles.keys())if(!versions.has(key))partFiles.delete(key);
         let next=0, done=0, fetched=0;

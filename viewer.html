@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 02:17">
+  <meta name="sooho-upgrade" content="2026-12-28 02:25">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28208,19 +28208,20 @@ const GPV_BOOST = (() => {
       const band=lyricRepeatBand(W,review?.retry);
       if(band){
         n=await lyricRepairBand(W,band,stream,say||(()=>{}));
-        p.__lastBand={file,source,text:expected,index:band.lo+1};
-        audioLabel='분리 보컬 · 반복 구간 한 번 분석';
+        p.__lastBand={file,source,text:expected,index:band.edge?'edge'+band.lo:band.lo+1};
+        audioLabel=band.edge?'분리 보컬 · 줄 경계 보정':'분리 보컬 · 반복 구간 한 번 분석';
         if(targets){
-          for(let i=band.lo;i<=band.hi;i++)targets.delete(i);
-          review.total=targets.size+band.hi-band.lo+1;
+          const last=band.edge?band.lo:band.hi;
+          for(let i=band.lo;i<=last;i++)targets.delete(i);
+          review.total=targets.size+last-band.lo+1;
         }
       }
       if(!band||targets?.size)n+=await lyWordFix(W,say||(()=>{}),null,null,targets,stream);
       const summary=(audioLabel?audioLabel+' · ':'')+(estimates.size?'추정 시각 적용 '+[...estimates].map(i=>i+1).join(', ')+'번 줄 · ':'');
       if(review)review.summary=summary;
-      if(review){review.pending=targets.size;review.changed=updated;}
+      if(review){review.pending=new Set([...targets,...estimates]).size;review.changed=updated;}
       if(!valid())throw Error('곡이나 가사가 변경됐습니다.');
-      if(!n){if(!band)LYAF.done='';say?.(band?'반복 구간 시각이 이전 측정과 같습니다.':'새로 확정된 단어 시각이 없습니다.');return 0;}
+      if(!n){if(!band)LYAF.done='';say?.(band?'해당 구간 시각이 이전 측정과 같습니다.':'새로 확정된 단어 시각이 없습니다.');return 0;}
       say?.(summary+'음원 대조 완료 · 단어 '+updated+'개 시각 수정 · ↶ 되돌리기 가능');
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
     } catch (e) { LYAF.done='';if(review)review.error=e.message;say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
@@ -28259,6 +28260,14 @@ const GPV_BOOST = (() => {
       if(retry===i||row.at(-1)[0]>=last[0][0]||row[0][0]-prior.at(-1)[0]>8||end-last[0][0]<.6)
         return {lo:i-1,hi:i+1,start:prior[0][0],end};
     }
+    // A long gap followed by a clipped final word can indicate capture by the next phrase.
+    for(let i=0;i+2<W.length;i++){
+      const row=W[i],next=W[i+1],start=row[0][0],end=W[i+2][0][0];
+      if(row.length<2||next.length<2||end-start<2||end-start>20)continue;
+      const tail=row.at(-1)[0],gap=next[0][0]-tail;
+      if(retry==='edge'+i||(gap<.18&&gap>-.75&&tail-row.at(-2)[0]>1.5))
+        return {lo:i,hi:i+1,start,end,edge:true};
+    }
     return null;
   }
   function lyricVocalReturn(audio,band){
@@ -28285,11 +28294,11 @@ const GPV_BOOST = (() => {
   }
   async function lyricRepairBand(W,band,stream,say){
     const audio=await lySttAudio();
-    if(!audio?.vocal)throw Error('반복 구간을 맞추려면 분리 보컬을 연결해 주세요.');
-    const onset=lyricVocalReturn(audio,band);
+    if(!audio?.vocal)throw Error('해당 구간을 맞추려면 분리 보컬을 연결해 주세요.');
+    const onset=band.edge?band.end:lyricVocalReturn(audio,band);
     if(!onset||onset-band.start>28)throw Error('보컬이 다시 시작하는 지점을 확인하지 못했습니다.');
-    const words=W.slice(band.lo,band.hi).flat();
-    const job={t0:Math.max(0,band.start-.85),t1:onset-.25,text:words.map(w=>w[1]).join(' ')};
+    const words=W.slice(band.lo,band.hi+(band.edge?1:0)).flat();
+    const job={t0:Math.max(0,band.start-(band.edge?1.2:.85)),t1:onset-.25,text:words.map(w=>w[1]).join(' ')};
     if(!window.AlignEngine)await loadJs('align.js?v=1');
     const label=(band.lo+1)+'~'+(band.hi+1)+'번 줄';
     stream.progress?.(0,1,label,0);
@@ -28298,13 +28307,20 @@ const GPV_BOOST = (() => {
     if(!stream.valid())throw Error('곡 또는 가사가 변경되었습니다.');
     const line=result.lines[0]||[],points=words.map((_,i)=>line.find(x=>x.w===i));
     const times=points.map(x=>Math.round(x?.t*100)/100);
-    times.push(onset);
+    if(band.edge){
+      const split=W[band.lo].length,anchor=W[band.hi][0][0];
+      if(Math.abs(times[split]-anchor)>.35||anchor-times[split-1]<.18||
+         points[split]?.conf<.08||points[split-1]?.conf<.05)
+        throw Error('다음 줄의 시작과 일치하지 않아 기존 시각을 유지했습니다.');
+    }else times.push(onset);
     if(points.some(x=>!Number.isFinite(x?.t))||points.reduce((v,x)=>v+(x.conf||0),0)/words.length<.055||
        Math.abs(times[0]-band.start)>1.5||times[0]<=(W[band.lo-1]?.at(-1)[0]??-1)||
        times.some((t,k)=>!Number.isFinite(t)||t>=band.end||(k&&t-times[k-1]<.08)))
-      throw Error('반복 구간의 단어 순서를 확인하지 못해 기존 시각을 유지했습니다.');
+      throw Error('해당 구간의 단어 순서를 확인하지 못해 기존 시각을 유지했습니다.');
     let count=0;
-    [...words,W[band.hi][0]].forEach((w,k)=>{if(w[0]!==times[k]){w[0]=times[k];count++;}});
+    const affected=band.edge?W[band.lo]:[...words,W[band.hi][0]];
+    if(band.edge&&points.slice(0,affected.length).some(x=>x.conf<.03))stream.estimates?.add(band.lo);
+    affected.forEach((w,k)=>{if(w[0]!==times[k]){w[0]=times[k];count++;}});
     stream.saveRow(count);
     stream.progress?.(1,1,label,count);
     return count;
@@ -29262,7 +29278,7 @@ const GPV_BOOST = (() => {
       if(LYAF.busy)return toast('이미 단어 시각을 분석 중입니다.');
       const review={before:text,retry};
       const changed=await lyAutoFix(panel,msg=>{panel.querySelector('#lySttMsg').textContent=msg;},review);
-      toast(review.error||('반복 구간 · 단어 '+changed+'개 시각 수정'),6000);
+      toast(review.error||('해당 구간 · 단어 '+changed+'개 시각 수정'),6000);
       return;
     }
     /* 진짜로 다시 맞추기 (12-13 01:17 수호: 「이걸 눌렀는데도 가사와 싱크가 안 맞아지네」) — 전에는 글 칸에 적힌 시각을 그대로 다시 붙였다.

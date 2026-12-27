@@ -17,6 +17,18 @@ eval(s.slice(s.indexOf('  function lyricRepeatBand('),s.indexOf('  function lyri
  assert.equal(lyricRepeatBand(W),null);
  assert.deepEqual(lyricRepeatBand(W,1),band);
  const old=JSON.stringify(W);
+ const edge=[[[4,'a'],[5,'b'],[8.91,'c']],[[9,'d'],[10,'e']],[[14,'f']]];
+ const next=JSON.stringify(edge.slice(1));
+ window.AlignEngine.align=async()=>({lines:[[3.5,4,4.5,9.01,10].map((t,w)=>({t,w,conf:.3}))]});
+ const region=lyricRepeatBand(edge);
+ assert.ok(region.edge);
+ await lyricRepairBand(edge,region,stream,()=>{});
+ assert.deepEqual(edge[0].map(x=>x[0]),[3.5,4,4.5]);
+ assert.equal(JSON.stringify(edge.slice(1)),next);
+ assert.equal(lyricRepeatBand(edge),null);
+ window.AlignEngine.align=async()=>({lines:[[3,4,5,8,9].map((t,w)=>({t,w,conf:.3}))]});
+ await assert.rejects(lyricRepairBand(edge,region,stream,()=>{}));
+ assert.deepEqual(edge[0].map(x=>x[0]),[3.5,4,4.5]);
  mono.fill(0);
  await assert.rejects(lyricRepairBand(W,band,stream,()=>{}));
  assert.equal(JSON.stringify(W),old);

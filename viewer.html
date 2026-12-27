@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 01:45">
+  <meta name="sooho-upgrade" content="2026-12-28 01:51">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -27994,7 +27994,20 @@ const GPV_BOOST = (() => {
   }
   async function lySttAudio() {
     if (window.__gpvSttAudio) return window.__gpvSttAudio();   // 시험용
-    try { if (STEM() && AUX.stem && AUX.stem.key) { const m = await STEM().stemMono(AUX.stem.key, 'vocals'); if (m && m.length) return { mono: m, sr: STEM().SR, vocal: true }; } } catch (e) { /* 아래로 */ }
+    const engine=STEM(),src=AUX.bytes;
+    if(engine){
+      const keys=new Set([AUX.stem?.key,AUX.stemKey]);
+      if(src&&AUX.name&&engine.keyOf)keys.add(engine.keyOf({name:AUX.name,size:src.byteLength}));
+      for(const key of keys){
+        if(!key)continue;
+        try{
+          const m=await engine.stemMono(key,'vocals');
+          if(src!==AUX.bytes)return null;
+          if(m?.length&&(key===AUX.stem?.key||key===AUX.stemKey||!AUX.dur||Math.abs(m.length/engine.SR-AUX.dur)<2))
+            return {mono:m,sr:engine.SR,vocal:true};
+        }catch(e){console.warn('보컬 음원 읽기 실패',e);}
+      }
+    }
     if (!AUX.bytes) return null;
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const ab = AUX.bytes.buffer.slice(AUX.bytes.byteOffset, AUX.bytes.byteOffset + AUX.bytes.byteLength);
@@ -28189,11 +28202,15 @@ const GPV_BOOST = (() => {
         p.dataset.raw='';lyChips(p);
         if(box&&scroll!=null)box.scrollTop=scroll;
       };
-      n=await lyWordFix(W,say||(()=>{}),null,null,targets,{saveRow,valid,progress:p.__lyProgress});
+      const estimates=new Set();
+      let audioLabel='';
+      n=await lyWordFix(W,say||(()=>{}),null,null,targets,{saveRow,valid,estimates,progress:p.__lyProgress,source:name=>audioLabel=name});
+      const summary=(audioLabel?audioLabel+' · ':'')+(estimates.size?'추정 시각 적용 '+[...estimates].map(i=>i+1).join(', ')+'번 줄 · ':'');
+      if(review)review.summary=summary;
       if(review){review.pending=targets.size;review.changed=updated;}
       if(!valid())throw Error('곡이나 가사가 변경됐습니다.');
       if(!n){LYAF.done="";say?.('새로 확정된 단어 시각이 없습니다.');return 0;}
-      say?.('음원 대조 완료 · 단어 '+updated+'개 시각 수정 · ↶ 되돌리기 가능');
+      say?.(summary+'음원 대조 완료 · 단어 '+updated+'개 시각 수정 · ↶ 되돌리기 가능');
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
     } catch (e) { LYAF.done='';if(review)review.error=e.message;say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
     return n;
@@ -28228,6 +28245,24 @@ const GPV_BOOST = (() => {
       offset+=n;
       if(i<first||trials.length!==2)continue;
       const [a,b]=trials;
+      // Only recover missing word times. Never replace existing distinct timings with a weaker pass.
+      if(plan.flat&&n>1&&trials.every(u=>u.every(x=>Number.isFinite(x?.t)))){
+        const start=row[0][0],end=plan.jobs[0].t1;
+        const valid=u=>u.every((x,k)=>x.t>=plan.jobs[0].t0&&x.t<end&&
+          (k?x.t-u[k-1].t>=.085:Math.abs(x.t-start)<1.5));
+        const quality=u=>u.reduce((v,x)=>v+(x.conf||0),0)/n;
+        const score=u=>quality(u)-.05*Math.abs(u[0].t-start);
+        const candidates=trials.filter(u=>valid(u)&&quality(u)>=.035).sort((x,y)=>score(y)-score(x));
+        if(candidates.length&&(trials.some(u=>quality(u)<.09||!valid(u))||
+           a.some((x,k)=>Math.abs(x.t-b[k].t)>.55))){
+          const best=candidates[0];
+          const times=best.map((x,k)=>Math.round(100*(Math.abs(a[k].t-b[k].t)<=.12?
+            (a[k].t+b[k].t)/2:x.t))/100);
+          if(times.some((t,k)=>k&&t-times[k-1]<.085))best.forEach((x,k)=>times[k]=Math.round(x.t*100)/100);
+          updates.push({i,times,estimated:true});
+          continue;
+        }
+      }
       if(trials.some(u=>u.some(x=>!Number.isFinite(x?.t))||u.reduce((v,x)=>v+(x.conf||0),0)/n<.09))continue;
       const times=a.map((x,k)=>Math.round((x.t+b[k].t)*50)/100);
       if(times.some((t,k)=>Math.abs(a[k].t-b[k].t)>(plan.flat ? .55 : .25)||(!plan.focused&&Math.abs(t-row[k][0])>6)||
@@ -28256,6 +28291,7 @@ const GPV_BOOST = (() => {
       .filter(plan=>plan.jobs.every(j=>j.t1-j.t0>=.5&&j.t1-j.t0<=30));
     if(!plans.length)return 0;
     if(!window.AlignEngine)await loadJs('align.js?v=1');
+    stream?.source?.(a.vocal?'분리 보컬':'원곡');
     say((a.vocal?'보컬':'원곡')+'로 '+plans.length+'줄을 두 번 대조 중…');
     let count=0,done=0;
     if(stream)plans.sort((a,b)=>Number(!!b.flat)-Number(!!a.flat));
@@ -28277,6 +28313,7 @@ const GPV_BOOST = (() => {
       batch.forEach((plan,k)=>{
         for(const u of lyricConsensus(W,plan,result.lines.slice(k*2,k*2+2),plan.i)){
           if(manual!=null&&u.i!==manual)continue;
+          if(u.estimated)stream?.estimates?.add(u.i);
           if(u.i!==plan.i&&Math.abs(u.times[0]-W[u.i][0][0])<.35)continue;
           if(!changes.has(u.i)||u.i===plan.i)changes.set(u.i,u.times);
         }
@@ -28284,7 +28321,7 @@ const GPV_BOOST = (() => {
       const previous=count;
       for(const [i,times] of [...changes].sort((a,b)=>a[0]-b[0])){
         if(times[0]<=(W[i-1]?.at(-1)[0]??-1)||times.at(-1)>=(W[i+1]?.[0][0]??Infinity))continue;
-        reviewed?.delete(i);
+        if(!stream?.estimates?.has(i))reviewed?.delete(i);
         firstPass?.confirmed.add(i);
         W[i].forEach((word,k)=>{if(word[0]!==times[k]){word[0]=times[k];count++;}});
       }
@@ -28565,7 +28602,7 @@ const GPV_BOOST = (() => {
             if(ta.value!==before&&!measured){p.dataset.raw='';lyChips(p);}
             if(review.total!==0)rv.note=(rv.note||'')+' · '+(measured?'음원 재검사로 단어 '+measured+'개 시각 수정'+(review.pending?' · '+review.pending+'줄 확인 필요':''):'단어 시각 변경 없음 · 음원과 측정 결과 확인 필요');
           }
-          const resultText=(review.changed?'단어 '+review.changed+'개 시각 수정 · ':'')+(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
+          const resultText=(review.summary||'')+(review.changed?'단어 '+review.changed+'개 시각 수정 · ':'')+(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
           reportCheck(resultText);
           const tc = ta.value !== before ? await lyTimingCheck(ta.value) : tc0;
           /* 말풍선으로 결과와 Claude 의견 (23:07 「다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」) */
@@ -29680,14 +29717,8 @@ const GPV_BOOST = (() => {
           if(at!=null&&input)lineTimes.push({at,input});
         }
         lineTimes.sort((a,b)=>a.at-b.at);
-        // 같은 시각을 공유하는 단어는 다음 시각까지 나눠 표시한다.
-        for(let i=0,j;i<lineTimes.length;i=j){
-          const start=lineTimes[i].at;
-          j=i+1;
-          while(j<lineTimes.length&&lineTimes[j].at===start)j++;
-          const span=Math.min((lineTimes[j]?.at??Infinity)-start,0.35*(j-i));
-          for(let k=i+1;k<j;k++)lineTimes[k].at=start+span*(k-i)/(j-i);
-        }
+        // Until alignment finishes, show only the first word at each recorded time.
+        lineTimes=lineTimes.filter((item,i,list)=>!i||item.at!==list[i-1].at);
       }
       let lo=0,hi=lineTimes.length;
       while(lo<hi){

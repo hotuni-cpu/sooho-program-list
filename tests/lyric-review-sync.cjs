@@ -14,3 +14,11 @@ const trial=[{w:0,t:4,conf:.3},{w:1,t:12,conf:.3}];
 assert.deepEqual(consensus(W,plan,[trial,trial],1),[{i:1,times:[4,12]}]);
 assert.deepEqual(consensus(W,plan,[trial,trial.slice(1)],1),[]);
 console.log('PASS changed words, restored phrases, sustained vocals and missing evidence');
+
+const second=[{w:0,t:4.8,conf:.12},{w:1,t:10,conf:.1}];
+assert.deepEqual(consensus(W,plan,[trial,second],1),[{i:1,times:[4,12],estimated:true}]);
+const weak=trial.map(x=>({...x,conf:0}));
+assert.deepEqual(consensus(W,plan,[weak,weak],1),[]);
+const timed=windows(W,0,30,true);
+assert.deepEqual(consensus(W,timed,[[{w:0,t:1,conf:.3},{w:1,t:2,conf:.3}],[{w:0,t:1,conf:.2},{w:1,t:3,conf:.2}]],0),[]);
+console.log('PASS measured fallback, silence and existing distinct timestamps');

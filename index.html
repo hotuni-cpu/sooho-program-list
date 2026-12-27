@@ -7,8 +7,8 @@
 <script src="noprog.js?v=1"></script><script src="pchelper.js?v=5"></script><script src="astra-link.js?v=f0df3884d5be"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<title>수호의 프로그램 리스트 v2026-12-28 04:49</title>
-<meta name="sooho-list" content="2026-12-28 04:49">
+<title>수호의 프로그램 리스트 v2026-12-28 08:31</title>
+<meta name="sooho-list" content="2026-12-28 08:31">
 <script src="release-tone.js?v=2"></script>
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
@@ -202,10 +202,11 @@ PROGRAMS.forEach(function (p) {
 // 관리자로 인증된 브라우저에서만 별도 항목을 추가한다. 일반 프로그램 번호는 그대로 둔다.
 (function () {
   if (!ON_GITHUB || location.origin !== 'https://hotuni-cpu.github.io') return;
-  var voice, version = 0;
+  var voice, project, version = 0;
   async function checkRoom() {
     var current = ++version; window.soohoRoomAdmin=false;window.dispatchEvent(new Event('sooho-role'));
     if (voice) voice.remove();
+    if (project) project.remove();
     try {
       var key = sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey');
       if (!key) return;
@@ -219,7 +220,12 @@ PROGRAMS.forEach(function (p) {
       voice.className = 'item'; voice.href = 'admin/voice.html?v=202612210321';
       voice.innerHTML = '<span class="num" style="background:#08736c">−2</span><span class="emoji">🎙️</span><span class="name">공통 대화방<span class="desc">수호 · Claude · GPT 대화 · PC와 휴대폰 연결</span></span>';
       voice = programRow(voice,'공통 대화방');
-      list.prepend(voice);
+      project = document.createElement('a');
+      project.className = 'item';
+      project.href = 'admin/room.html?v=202612280831';
+      project.innerHTML = '<span class="num" style="background:#365299">−1</span><span class="emoji">🧠</span><span class="name">인공지능 향상 프로젝트<span class="desc">대화 기록 이어주기 · AI 공동 개발</span></span>';
+      project = programRow(project,'인공지능 향상 프로젝트');
+      list.prepend(voice, project);
     } catch (_) {}
   }
   checkRoom();

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const page=await browser.newPage({viewport:{width:1300,height:1000},serviceWorkers:'block'}),errors=[];page.setDefaultTimeout(9000);page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>8});window.__gpvNtfyBase='https://test.invalid/blocked';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';});
   await page.routeWebSocket('**/*',ws=>ws.close());
-  const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore};')
+  const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,CHS,draftChords};')
     .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
     if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
@@ -40,5 +40,23 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.deepEqual(names(v),['Ab','Ab','Bb','Bb','Eb','Eb','EbM7','EbM7']);          // 멜로디 악보가 있으면 거기에도
   await choose('보컬');assert.deepEqual(names(await see()),['Ab','Bb','Eb','EbM7']);
   assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks[1].staves[0].bars.flatMap(b=>b.voices[0].beats.map(q=>q.text||q.chordId)).filter(Boolean)),[]);   // 파일은 그대로
+  await page.evaluate(()=>{
+    const {S,CHS}=testPart;
+    for(const bar of S.score.tracks[0].staves[0].bars)for(const b of bar.voices[0].beats)b.text=null;
+    CHS.memo.delete(S.score);S.api.render();
+  });
+  assert.deepEqual(names(await see()),['Ab','Eb','Eb']);
+  assert.deepEqual(await page.evaluate(()=>{
+    const {S,CHS,draftChords:d}=testPart,sc=S.score;
+    const stored=JSON.parse(localStorage.getItem(d.key));
+    d.cache=null;
+    const reused=d.estimate(sc,0);
+    const b=sc.tracks[2].staves[0].bars[0].voices[0].beats[0];
+    S.chordExt={owner:sc,bars:new Map([[0,[[0,'G7']]]])};
+    const ext=CHS.at(b)[0][1];
+    sc.tracks[0].staves[0].bars[0].voices[0].beats[0].text='Am';
+    CHS.memo.delete(sc);
+    return [stored.length>0,reused,ext,CHS.at(b)[0][1],!!b.text||!!b.chordId];
+  }),[true,'Eb','G7','Cm',false]);
   assert.deepEqual(errors,[]);console.log('shared-chords OK');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

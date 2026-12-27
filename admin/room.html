@@ -49,6 +49,7 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <dialog id="carryBox" style="max-width:min(90vw,470px);border:0;border-radius:16px;color:inherit">
 <form method="dialog" id="carryForm" style="display:grid;gap:14px">
 <strong>다음 AI에게 이어주기</strong>
+<small>2026.12.28 · 기획 수호 · 첫 공동 개발 AI ChatGPT</small>
 <label>이전 이어주기 파일이 있으면 선택<br><input type="file" id="previousAI" accept=".json"></label>
 <label>이번 대화 원문 전체<br><input required type="file" id="nextAI" accept=".txt,.srt,.md"></label>
 <label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
@@ -277,7 +278,7 @@ $('#carryForm').onsubmit=async event=>{
   event.preventDefault();
   const result=$('#carryResult'), session=epoch;
   try{
-    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=3'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
+    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=4'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
     if(session!==epoch||!$('#carryBox').open)return;
     const json=module.continueSession(previous,text,$('#nextTask').value);
     const count=JSON.parse(json).sessions.length;
@@ -288,7 +289,7 @@ $('#carryForm').onsubmit=async event=>{
   }catch(err){result.textContent=err.message==='Duplicate transcript'?'이미 포함된 대화입니다.':'이전 파일 형식과 새 대화 원문, 요청 내용을 확인하세요.';}
 };
 async function withHistory(task){
-  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-6');
+  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-7');
   return prepareRequest(task.text);
 }
 $('#claudeGuide').onclick=async()=>{

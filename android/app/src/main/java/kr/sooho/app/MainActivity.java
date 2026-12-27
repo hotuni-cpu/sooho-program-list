@@ -247,6 +247,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if(req==ReleaseAlert.REQUEST){
+            if(ReleaseAlert.active(this)) ReleaseDelivery.start(getApplicationContext());
+            return;
+        }
         if (req == REQ_MIC2) {
             if (!BuildConfig.CLAUDE) {
                 if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && !yellowMicStarted) {
@@ -538,6 +542,8 @@ public class MainActivity extends Activity {
     protected void onPause() {
         releaseScreen();
         yellowForeground = false;
+        yellowHandler.removeCallbacks(releaseWatch);
+        releaseAlert.inspect(this,web);
         // 다른 앱으로 잠깐 갈 때 WebView를 중지/파괴하거나 페이지를 다시 읽지 않는다.
         super.onPause();
         // Avoid initializing a broken WebView provider just to flush cookies when the native menu is open.
@@ -549,6 +555,7 @@ public class MainActivity extends Activity {
         super.onResume();
         yellowForeground = true;
         if (!BuildConfig.CLAUDE) {
+            yellowHandler.removeCallbacks(releaseWatch); yellowHandler.postDelayed(releaseWatch,3000);
             ensureYellowHome();
             // The menu has already been attached. Re-entering through the launcher must never wait on permission or install.
             if (!yellowPageShown && yellowNativeMenu != null && yellowErrorView == null) revealYellowHome();
@@ -971,6 +978,14 @@ public class MainActivity extends Activity {
             return new android.webkit.WebResourceResponse(mime, file.endsWith(".png") ? null : "UTF-8", 200, "OK", headers, in);
         } catch (java.io.IOException e) { return null; }
     }
+    private final ReleaseAlert releaseAlert=new ReleaseAlert();
+    private final Runnable releaseWatch=new Runnable(){
+        @Override public void run(){
+            if(BuildConfig.CLAUDE || !yellowForeground || isDestroyed())return;
+            releaseAlert.inspect(MainActivity.this,web);
+            yellowHandler.postDelayed(this,10000);
+        }
+    };
     void yellowReady(WebView v, String url) {
         if (v != web || yellowPageFailed || yellowFallbackStarted || !sameYellowDocument(url, yellowLoadingUrl)) return;
         // A DOM callback alone does not guarantee a rendered frame. Keep the Android list visible
@@ -983,6 +998,7 @@ public class MainActivity extends Activity {
                 v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
                 if (yellowRecoveryTried || yellowClearHistory) { v.clearHistory(); yellowRecoveryTried = false; yellowClearHistory = false; }
                 rememberYellowPage(url);
+                releaseAlert.inspect(MainActivity.this,v);
                 yellowPageShown = true; yellowNativeVisible = false;
                 if (yellowNativeMenu != null) yellowNativeMenu.setVisibility(View.GONE);
                 android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
@@ -1135,7 +1151,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // 기존 웹 악보/재생 엔진을 그대로 사용하고, 목록만 내장 화면임을 알 수 있게 한다.
-        s.setUserAgentString(s.getUserAgentString() + " SoohoHistory11/1 SoohoEmbedded/" + appVersion());
+        s.setUserAgentString(s.getUserAgentString() + " SoohoRelease/1 SoohoHistory11/1 SoohoEmbedded/" + appVersion());
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (RuntimeException ignored) {}

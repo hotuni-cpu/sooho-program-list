@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('fs');
+const read=p=>fs.readFileSync(p,'utf8'),base='android/app/src/main/java/kr/sooho/app/';
+const a=read(base+'ReleaseAlert.java'),d=read(base+'ReleaseDelivery.java'),m=read('android/app/src/github/AndroidManifest.xml');
+assert.match(a,/return "admin".equals\(new JSONObject\(read\(h\)\).optString\("role"\)\)/);
+assert(a.indexOf('if(!verified){clear(a);return;}')<a.indexOf('a.requestPermissions('));
+assert(!a.includes('putString("key"'));
+assert.match(a,/if\(!active\(c\)\)return;\s+nm.notify/);
+assert.match(a,/version.compareTo\(prefs\(c\).getString\("last",""\)\)<=0/);
+assert.match(a,/if\(key.isEmpty\(\)\)/);
+assert.match(d,/if\(!ReleaseAlert.active\(c\) \|\| playing\)return/);
+assert.match(m,/android.permission.BIND_JOB_SERVICE/);
+assert.match(m,/POST_NOTIFICATIONS/);
+assert.doesNotMatch(read('.github/workflows/android.yml'),/assembleClaude|sooho-claude|claude-version/);
+const re=new RegExp(JSON.parse(d.match(/Pattern.compile\((".*")\);/)[1]),'g');
+const versions=[...read('index.html').matchAll(re)].map(m=>m[1]);
+assert(versions.length>3);console.log('PASS administrator gate, yellow only, version',versions.sort().at(-1));

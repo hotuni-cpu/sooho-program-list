@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="sooho-upgrade" content="2026-12-27 23:18">
+<meta name="theme-color" content="#a9cf46">
+<title>일렉 솔로 레슨</title>
+<!-- 9번 일렉 솔로 레슨 (2026-12-27 수호). 화면은 14인치 태블릿(1600x1000) 하나로 그리고, 작은 화면은 통째로 줄인다.
+     단추 자리는 절대 움직이지 않는다. 교재 solo9-lessons.js · 귀 solo9-ear.js · 진행 solo9.js -->
+<style>
+:root{color-scheme:only light;--lime:#a9cf46;--deep:#25330c;--bg:#f1f7dd;--line:#c9dc92;--hot:#e4572e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--deep);font-family:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+#stage{position:absolute;left:0;top:0;width:1600px;height:1000px;transform-origin:0 0;background:var(--bg)}
+#stage>*{position:absolute}
+button,.home{font:700 26px/1 inherit;font-family:inherit;border:0;border-radius:16px;background:#fff;color:var(--deep);cursor:pointer;touch-action:manipulation}
+button:focus-visible,.home:focus-visible,input:focus-visible{outline:4px solid var(--hot);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#top{left:0;top:0;width:1600px;height:92px;background:var(--lime)}
+#top>*{position:absolute;top:16px;height:60px}
+.home{left:24px;width:126px;display:grid;place-items:center;text-decoration:none}
+#tabs{left:170px;display:flex;gap:10px}
+#tabs button{width:158px;height:60px;font-size:20px;line-height:1.15;padding:0 8px;background:#c6e07c;word-break:keep-all}
+#tabs button[aria-current=true]{background:var(--deep);color:#fff}
+#tabs button.done:not([aria-current=true]){background:#fff}
+#bVoice{left:1190px;width:182px;font-size:22px}#bPhones{left:1384px;width:192px;font-size:22px}
+#say{left:40px;top:112px;width:1520px;height:208px;display:flex;align-items:center}
+#say p{margin:0;font-size:42px;line-height:1.4;font-weight:700;word-break:keep-all;text-wrap:pretty}
+#who{left:40px;top:322px;height:34px;font-size:22px;font-weight:700;color:#5d7420}
+#board{left:0;top:362px;width:1600px;height:392px;background:#3b2519}
+#board svg{display:block}
+#panel{left:24px;top:774px;width:1040px;height:132px;background:#fff;border-radius:20px}
+#chord{position:absolute;left:0;top:0;width:176px;height:132px;border-radius:20px 0 0 20px;background:var(--deep);color:#fff;text-align:center}
+#chord b{display:block;font-size:60px;line-height:1;padding-top:20px}
+#beats{display:flex;gap:12px;justify-content:center;margin-top:16px}#beats i{width:18px;height:18px;border-radius:50%;background:#6b7a4a}#beats i.on{background:var(--lime)}
+#cap{position:absolute;left:200px;top:12px;font-size:20px;font-weight:700;color:#5d7420}
+#meter{position:absolute;right:20px;top:18px;width:200px;height:12px;border-radius:6px;background:#e4edc6;overflow:hidden}#meter i{display:block;height:100%;width:100%;background:var(--lime);transform:scaleX(0);transform-origin:0 0}
+#heard,#opts{position:absolute;left:200px;top:44px;width:820px;height:74px;display:flex;gap:10px;overflow:hidden}
+#heard span{flex:none;min-width:58px;height:66px;border-radius:12px;background:#eef6d2;font-size:30px;font-weight:800;display:grid;place-items:center;padding:0 8px}
+#heard span.good{background:var(--lime)}
+#opts[hidden],#heard[hidden]{display:none}
+#opts button{flex:1;height:70px;background:var(--lime);font-size:30px}
+#keys button{position:absolute;width:248px;height:62px}
+#keys{left:1080px;top:774px;width:500px;height:132px}
+#bGo{left:0;top:0;background:var(--hot)!important;color:#fff}#bHear{left:256px;top:0}#bAgain{left:0;top:70px}#bNext{left:256px;top:70px}
+#ask{left:24px;top:922px;width:1552px;height:60px;display:flex;gap:16px}
+#ask input{flex:1;height:60px;border:2px solid var(--line);border-radius:16px;font:600 26px inherit;font-family:inherit;padding:0 20px;background:#fff;color:var(--deep)}
+#ask button{width:248px;height:60px}
+</style>
+<script src="noprog.js?v=1"></script><script src="pchelper.js?v=5"></script><script src="astra-link.js?v=f0df3884d5be"></script>
+</head><body>
+<div id="stage">
+  <header id="top"><a class="home" id="btnHome" href="index.html">🏠 홈</a><nav id="tabs" aria-label="레슨"></nav>
+    <button id="bVoice" type="button" aria-pressed="true">목소리 켜짐</button><button id="bPhones" type="button" aria-pressed="false">스피커로 듣기</button></header>
+  <main id="say"><p id="line" aria-live="polite"></p></main>
+  <div id="who"></div>
+  <div id="board"></div>
+  <section id="panel"><div id="chord"><b id="ch">Am</b><div id="beats"><i></i><i></i><i></i><i></i></div></div>
+    <div id="cap">제가 들은 음</div><div id="meter" aria-hidden="true"><i id="lv"></i></div><div id="heard"></div><div id="opts" hidden></div></section>
+  <div id="keys"><button id="bGo" type="button">시작</button><button id="bHear" type="button">다시 듣기</button><button id="bAgain" type="button">다시 치기</button><button id="bNext" type="button">다음</button></div>
+  <form id="ask"><input id="q" type="text" autocomplete="off" maxlength="200" aria-label="선생님께 묻기" placeholder="선생님께 묻기 (예: 왜 도에서 끝나면 질문처럼 들리나요?)"><button type="submit">묻기</button></form>
+</div>
+<script src="winmic.js?v=6"></script>
+<script src="tuner.js?v=22"></script>
+<script src="solo9-ear.js?v=1"></script>
+<script src="solo9-lessons.js?v=1"></script>
+<script src="solo9.js?v=1"></script>
+</body></html>

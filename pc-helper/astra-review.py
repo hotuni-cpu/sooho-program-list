@@ -868,6 +868,16 @@ def ready(ai):
         ask_astra(None,'','medium',60)
 
 
+def coach(body):
+    """9번 일렉 솔로 레슨: 친 음의 기록(글)만 받아 선생님의 짧은 말을 돌려준다. 소리나 파일은 받지 않는다."""
+    require(isinstance(body,dict) and set(body)=={'rule','text'},'레슨 요청 오류')
+    rule,text=body['rule'],body['text']
+    require(isinstance(rule,str) and 0<len(rule)<=1500 and isinstance(text,str) and 0<len(text)<=8000,'레슨 요청 크기 오류')
+    answer=ask([dict(type='text',text=text)],'You are the teacher inside a guitar lesson app. Only teach guitar. No tools, no external access. Reply with one JSON object only.\n'+rule,'low',38)
+    require(isinstance(answer,str) and answer.strip(),'선생님 답이 비었습니다.')
+    return {'text':answer.strip()[:4000]}
+
+
 def claude_env():
     # API 열쇠나 다른 회사 서버로 새지 않게 구독 로그인만 남긴다. 큰 문맥(추가 요금일 수 있음)도 쓰지 않는다.
     env={k:v for k,v in os.environ.items() if not k.upper().startswith(('ANTHROPIC_','CLAUDE_CODE_USE_','CLAUDECODE'))}
@@ -1086,7 +1096,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         return (self.headers.get('Origin')==ORIGIN and self.headers.get('Host')==f'{HOST}:{PORT}'
-                and self.path in ['/score4-open','/score4-run','/score4-result','/cover-video','/guitar-stems','/keep','/ready','/status','/review','/sync','/score-review','/song-review'])
+                and self.path in ['/score4-open','/score4-run','/score4-result','/cover-video','/guitar-stems','/keep','/ready','/status','/coach','/review','/sync','/score-review','/song-review'])
 
     def reply(self,status,data):
         raw=json.dumps(data).encode()
@@ -1197,9 +1207,11 @@ def serve(path,key,body):
             result.update(session=TOKEN+':'+AI,sync=True,barReview=True,pairedReview=True,drumTiming=True,startReview=True,
                           scoreReview=True,uploadProof=True,guitarEngine='TAB-2.3',guitarContextEngine=GUITAR_ENGINE,
                           guitarWhole=WHOLE_MODEL,wholeParts=list(WHOLE_PARTS),meterRead=True,guitarFeedback=True,
-                          guitarDirect=True,songReview=True,coverParts=1,localVideo=bool(shutil.which("ffprobe") and shutil.which("ffmpeg")),videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS)
+                          guitarDirect=True,songReview=True,coverParts=1,localVideo=bool(shutil.which("ffprobe") and shutil.which("ffmpeg")),videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,coach=1,listen=AI=='astra' and HEARS)
         elif path=='/song-review' and secrets.compare_digest(token,TOKEN):
             result=review(body,song=True)
+        elif path=='/coach' and secrets.compare_digest(token,TOKEN):
+            result=coach(body)
         elif path in ('/review','/sync','/score-review') and secrets.compare_digest(token,TOKEN):
             if path=='/score-review' and isinstance(body,dict) and body.get('whole')=='pdf-gp':
                 result=pdf_review(body)
@@ -1224,7 +1236,7 @@ def serve(path,key,body):
 # 밖에서 이 PC로 들어오는 문은 열지 않는다. 열쇠는 이 PC에만 있고 서버에는 열쇠의 SHA-256(relay-id.txt)만 등록한다.
 RELAY='https://sooho-sound.hotuni.workers.dev/astra/'
 RELAY_ID=os.path.join(os.path.dirname(os.path.abspath(__file__)),'relay-id.txt')
-RELAY_PATHS=('status','keep','review','sync','score-review','song-review')
+RELAY_PATHS=('status','keep','coach','review','sync','score-review','song-review')
 
 
 def relay_key():

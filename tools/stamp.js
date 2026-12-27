@@ -4,7 +4,7 @@
  * 날짜는 프로그램 파일의 <meta name="sooho-upgrade" content="YYYY-MM-DD HH:MM"> 한 곳에만 있고, 화면 표시는 이것을 읽어 보여 준다. */
 const fs = require('fs'), path = require('path');
 const root = path.resolve(__dirname, '..');
-const PROGRAMS = ['capture13.html', 'capture14.html', 'download11.html', 'viewer.html', 'mp3tab.html', 'stems.html', 'music5.html', 'capture7.html', 'tuner.html'];
+const PROGRAMS = ['capture13.html', 'capture14.html', 'download11.html', 'viewer.html', 'mp3tab.html', 'stems.html', 'music5.html', 'capture7.html', 'tuner.html', 'solo9.html'];
 const META = /<meta name="sooho-upgrade" content="([^"]*)">/;
 function now() {
   const d = new Date(Date.now() + 9 * 3600e3);
@@ -20,7 +20,7 @@ function syncReaders(check) {
   const version = file => require('crypto').createHash('sha256').update(read(file).replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
   const pattern = /\b(capture13|pair-reader|capture14|capture7-core|capture7-tab|aihelp|score-v3|score-v4|tabscan|learn|notebeat|tabdraw|tabgp|upload-proof|astra-link|drum-score|score-recognition)\.js\?v=[\w.-]+/g;
   const changed=[];
-  for(const file of ['index.html','tabscan.js','capture13.html','capture14.html','capture7.html','viewer.html']){
+  for(const file of ['index.html','tabscan.js','capture13.html','capture14.html','capture7.html','viewer.html','solo9.html']){
     const src=read(file);
     const updated=src.replace(pattern,(_,name)=>name+'.js?v='+version(name+'.js'));
     if(src===updated)continue;
@@ -35,7 +35,7 @@ if(args[0]!=='--check'&&args.some(f=>f==='capture7.html'||f==='capture13.html'))
   if(!args.includes('capture13.html'))args.push('capture13.html');
 }
 if(args[0]==='--check')syncReaders(true);
-else if(args.some(f=>f==='capture13.html'||f==='capture14.html'||f==='viewer.html'||f==='capture7.html')){
+else if(args.some(f=>f==='capture13.html'||f==='capture14.html'||f==='viewer.html'||f==='capture7.html'||f==='solo9.html')){
   for(const f of syncReaders(false))if(!args.includes(f))args.push(f);
 }
 if (args[0] === '--check') {

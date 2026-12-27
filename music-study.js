@@ -37,19 +37,29 @@
      root.clearTimeout(timer);timer=root.setTimeout(()=>flush().catch(()=>{}),ms);
    }
    async function list(kind){
-     const out=[],pre=scope;let cursor='';
+     const out=[],pre=scope,seenCursors=new Set();let cursor='';
      do{const r=await api(kind+(cursor?'?cursor='+encodeURIComponent(cursor):''));
        if(pre!==scope||!ready())throw Error('계정 변경');
+       if(!Array.isArray(r.items)||r.items.some(x=>!x||typeof x.id!=='string'||!/^[0-9a-f]{64}$/.test(x.id)))throw Error('목록 형식 대조 보류');
        out.push(...r.items);cursor=r.cursor;
-     }while(cursor&&out.length<20000);
+       // A truncated or looping index cannot establish that a review is absent.
+       if(cursor!=null&&typeof cursor!=='string')throw Error('목록 끝 대조 보류');
+       if(cursor&&(seenCursors.has(cursor)||out.length>=20000||seenCursors.size>=2000))throw Error('목록 끝 대조 보류');
+       if(cursor)seenCursors.add(cursor);
+     }while(cursor);
      return out.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
    }
    // Partition the entire index before slicing the first page. An opinion is
    // never evidence that the original score or audio was actually checked.
    async function ownerQueue(){
      const pre=scope;
-     const [rows,reviews,verdicts]=await Promise.all(['owner','review','verdict'].map(list));
+     // An unavailable child index is not evidence that no review exists.
+     // Do not let one child index hide independently readable owner edits.
+     const [owners,reviewIndex,verdictIndex]=await Promise.allSettled(['owner','review','verdict'].map(list));
      if(!ready()||scope!==pre)throw Error('계정 변경');
+     if(owners.status!=='fulfilled')throw owners.reason;
+     const rows=owners.value,reviews=reviewIndex.status==='fulfilled'?reviewIndex.value:[],
+       verdicts=verdictIndex.status==='fulfilled'?verdictIndex.value:[];
      const byParent=items=>{
        const index=new Map();
        for(const r of items)if(r.parent&&r.parentKind==='owner'){
@@ -64,18 +74,19 @@
      const opinions=byParent(reviews),judgments=byParent(verdicts);
      // Paged results can overlap during retry; keep one row per owner ID.
      const distinct=new Map();for(const r of rows)if(!distinct.has(r.id))distinct.set(r.id,r);
+     const rank=state=>state==='pending'?0:state==='unavailable'?1:2;
      return [...distinct.values()].map(r=>{
        const reviewIds=opinions.get(r.id)||[],verdictIds=judgments.get(r.id)||[];
        const reviewId=reviewIds[0],verdictId=verdictIds[0];
        // Keep the four authorities separate. A linked AI opinion or study report
        // never upgrades an owner edit to verified ground truth.
-       const sourceKinds=['owner-confirmed'];
-       if(reviewId)sourceKinds.push('ai-review');else sourceKinds.push('ai-review-pending');
-       if(verdictId)sourceKinds.push('private-lab-verdict');else sourceKinds.push('private-lab-pending');
-       return {...r,reviewId,verdictId,reviewIds,verdictIds,sourceKinds,
-         reviewState:reviewId?'linked':'pending',verdictState:verdictId?'linked':'pending'};
-     }).sort((a,b)=>Number(a.reviewState!=='pending')-Number(b.reviewState!=='pending')||
-       Number(a.verdictState!=='pending')-Number(b.verdictState!=='pending'));
+       const reviewState=reviewIndex.status!=='fulfilled'?'unavailable':reviewId?'linked':'pending',
+         verdictState=verdictIndex.status!=='fulfilled'?'unavailable':verdictId?'linked':'pending';
+       const sourceKinds=['owner-confirmed',
+         reviewState==='linked'?'ai-review':reviewState==='unavailable'?'ai-review-unavailable':'ai-review-pending',
+         verdictState==='linked'?'private-lab-verdict':verdictState==='unavailable'?'private-lab-unavailable':'private-lab-pending'];
+       return {...r,reviewId,verdictId,reviewIds,verdictIds,sourceKinds,reviewState,verdictState};
+     }).sort((a,b)=>rank(a.reviewState)-rank(b.reviewState)||rank(a.verdictState)-rank(b.verdictState));
    }
    async function read(kind,id){
      if(!/^[0-9a-f]{64}$/.test(id))throw Error('잘못된 기록 번호');
@@ -167,7 +178,7 @@
    }
    root.addEventListener?.('online',()=>wake());
    root.addEventListener?.('pageshow',()=>wake());
-   return {start,state,enqueue,flush,list,ownerQueue,read,tryReview,api,reviewQueued:id=>ready()&&!!storage.getItem(scope+'checked.'+id)};
+   return {start,state,connected:()=>!!ready(),enqueue,flush,list,ownerQueue,read,tryReview,api,reviewQueued:id=>ready()&&!!storage.getItem(scope+'checked.'+id)};
  }
  root.SoohoStudy={client,hash};
 })(typeof window!=='undefined'?window:globalThis);

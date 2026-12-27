@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:21">
+  <meta name="sooho-upgrade" content="2026-12-27 23:27">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2627,23 +2627,40 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-<script>/* 열 때마다 판(버전) 보이기 (2026-12-10 04:02 수호: 「이제 열 때마다 버전 써 줘, 낮으면 안 열게」) — 화면 위 가운데에 6초. 목록(index.html)에 더 새 판이 있으면 같이 알림 */
-(function () {
-  var m = document.querySelector('meta[name="sooho-upgrade"]'), me = m ? m.content : '';
-  var box = document.createElement('div');
-  box.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#1f2933;color:#fff;font:700 17px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center;pointer-events:auto';
-  box.textContent = '판 ' + (me || '?');
-  /* 검은 판 알림은 띄우지 않음 (2026-12-12 15:18 수호: 「위에 검은색 알림 없애, 악보를 가리잖아」) — 더 새 판이 있을 때만 빨간 알림을 띄운다 */
-  var put = function () { if (box.dataset.newer && !box.parentNode) document.body.appendChild(box); };
-  box.addEventListener('click', function () { box.remove(); });
-  try { fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
-    var x = /url: 'viewer\.html'[^}]*?upgraded: '([^']*)'/.exec(t), nw = x && x[1];
-    try { window.soohoRelease?.(t, me); } catch {}
-    if (nw && me && nw > me) { box.dataset.newer = '1'; box.style.background = '#b42318'; box.innerHTML = '판 ' + me + ' — 더 새 판 ' + nw + ' 있어요<br><button type="button" style="margin-top:6px;font:700 16px system-ui;padding:6px 14px;border-radius:9px;border:0;color:#8a1913;background:#fff;cursor:pointer">새 판으로 다시 열기</button>';
-      box.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); var u = new URL(location.href); u.searchParams.set('v', nw.replace(/\D/g, '')); u.searchParams.set('refresh',String(Date.now())); location.replace(u.toString()); });
-      if (document.body) put(); else document.addEventListener('DOMContentLoaded', put); }
-  }).catch(function () {}); } catch (e) { /* 무시 */ }
-})();</script>
+<style>
+#btnReload[data-new-version]{background:#fff4a3!important;color:#193b18!important;border-color:#39a54f!important;box-shadow:0 0 0 2px #68da78,0 0 10px #58db6a99!important}
+#btnReload[data-new-version] svg{color:#087835;filter:drop-shadow(0 0 2px #79e692)}
+#btnReload[data-new-version]::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#00ba43;border:1px solid #087835;box-shadow:0 0 5px #13df44;flex:none}
+</style>
+<script>
+(function watchViewerRelease(){
+  const button=document.getElementById('btnReload');
+  const current=document.querySelector('meta[name="sooho-upgrade"]')?.content;
+  if(!button||!current)return;
+  let busy=false,last=0,reported=false;
+  async function check(){
+    if(busy||document.hidden||Date.now()-last<5000)return;
+    busy=true;last=Date.now();
+    const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),12000);
+    try{
+      const r=await fetch('index.html?t='+last,{cache:'no-store',signal:ctl.signal});
+      if(!r.ok)return;
+      const html=await r.text();
+      if(!reported){reported=true;try{window.soohoRelease?.(html,current);}catch{}}
+      const next=/url:\s*['"]viewer\.html['"][^}]*?upgraded:\s*['"](\d{4}-\d\d-\d\d \d\d:\d\d)['"]/.exec(html)?.[1];
+      if(!next||next<=(button.dataset.newVersion||current))return;
+      button.dataset.newVersion=next;
+      button.title='새 버전 '+next+' · 누르면 업데이트합니다';
+      button.setAttribute('aria-label','새 버전이 있습니다. 새로고침하여 업데이트');
+    }catch{}finally{clearTimeout(timeout);busy=false;}
+  }
+  check();
+  setInterval(check,60000);
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('focus',check);
+  window.addEventListener('online',check);
+})();
+</script>
 <script src="chatnote.js?v=5"></script>
 <script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="band-store.js?v=1"></script><script src="proof-learning.js?v=20261223a"></script>
 <script src="r2db.js?v=9"></script><script src="pchelper.js?v=6"></script>
@@ -35664,6 +35681,13 @@ const GPV_BOOST = (() => {
     $('btnReload').addEventListener('click', () => {
       if ((NE.dirty || FL.dirty) && !confirm('저장하지 않은 수정 내용이 사라질 수 있어요. 새로고침할까요?')) return;
       try { savePos(); } catch {}
+      const next=$('btnReload').dataset.newVersion;
+      if(next){
+        const u=new URL(location.href);
+        u.searchParams.set('v',next.replace(/\D/g,''));
+        u.searchParams.set('refresh',String(Date.now()));
+        location.replace(u.toString());return;
+      }
       location.reload();
     });
     { const bb = $('btnBack'), nm = fs => (fs || []).map(f => f.name).join(', ');

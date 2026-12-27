@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:29">
+  <meta name="sooho-upgrade" content="2026-12-27 22:32">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -23540,9 +23540,17 @@ const GPV_BOOST = (() => {
   /* ✅ 싱크 완료 = 학습 표시 (12-14 20:23). 맞았다고 한 싱크의 숫자(마디 시각·방법·짝짓기 결과·🎯 다시 누른 횟수)를 기록 'sync-ok' 로 남긴다.
      🎯 을 다시 누르면 'sync-redo'(그 싱크는 틀렸다는 표시). 어느 쪽도 싱크를 저장해 다시 쓰지 않는다 — 곡을 열 때마다 새로 찾는 것은 그대로 */
   function syncLearnRow() { const sy = AUX.sync, n = S.score ? S.score.masterBars.length : 0; return { title: recTitle(), audio: AUX.name || '', n, pts: (sy.pts || []).map(v => Math.round(v * 100) / 100), bpm: sy.bpm, method: sy.method || '', dbFit: sy.dbFit || 0, barMatch: !!sy.barMatch, bm: AUX.bmLast || null, stem: AUX.stem ? AUX.stem.key : '', redo: AUX.goN || 0, algo: sy.algo || '' }; }
+  function syncScopeLabel(){
+    const i=syncScopeIndex();
+    if(i<0)return '전체';
+    const track=S.score?.tracks?.[i];
+    return track?.staves?.some(st=>st.isPercussion)||/^drums?$/i.test(track?.name)?'드럼':syncPartName(i);
+  }
   function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on=scopeCompleted(),u=AUX.pad?.querySelector('[data-a="unlock-sync"]');
-    if(u){u.hidden=!on;u.style.display=on?'':'none';u.textContent='🔓 싱크 완료 해제 · '+(syncScopeIndex()<0?'모든 파트':syncPartName(S.trackIndex));}
-    b.disabled=on;b.textContent=on?'🔒 싱크 완료':'✅ 싱크 완료'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
+    const label=syncScopeLabel()+' 싱크 완료';
+    if(u){u.hidden=!on;u.style.display=on?'':'none';u.textContent='🔓 '+label+' 해제';}
+    b.title=label+(on?' 상태입니다.':syncScopeIndex()<0?' · 모든 파트를 완료합니다.':' · 선택한 파트만 완료합니다.');
+    b.disabled=on;b.textContent=(on?'🔒 ':'✅ ')+label; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
     if(fillActive()){toast("원본 보기에서 싱크를 완료해 주세요.");return;}
     if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎼 전체 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }

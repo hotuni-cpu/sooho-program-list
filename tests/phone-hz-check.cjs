@@ -9,7 +9,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
  if(process.env.DEBUG_HZ)page.on('console',e=>{if(!e.text().includes('404'))console.log(e.text().slice(0,200))});
  const html=fs.readFileSync(file,'utf8').replace("    createApi();",`    createApi();
-    window.testHz={S,el,AT,seekTick,scheduleReturnToStart,cancelReturnToStart,viewIdx,BK,BT,CLK,ENS,entries,loadScore,clockTick,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
+    window.testHz={resetCursorBeat,beatX,curSnap,S,el,AT,seekTick,scheduleReturnToStart,cancelReturnToStart,viewIdx,BK,BT,CLK,ENS,entries,loadScore,clockTick,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
        finish:typeof hzFinish==='function'?hzFinish:null,frame:typeof hzFrame==='function'?hzFrame:null};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
@@ -22,6 +22,8 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
    if(p==='/check')return r.fulfill({json:{role:'admin'},headers});
    return r.fulfill({status:404,headers});
  });
+ await page.route('https://ntfy.sh/**',r=>r.abort());
+ await page.addInitScript(()=>{window.__gpvNtfyBase='https://blocked.invalid';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws'});
  await page.addInitScript(({phone,hz,canvas})=>{Object.assign(localStorage,{'gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
@@ -274,11 +276,11 @@ async function lastBars(browser){
  assert.equal(info.bars,104);assert(info.chunks>1);assert.equal(info.tops.length,1);
  assert.deepEqual(info.tracks,['통기타','일렉기타 1','베이스','드럼']);
  const [acoustic,electric,bass]=info.height;
- assert(Math.abs(acoustic-bass/3*5*.8)<1.1 && electric===acoustic,JSON.stringify(info));
+ assert(Math.abs(acoustic-bass/3*5*.8*1.2)<1.1 && electric===acoustic,JSON.stringify(info));
  await p.evaluate(()=>{
    const {S,el,entries,seekTick,scheduleReturnToStart}=testHz;
    S.repeatAll=false;S.loop=null;
-   const es=entries(),end=es.at(-1).start;
+   const es=entries(),end=es[103].start; // 뒤의 빈 10마디는 표시하지 않는다.
    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
    const timeout=window.setTimeout,clear=window.clearTimeout;
    let timer;
@@ -303,6 +305,54 @@ async function lastBars(browser){
  });
  await p.close();
  console.log('PASS 104 played bars without 10 empty bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
+}
+async function beatSteps(browser,hz) {
+ const p=await fixture(browser,root+'/viewer.html',true,hz,false,true);
+ try {
+  const result=await p.evaluate(()=>{
+   const {S,el,ENS,CLK,drawCursor,cursorFast,resetCursorBeat,beatX,curSnap}=testHz;
+   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+   let time=5000;
+   const original=performance.now;
+   performance.now=()=>time;
+   try {
+    S.playing=true; S.hzManual=true; S.sound='midi';
+    el.app.classList.add('hl-green'); el.app.classList.remove('hl-yellow','hl-none');
+    const x=()=>Number(el.clip.querySelector('.curbeat').dataset.x);
+    const color=()=>el.app.classList.contains('ens-red')?'R':el.app.classList.contains('ens-grn')?'G':'W';
+    for (const ensemble of [false,true]) {
+     ENS.on=CLK.silent=ensemble;
+     resetCursorBeat();
+     const positions=[];
+     for(let b=0;b<8;b++){
+      const tick=b*960;
+      time+=500; drawCursor(tick);
+      const start=x(),c=b%4===0?'R':'G';
+      positions.push(start);
+      check(color()===c,'color at '+tick);
+      check(el.clip.querySelector('.curbeat').style.transition==='none','transition');
+      time+=40; cursorFast(tick+64);
+      check(x()===start && color()===c,'early cutoff');
+      time+=70; cursorFast(tick+176);
+      check(color()==='W','pulse length');
+      for(const offset of [1,240,480,720,959]){
+       cursorFast(tick+offset);
+       check(x()===start && color()==='W','double flash or movement within beat '+tick);
+      }
+      if(b>0){cursorFast(tick-1);check(x()===start && color()==='W','boundary jitter');}
+     }
+     check(new Set(positions).size===8,'expected four steps per bar '+positions);
+     cursorFast(0);check(color()==='R','repeat downbeat');
+     resetCursorBeat();check(color()==='W','stop');
+    }
+    S.playing=false;
+    check(curSnap(479)===479,'paused seek');
+    check(beatX([],{x:0,w:408},1920,3840)===204,'rest bar');
+    return 'four steps, RGGG, jitter, loop, rest and pause';
+   } finally {performance.now=original; ENS.on=CLK.silent=S.playing=false;}
+  });
+  console.log('PASS',hz?'horizontal':'page',result);
+ }finally{await p.close()}
 }
 async function phoneGlide(browser,canvas) {
  const p=await fixture(browser,root+'/viewer.html',true,true,canvas,!canvas);
@@ -358,15 +408,16 @@ async function phoneGlide(browser,canvas) {
    const start=await next();
    S.hzAudio={rate:1.6};
    pump(start);
-   check(S.hzView.glide?.line && S.hzView.glide.sheet,'missing both transform animations');
+   check(S.hzView.glide?.sheet,'missing sheet animation');
    const line=el.clip.querySelector('.curbeat');
    line.style.setProperty('display','block','important');
    const a=left(),t=cursor();
    check(t>0 && t<el.paper.clientWidth,'cursor hidden '+t);
-   // No JS playback updates for 155ms. The sheet and cursor should still move together.
+   // 악보만 계속 흐르고 박자 선은 같은 악보 좌표에 머문다.
+   check(!line.getAnimations().length,'cursor must not glide');
    await new Promise(resolve=>setTimeout(resolve,155));
    let now=await next(),prev=left(),moved=a-prev;
-   check(moved>4 && Math.abs(cursor()-t)<16,'stalled sheet or cursor '+JSON.stringify({a,prev,t,x:cursor(),h:S.hzManual,scroll:el.paper.scrollLeft,goal:S.hzView?.goal,style:getComputedStyle(el.clip).transform}));
+   check(moved>4 && Math.abs(cursor()-t+moved)<2,'stalled sheet or cursor '+JSON.stringify({a,prev,t,x:cursor(),h:S.hzManual,scroll:el.paper.scrollLeft,goal:S.hzView?.goal,style:getComputedStyle(el.clip).transform}));
    const band=S.hzPin.band, rect=n=>n.getBoundingClientRect();
    const y=rect(band).top, scoreTop=rect(el.at).top;
    el.paper.scrollTop=el.paper.scrollHeight;
@@ -387,7 +438,7 @@ async function phoneGlide(browser,canvas) {
    CLK.active=CLK.silent=true;
    S.hzAudio=null;
    frame(32000,now);
-   check(S.hzView.glide?.line && left()<prev-200,'silent clock seek');
+   check(S.hzView.glide?.sheet && !line.getAnimations().length && left()<prev-200,'silent clock seek');
    const hold=left();
    el.paper.dispatchEvent(new WheelEvent('wheel',{deltaX:45,cancelable:true}));
    await next();frame(34000,performance.now());
@@ -402,6 +453,8 @@ async function phoneGlide(browser,canvas) {
  }finally{await p.close()}
 }
 (async()=>{const b=await chromium.launch();try{
+ if(!base){await beatSteps(b,true);await beatSteps(b,false);}
+ if(process.env.BEAT_ONLY)return;
  if(!base){await phoneGlide(b,false);await phoneGlide(b,true);}
  if(!base)await lastBars(b);
  for(const mode of [[true,true,false],[false,false,false],[true,true,true],[false,true,false]]){

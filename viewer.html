@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 17:50">
+  <meta name="sooho-upgrade" content="2026-12-27 17:53">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -6543,7 +6543,7 @@ const GPV_BOOST = (() => {
   function partInFile(part) { try { const k = partTrackOf(S.score, part); if (k < 0) return false;
       return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } }
   window.__gpvAllParts = (was, now, pressed) => viewNow(() => allPartsPick(was, now, pressed));
-  function allPartsPick(was, now, pressed) { try { if (!S.score || S.mode === 'doc') return;
+  function allPartsPick(was, now, pressed, review=false) { try { if (!S.score || S.mode === 'doc') return;
       setTimeout(drumSyncPanel,0);
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
@@ -6558,6 +6558,7 @@ const GPV_BOOST = (() => {
           rhythmApply(S.api.settings,S.beforeOneStaff);
         }
       }
+      if(review&&now===ALLP){partBlank(false);allPartsRedraw();return;}
       if(now===ALLP && !S.isSample && !NE.on && window.__gpvShared?.canReadParts?.()){
         partBlank(false); allPartsRedraw(); S.readParts(true); return;
       }
@@ -23213,6 +23214,9 @@ const GPV_BOOST = (() => {
     const track=score?.tracks[i],part=sync?.partClocks?.[i];
     if(!track?.staves[0]?.isPercussion||!part||track.name!==part.name||drumDisplays.has(track))return false;
     const n=score.masterBars.length;
+    // A drum pickup already occupies the score's silent audio pre-roll.
+    if(sync.pts?.[0]<-.1&&track.staves.some(st=>st.bars[0]?.voices.some(v=>v.beats.some(b=>b.notes.length)))&&
+       score.tracks.every(t=>t===track||!t.staves.some(st=>st.bars[0]?.voices.some(v=>v.beats.some(b=>b.notes.length)))))return false;
     const shift=part.introBars||sourceBarNumbers(score,sync,i)?.[0];
     if(!Number.isInteger(shift)||shift<=0||shift>=n||track.staves.some(st=>st.bars.length!==n))return false;
     const sounding=k=>track.staves.some(st=>st.bars[k].voices.some(v=>v.beats.some(b=>b.notes?.length)));
@@ -23335,6 +23339,18 @@ const GPV_BOOST = (() => {
     if(!next.lockedTracks.length){delete next.ok;delete next.okSig;}
     AUX.sync=next;AUX.saved=syncCopy(next);AUX.okSync=null;
     auxSave();drumSyncPanel();syncReviewStatus((i<0?'모든 파트':syncPartName(i))+' 싱크 완료 해제 · 현재 시각 유지');
+  }
+  function reviewDrumSync(score,scope){
+    if(score!==S.score||scope<0||scope!==syncScopeIndex()||S.mode==='doc'||
+       !score?.tracks[scope]?.staves.some(st=>st.isPercussion))return;
+    try{
+      const was=localStorage.getItem('gpv.myInst')||'드럼';
+      localStorage.setItem('gpv.myInstPrev',was);
+      localStorage.setItem('gpv.myInst',ALLP);
+      window.__gpvMyInstLabel?.();
+      viewNow(()=>allPartsPick(was,ALLP,false,true));
+      drumSyncPanel();
+    }catch(err){console.warn('드럼 싱크 전체 보기',err);}
   }
   function applyPartClock(i,pts,grid){
     const y=AUX.sync,score=S.score;
@@ -23650,7 +23666,7 @@ const GPV_BOOST = (() => {
         ' · '+locked+'마디까지 고정 · 뒤쪽 '+adjusted+'곳 보정';
       commitSelectedPart(changes[0][1],text);
       frontEdit={score,audio,scope,original,env,duration:old?.duration||duration,sync:AUX.sync,sig:repairSignature(AUX.sync)};
-      setStartOptions(env);drumSyncPanel();syncReviewStatus(text);syncDoneGo();
+      setStartOptions(env);drumSyncPanel();syncReviewStatus(text);reviewDrumSync(score,scope);syncDoneGo();
     }catch(e){if(valid())toast('앞부분을 맞추지 못했어요. '+e.message);}
     finally{AUX.busy=false;}
   }
@@ -24286,6 +24302,7 @@ const GPV_BOOST = (() => {
     }
     return list;
   }
+    let reviewed=false;
   async function syncGo(range=0){
     if(!AUX.sync||!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     if(!allPartsOn()&&el.paper.classList.contains('no-part')){toast('선택한 악기의 악보가 없어요.');return;}
@@ -24328,14 +24345,14 @@ const GPV_BOOST = (() => {
         syncNote();syncPrev.at=0;   // 금방 끝나도 바로 전 싱크로 되돌릴 수 있게
         if(scope<0){delete y.partClocks;useCommon(y,null,'');}else applyPartClock(scope,J.points(y),y.beats);
       }
-      syncReviewStatus(message);toast(message,7000);
+      syncReviewStatus(message);toast(message,7000);reviewed=true;
       try{AIHelp?.record?.('sync-run',{title:recTitle(),audio:AUX.name||'',before:Math.round(q0.score),after:Math.round(best.q.score),by:best.label,sec:Math.round((Date.now()-t0)/1000)});}catch(_){}
     }catch(e){console.warn('싱크 맞추기',e);if(alive()){syncReviewStatus('분석을 마치지 못해 지금 싱크를 유지합니다');toast('분석을 마치지 못해 지금 싱크를 유지합니다.');}}
     finally{
       if((scope>=0||!changed)&&score===S.score&&AUX.sync)auxTempoFit(score,AUX.sync);
       busy(null);AUX.busy=false;
     }
-    if(score===S.score&&audio===AUX.bytes)syncDoneGo();
+    if(score===S.score&&audio===AUX.bytes){if(reviewed)reviewDrumSync(score,scope);syncDoneGo();}
   }
   /* 드럼 무늬 맞대기 (2026-12-24 22:21 수호: 「음원씽크 맞출때 최대한 악기 드럼 박자와 맞도록 씽크 찾는법 연구해」)
      킥은 낮은 소리, 스네어는 가운데 소리, 하이햇은 높은 소리에 따로 맞대고, 앞뒤 박의 드럼 무늬를 함께 보며 박마다 시각을 정한다(타격 하나만 보면 옆 소리에 붙는다).
@@ -24664,6 +24681,7 @@ const GPV_BOOST = (() => {
     if(S.playing)togglePlay();
     ++syncPreviewId;if(S.pendingSeek?.done){S.pendingSeek.play=false;S.apOk=0;}
     const score=S.score,audio=AUX.bytes,shared=AUX.sync,local=drumMap(score,shared,scope)?.part,base=local?syncFromPart(shared,local):shared,sig=repairSignature(shared),stop=new AbortController(),t0=Date.now();
+    let reviewed=false;
     const alive=()=>!stop.signal.aborted&&score===S.score&&audio===AUX.bytes&&scope===syncScopeIndex()&&shared===AUX.sync&&sig===repairSignature(shared);
     const total=long?16:4,note=k=>busy((long?'AI 첫 박 검사 중… ':'첫 박 맞추는 중… ')+Math.min(k,total)+' / '+total);
     AUX.busy=true;if(long){syncLong=stop;drumSyncPanel();}
@@ -24771,7 +24789,7 @@ const GPV_BOOST = (() => {
         y.bpm=Math.round((base.bpm||T.bpm)*(F.P0[J.n]-F.P0[0])/(y.pts[J.n]-y.pts[0])*100)/100;
         syncNote();syncPrev.at=0;if(scope<0){delete y.partClocks;useCommon(y,null,'');}else applyPartClock(scope,J.points(y),y.beats);
       }
-      syncReviewStatus(message);toast(message,7000);
+      syncReviewStatus(message);toast(message,7000);reviewed=true;
       try{AIHelp?.record?.('first-beat',{title:recTitle(),audio:AUX.name||'',long,before:q0.good,after:best.q.good,bars:q0.all,moved:moves.length,ai,sec:Math.round((Date.now()-t0)/1000)});}catch(_){}
     }catch(e){console.warn('첫 박 맞추기',e);if(alive()){syncReviewStatus('분석을 마치지 못해 지금 싱크를 유지합니다');toast('분석을 마치지 못해 지금 싱크를 유지합니다.');}}
     finally{
@@ -24779,7 +24797,7 @@ const GPV_BOOST = (() => {
       busy(null);AUX.busy=false;
       if(long){syncLong=null;drumSyncPanel();if(stop.signal.aborted)syncReviewStatus('AI 검사 중지 · 지금 싱크 유지');}
     }
-    if(score===S.score&&audio===AUX.bytes&&!stop.signal.aborted)syncDoneGo();
+    if(score===S.score&&audio===AUX.bytes&&!stop.signal.aborted){if(reviewed)reviewDrumSync(score,scope);syncDoneGo();}
   }
   /* AI가 듣는 싱크 검사 (2026-12-25 14:38 수호: 「ai검사를 누르면 음원드럼이랑 악기드럼 소리를 mp3로 녹음해서 ai한테 들려줘 그리고 나서 어느정도 수정하면 되는지 ai가 바꾸게해」)
      음원 드럼(나눈 소리), 악기 드럼(지금 싱크로 진짜 만든 소리), 둘을 섞은 소리를 mp3로 만들어 PC의 구독 아스트라에게 들려준다. 유료 API는 쓰지 않는다.
@@ -25223,7 +25241,7 @@ const GPV_BOOST = (() => {
     const lockedTracks=scope<0?score.tracks.map((_,i)=>i):[...new Set([...lockIds(y),scope])];
     const next={...y,lockedTracks,ok:Date.now(),keep:true};next.okSig=syncSigOf(next);
     try{storeCompletion(next,-1,id);}catch(e){console.warn('완료 기록',e);toast('완료 기록을 저장하지 못했어요 · '+(e?.name||'')+' '+String(e?.message||'').slice(0,80));return;}
-    AUX.sync=next;drumSyncPanel();return saveCommonCompletion(offer);
+    AUX.sync=next;drumSyncPanel();const result=await saveCommonCompletion(offer);if(audio===AUX.bytes)reviewDrumSync(score,scope);return result;
   }
   /* 직전 싱크 (2026-12-23 수호: 「씽크되돌리기도 2개로 만들어 그냥 직전씽크로 되돌리기와 직전 완료된씽크로 되돌리기 따로 버튼 만들어줘''」).
      싱크가 바뀌어 저장될 때마다 바로 전 것을 곡·음원별로 여섯 개까지 이 기기에 둔다. 잇달아 미는 ◀▶ 는 한 번으로 센다. */

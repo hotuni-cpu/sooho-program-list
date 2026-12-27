@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:34">
+  <meta name="sooho-upgrade" content="2026-12-27 22:38">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -38357,6 +38357,13 @@ const GPV_BOOST = (() => {
           if(state.lyricsPending)names.push('가사');
           return '곡 제목 · '+title+'\n작업 파트 · '+(names.join(', ')||'미확인');
         }
+        function resumeDetails4(state){
+          const todo=state.incomplete?(state.stages?.length?[...state.stages]:['영상·AI 악보 진행 확인 (이전 기록에 세부 단계 없음)']):[];
+          if(state.lyricsPending)todo.push(state.text?.trim()?'가사 싱크·악보 적용 확인':'보컬 받아쓰기·가사 준비 확인');
+          const title=workLabel4(state).split('\n')[0];
+          return title+'\n마지막 저장 · '+new Date(state.at).toLocaleString('ko-KR')+'\n남은 작업 · '+todo.join(' / ')+
+            '\n계속하려면 「이전 작업 이어하기」를 누르세요. 이미 끝났거나 필요 없으면 무시해도 됩니다.';
+        }
         function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null){
           if(fillActive()){fillReset();toast('원본 보기로 돌아왔습니다. 다시 4번을 열어 주세요.');return;}
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
@@ -38649,7 +38656,7 @@ const GPV_BOOST = (() => {
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=19';
+          frame.src='score4.html?viewer=1&v=20';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);
@@ -38713,14 +38720,22 @@ const GPV_BOOST = (() => {
             finally{b.disabled=false;}
           };
           if(state.incomplete||state.lyricsPending){
-            toast('저장한 작업이 있습니다. 「이전 작업 이어하기」에서 계속하세요.',6000);
+
             const here=S.curFiles?.[0];
             if(!state.newSong&&here&&state.file&&here.name===state.target&&here.size===state.file.size&&
                here.lastModified===state.file.lastModified&&S.layoutReady&&!S.playing&&!S.readingScore&&
                !S.restoringSound&&!AUX.busy&&!AUX.sep&&!active4&&document.visibilityState==='visible'){
               const sameAudio=!state.audio||(AUX.name===state.audio.name&&AUX.bytes?.length===state.audio.size);
-              if(sameAudio&&here===S.curFiles?.[0]){openScore4(null,'',false,null,state);if(active4)b.remove();}
+              if(sameAudio&&here===S.curFiles?.[0]){openScore4(null,'',false,null,state);if(active4){b.remove();return;}}
             }
+            const detail=resumeDetails4(state);
+            b.title=detail;b.setAttribute('aria-label','이전 작업 이어하기 '+detail);
+            const notice=JSON.stringify([state.id,state.target,state.stages,state.incomplete,state.lyricsPending,!!state.text]);
+            try{
+              if(localStorage.getItem('gpv.resumeNotice4')===notice)return;
+              localStorage.setItem('gpv.resumeNotice4',notice);
+            }catch(e){console.warn(e);}
+            toast(detail,13000);
           }
         };
         $('openScore4').onclick=()=>openScore4();

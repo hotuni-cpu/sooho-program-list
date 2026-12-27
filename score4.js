@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id);
 const bridge=window.frameElement?.score4;
 const status=$('state4'),results=$('results4'),stop=$('stop4');
-let applying=false;
+let applying=false,applyingParts='';
 const jobs=new Map(), sessionRequests=new Set(), downloads=new Set();
 const busy=()=>!!bridge?.lyricsBusy?.()||jobs.size>0||downloads.size>0||applying||draining||pendingGP.length>0;
 const queue=$('queue4');
@@ -110,9 +110,15 @@ const restored=bridge?.resume;
 const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
 for(const id of restored?.requests||[])sessionRequests.add(id);
 function journal(){
-  if(!bridge?.checkpoint||!sessionRequests.size)return;
+  if(!bridge?.checkpoint)return;
+  const stages=[];
+  if(downloads.size)stages.push('영상 준비 '+downloads.size+'건');
+  if(jobs.size)stages.push('AI 악보 응답 확인 '+jobs.size+'건');
+  const gpParts=[...new Set(pendingGP.filter(x=>!winners.has(x.item.part)).map(x=>x.item.part))];
+  if(gpParts.length)stages.push(gpParts.join(', ')+' GP 적용 대기');
+  if(applying)stages.push(applyingParts+' GP 적용 확인');
   return bridge.checkpoint({requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
-    incomplete:!!(jobs.size||pendingGP.length||applying||draining||downloads.size)});
+    stages,incomplete:stages.length>0});
 }
 const autoToggle=$('autoEnable4'),autoList=$('autoList4');
 let draining=false,timer=0;
@@ -165,7 +171,7 @@ async function apply(items,automatic=false){
   if(applying||!items.length)return;
   if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)&&!reviewed.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
-  applying=true;
+  applying=true;applyingParts=items.map(i=>i.part).join(', ');journal();
   try{
     if(!bridge&&viewers.size){
       const v=viewers.get(chosenViewer);
@@ -189,7 +195,7 @@ async function apply(items,automatic=false){
     if(!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge?.close();
     else await draw();
     return true;
-  }finally{applying=false;}
+  }finally{applying=false;journal();}
 }
 async function downloadParts(items){
   const files=items.flatMap(i=>[i.pdf,i.gp]).filter(Boolean);
@@ -368,7 +374,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
   const ctl=new AbortController(),{signal}=ctl;
   let activeId;
   const ui=taskRow(title,()=>ctl.abort());
-  jobs.set(ctl,providers);refresh();
+  jobs.set(ctl,providers);refresh();journal();
   const report=text=>ui.state.textContent=text;
   try{
     const file=await getFile(signal);

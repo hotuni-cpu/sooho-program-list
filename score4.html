@@ -267,7 +267,7 @@
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=12"></script>
-<script src="score4.js?v=19"></script>
+<script src="score4.js?v=20"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -692,7 +692,7 @@
       const msg=video&&await Score4.reuseVideo(video,ctl.signal).catch(()=>null);
       return show('done',msg||'같은 영상의 작업이 이미 진행 중입니다.');
     }
-    downloads.add(key);Score4.refresh();bridge4?.checkpoint?.({incomplete:true});
+    downloads.add(key);Score4.refresh();Score4.journal();
     let id=previous?.id,cancelled=false;
     const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;ctl.abort();if(id)forget4(id);ui.row.remove();});
     ui.state.textContent='영상 다운로드 중';

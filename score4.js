@@ -61,6 +61,8 @@ $('fold4').onclick=()=>{
 const viewers=new Map(),pendingApply=new Map();
 const channel=!bridge&&window.BroadcastChannel?new BroadcastChannel('sooho.score4.viewer.v1'):null;
 let chosenViewer='',lastDisplay;
+const introModes=new Map();
+const introMode=items=>introModes.get(items.find(i=>i.part==='드럼')?.id)||'auto';
 let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||(bridge?.resume?.selected4&&JSON.stringify(bridge.resume.selected4))||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
 function target(){
@@ -91,7 +93,7 @@ if(channel){
   const query=()=>{channel.postMessage({kind:'query'});target();};
   query();setInterval(query,2000);window.addEventListener('focus',query);
 }
-function applyRemote(v,ids){
+function applyRemote(v,ids,intro){
   return new Promise((resolve,reject)=>{
     const request=crypto.randomUUID();
     const timer=setTimeout(()=>{pendingApply.delete(request);reject(Error('1번 응답을 확인할 수 없습니다. 적용 상태를 확인하세요.'));},300000);
@@ -99,7 +101,7 @@ function applyRemote(v,ids){
       clearTimeout(timer);pendingApply.delete(request);
       if(r.ok)resolve();else reject(Error(r.error||'1번 악보에 적용하지 못했습니다. 곡과 파트를 확인하세요.'));
     });
-    channel.postMessage({kind:'apply',request,ids,confirmedTarget:v.title,title:v.title,tab:v.tab,token:v.token});
+    channel.postMessage({kind:'apply',request,ids,intro,confirmedTarget:v.title,title:v.title,tab:v.tab,token:v.token});
   });
 }
 function remember(){bridge?.checkpoint?.({selected4:[...selected]});sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
@@ -169,7 +171,7 @@ async function apply(items,automatic=false){
       const v=viewers.get(chosenViewer);
       if(!v)throw Error('위에서 1번 악보를 선택하세요.');
       if(!confirm('1번에서 열린 ‘'+v.title+'’ 악보에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?'))return;
-      await applyRemote(v,ids);
+      await applyRemote(v,ids,introMode(items));
     }else if(!bridge){
       sessionStorage.setItem('score4.open',JSON.stringify(ids));
       location.assign('viewer.html?from=4');
@@ -178,7 +180,7 @@ async function apply(items,automatic=false){
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
       if(!automatic&&unknown&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+items.map(i=>i.part).join(', ')+'\n\n이 악보에 적용할까요?'))return;
-      if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
+      if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null,introMode(items)))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const i of items)winners.set(i.part,i.id);
     await journal();
@@ -293,6 +295,16 @@ async function draw(arrived){
       const stamp=ms=>new Date(ms).toLocaleString('ko-KR',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
       const times=['gp','pdf'].filter(ext=>item[ext]).map(ext=>({ext,time:item[ext+'At']||item.at}));
       title.append(node('small',times.sort((a,b)=>b.time-a.time).map(t=>t.ext.toUpperCase()+' 도착 '+stamp(t.time)).join(' · '),'time4'));
+      if(item.part==='드럼'&&item.gp&&(bridge||viewers.size)){
+        const pick=node('select','');
+        pick.setAttribute('aria-label','드럼 도입부');
+        for(const [value,label] of [['auto','도입부 자동 감지'],['lead','1마디 드럼만 · 2마디 음원 시작'],['off','기존 음원 위치 유지']]){
+          pick.add(new Option(label,value));
+        }
+        pick.value=introModes.get(item.id)||'auto';
+        pick.onchange=()=>introModes.set(item.id,pick.value);
+        title.append(pick);
+      }
       row.append(title);
       if(item.pdf)row.append(button('PDF 열기',()=>{
         const url=URL.createObjectURL(item.pdf);

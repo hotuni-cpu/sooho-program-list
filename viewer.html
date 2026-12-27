@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 17:43">
+  <meta name="sooho-upgrade" content="2026-12-27 17:50">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -37430,30 +37430,52 @@ const GPV_BOOST = (() => {
             }
           });
         }
-        async function alignParts4(items,score,current){
+        function drumIntro4(counts,n,mode){
+          const first=counts.findIndex(Boolean);
+          if(first<0||mode==='off')return false;
+          if(mode==='lead')return true;
+          const hits=counts[first],next=counts[first+1]||0;
+          // A sparse count-in or an extra pickup before a sustained groove.
+          return first<=1&&hits<=8&&next>=Math.max(5,hits+2)&&
+            (counts[first+2]||0)>=4&&(hits<=4||counts.length-first===n+1);
+        }
+        async function alignParts4(items,score,current,mode){
           const read=bytes=>AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
+            const counts=t=>t.staves[0].bars.map((_,i)=>t.staves.reduce((s,st)=>s+st.bars[i].voices.reduce((v,x)=>v+x.beats.reduce((k,b)=>k+b.notes.length,0),0),0));
+          const drum=items.find(i=>i.part==='드럼'),n=score.masterBars.length;
+          const other=score.tracks.filter(t=>!t.staves.some(st=>st.isPercussion));
+          const starts=t=>counts(t).findIndex(Boolean);
+          const hasLead=score.tracks.some(t=>t.staves.some(st=>st.isPercussion)&&starts(t)===0)&&
+            other.length>0&&other.every(t=>starts(t)!==0);
+          const intro=drum&&drumIntro4(counts(read(drum.bytes).tracks[0]),n,mode);
+          const lead=intro&&!hasLead&&other.some(t=>starts(t)===0)?1:0;
           for(const item of items){
             if(!current())return;
             const sc=read(item.bytes),track=sc.tracks[0];
             if(sc.tracks.length!==1||track.name!==item.part)throw Error(item.part+' GP의 트랙을 확인하세요.');
-            const counts=t=>t.staves[0].bars.map((_,i)=>t.staves.reduce((s,st)=>s+st.bars[i].voices.reduce((v,x)=>v+x.beats.reduce((k,b)=>k+b.notes.length,0),0),0));
+
             const notes=counts(track),full=notes.map(Boolean);
             let offset=null;
-            try{offset=await partPlan(sc,0,current,false,true);}catch(e){console.warn('첫 연주 위치 분석',e);}
+            try{if(item!==drum||!intro)offset=await partPlan(sc,0,current,false,true);}catch(e){console.warn('첫 연주 위치 분석',e);}
             if(!current())return;
             if(offset==null){
               const k=partSame(item.part,score);
               const existing=k<0?-1:counts(score.tracks[k]).findIndex(Boolean);
               if(existing>=0)offset=existing-full.indexOf(true);
             }
-            const order=firstOrder4(full,score.masterBars.length,offset);
+            const pickup=item===drum&&intro;
+            if(pickup)offset=-full.indexOf(true);
+            else if(lead)offset=Math.max(-full.indexOf(true),offset||0)+lead;
+            else if(hasLead&&item!==drum&&full[0]&&!(offset>0))offset=1;
+            item.lead=lead;
+            const order=firstOrder4(full,n+lead,offset);
             if(order.length!==full.length||order.some((src,i)=>src!==i)){
               const fitted=partRelay(item.bytes,order),after=counts(read(fitted).tracks[0]);
               if(order.some((src,i)=>after[i]!== (src<0?0:notes[src])))throw Error(item.part+' 음표 보존 확인 실패');
               item.bytes=fitted;
             }
             item.aligned=true;item.bars=order.length;
-            item.match='첫 연주 '+(1+order.indexOf(full.indexOf(true)))+'마디'+(offset==null?' · GP 시작 위치 유지':'');
+            item.match=pickup?'1마디 드럼만 · 2마디부터 합주':'첫 연주 '+(1+order.indexOf(full.indexOf(true)))+'마디'+(offset==null?' · GP 시작 위치 유지':'');
           }
         }
         // Both import dialogs use the same validated viewer transaction.
@@ -37463,16 +37485,18 @@ const GPV_BOOST = (() => {
             try{
               const before=newSong?null:gpExportBytes(false).bytes;
               const oldLength=score?.masterBars.length||0;
-              const goal=Math.max(oldLength,...items.map(i=>i.bars||0));
+              const lead=items[0]?.lead||0;
+              const goal=Math.max(oldLength+lead,...items.map(i=>i.bars||0));
               const reference=score||read(items[0].bytes);
               const extend=(bytes,count)=>partRelay(bytes,Array.from({length:goal},(_,i)=>i<count?i:-1),0,reference);
               if(newSong&&items[0].from4&&items.length>1){
                 for(const item of items)if(item.bars<goal)item.bytes=extend(item.bytes,item.bars);
               }
-              const base=read(before&&goal>oldLength?extend(before,oldLength):before||items[0].bytes);
+              const shifted=lead?partRelay(before,Array.from({length:goal},(_,i)=>i>=lead&&i<lead+oldLength?i-lead:-1),lead,score):null;
+              const base=read(shifted||(before&&goal>oldLength?extend(before,oldLength):before||items[0].bytes));
               // The backing track is shared. Preserve its word times when adding tracks or trailing bars.
               const clock4=before&&items[0]?.from4&&score.__wordClock?.n===oldLength&&score.__wordClock.rows?.length
-                ?{...score.__wordClock,n:base.masterBars.length}:null;
+                ?{...score.__wordClock,n:base.masterBars.length,rows:score.__wordClock.rows.map(r=>({...r,bi:r.bi+lead}))}:null;
               if(before&&goal>oldLength){
                 for(const item of items){
                   const count=read(item.bytes).masterBars.length;
@@ -37560,7 +37584,8 @@ const GPV_BOOST = (() => {
                   stemKey:AUX.stemKey||'',dur:AUX.dur,sync:AUX.sync,saved:syncCopy(syncSaved())};
                 const follow=y=>{
                   let copy=syncCopy(y);
-                  for(let i=oldLength;i<goal;i++)copy=extendPartGrid(copy,i);
+                  if(lead)copy=syncPushBack(copy,score,lead,goal,partSame('드럼',base));
+                  else for(let i=oldLength;i<goal;i++)copy=extendPartGrid(copy,i);
                   copy.lockedTracks=lockIds(y,score);
                   return keepCompletion(y,copy);
                 };
@@ -37593,7 +37618,7 @@ const GPV_BOOST = (() => {
               if(S.curFiles?.[0]!==opened)return;
               if(part)showPart(part);
               const matches=items.filter(i=>i.match).map(i=>i.part+' · '+i.match);
-              toast(matches.length?'파트 적용 완료\n'+matches.join('\n')+(goal>oldLength?'\n악보 끝 '+(goal-oldLength)+'마디 연장':''):
+              toast(matches.length?'파트 적용 완료\n'+matches.join('\n')+(goal>oldLength+lead?'\n악보 끝 '+(goal-oldLength-lead)+'마디 연장':''):
                 [...used].join(', ')+' 적용 완료 · AI 악보 받기에서 PDF와 GP를 저장하세요.',matches.length?12000:6000);
               return S.curFiles?.[0]===opened;
             }catch(e){
@@ -37603,7 +37628,7 @@ const GPV_BOOST = (() => {
               if(opened)coverPending.delete(opened);
             }
         }
-          async function apply4Parts(ids,score,current,confirmedTarget,newSong=false,autoPart=null){
+          async function apply4Parts(ids,score,current,confirmedTarget,newSong=false,autoPart=null,mode='auto'){
             const fresh=()=>!score||S.isSample||!S.fileName;
             if(!current()||S.readingScore||PART.reading||PART.busy)return false;
             if(!newSong&&fresh())throw Error('1번에서 적용할 악보를 먼저 연 다음 4번에서 최종 적용을 눌러 주세요.');
@@ -37627,7 +37652,7 @@ const GPV_BOOST = (() => {
               const audio=AUX.bytes,sync=AUX.sync;
               const stable=()=>current()&&audio===AUX.bytes&&sync===AUX.sync;
               if(autoPart&&(items.length!==1||items[0].part!==autoPart))throw Error('파트 정보가 변경됐습니다.');
-              if(!newSong)await alignParts4(items,score,stable);
+              if(!newSong)await alignParts4(items,score,stable,mode);
               else if(items.length>1){
                 for(const item of items)item.bars=AT.importer.ScoreLoader.loadScoreFromBytes(item.bytes,S.api.settings).masterBars.length;
               }
@@ -37668,7 +37693,7 @@ const GPV_BOOST = (() => {
             try{
               if(!current()||PART.cover)throw Error('1번에서 악보가 바뀌었거나 다른 작업 중입니다. 다시 확인하세요.');
               if(S.playing)togglePlay();
-              reply.ok=await apply4Parts(data.ids,ref,current,data.confirmedTarget===S.fileName);
+              reply.ok=await apply4Parts(data.ids,ref,current,data.confirmedTarget===S.fileName,false,null,data.intro);
             }catch(e){reply.error=e.message;}
             channel.postMessage(reply);
           };
@@ -38040,12 +38065,12 @@ const GPV_BOOST = (() => {
             }
             return 'ready';
           }
-          async function apply(ids,confirmedTarget,autoPart=null){
+          async function apply(ids,confirmedTarget,autoPart=null,mode='auto'){
             if(autoPart&&autoState(autoPart)!=='ready')return false;
             if(applying||lyricsWriting4||lyricTasks.size||STT.busy||!current())return false;
             applying=true;
             try{
-              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart);
+              const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart,mode);
               if(ok){
                 newSong=false;score=S.score;original=S.curFiles?.[0];
                 await checkpoint({lastApplied:ids});
@@ -38113,7 +38138,7 @@ const GPV_BOOST = (() => {
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=18';
+          frame.src='score4.html?viewer=1&v=19';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

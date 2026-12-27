@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 10:02">
+  <meta name="sooho-upgrade" content="2026-12-27 10:06">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1404,6 +1404,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   <header class="topbar gpv-boot">
     <a class="btn" id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기" aria-label="홈으로 가기" style="text-decoration:none">🏠 홈</a>
     <button class="btn" id="btnBack" type="button" hidden title="바로 전에 열었던 악보로 돌아가요">◀ 뒤로</button>
+    <button class="btn" id="btnReload" type="button" title="현재 화면을 다시 불러와요"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 2v6h-6"/></svg>새로고침</button>
     <label class="btn" id="btnOpen" for="fileInput" role="button" tabindex="0" title="Guitar Pro · PDF · 이미지 파일 열기 (이미지는 여러 장을 한 번에 골라도 되고, 화면에 끌어다 놓아도 됩니다)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
       파일 열기
@@ -34846,6 +34847,11 @@ const GPV_BOOST = (() => {
     $('btnAux').addEventListener('click', openAudio);
     $('btnFsAux').addEventListener('click', e => { e.stopPropagation(); openAudio(); });
     /* 「소리 파일 바꾸기」는 위쪽 줄에 두지 않는다 — 음원 연결 창의 「📂 소리 파일 바꾸기」로 (2026-12-09 수호: 「음원 연결 탭으로 보내고 나머지는 원래대로 복귀해」) */
+    $('btnReload').addEventListener('click', () => {
+      if ((NE.dirty || FL.dirty) && !confirm('저장하지 않은 수정 내용이 사라질 수 있어요. 새로고침할까요?')) return;
+      try { savePos(); } catch {}
+      location.reload();
+    });
     { const bb = $('btnBack'), nm = fs => (fs || []).map(f => f.name).join(', ');
       S.backSync = () => { const st = S.backStack || [], prev = st[st.length - 1]; bb.hidden = !prev; if (prev) bb.title = '바로 전에 열었던 악보로 돌아가요: ' + nm(prev); };
       bb.addEventListener('click', () => { const st = S.backStack || [], prev = st.pop(); if (!prev) { S.backSync(); return; }
@@ -35808,8 +35814,6 @@ const GPV_BOOST = (() => {
         recStop();
         (async () => { try { for (let i = 0; i < 80 && (REC.last === was || REC.cp); i++) await new Promise(r => setTimeout(r, 50)); if (REC.armed && !REC.on) await recStart(); } finally { REC.restarting = false; } })();
       };
-      /* 🔄 새로 고침 단추 — 데스크톱 앱 창에는 주소창·새로 고침이 없어서 (2026-12-09 수호: 「앱에서 새로고침 하는 법 없나?」) */
-      desk().then(dk => { if (!dk || !dk.fs) return; const hb = $('btnHome'); if (!hb || $('btnReload')) return; const b = document.createElement('button'); b.id = 'btnReload'; b.type = 'button'; b.className = 'btn'; b.textContent = '🔄 새로 고침'; b.title = '프로그램을 새로 불러와요 (고친 새 버전 받기)'; b.addEventListener('click', () => location.reload()); hb.insertAdjacentElement('afterend', b); }).catch(() => {});
     }
     /* 위쪽 줄 묶음·「⋯ 더보기」 정리(2026-12-09 03:50)는 수호 요청으로 되돌림: 「나머지는 원래대로 복귀해」 — 단추는 처음 자리 그대로 */
     /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */

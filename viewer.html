@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 04:14">
+  <meta name="sooho-upgrade" content="2026-12-28 04:19">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -22009,6 +22009,11 @@ const GPV_BOOST = (() => {
     const plan=shSongs.plan(rows,folder || '',{name:opt.name || keepTitle || state.up,part:incomingPart,audioHash:state.six?.audioHash||h,
       preferred:sameId,selected:opt.selected,fp});
     const {hit,title,gpName}=plan;
+    if(opt.anchorId){
+      const group=shSongs.groups(rows.filter(x=>(x.folder||'')===(folder||'')&&x.gp)).find(g=>g.tracks.some(x=>x.id===opt.anchorId));
+      if(!group||group.audio?.id!==plan.source?.id||songKey(group.base)!==songKey(shSongs.parse(title).base)||
+         (group.version||1)!==plan.version)throw Error('공유 곡의 음원 버전이 바뀌어 드럼 저장을 중단했습니다.');
+    }
     if (opt.onlyMissing && hit) return {skipped:true};
     if (opt.split && hit && /^(공용|합주)$/.test(shSongs.part(hit))) throw Error('공용 악보는 덮어쓰지 않아요.');
     if (sameId && !rows.some(x=>x.id===sameId)) throw Error('연결된 공유 악보를 확인할 수 없어요.');
@@ -22291,10 +22296,10 @@ const GPV_BOOST = (() => {
   // 수정 완료 → 잠시 뒤(악보 정리가 끝난 뒤) 올리기. 그 사이에 다른 곡을 고르면 바로 지금 악보를 잡아 두고 올린다(songSelectionHold)
   function shDoneSoon() {
     // Publish completion only after the shared GP and its metadata have both been saved.
-    const go = () => { clearTimeout(t); if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true).catch(e => console.warn(e)); }, t = setTimeout(go, 800);
+    const go = () => { clearTimeout(t); if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true,{},true).catch(e => console.warn(e)); }, t = setTimeout(go, 800);
     SHA.flush = go;
   }
-  async function shAutoUpdate(force, opt) {
+  async function shAutoUpdate(force, opt, complete=false) {
     opt = opt || {};
     if (!opt.swap && SHA.swapping && SHA.swapping === S.fileName) return;   // 악보를 막 바꾼 참: 기다리던 저절로 올리기가 그전 싱크·그전 원본을 새 악보에 붙여 올리지 않게 (시험에서 봄) — 교체가 제 올리기를 한다
     const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
@@ -22307,8 +22312,8 @@ const GPV_BOOST = (() => {
     try {
       const snap = shSnap(), file = S.fileName, mark = shDirtyAll()[songKey(file)];
       job = plain && SHA.wait.get(id);
-      if (job) { Object.assign(job, { snap, file, mark, force: job.force || force }); return job.p; }
-      job = { snap, file, mark, force, opt };
+      if (job) { Object.assign(job, { snap, file, mark, force: job.force || force, complete:job.complete||complete }); return job.p; }
+      job = { snap, file, mark, force, opt, complete };
     } catch (e) { console.warn('공유 악보 자동 수정', e); toast('공유 악보는 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); return; }
     if (plain) SHA.wait.set(id, job);
     SHA.n++; SHA.busy = true;
@@ -22332,7 +22337,34 @@ const GPV_BOOST = (() => {
       }
     return rec;
   }
-  async function shAutoRun({ snap, file, mark, force, opt }) {
+  async function shCompleteDrums(snap,parent,id){
+    const tracks=snap.score.tracks;
+    if(tracks.length<2||shSongs.partKey(shSongs.part(parent))===shSongs.partKey('드럼'))return;
+    const drums=tracks.map((t,i)=>t.staves.some(st=>st.isPercussion)&&hasPartNotes(t)?i:-1).filter(i=>i>=0);
+    if(!drums.length)return;
+    if(drums.length!==1)throw Error('드럼이 여러 개여서 공유할 파트를 선택해 주세요.');
+    const folder=parent.folder||'',catalog=await shCatalog();
+    const group=shSongs.groups(catalog.filter(x=>(x.folder||'')===folder&&x.gp)).find(g=>g.tracks.some(t=>t.id===id));
+    if(!group)throw Error('드럼을 저장할 공유 곡을 찾지 못했습니다.');
+    const split=shSplitTrack(snap.score,snap.gp,drums[0]);
+    const matches=group.tracks.filter(t=>shSongs.partKey(shSongs.part(t))===shSongs.partKey('드럼'));
+    if(matches.length>1)throw Error('같은 곡에 드럼 파일이 여러 개 있어 자동 교체를 멈췄습니다.');
+    const old=matches[0];
+    if(old){
+      if(old.contentFp&&old.contentFp===await scoreFp(split.score))return '기존 드럼과 동일';
+      if(shMineAll()[songKey(old.gpName)]?.id!==old.id)throw Error('공유 드럼이 이미 있어 보호했습니다. 해당 드럼 파일을 열어 수정해 주세요.');
+      const fast=await shGet(old.id+'.json',true);
+      if(!fast?.gp||gpRev(fast)!==gpRev(old))throw Error('공유 드럼이 변경됐습니다. 다시 확인해 주세요.');
+      await sharedUpload(folder,old.id,null,old.title,{snap:{...snap,bytes:null},fast,quiet:true});
+      return '드럼 갱신 완료';
+    }
+    // Reuse the parent's recording. Do not upload local audio or replace another part.
+    const result=await sharedUpload(folder,'',null,'',{snap:{...snap,bytes:null,six:null},split,quiet:true,
+      name:parent.title||parent.gpName,part:'드럼',selected:group.audio?.id,onlyMissing:true,anchorId:id});
+    if(!result?.id&&!result?.skipped)throw Error('드럼 파일 저장을 확인하지 못했습니다.');
+    return result.skipped?'기존 드럼 유지':'드럼 등록 완료';
+  }
+  async function shAutoRun({ snap, file, mark, force, opt, complete }) {
     const gpName = snap.gpName, key = songKey(gpName);
     /* 올리기 암호 검사는 뺐다 — 공유 서버는 이제 암호 없이 올린다(서버 머리말 「PUT /s/<이름> 암호 없음」, UPLOAD_KEY 안 씀). 그 검사 때문에 자동 수정이 「암호가 없어요」로 늘 막혔다 (2026-12-09 수호 화면) */
     try {
@@ -22349,6 +22381,12 @@ const GPV_BOOST = (() => {
       const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title,
         {fast,name:meta.title || gpName,part:shSongs.part(meta),swap:opt.swap,keepSrc:opt.swap ? null : meta.src,noSync:!!opt.noSync,snap,quiet:!force});
       if(force&&!Object.keys(opt).length&&r?.id===rec.id&&r.gpAt){
+        if(complete){
+          try{
+            const status=await shCompleteDrums(snap,meta,rec.id);
+            if(status)toast('공유 폴더 · '+meta.title+' · '+status,4500);
+          }catch(e){shDirtyMark(file,true);toast('기본 악보 저장 완료 · 드럼 공유 실패 · '+e.message,8000);console.warn(e);return;}
+        }
         const info={id:r.id,gpAt:r.gpAt};
         try{localStorage.setItem('sooho.completed.'+r.id,String(r.gpAt));}catch(_){}
         if(S.fileName===file){
@@ -22375,7 +22413,7 @@ const GPV_BOOST = (() => {
   async function scoreFp(score) {
     const parts = []; (score.tracks || []).forEach(t => { parts.push('T' + (t.staves || []).length); (t.staves || []).forEach(st => (st.bars || []).forEach(b => { parts.push('|');
       (b.voices || []).forEach(v => (v.beats || []).forEach(bt => { parts.push(bt.duration + '.' + (bt.dots || 0) + (bt.isRest ? 'r' : '') + (bt.tupletNumerator > 1 ? 't' + bt.tupletNumerator : '') + ':' +
-        (bt.notes || []).map(n => n.string + '/' + (n.isDead ? 'x' : n.fret) + (n.isTieDestination ? '~' : '')).join(',')); })); })); });
+        (bt.notes || []).map(n => (st.isPercussion?'p'+n.percussionArticulation:n.string + '/' + (n.isDead ? 'x' : n.fret)) + (n.isTieDestination ? '~' : '')).join(',')); })); })); });
     return shHash(new TextEncoder().encode(parts.join(' ')));
   }
   window.__gpvFpTest = async () => [await scoreFp(S.score), await scoreFp(AT.importer.ScoreLoader.loadScoreFromBytes(gpExportBytes(true).bytes, S.api.settings))];   // 시험용: 올린 .gp 를 다시 읽어도 지문이 같은지

@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const src=require('fs').readFileSync('viewer.html','utf8');
+eval(src.slice(src.indexOf('  function lyricDisplaySpans('),src.indexOf('  function lyChips(')));
+const spans=(ts,env)=>lyricDisplaySpans(ts.map(at=>({at})),env);
+const quick=spans([0,1,1.09,2]);
+assert.ok(quick[1].end-quick[1].show>.219);
+assert.deepEqual(quick.map(x=>x.at),[0,1,1.09,2]);
+const env={dt:.01,n:1200,e:new Float32Array(1200).fill(1),p95:1};
+env.e.fill(0,200,220);env.e.fill(0,650,900);env.e.fill(0,1000);
+const held=spans([0,9],env);
+assert.ok(Math.abs(held[0].end-6.64)<.01);
+assert.ok(Math.abs(held[1].end-10.14)<.01);
+const fast=spans(Array.from({length:20},(_,i)=>i*.09));
+assert.ok(fast.every((x,i)=>x.end>x.show&&Math.abs(x.show-x.at)<.081));
+assert.ok(Number.isFinite(fast.at(-1).end));
+console.log('PASS short words, rapid sequences, sustained vocals, short breath and trailing silence');

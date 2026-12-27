@@ -125,7 +125,7 @@ function scheduleGP(ms=450){
 function offerGP(items){
   if(!bridge?.autoState||!autoToggle.checked)return;
   for(const item of items){
-    if(!sessionRequests.has(item.request)||!item.gp?.size||item.appliedAt||seenGP.has(item.id))continue;
+    if(reviewed.has(item.request)||!sessionRequests.has(item.request)||!item.gp?.size||item.appliedAt||seenGP.has(item.id))continue;
     seenGP.add(item.id);
     if(winners.has(item.part))continue;
     const row=node('div','');
@@ -160,7 +160,7 @@ async function drainGP(){
 }
 async function apply(items,automatic=false){
   if(applying||!items.length)return;
-  if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
+  if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)&&!reviewed.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
   applying=true;
   try{
@@ -234,7 +234,7 @@ async function draw(arrived){
   const arrival=i=>i.gpAt||i.at;
   items.sort((a,b)=>{
     const rank=i=>sessionRequests.has(i.request)?(i.appliedAt||applied.has(i.id)?2:i.gp?0:1):3;
-    return rank(a)-rank(b)||(rank(a)<3?arrival(a)-arrival(b):b.at-a.at);
+    return Number(b.batch===promoted)-Number(a.batch===promoted)||rank(a)-rank(b)||(rank(a)<3?arrival(a)-arrival(b):b.at-a.at);
   });
   for(const item of items){
     if(item.source!==4||(!item.gp?.size&&!item.pdf?.size))continue;
@@ -329,7 +329,7 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
     const gpAt=gpTime||prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=pdfTime||prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
-    items.push({...prev,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
+    items.push({...prev,sourceName:file.name,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
   signal.throwIfAborted();
@@ -353,6 +353,7 @@ function taskRow(title,cancel){
 async function run(getFile,providers=models(),title='영상 준비 중',registered){
   if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
   const ctl=new AbortController(),{signal}=ctl;
+  let activeId;
   const ui=taskRow(title,()=>ctl.abort());
   jobs.set(ctl,providers);refresh();
   const report=text=>ui.state.textContent=text;
@@ -367,6 +368,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     await Score4AI.send(file,{models:providers,signal,say:report,hint,
       registered:async id=>{
         if(!file.resume){
+          activeId=id;watching.add(id);
           sessionRequests.add(id);
           await journal();
           bridge?.prepareLyrics?.();
@@ -377,7 +379,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
   }catch(e){
     report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);
     ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
-  }finally{jobs.delete(ctl);refresh();journal();}
+  }finally{if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();}
 }
 let stopped=false;
 const stopAll=()=>{stopped=true;for(const ctl of jobs.keys())ctl.abort();};
@@ -386,10 +388,54 @@ $('local4').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
   if(file)run(()=>file,models(),file.name);
 };
-window.Score4={
+let promoted='';
+const reviewed=new Set();
+const watching=new Set();
+function follow(job){
+  if(watching.has(job.id))return;
+  watching.add(job.id);
+  void run(()=>({...job,resume:true}),job.models,job.name).finally(()=>watching.delete(job.id));
+}
+async function reuseVideo(video,signal){
+  const rows=await CoverFiles.recent();
+  const marker='['+video+']';
+  async function promote(ids){
+    for(const row of rows.filter(r=>r.source===4&&r.gp?.size&&(ids.has(r.request)||
+      r.sourceName?.replace(/\.[^.]+$/,'').endsWith(marker)||r.folder?.includes(marker))).sort((a,b)=>b.gpAt-a.gpAt)){
+      try{if(!(await TabGP.unzipEntry(new Uint8Array(await row.gp.arrayBuffer()),'Content/score.gpif')).length)continue;}
+      catch{continue;}
+      signal.throwIfAborted();
+      reviewed.add(row.request);promoted=row.batch;
+      await draw(promoted);journal();
+      return true;
+    }
+    return false;
+  }
+  const found='기존 GP를 목록 맨 위로 올렸습니다.';
+  if(await promote(new Set()))return found;
+  const {matches,read}=await Score4AI.lookup(video,signal);
+  if(await promote(new Set(matches.map(j=>j.id))))return found;
+  for(const job of matches)for(const ai of job.models){
+    if(!job.counts[ai])continue;
+    const result=await read(job,ai).catch(e=>{if(e.status!==400)throw e;});
+    if(!result?.parts.some(p=>p.gp?.size))continue;
+    promoted=job.id+'-'+ai;reviewed.add(job.id);
+    await store(job,result.parts,signal,{ai,id:job.id,label:ai==='astra'?'아스트라 6.3':'클로드 오푸스 5.6',folder:result.folder});
+    return found;
+  }
+  signal.throwIfAborted();
+  const active=matches.find(j=>j.running.length);
+  if(active){
+    sessionRequests.add(active.id);journal();
+    follow({...active,models:active.running});
+    return '같은 영상의 AI 작업이 진행 중입니다. 완료되면 여기에 표시됩니다.';
+  }
+  promoted='';
+}
+window.Score4={reuseVideo,
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
-    pendingGP.length=0;winners.clear();sessionRequests.clear();autoList.replaceChildren();
+    pendingGP.length=0;reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
   completed:(id,name,providers,registered)=>run(async signal=>{
@@ -414,7 +460,7 @@ async function reconnect(){
     if(stopped)return;
     await Score4State.set('score4.waiting',null);
     for(const item of missing){
-      if(!sessionRequests.has(item.id)||restored?.requests?.includes(item.id))void run(()=>item,item.models,item.name);
+      if(!sessionRequests.has(item.id)||restored?.requests?.includes(item.id))follow(item);
     }
   }catch(e){
     if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);

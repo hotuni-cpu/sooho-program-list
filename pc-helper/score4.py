@@ -191,7 +191,7 @@ def recover(base,execute):
             if not folder.name[16:].startswith(key[:10]+' '):continue
             if not isinstance(info.get('models'),list) or not 1<=len(info['models'])<=2 or any(ai not in ('astra','claude') for ai in info['models']) or len(set(info['models']))!=len(info['models']):continue
             name=info['source']
-            if not isinstance(name,str) or ':' in name or Path(name).name!=name or not name.startswith(folder.name[:26]+' ') or Path(name).suffix not in VIDEO:continue
+            if not isinstance(name,str) or ':' in name or Path(name).name!=name or not re.match(r'^\d{8}-\d{6}-[a-f0-9]{10} ',name) or Path(name).suffix not in VIDEO:continue
             src=base.parent/'원본 동영상'/name
             launch(info,src,folder,execute)
         except (OSError,ValueError,TypeError,KeyError):
@@ -212,6 +212,8 @@ def inventory():
         except (OSError,ValueError,KeyError):pass
     return out
 
+ARCHIVE_LOCK=threading.Lock()
+
 def start(stream,size,models,ext,base,execute,filename='video',originals=None,hint=''):
     check(ext in VIDEO and models and len(set(models))==len(models) and
           all(ai in ('astra','claude') for ai in models),'AI 또는 영상 형식 오류')
@@ -229,6 +231,9 @@ def start(stream,size,models,ext,base,execute,filename='video',originals=None,hi
         check(originals.resolve()==originals.absolute(),'원본 동영상 경로를 확인하세요.')
         temp=tempfile.TemporaryDirectory(dir=originals,prefix='.upload-',ignore_cleanup_errors=True)
         stem=re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_',filename)[:110].strip(' .') or 'video'
+        suffix=re.search(r'\[[\w-]{11}\]$',filename,re.ASCII)
+        if suffix and not stem.endswith(suffix.group()):
+            stem=stem[:96]+' '+suffix.group()
         tag=time.strftime('%Y%m%d-%H%M%S')+'-'+key[:10]
         src=Path(temp.name)/('source'+ext)
         with src.open('xb') as f:
@@ -238,8 +243,16 @@ def start(stream,size,models,ext,base,execute,filename='video',originals=None,hi
                 size-=len(data)
                 f.write(data)
         target=originals/(tag+' '+stem+ext)
-        src.rename(target)
-        src=target
+        import filecmp
+        with ARCHIVE_LOCK:
+            for other in originals.iterdir():
+                if (other.name[27:]==stem+ext and re.match(r'^\d{8}-\d{6}-[a-f0-9]{10} ',other.name)
+                        and other.is_file() and not other.is_symlink() and filecmp.cmp(src,other,shallow=False)):
+                    target=other
+                    break
+            else:
+                src.rename(target)
+            src=target
         temp.cleanup()
         archive=base/(tag+' '+stem[:65])
         archive.mkdir(exist_ok=False,parents=True)

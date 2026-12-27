@@ -266,8 +266,8 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=11"></script>
-<script src="score4.js?v=15"></script>
+<script src="score4-ai.js?v=12"></script>
+<script src="score4.js?v=16"></script>
 <script src="pchelper.js?v=5"></script>
 <script>
 (function(){
@@ -685,15 +685,27 @@
   function forget4(id){try{localStorage.removeItem(prefix4+id);}catch{}}
   async function videoJob4(url,models,previous){
     if(!models.length)return show('err','AI를 한 명 이상 선택하세요.');
+    const video=url&&videoId(url),ctl=new AbortController();
+    if(video)url='https://youtu.be/'+video;
     const key=url||previous.id;
-    if(downloads.has(key))return show('err','이미 내려받고 있는 영상입니다.');
+    if(downloads.has(key)){
+      const msg=video&&await Score4.reuseVideo(video,ctl.signal).catch(()=>null);
+      return show('done',msg||'같은 영상의 작업이 이미 진행 중입니다.');
+    }
     downloads.add(key);Score4.refresh();bridge4?.checkpoint?.({incomplete:true});
     let id=previous?.id,cancelled=false;
-    const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;if(id)forget4(id);ui.row.remove();});
+    const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;ctl.abort();if(id)forget4(id);ui.row.remove();});
     ui.state.textContent='영상 다운로드 중';
     try{
       if(!id){
-        id=(await helper('/dl',{url,source:4,kind:'video',quality:$('q').value})).id;
+        if(video){
+          ui.state.textContent='저장된 GP와 진행 중인 작업 확인 중';
+          const msg=await Score4.reuseVideo(video,ctl.signal);
+          if(cancelled)return;
+          if(msg)return show('done',msg);
+        }
+        ui.state.textContent='기존 영상 확인 및 준비 중';
+        id=(await helper('/dl',{url,source:4,kind:'video',reuse:true,quality:$('q').value})).id;
         if(!id)throw Error('작업 번호가 없습니다.');
         if(cancelled)return;
         try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,workspace:bridge4?.workspace}));}catch{}
@@ -706,7 +718,7 @@
         if(state.state==='error')throw Error(state.error||'영상 다운로드 실패');
         if(state.state!=='done')continue;
         ui.row.remove();
-        show('done','저장 완료 · '+state.file);
+        show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();
         await Score4.completed(id,state.file,models,()=>forget4(id));
         return;

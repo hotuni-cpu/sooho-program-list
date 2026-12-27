@@ -243,7 +243,40 @@ def build_args(exe, url, kind, quality, folder=None):
     return args + ["-f", fmt, "--merge-output-format", "mp4", url]
 
 
-def run_job(job_id, url, kind, quality, score4=False, player=False):
+VIDEO_LOCKS = [threading.Lock() for _ in range(64)]
+
+def run_job(job_id, url, kind, quality, score4=False, player=False, reuse=False):
+    if reuse and score4 and kind == 'video' and re.fullmatch(r'https://youtu\.be/[A-Za-z0-9_-]{11}',url):
+        token = '[' + url[-11:] + ']'
+        with VIDEO_LOCKS[hash(token) % len(VIDEO_LOCKS)]:
+            try:
+                with HISTORY_LOCK:
+                    records = load_history()
+                for entry in records:
+                    if not isinstance(entry,dict) or entry.get('kind')!='video' or not entry.get('identity'):
+                        continue
+                    if not Path(str(entry.get('name'))).stem.endswith(token):
+                        continue
+                    match = history_target(entry)
+                    if not match:
+                        continue
+                    path, identity = match
+                    if not identity[-1] or path.suffix.lower() not in ('.mp4','.webm','.mkv'):
+                        continue
+                    with LOCK:
+                        SCORE4_FILES[job_id]=(path,tuple(identity),time.monotonic())
+                        JOBS[job_id].update(state='done',file=path.name,reused=True,elapsed=0)
+                    return
+                if SAVE_DIR.exists() and any(p.stem.endswith(token) and p.suffix.lower() in ('.mp4','.webm','.mkv') for p in SAVE_DIR.iterdir()):
+                    raise ValueError('같은 영상이 있지만 저장 기록과 일치하지 않습니다. 파일 선택으로 기존 영상을 열어 주세요.')
+            except Exception as exc:
+                with LOCK:
+                    JOBS[job_id].update(state='error',error=str(exc)[:200])
+                return
+            return download_job(job_id,url,kind,quality,score4,player)
+    return download_job(job_id,url,kind,quality,score4,player)
+
+def download_job(job_id, url, kind, quality, score4, player):
     started = time.monotonic()
     target = Path("D:/다운로드") if player else SAVE_DIR
     try:
@@ -448,7 +481,9 @@ class Handler(BaseHTTPRequestHandler):
             job_id = uuid.uuid4().hex
             with LOCK:
                 JOBS[job_id] = {"state": "running", "started": time.time()}
-            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4, player), daemon=True).start()
+            reuse = (self.headers.get("Origin")=="https://hotuni-cpu.github.io" and
+                     self.headers.get("Host")=="127.0.0.1:47322" and self.headers.get_content_type()=="application/json")
+            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4, player, reuse), daemon=True).start()
             return self._json(200, {"id": job_id})
 
         self._json(404, {"error": "not found"})

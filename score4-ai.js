@@ -81,8 +81,7 @@ async function send(file,{models,signal,say,receive,hint,registered}){
           await new Promise(resolve=>setTimeout(resolve,3000));continue;
         }
         if(data.wait){const state=data.queued?'실행 순서 대기':'응답 대기 중';if(states.get(ai)!==state){states.set(ai,state);update();}await new Promise(r=>setTimeout(r,1600));continue;}
-        const parts=data.parts.map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
-          gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
+        const parts=partsOf(data);
         const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
         if(count>revision){
           await receive(parts,{ai,label:names[ai],folder:data.folder,id,startedAt});
@@ -113,5 +112,15 @@ async function discover(){
   }
   return pending;
 }
-window.Score4AI={send,discover};
+const partsOf=data=>data.parts.map(p=>({part:p.part,title:p.title,gpAt:p.gpAt,pdfAt:p.pdfAt,
+          gp:p.gp?decode(p.gp,'application/octet-stream'):null,pdf:p.pdf?decode(p.pdf,'application/pdf'):null}));
+async function lookup(video,signal){
+  const {jobs=[],key}=await request('open','connect',{},signal);
+  const matches=jobs.filter(j=>j.name.replace(/\.[^.]+$/,'').endsWith('['+video+']'));
+  return {matches,async read(job,ai){
+    const data=await request('result',key,{id:job.id,ai,revision:0},signal);
+    return {parts:data.parts?partsOf(data):[],folder:data.folder};
+  }};
+}
+window.Score4AI={send,discover,lookup};
 })();

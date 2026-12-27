@@ -22,6 +22,7 @@ export const nextDeveloperTask = [
 
 export const method = [
   "Project origin: Sooho (concept) and 챗GPT 20261228 (first AI collaborator), 2026-12-28.",
+  "Developer checkpoint rule (2026-12-28): During active project work, every 10 minutes and at completion if anything remains unrecorded, developers with authorized write access must append and save a dated one-line comment under AI WORK LOG in handoff.mjs. Include KST time, known generation/name, request, action and reason, checks, blockers and next step. Preserve earlier entries. Exclude secrets and private transcripts. If interrupted, catch up at the first opportunity and note gaps. If unable to save, report the unsaved entry. No idle polling.",
   nextDeveloperTask,
   contextCheck,
   "Sooho's standing development rules from the original conversation:",
@@ -65,3 +66,6 @@ export function continueSession(previous, transcript, task) {
   if(JSON.stringify(JSON.parse(output).sessions)!==JSON.stringify(list))throw Error("Archive mismatch");
   return output;
 }
+
+// AI WORK LOG — append one // comment per checkpoint below.
+// 2026-12-28 KST ~08:57 | ChatGPT 20261228 | Sooho requested ten-minute developer notes for continuity. Added the rule to handoff instructions. No background timer. Next: verify persistence and check adoption in a fresh session.

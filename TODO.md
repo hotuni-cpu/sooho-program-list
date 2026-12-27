@@ -59,6 +59,11 @@
 - 실제 PC에서 원곡 재생, Guitar Pro 8, 설치형 HOMR, 기기 간 합주, 탭 공유 및 두 안드로이드 앱은 수호가 직접 확인한다. 실행 시험을 자동으로 시작하지 않는다.
 
 ### 다 한 것
+- **2026-12-27 12시 작업 · [Claude] 만든 것 없음 · 깃허브 main 새로고침 · 판 2026-12-27 11:53(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠.
+  - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 다시 받아 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 learned.json·learned-fixes.json 은 그대로 둠.
+  - 올린 것(main·sooho-work): sooho-work 의 자습 결과만 파일째 옮김 — 인식 엔진 score-v4.js 4.4.88→4.4.89(12-27 0시 자습: 14px 베이스 11·12 연속 오선 결합), 뮤직런 music-study.js·admin/gpt-review.html·tools/proof-learn-report.cjs(12-26 낮 자습), study-reports.json(4건), 자습 시험 6개, AGENTS·TODO 자습 줄, ai-journal. 판독기 판이 바뀌어 viewer·capture7(과 함께 capture13·14·index 날짜) stamp. guitar-lab·stems·pc-helper·android·workflows 는 규칙대로 옮기지 않음.
+  - 클로드 창(아티팩트)은 AGENTS.md 12-27 09:11 수호 최신 지시(「GitHub판만 수정·배포, 클로드판은 수정·배포하지 않는다」)에 따라 올리지 않음.
+  - 확인: 문법 검사·stamp --check·bench·gpbench 4(924/924) 통과, 뮤직런 연결 시험·보고 도구 시험 통과. 새 시험 bass-continuous-pair-rhythm-holdout 은 이 환경에서 새 규칙이 한 번도 결합하지 않아(후보 0개) 「설치 확인」 단계에서 멈춤 — 점수는 전후 모두 같아 떨어진 것은 없음(합성 그림 만드는 canvas 판 차이로 보임, 확인 못 함).
 - **2026-12-26 12시 작업 · [Claude] 만든 것 없음 · 새로고침 함 · 판 2026-12-26 07:19(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠.
   - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 받아 learned.json·learned-fixes.json 을 다시 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 두 파일은 그대로 둠.
   - 올린 것: main 기준으로 sooho-work 의 자습 결과만 파일째 옮김 — study-reports.json(12-26 0시·6시 자습 보고 2건), 자습 시험 tests/bass-split-tail-holdout.cjs·bass-split-tail-trace.cjs·bass-ghost-stage-holdout.cjs, TODO.md·ai-journal 합침. 인식 엔진은 두 가지가 이미 같았음. guitar-lab·stems·pc-helper·android 는 규칙대로 옮기지 않음.

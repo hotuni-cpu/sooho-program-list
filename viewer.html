@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:32">
+  <meta name="sooho-upgrade" content="2026-12-27 22:34">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28417,11 +28417,26 @@ const GPV_BOOST = (() => {
     { const sk = songKey(S.fileName); if (p.dataset.song !== sk) { lySongReset(p); p.dataset.song = sk; } }   // 곡이 바뀌었으면 그전 곡 글·칸·안내 글을 비우고 이 곡 것으로
     try { if (!ta.value.trim()) { const dv = localStorage.getItem(lyDraftKey()); if (dv) ta.value = dv; } } catch (e) { /* 무시 */ }
     if (!ta.__draftOn) { ta.__draftOn = true; ta.addEventListener('input', lyDraftSave); }
+    const openedSong=songKey(S.fileName);
+    if(!silent&&!ta.value.trim()&&!STT.busy){
+      try { ta.value=lyScoreChipsText()||lyScoreText(); }
+      catch(e){ ta.value=lyScoreText(); }
+    }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
     /* 이 기기에 없으면 기록(vox/sync_<곡>)의 받아 적은·맞춘 가사 글을 가져온다 — 어느 기기에서 열어도 가사 칸 보기가 비지 않게 (TODO 노래방 자막 1번) */
-    try { if (!ta.value.trim() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('vox/sync_' + voxUserKey()); if (d && d.text && !ta.value.trim()) { ta.value = d.text; lyDraftSave(); } } } catch (e) { /* 무시 */ }
+    try { if (!ta.value.trim() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('vox/sync_' + voxUserKey()); if(openedSong!==songKey(S.fileName)||p.dataset.song!==openedSong)return; if (d && d.text && !ta.value.trim()) { ta.value = d.text; lyDraftSave(); } } } catch (e) { /* 무시 */ }
     try { const j = lyJunkStrip(ta.value); if (j.n) { ta.value = j.text; lyDraftSave(); } } catch (e) { /* 무시 */ }   // 사이트 주소·숫자 낱말 빼기
+    if(!silent&&!STT.busy&&!ta.value.trim()){
+      try {
+        const prior=lyHistGet().find(x=>x.text?.trim())?.text||localStorage.getItem(lyDraftKey()+'.prev');
+        if(prior?.trim()){ta.value=prior;toast('이 곡의 이전 가사를 불러왔어요. 내용을 확인해 주세요.');}
+      }catch(e){console.warn(e);}
+    }
+    if(!silent){
+      p.dataset.raw='0';
+      if(ta.value.trim())lyDraftSave();
+    }
     if (silent) return;
     p.__studyBase=ta.value||null;
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
@@ -29009,7 +29024,7 @@ const GPV_BOOST = (() => {
   function lyHistGet() { try { return JSON.parse(localStorage.getItem(lyDraftKey() + '.hist') || '[]') || []; } catch (e) { return []; } }
   function lyHistPush(text, why) { try { if (!String(text || '').trim()) return; const h = lyHistGet().filter(x => x.text !== text); h.unshift({ t: Date.now(), why: why || '', text: String(text).slice(0, 60000) }); localStorage.setItem(lyDraftKey() + '.hist', JSON.stringify(h.slice(0, 12))); } catch (e) { /* 무시 */ } }
   function lyDraftKey() { return 'gpv.lyDraft.' + recHash(songKey(S.fileName)); }
-  function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); try { VOX.upKey = ''; VOX.upRes = null; VOX.t = 0; VOX.dirty = 1; } catch (e2) { /* 무시 */ } } catch (e) { /* 무시 */ } }
+  function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v); else localStorage.removeItem(lyDraftKey()); try { VOX.upKey = ''; VOX.upRes = null; VOX.t = 0; VOX.dirty = 1; } catch (e2) { /* 무시 */ } } catch (e) { console.warn(e);toast("가사를 기기에 저장하지 못했어요. 창을 닫기 전에 글로 보기에서 복사해 주세요."); } }
   /* 🔍 가사 찾기 (12-13 21:49 수호: 「여기에 돋보기 검색 버튼 만들어」) — 단추 바로 위에 떠 있는 작은 찾기 칸(다른 단추 자리를 밀지 않음).
      치는 대로 그 글이 든 낱말 칸에 주황 테두리, 첫 칸으로 굴림. Enter = 다음 칸, Shift+Enter = 앞 칸, Esc·✕ = 닫기(테두리 지움) */
   function lyFindOpen(p, box, btn) {
@@ -38442,7 +38457,10 @@ const GPV_BOOST = (() => {
                 if(!current()||job!==lyricJob||!hasWords(track))return lyricNote('가사 칸과 음원 싱크 확인 필요');
                 if(!draft())localStorage.setItem(lyDraftKey(),job.text);
                 const panel=document.getElementById('lySyncDlg'),ta=panel?.querySelector('#lySyncText');
-                if(panel?.hidden&&ta&&!ta.value.trim()&&panel.dataset.song===songKey(S.fileName))ta.value=job.text;
+                if(panel&&ta&&!ta.value.trim()&&panel.dataset.song===songKey(S.fileName)){
+                  ta.value=job.text;
+                  if(!panel.hidden){panel.dataset.raw='0';lyChips(panel);}
+                }
                 const clock=score.__wordClock;
                 if(clock?.rows?.length&&original?.cover4){
                   const key='cover-score:'+original.name;

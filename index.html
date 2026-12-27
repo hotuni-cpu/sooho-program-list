@@ -6,8 +6,9 @@
 <script src="noprog.js?v=1"></script><script src="pchelper.js?v=5"></script><script src="astra-link.js?v=f0df3884d5be"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<title>수호의 프로그램 리스트 v2026-12-27 06:33</title>
-<meta name="sooho-list" content="2026-12-27 06:33">
+<title>수호의 프로그램 리스트 v2026-12-27 09:07</title>
+<meta name="sooho-list" content="2026-12-27 09:07">
+<script src="release-tone.js?v=1"></script>
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -82,7 +83,7 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-27 06:33', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-27 09:07', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-24 06:53', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-24 06:53', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' },
@@ -278,7 +279,9 @@ PROGRAMS.forEach(function (p) {
   function check() {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       var d = new Date(); tag.textContent = '🔄 10초마다 새 판 확인 · 마지막 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
-      if (!t) return; var re = /url: '([^']+)'[^}]*?upgraded: '([^']*)'/g, m, changed = false;
+      if (!t) return;
+      try { window.soohoRelease?.(t, document.querySelector('meta[name="sooho-list"]').content); } catch {}
+      var re = /url: '([^']+)'[^}]*?upgraded: '([^']*)'/g, m, changed = false;
       while ((m = re.exec(t))) { if (m[1] in mine && mine[m[1]] !== m[2]) changed = true; }
       /* 저절로 새로 읽지 않고 고르게 (2026-12-10 08:11 수호: 「프로그램 수정하고 나면 클로드 버전 APK 버전 저절로 새로고침 하지 않고 데스크톱 앱처럼 새로고침을 선택할 순 없나」):
          새 판이 있으면 위의 🔄 새로고침 단추를 빨갛게(크기·자리 그대로) — 누르면 새로 읽음 */

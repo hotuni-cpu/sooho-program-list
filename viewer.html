@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:53">
+  <meta name="sooho-upgrade" content="2026-12-27 23:10">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -4002,7 +4002,7 @@ const GPV_BOOST = (() => {
     const now = performance.now(), dt = now - BK.wall, d = tick - BK.tick;
     // 프레임 지연 뒤 한꺼번에 도착한 음원 알림으로 순간 빠르기를 다시 재지 않는다.
     // 현재 위치는 갱신하되 속도는 아래의 긴 구간 평균으로 추정한다.
-    if (S.hzSmooth && S.hzAudio && BK.rate > 0 && dt >= 0 && dt < 500 &&
+    if (S.hzSmooth && (S.hzAudio || S.hzDirect) && BK.rate > 0 && dt >= 0 && dt < 500 &&
         d > 0 && Math.abs(d - dt * BK.rate) < BK.rate * 350) {
       BK.tick = tick; BK.wall = now;
       if (!BK.raf && S.playing) BK.raf = requestAnimationFrame(bkFrame);
@@ -13249,16 +13249,18 @@ const GPV_BOOST = (() => {
     const time = document.timeline.currentTime ?? g.start;
     v.goal = hzSample(g, 'scroll', time);
     el.clip.style.transform='translate3d('+(v.base-v.goal)+'px,0,0)';
+    g.cursor?.cancel();
     g.sheet.cancel();
     v.glide = null;
   }
   function hzGlide(v, goal, tick, anchor, path) {
     const c = CUR.c, time = document.timeline?.currentTime;
     if (!v.animate || !path?.length || !c || time == null || !document.body.classList.contains('gpv-playing')) return false;
-    const clock = CLK.active, rate = S.hzAudio?.rate;
+    const clock = CLK.active, rate = S.hzDirect?.rate || S.hzAudio?.rate || BK.rate;
+    // 음원 시계와 보간 시계가 바뀌어도 같은 가로 이동을 유지한다.
     if (!clock && !(rate > 0)) return false;
     const old = v.glide, end = S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
-    const same = old && old.clock === clock && old.path === path && old.beat === c.beat && old.ensemble === ENS.on && old.end === end;
+    const same = old && old.clock === clock && old.path === path && old.beat === c.beat && old.y === c.sy.y && old.ensemble === ENS.on && old.end === end;
     const elapsed = same ? time - old.start : Infinity;
     const drift = same ? tick - hzSample(old, 'tick', time) : Infinity;
     if (same && elapsed < old.renew && old.sheet.playState === 'running') {
@@ -13294,7 +13296,8 @@ const GPV_BOOST = (() => {
       const target = clamp(clamp(hzScrollX(path,t), x - v.vw*.14, x + v.vw*.14) - anchor, 0, v.limit);
       const u=clamp(dt/settle,0,1), decay=1-u*u*(3-2*u);
       const scroll = Math.max(frames[frames.length-1]?.scroll ?? prevScroll, clamp(target + correction * decay,0,v.limit));
-      frames.push({tick:t,scroll});
+      const cursor=anchor+scroll+Math.min(0,x-anchor)+Math.max(0,x-anchor-v.limit);
+      frames.push({tick:t,scroll,cursor});
     }
     hzStopGlide(v);
     v.goal = frames[0].scroll;
@@ -13304,15 +13307,18 @@ const GPV_BOOST = (() => {
       S.hzSelf = v.base = el.paper.scrollLeft;
     }
     el.clip.style.transform='translate3d('+(v.base-v.goal)+'px,0,0)';
-    let sheet;
+    let sheet,cursor;
     try {
       const opts = {duration, fill:'both', easing:'linear'};
       sheet = el.clip.animate(frames.map(f=>({transform:'translate3d('+(v.base-f.scroll)+'px,0,0)'})),opts);
       sheet.startTime = time;
-      v.glide = {sheet,frames,step,path,end,clock,start:time,renew:duration*.9,beat:c.beat,ensemble:ENS.on};
+      // 악보와 같은 프레임에서 반대 방향으로 이동해 그리기가 늦어져도 읽는 선을 유지한다.
+      cursor=c.beat.animate(frames.map(f=>({transform:'translate3d('+f.cursor+'px,'+c.sy.y+'px,0)'})),opts);
+      cursor.startTime=time;
+      v.glide = {sheet,cursor,y:c.sy.y,frames,step,path,end,clock,start:time,renew:duration*.9,beat:c.beat,ensemble:ENS.on};
       return true;
     } catch (e) {
-      sheet?.cancel(); v.animate = false; v.goal = NaN;
+      cursor?.cancel();sheet?.cancel(); v.animate = false; v.goal = NaN;
       return false;
     }
   }
@@ -13334,7 +13340,7 @@ const GPV_BOOST = (() => {
       // Audio timestamps can advance in coarse chunks. Smooth the display only.
       const a=S.hzDirect,dt=a?now-a.now:0;
       let tick=direct;
-      if(a&&dt>=0&&dt<180&&direct>=a.sample-12&&Math.abs(direct-a.tick)<Math.max(120,a.rate*180)){
+      if(a&&dt>=0&&dt<500&&direct>=a.sample-12&&Math.abs(direct-a.tick)<Math.max(120,a.rate*500)){
         const span=now-a.start;
         if(span>=120){
           const measured=(direct-a.first)/span;

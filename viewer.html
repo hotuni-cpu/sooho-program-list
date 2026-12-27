@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:12">
+  <meta name="sooho-upgrade" content="2026-12-27 23:16">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28299,7 +28299,7 @@ const GPV_BOOST = (() => {
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
-  function lySongReset(p) { p.__releaseLine?.(); const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
+  function lySongReset(p) { p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
     if (ta) ta.value = ''; if (ms) ms.textContent = ''; if (ch) { ch.innerHTML = ''; ch.hidden = true; } p.dataset.raw = ''; p.__linkBar = null; p.__playOn = null; }
   window.__gpvSongLeave = function () { try { S.opening = performance.now(); document.documentElement.classList.add('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p) { p.dataset.song = '\u0000'; lySongReset(p); }
@@ -29115,14 +29115,67 @@ const GPV_BOOST = (() => {
     /* ▶ 재생·멈춤은 누르는 순간 창(window) 맨 앞에서 바로 처리 (12-13 21:06·21:20 수호: 「재생 버튼이 안 먹네」) — 다른 창의 「밖을 누르면 닫기」(swallowTap)나 칸이 다시 그려지는 것에
        누름을 빼앗기지 않게. 원인은 아직 확인 못 함 → 누를 때마다 그때 상태와 1초 뒤 재생 여부를 기록(journal ly-play, 이 기기 gpv.lyPlayLog)에 남겨 다음에 원인을 찾는다 */
     // 가사 시각은 원음 기준이다. 악보의 반복 범위나 악기 믹서와 별도로 한 플레이어를 재사용한다.
+    function lyricOutput(bytes,sec){
+      if(!p.__preview){
+        const ctx=new AudioContext(),gain=ctx.createGain(),meter=ctx.createAnalyser();
+        gain.connect(meter);meter.connect(ctx.destination);
+        const copy=bytes instanceof ArrayBuffer?bytes.slice(0):bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+        const player=p.__preview={ctx,bytes,gain,meter,decoded:ctx.decodeAudioData(copy),seq:0,
+          offset:0,node:null,get paused(){return !this.node;},
+          get currentTime(){return this.offset+(this.node?Math.max(0,ctx.currentTime-this.started):0);}};
+        p.__stopLine=()=>{
+          player.seq++;player.offset=player.currentTime;
+          if(player.node){player.node.onended=null;player.node.stop();player.node.disconnect();player.node=null;}
+          clearInterval(player.watch);p.__lineAudio=null;playSync();
+        };
+        p.__releaseLine=()=>{
+          p.__stopLine();ctx.close().catch(()=>{});p.__preview=p.__releaseLine=p.__stopLine=null;
+        };
+        if(sec==null)sec=(lyAudioMsAt(S.lastTick||0)||0)/1000;
+      }
+      const player=p.__preview,{ctx,gain,meter}=player;
+      p.__stopLine();
+      const seq=player.seq;
+      player.mainStopped=!S.playing;
+      if(sec!=null)player.offset=Math.max(0,sec);
+      box.__userT=-Infinity;
+      p.__lineAudio=player;playSync();
+      const pending=setTimeout(()=>{if(player.seq===seq&&!player.node)toast('가사 미리듣기 음원을 준비하고 있어요.');},900);
+      Promise.all([player.decoded,ctx.resume()]).then(([buf])=>{
+        if(player.seq!==seq)return;
+        if(player.offset>=buf.duration){p.__stopLine();toast('이 줄의 시각이 연결된 음원 길이를 넘었어요.');return;}
+        const node=ctx.createBufferSource();node.buffer=buf;node.connect(gain);
+        gain.gain.value=isMuted()?0:Math.min(1,S.vol.audio);
+        player.started=ctx.currentTime;player.node=node;
+        node.onended=()=>{if(player.seq===seq){p.__stopLine();player.offset=0;}};
+        node.start(0,player.offset);
+        const samples=new Float32Array(meter.fftSize);
+        let quiet=0;
+        player.watch=setInterval(()=>{
+          if(player.seq!==seq)return;
+          gain.gain.value=isMuted()?0:Math.min(1,S.vol.audio);
+          meter.getFloatTimeDomainData(samples);
+          quiet=samples.some(x=>Math.abs(x)>.0001)?0:quiet+1;
+          if(quiet===12)toast(gain.gain.value?'이 구간에서 원곡 소리가 감지되지 않아요. 연결한 음원을 확인해 주세요.':'음원 볼륨이 꺼져 있어요.');
+        },250);
+      }).catch(err=>{
+        if(player.seq!==seq)return;
+        const at=player.offset;p.__releaseLine();console.warn('가사 음원 디코딩',err);
+        p.__mediaBytes=bytes;p.__previewLine(at);
+      }).finally(()=>clearTimeout(pending));
+    }
     p.__previewLine=(sec)=>{
       const bytes=AUX.bytes?.byteLength?AUX.bytes:S.score?.backingTrack?.rawAudioFile;
-      if(!bytes?.byteLength)return false;
+      if(!bytes?.byteLength){toast("가사와 함께 들을 원곡을 먼저 연결해 주세요.");return true;}
       if(isMuted()||S.vol.audio===0){toast('음원이 음소거 상태예요. 음원 볼륨을 올려 주세요.');return true;}
       if(MET.counting)metCancelCount();
       if(S.playWait)cancelPlayWait();
       if(S.playing)togglePlay();
-      if(p.__preview?.bytes!==bytes)p.__releaseLine?.();
+      if(p.__preview?.bytes!==bytes){p.__releaseLine?.();if(p.__mediaBytes!==bytes)p.__mediaBytes=null;}
+      if(window.AudioContext&&p.__mediaBytes!==bytes){
+        try{lyricOutput(bytes,sec);return true;}
+        catch(err){console.warn(err);p.__releaseLine?.();p.__mediaBytes=bytes;}
+      }
       if(!p.__preview){
         const url=URL.createObjectURL(new Blob([bytes],{type:AUX.type||''}));
         const audio=new Audio(url);

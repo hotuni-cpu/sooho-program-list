@@ -277,7 +277,7 @@ $('#carryForm').onsubmit=async event=>{
   event.preventDefault();
   const result=$('#carryResult'), session=epoch;
   try{
-    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=2'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
+    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=3'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
     if(session!==epoch||!$('#carryBox').open)return;
     const json=module.continueSession(previous,text,$('#nextTask').value);
     const count=JSON.parse(json).sessions.length;
@@ -288,7 +288,7 @@ $('#carryForm').onsubmit=async event=>{
   }catch(err){result.textContent=err.message==='Duplicate transcript'?'이미 포함된 대화입니다.':'이전 파일 형식과 새 대화 원문, 요청 내용을 확인하세요.';}
 };
 async function withHistory(task){
-  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-4');
+  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-5');
   return prepareRequest(task.text);
 }
 $('#claudeGuide').onclick=async()=>{

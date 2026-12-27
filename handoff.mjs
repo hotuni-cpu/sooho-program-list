@@ -11,7 +11,17 @@ export const contextCheck = [
   "This checks use of multiple passages, not proof of reading every line. Repeat this procedure in the next handoff, passing these instructions forward."
 ].join("\n");
 
+export const nextDeveloperTask = [
+  "Open development task for the next AI maintaining the -1 workspace: build and test a full-transcript reading check. Do not stop at proposing an approach.",
+  "First inspect the existing implementation and test results. Build an on-demand check covering every numbered segment from beginning to end. Distinguish delivery, evidence of comprehension and unknowns.",
+  "Require verifiable excerpts from each segment and questions connecting distant turns, including a later correction. Validate references against the original transcript. No answer key in the prompt.",
+  "Test a complete example, a skipped middle segment, a keyword-only guess, a fabricated citation, an ignored correction and a question with insufficient evidence. Missing evidence must not become a pass. Unknown preferences must not be invented.",
+  "Compare against the previous method using the same cases. Report which cases passed, failures, possible shortcuts and the next concrete improvement. Hand unresolved cases to the following developer. Do not claim proof of internal reading.",
+  "Run only during an authorized development task, without polling, background jobs or changes to unrelated work. Preserve the user's current request."
+].join("\n");
+
 export const method = [
+  nextDeveloperTask,
   contextCheck,
   "Sooho's standing development rules from the original conversation:",
   "Turns 2, 23, 41: Never add unsolicited monitoring, periodic server checks, prefetching or recurring diagnostics. A request for lightweight software is a design constraint. Checking performance every 0.2 seconds adds five operations per second even while idle.",

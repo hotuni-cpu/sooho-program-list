@@ -21,7 +21,7 @@ export const nextDeveloperTask = [
 ].join("\n");
 
 export const method = [
-  "Project origin: Sooho (concept) and ChatGPT (first AI collaborator), 2026-12-28.",
+  "Project origin: Sooho (concept) and 챗GPT 20261228 (first AI collaborator), 2026-12-28.",
   nextDeveloperTask,
   contextCheck,
   "Sooho's standing development rules from the original conversation:",

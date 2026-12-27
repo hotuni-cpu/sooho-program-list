@@ -13,3 +13,8 @@
 - 1) 무작위 열쇠를 만들고 그 SHA-256 을 Cloudflare API 로 sooho-models 의 guest/v1/video-pass 에 적는다: {hash, until(밀리초), id:'solo-2', title, desc, dur(초), size(바이트)}
 - 2) curl -X PUT -H "Authorization: Bearer 열쇠" -H 'Content-Type: video/mp4' --data-binary @파일 https://sooho-guest.hotuni.workers.dev/g/v/solo-2.mp4 → 답에 used·left(남은 공간)가 온다. 표는 한 번 쓰면 사라진다.
 - 3) 대표 그림 solo9/solo-2.jpg(640px)를 저장소에 넣는다. solo9.html 은 고치지 않는다.
+
+## 2편부터 쓰는 도구 (2026-12-28)
+- eng.py 하나로 만든다. 편마다 ep/eNN.py 대본만 새로 쓴다. python3 eng.py e02 audio → python3 eng.py e02 shot(24칸 미리보기) → ./render.sh e02(두 갈래로 그려 바로 올릴 크기로) → ./key.sh e02 2(열쇠 지문·크기) → 표 적기 → ./up.sh e02 2(올리고 다시 받아 똑같은지 확인).
+- 음 적기: '3.7/2b2v' = 3번 줄 7플랫 2박, b2 벤딩 온음, r2 올렸다 내리기, v 비브라토, <2 두 칸 아래서 미끄러지기, h 해머링·풀링, * 강조색. 마지막 음의 박을 마디보다 길게 적으면 다음 마디로 이어진다.
+- posters.py 2 = 대표 그림. 목소리는 네 가지로 읽혀 보고 받아쓰기가 대본과 가장 가까운 것을 고른다.

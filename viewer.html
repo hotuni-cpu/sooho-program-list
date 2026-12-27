@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 01:51">
+  <meta name="sooho-upgrade" content="2026-12-28 02:17">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28204,12 +28204,23 @@ const GPV_BOOST = (() => {
       };
       const estimates=new Set();
       let audioLabel='';
-      n=await lyWordFix(W,say||(()=>{}),null,null,targets,{saveRow,valid,estimates,progress:p.__lyProgress,source:name=>audioLabel=name});
+      const stream={saveRow,valid,estimates,progress:p.__lyProgress,source:name=>audioLabel=name};
+      const band=lyricRepeatBand(W,review?.retry);
+      if(band){
+        n=await lyricRepairBand(W,band,stream,say||(()=>{}));
+        p.__lastBand={file,source,text:expected,index:band.lo+1};
+        audioLabel='분리 보컬 · 반복 구간 한 번 분석';
+        if(targets){
+          for(let i=band.lo;i<=band.hi;i++)targets.delete(i);
+          review.total=targets.size+band.hi-band.lo+1;
+        }
+      }
+      if(!band||targets?.size)n+=await lyWordFix(W,say||(()=>{}),null,null,targets,stream);
       const summary=(audioLabel?audioLabel+' · ':'')+(estimates.size?'추정 시각 적용 '+[...estimates].map(i=>i+1).join(', ')+'번 줄 · ':'');
       if(review)review.summary=summary;
       if(review){review.pending=targets.size;review.changed=updated;}
       if(!valid())throw Error('곡이나 가사가 변경됐습니다.');
-      if(!n){LYAF.done="";say?.('새로 확정된 단어 시각이 없습니다.');return 0;}
+      if(!n){if(!band)LYAF.done='';say?.(band?'반복 구간 시각이 이전 측정과 같습니다.':'새로 확정된 단어 시각이 없습니다.');return 0;}
       say?.(summary+'음원 대조 완료 · 단어 '+updated+'개 시각 수정 · ↶ 되돌리기 가능');
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
     } catch (e) { LYAF.done='';if(review)review.error=e.message;say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
@@ -28235,6 +28246,68 @@ const GPV_BOOST = (() => {
         Math.max(W[hi].at(-1)[0]+(k ? 0.4 : 1),right+(k?3:5))),text
     }));
     return {lo,hi,jobs};
+  }
+  function lyricRepeatBand(W,retry=null){
+    const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    for(let i=1;i+2<W.length;i++){
+      const row=W[i],last=W[i+1],prior=W[i-1],end=W[i+2][0][0];
+      if(row.length<3||last.length!==1)continue;
+      const token=key(last[0][1]);
+      if(!token||row.filter(w=>key(w[1])===token).length<2)continue;
+      const span=end-prior[0][0];
+      if(span<6||span>40||prior[0][0]<=0)continue;
+      if(retry===i||row.at(-1)[0]>=last[0][0]||row[0][0]-prior.at(-1)[0]>8||end-last[0][0]<.6)
+        return {lo:i-1,hi:i+1,start:prior[0][0],end};
+    }
+    return null;
+  }
+  function lyricVocalReturn(audio,band){
+    const {mono,sr}=audio,step=Math.round(sr*.05);
+    const begin=Math.round((band.start+3)*sr),stop=Math.min(mono.length,Math.floor((band.end-1)*sr));
+    let quiet=0,hit=null;
+    for(let j=begin;j+step<=stop;j+=step){
+      let sum=0;
+      for(let k=j;k<j+step;k++)sum+=mono[k]*mono[k];
+      const rms=Math.sqrt(sum/step);
+      if(rms<.005){quiet++;continue;}
+      if(quiet>=12){
+        let active=0;
+        for(let k=j;k+step<=Math.min(stop,j+sr*2.5);k+=step){
+          let power=0;
+          for(let l=k;l<k+step;l++)power+=mono[l]*mono[l];
+          if(power/step>.0004)active++;
+        }
+        if(active>=8)hit=Math.round(j/sr*100)/100;
+      }
+      quiet=0;
+    }
+    return hit;
+  }
+  async function lyricRepairBand(W,band,stream,say){
+    const audio=await lySttAudio();
+    if(!audio?.vocal)throw Error('반복 구간을 맞추려면 분리 보컬을 연결해 주세요.');
+    const onset=lyricVocalReturn(audio,band);
+    if(!onset||onset-band.start>28)throw Error('보컬이 다시 시작하는 지점을 확인하지 못했습니다.');
+    const words=W.slice(band.lo,band.hi).flat();
+    const job={t0:Math.max(0,band.start-.85),t1:onset-.25,text:words.map(w=>w[1]).join(' ')};
+    if(!window.AlignEngine)await loadJs('align.js?v=1');
+    const label=(band.lo+1)+'~'+(band.hi+1)+'번 줄';
+    stream.progress?.(0,1,label,0);
+    say(label+' · 분리 보컬 한 번 분석 중');
+    const result=await window.AlignEngine.align(audio.mono,audio.sr,[job],{onStatus:say});
+    if(!stream.valid())throw Error('곡 또는 가사가 변경되었습니다.');
+    const line=result.lines[0]||[],points=words.map((_,i)=>line.find(x=>x.w===i));
+    const times=points.map(x=>Math.round(x?.t*100)/100);
+    times.push(onset);
+    if(points.some(x=>!Number.isFinite(x?.t))||points.reduce((v,x)=>v+(x.conf||0),0)/words.length<.055||
+       Math.abs(times[0]-band.start)>1.5||times[0]<=(W[band.lo-1]?.at(-1)[0]??-1)||
+       times.some((t,k)=>!Number.isFinite(t)||t>=band.end||(k&&t-times[k-1]<.08)))
+      throw Error('반복 구간의 단어 순서를 확인하지 못해 기존 시각을 유지했습니다.');
+    let count=0;
+    [...words,W[band.hi][0]].forEach((w,k)=>{if(w[0]!==times[k]){w[0]=times[k];count++;}});
+    stream.saveRow(count);
+    stream.progress?.(1,1,label,count);
+    return count;
   }
   function lyricConsensus(W,plan,lines,first){
     const updates=[];
@@ -28473,7 +28546,7 @@ const GPV_BOOST = (() => {
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
-  function lySongReset(p) { p.querySelector('.webReviewDetails')?.remove();p.__pausedScore=p.__selectedLine=p.__lyRow=null;p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
+  function lySongReset(p) { p.__lastBand=null;p.querySelector('.webReviewDetails')?.remove();p.__pausedScore=p.__selectedLine=p.__lyRow=null;p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
     if (ta) ta.value = ''; if (ms) ms.textContent = ''; if (ch) { ch.innerHTML = ''; ch.hidden = true; } p.dataset.raw = ''; p.__linkBar = null; p.__playOn = null; }
   window.__gpvSongLeave = function () { try { S.opening = performance.now(); document.documentElement.classList.add('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p) { p.dataset.song = '\u0000'; lySongReset(p); }
@@ -29182,6 +29255,16 @@ const GPV_BOOST = (() => {
     S.apOk = 0; if (S.pendingSeek && S.pendingSeek.done) S.pendingSeek.play = false;
     let text = ''; try { const ta = document.getElementById('lySyncText'); text = ta && ta.value.trim() ? ta.value : (localStorage.getItem(lyDraftKey()) || ''); } catch (e) { text = ''; }
     if (!String(text).trim() && AUX.bytes) { try { text = lyScoreText() || ''; } catch (e) { text = ''; } }   // 글이 없으면 악보 가사 글자로 — 그래도 시각은 새로 재서 붙인다(차례로 흩뿌리지 않음)
+    const panel=document.getElementById('lySyncDlg');
+    const lastBand=panel?.__lastBand;
+    const retry=lastBand&&lastBand.file===S.fileName&&lastBand.source===AUX.bytes&&lastBand.text===text?lastBand.index:null;
+    if(panel&&text&&lyricRepeatBand(lyricTimedDraft(text).W,retry)){
+      if(LYAF.busy)return toast('이미 단어 시각을 분석 중입니다.');
+      const review={before:text,retry};
+      const changed=await lyAutoFix(panel,msg=>{panel.querySelector('#lySttMsg').textContent=msg;},review);
+      toast(review.error||('반복 구간 · 단어 '+changed+'개 시각 수정'),6000);
+      return;
+    }
     /* 진짜로 다시 맞추기 (12-13 01:17 수호: 「이걸 눌렀는데도 가사와 싱크가 안 맞아지네」) — 전에는 글 칸에 적힌 시각을 그대로 다시 붙였다.
        그 시각이 악보에서 나온 것(가사 칸 보기)이면 아무것도 바뀌지 않았다. 이제는 가사 글자 그대로 보컬 소리에서 낱말 시각을 다시 재고(받아적기와 같은 엔진, 글자는 안 바꿈) 그 시각으로 붙인다 */
     /* 그전 싱크는 참고하지 않음 (12-13 02:16 수호): 예전 시각·마디 표시를 지운 가사 글자만으로 새로 잰다 */

@@ -21346,22 +21346,24 @@ const GPV_BOOST = (() => {
     return JSON.stringify([it.id,at,!!it.allParts,it.partVersions||'',src?.id,src?.at,src?.audioHash]);
   }
   let sharedChoice=0;
-  async function checkSharedChoice(it){
+  async function checkSharedChoice(it,recent,remember){
     // Check known files together before accepting an open view or local copy.
     // A slow/offline request must never replace the score after editing starts.
     const tracks=it.checkTracks;
     let timer;
-    const fresh=await Promise.race([
+    let complete=true;
+    const fresh=recent || await Promise.race([
       Promise.all(tracks.map(async row=>{
         try {
           const d=await shGet(row.id+'.json',true);
           if(d?.gp && d.at>=row.at)return {...row,...d,id:row.id,_m:d};
         } catch(_) {}
-        return row;
+        complete=false;return row;
       })),
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2200);})
     ]).finally(()=>clearTimeout(timer));
     if(!fresh)return it;
+    if(complete && !recent)remember?.(fresh);
     const songs=shSongs, group=songs.groups(fresh).find(g=>g.tracks.some(x=>x.id===it.id));
     if(!group)return it;
     const key=x=>songs.partKey(songs.part(x));
@@ -21378,11 +21380,32 @@ const GPV_BOOST = (() => {
     return {...it,...pick,partVersions,partSelection:it.allParts&&group.tracks.every(x=>x._m)?{group,anchor:pick,others,missing:0}:null,
       songSource:audio?{...(audio._m||audio),id:audio.id}:it.songSource};
   }
+  // 동일한 목록에서 방금 확인한 파트만 재사용한다. 새 판은 즉시 확인한다.
+  const recentTrackChecks=new Map();
+  async function checkedChoice(it){
+    const token=JSON.stringify(it.checkTracks.map(r=>[r.id,r.at,r.gpAt,r.audioHash]));
+    const hit=recentTrackChecks.get(token);
+    if(hit && performance.now()-hit.at<30000){
+      const rows=hit.rows;
+      return checkSharedChoice(it,rows);
+    }
+    return checkSharedChoice(it,null,rows=>{
+      if(recentTrackChecks.size>=12)recentTrackChecks.delete(recentTrackChecks.keys().next().value);
+      recentTrackChecks.set(token,{at:performance.now(),rows});
+    });
+  }
+  async function reusableSix(prior,d,id,pend){
+    if(pend?.audio || !prior?.six || !prior.blob?.size || !syncUsable(prior.sync))return false;
+    const key='six-'+(d.audioHash || (d.audioId||id)+'-'+(d.syncAt||d.at));
+    if(prior.stemKey!==key || prior.six.audioId!==(d.audioId||id))return false;
+    if(d.syncAt && d.syncAt>(prior.sync.shareAt||0) && d.syncAt>(prior.sync.ok||0))return false;
+    return hasSix(await STEM()?.find({key}));
+  }
   async function sharedOpen(it,lib) {
     if(!it?.id)return false;
     const choice=++sharedChoice, before=S.curFiles, read=S.readingScore;
     if(!lib && it.checkTracks?.length && navigator.onLine!==false){
-      it=await checkSharedChoice(it);
+      it=await checkedChoice(it);
       if(choice!==sharedChoice || before!==S.curFiles || read!==S.readingScore)return false;
     }
     const key=!lib && sharedViewKey(it);
@@ -21392,8 +21415,8 @@ const GPV_BOOST = (() => {
       if(view?.key===key && S.shItem?.id===it.id && S.fileName===S.shItem.fileName &&
          S.mode!=='doc' && S.score && S.layoutReady && !S.readingScore && !S.opening &&
          view.track===S.trackIndex && !!it.allParts===allPartsOn() &&
-          (!it.allParts || (S.partSheet?.owner===S.score && S.partSheet.selection && S.partSheet.extra.size>0)) &&
-         (!view.audio || (AUX.bytes?.length && AUX.sync)) &&
+          (!it.allParts || it.partSelection?.others?.length===0 || (S.partSheet?.owner===S.score && S.partSheet.selection && S.partSheet.extra.size>0)) &&
+         (!view.audio || (view.ensembleOnly && ENS.on && !inClaudeBand()) || (AUX.bytes?.length && AUX.sync)) &&
          !el.paper.classList.contains('no-part')){
         if(syncDrafting()&&!AUX.busy&&!REC.busy)useCommon(syncCopy(AUX.saved),null,'저장된 싱크로 돌아왔어요.');   // 완료하지 않은 싱크는 곡을 다시 고르면 버린다
         return true;
@@ -21436,6 +21459,10 @@ const GPV_BOOST = (() => {
       const nSt = 6;
       Object.assign(DLB, { on: true, done: 0, cur: 0, tot: (gp ? 0 : 0.5) + (d.hasAudio && d.key ? nSt * 4 : 0) + (d.src && d.src.ext ? 1 : 0) || 1 }); dlbShow(0);
       if (!gp && rec?.gp?.size && gpRev(rec.meta) === gpRev(d)) gp = new Uint8Array(await rec.gp.arrayBuffer());   // 싱크만 바뀐 새 판
+      if (!gp && d.at) {
+        const part=await LAST.getKey('partgp:'+it.id).catch(()=>null);
+        if(part?.gp?.size && (part.at===d.at || (d.gpAt && part.gpAt===d.gpAt)))gp=new Uint8Array(await part.gp.arrayBuffer());
+      }
       if (!gp) { busy('공유 악보를 받는 중…'); gp = await PCF.file(PCF.gp(it.id, gpRev(d)), PCF.song(d, it), d.gpName || (d.title || '악보') + '.gp', () => dlbGet(it.id + '.gp', 0.5)); }
       const name = d.gpName || ((d.title || '악보') + '.gp');
       let audioFail = false, audioSkip = false, audioError = '';
@@ -21445,11 +21472,13 @@ const GPV_BOOST = (() => {
       if (d.hasAudio && d.key && ENS.on && !inClaudeBand() && (pend?.audio || !(await BOX.hasAudio(d.key)))) audioSkip = true;
       if (d.hasAudio && d.key && !audioSkip) try {
         const prior=await LAST.getKey(d.key);
+        if(!await reusableSix(prior,d,it.id,pend)){
         const record=await sixRecord(it.id,d,busy);
-        if(prior?.six && prior.stemKey===record.stemKey && !pend?.audio && syncUsable(prior.sync))record.sync=prior.sync;
+        if(prior?.six && prior.stemKey===record.stemKey && !pend?.audio && syncUsable(prior.sync) && !(d.syncAt>Math.max(prior.sync.shareAt||0,prior.sync.ok||0)))record.sync=prior.sync;
         // 이전에 직접 연결한 로컬 원본은 보존한다.
         if(prior?.blob?.size && !prior.six && !await LAST.putKey('local-source:'+d.key+':'+(prior.at||Date.now()),prior))throw Error('기존 소리 보존 실패');
         if(!await LAST.putKey(d.key,record))throw Error('분리 음원 저장 공간을 확인해 주세요');
+        }
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; audioError = String(e?.message || e); }   // 음원을 못 받아도 악보는 연다
       // 원본(PDF·사진)이 같이 올라와 있으면 이 기기에 기억 → 1번 「📄 원본 열기」「새로 변환」
       let srcHad = null; if (d.src && d.src.ext && (fromBox || ENS.on)) { try { srcHad = await LAST.getKey('src:' + name); } catch (e) { srcHad = null; } }
@@ -21472,8 +21501,8 @@ const GPV_BOOST = (() => {
         LAST.putKey('ens-sync:' + d.key, S.ensTiming).catch(() => {});
       } else S.ensTiming = null;
       const gpFile = new File([gp], name, { type: 'application/octet-stream' });
-      if(!lib && !audioFail && !audioSkip && !it.resume)
-        sharedViews.set(gpFile,{key:sharedViewKey(it,d.at),audio:!!d.hasAudio});
+      if(!lib && !audioFail && !it.resume)
+        sharedViews.set(gpFile,{key:sharedViewKey(it,d.at),audio:!!d.hasAudio,ensembleOnly:audioSkip});
       S.allPartsFile = it.allParts ? gpFile : null;
       if(it.allParts && it.partSelection && it.at===d.at &&
          (!it.partSelection.group.hash || !S.shItem.audioHash || it.partSelection.group.hash===S.shItem.audioHash))
@@ -37493,10 +37522,10 @@ const GPV_BOOST = (() => {
       if(!row.at)return null;
       const mem=partFiles.get(row.id+'|'+row.at);if(mem)return {bytes:mem,kept:true,rec0:null,fetched:0};
       const rec0=await BOX.get(row.id).catch(()=>null);
-      if(rec0?.at===row.at && rec0.gp?.size)return {bytes:new Uint8Array(await rec0.gp.arrayBuffer()),kept:false,rec0,fetched:0};
+      if(rec0?.gp?.size && (rec0.at===row.at || (row._m?.gpAt && rec0.meta?.gpAt===row._m.gpAt)))return {bytes:new Uint8Array(await rec0.gp.arrayBuffer()),kept:false,rec0,fetched:0};
       /* 모든 파트로 펼칠 때 받은 파트도 이 기기에 둔다 — 전에는 화면을 새로 열 때마다 모든 파트를 또 받았다 (2026-12-19 수호: 「왜 매번 다운을 받냐?」) */
       const had=await LAST.getKey('partgp:'+row.id);
-      if(had?.at===row.at && had.gp?.size)return {bytes:new Uint8Array(await had.gp.arrayBuffer()),kept:true,rec0,fetched:0};
+      if(had?.gp?.size && (had.at===row.at || (row._m?.gpAt && had.gpAt===row._m.gpAt)))return {bytes:new Uint8Array(await had.gp.arrayBuffer()),kept:true,rec0,fetched:0};
       const pc=await PCF.get(PCF.gp(row.id,gpRev(row._m)||row.at));
       return pc?{bytes:pc,kept:false,rec0,fetched:0}:null;
     }
@@ -37535,7 +37564,7 @@ const GPV_BOOST = (() => {
           for(let i=0;i<1200 && ok() && (S.playing || ENS.on);i++)await new Promise(r=>setTimeout(r,250));
           if(!ok() || S.playing || ENS.on)return;
           const {bytes,kept,rec0}=await partBytes(row), score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
-          if(row.at && rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});
+          if(row.at && rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});
           const shift=groupShift(owner,pts,group.anchor,row,score), list=CHS.sounding(score);
           found.push({n:list.size,rank:Math.floor(partRank(score.tracks.find(hasPartNotes)||score.tracks[0])),list:[...list].map(([i,v])=>[i+shift,v])});
         }
@@ -37563,7 +37592,7 @@ const GPV_BOOST = (() => {
           if(!ok()||S.playing||ENS.on)return;
           try{
             const {bytes,kept,rec0}=await partBytes(row),score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
-            if(row.at&&rec0?.at!==row.at&&!kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});
+            if(row.at&&rec0?.at!==row.at&&!kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});
             if(score.tracks.length&&score.masterBars.length)parts.push({row,score});
           }catch(e){bad++;console.warn('다른 파트 소리',e);}
           await new Promise(r=>setTimeout(r,0));
@@ -37654,7 +37683,7 @@ const GPV_BOOST = (() => {
               if(!score.masterBars.length || !score.tracks.length || score.tracks.some(t=>t.staves.some(st=>!st.bars.length)))throw Error('빈 악보');
               results[i]={row,score};
               if(row.at)PCF.put(PCF.gp(row.id,gpRev(row._m)||row.at), S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes);
-              if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});}
+              if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});}
             } catch(e){failed++;partFiles.delete(key);}
             getting.delete(name(row));done++;show();
           }

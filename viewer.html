@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 09:41">
+  <meta name="sooho-upgrade" content="2026-12-27 09:53">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -6719,6 +6719,7 @@ const GPV_BOOST = (() => {
     if(sounded)score.stylesheet.hideDynamics=true;
   }
   function loadScore(score, fileName, isSample, restoring = false) {
+    CHS.memo.delete(score);
     hideUniformForte(score);
     if(score.artist && AT.model.ScoreStyle && AT.model.HeaderFooterStyle){
       const key=AT.model.ScoreSubElement.Artist;
@@ -8063,6 +8064,53 @@ const GPV_BOOST = (() => {
      - 모든 파트: 베이스와 음이 있는 멜로디에만. 단독: 어느 악기든. 쉼표만 있는 마디에도 그 박 자리에 그린다.
      - 파일은 바꾸지 않고 그릴 때만 빌린다. 카포가 있는 파트의 코드는 손 모양 이름이므로 실제 소리로 바꿔 나누고, 받는 파트의 카포에 맞춘다.
      - 파트마다 파일이 따로인 곡은 S.loadChords 가 다른 파트에서 코드만 읽어 S.chordExt 에 둔다. */
+  // 실제 코드와 분리된 기기 전용 추정값. 같은 음 분포와 조성은 곡을 다시 열어도 재사용한다.
+  const draftChords={
+    key:'gpv.draftChords.v1', cache:null, timer:0,
+    estimate(score,i){
+      const weights=Array(12).fill(0), semi=TRN.sc===score&&!TRN.susp?TRN.semi:0;
+      let low=Infinity,key=null;
+      for(const t of score.tracks)for(const st of t.staves){
+        const bar=st.bars[i];
+        if(!bar||st.isPercussion||t.isPercussion)continue;
+        key??=bar.keySignature;
+        const bass=partRank(t)===5;
+        for(const v of bar.voices)for(const b of v.beats){
+          if(b.graceType)continue;
+          for(const n of b.notes){
+            if(n.isDead)continue;
+            const pitch=n.realValue-semi;
+            if(!Number.isInteger(pitch)||pitch<0)continue;
+            low=Math.min(low,pitch);
+            weights[pitch%12]+=Math.max(1,Math.round((b.playbackDuration||480)/60))*(bass?2:1)*(b.playbackStart?2:3);
+          }
+        }
+      }
+      if(!Number.isFinite(low))return null;
+      const tonic=((key||0)*7+120)%12,id=[tonic,low%12,...weights].join('.');
+      if(!this.cache){
+        try{this.cache=new Map(JSON.parse(localStorage.getItem(this.key)||'[]'));}catch{this.cache=new Map();}
+      }
+      const saved=this.cache.get(id);
+      if(typeof saved==='string'&&CH_RE.test(saved))return saved;
+      let best=-Infinity,name=null;
+      for(let r=0;r<12;r++){
+        if(!weights[r])continue;
+        const degree=(r-tonic+12)%12;
+        for(const [suffix,third,fifth] of [['',4,7],['m',3,7],['dim',3,6]]){
+          const a=weights[(r+third)%12],b=weights[(r+fifth)%12];
+          if(suffix==='dim'&&(!a||!b))continue;
+          const fit=weights[r]*1.1+a+b+(r===low%12?weights[r]*.2:0)
+            +([2,4,9].includes(degree)?suffix==='m':!suffix)*.1;
+          if(fit>best){best=fit;name=CH_NM[r]+suffix;}
+        }
+      }
+      this.cache.set(id,name);
+      while(this.cache.size>3000)this.cache.delete(this.cache.keys().next().value);
+      if(!this.timer)this.timer=setTimeout(()=>{this.timer=0;try{localStorage.setItem(this.key,JSON.stringify([...this.cache]));}catch{}},50);
+      return name;
+    }
+  };
   const CHS={
     memo:new WeakMap(),
     /* 코드 이름이 카포 기준(손 모양)인지 실제 소리인지는 그 자리의 음으로 가린다 */
@@ -8119,7 +8167,13 @@ const GPV_BOOST = (() => {
       let list=null,from=0;
       for(const p of this.order(parts))if(p!==me && p.bars.has(bar.index)){list=p.bars.get(bar.index).map(x=>[x.at,x.nm]);from=p.capo;break;}
       if(!list && S.chordExt?.owner===score)list=S.chordExt.bars.get(bar.index);
-      if(!list)return [];
+      if(!list){
+        const drafts=parts.drafts??=new Map();
+        if(!drafts.has(bar.index))drafts.set(bar.index,draftChords.estimate(score,bar.index));
+        const name=drafts.get(bar.index);
+        if(!name)return [];
+        list=[[0,name]];
+      }
       const own=TRN.sc===score && TRN.orig?.tracks[t.index]?.[0], capo=me.n?me.capo:own?own.capo:st.capo||0, beats=v.beats.filter(b=>!b.graceType);
       return list.filter(([at])=>(beats.findLast(b=>(b.playbackStart||0)<=at)||beats[0])===beat).map(([at,nm])=>[at,this.move(nm,from-(st.isPercussion?0:capo))]);
     },
@@ -37074,10 +37128,10 @@ const GPV_BOOST = (() => {
     /* 한 악기만 볼 때: 같은 곡의 다른 파트 파일에서 코드만 가져온다. 한 번 읽은 것은 기기에 두고, 공유 파일이 바뀐 때만 다시 읽는다 */
     S.loadChords=async function(){
       const owner=S.score,file=S.fileName;
-      const ok=()=>S.score===owner && S.fileName===file && S.mode!=='doc' && !allPartsOn();
+      const ok=()=>S.score===owner && S.fileName===file && S.mode!=='doc';
       const free=()=>!S.playing && !ENS.on && !REC.busy && !NE.on && S.layoutReady;
-      if(!owner || S.isSample || !ok() || S.chordExt?.owner===owner)return;
-      if(CHS.sounding(owner).size>=owner.masterBars.length*.3)return;
+      if(!owner || S.isSample || !ok())return;
+      if(CHS.sounding(owner).size>=owner.masterBars.length)return;
       const link=(S.shItem?.fileName===file && S.shItem) || S.partResumeLink || shMineAll()[songKey(shGpName())];
       if(!link?.id)return;
       const put=async rows=>{
@@ -37089,7 +37143,7 @@ const GPV_BOOST = (() => {
       };
       try{
         const name='chords:'+link.id, had=await LAST.getKey(name).catch(()=>null);
-        if(had?.n===owner.masterBars.length && had.rows?.length)await put(had.rows);
+        if(had?.n===owner.masterBars.length && had.rows?.length && S.chordExt?.owner!==owner)await put(had.rows);
         if(!window.__gpvShared?.canReadParts?.() || !ok() || ENS.on)return;
         const group=await window.__gpvShared.partGroup(link,file,owner.title), rows=group?.others||[], ver=rows.map(x=>x.id+'|'+x.at).sort().join();
         if(!ok() || !rows.length || had?.ver===ver && had.n===owner.masterBars.length)return;

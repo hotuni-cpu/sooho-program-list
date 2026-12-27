@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:10">
+  <meta name="sooho-upgrade" content="2026-12-27 23:12">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28299,7 +28299,7 @@ const GPV_BOOST = (() => {
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
-  function lySongReset(p) { p.__stopLine?.(); const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
+  function lySongReset(p) { p.__releaseLine?.(); const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
     if (ta) ta.value = ''; if (ms) ms.textContent = ''; if (ch) { ch.innerHTML = ''; ch.hidden = true; } p.dataset.raw = ''; p.__linkBar = null; p.__playOn = null; }
   window.__gpvSongLeave = function () { try { S.opening = performance.now(); document.documentElement.classList.add('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p) { p.dataset.song = '\u0000'; lySongReset(p); }
@@ -29080,7 +29080,7 @@ const GPV_BOOST = (() => {
     const write0 = () => blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n');
     const write = typing => { const before = ta.value, nv = write0(); if (nv !== before) { const now = Date.now(); if (!(typing && H.typing && now - H.at < 800)) { H.u.push(before); if (H.u.length > 100) H.u.shift(); } H.r.length = 0; H.at = now; H.typing = !!typing; } ta.value = nv; H.last = nv; lyDraftSave(); undoSync(); };
     const playSync = () => { const b2 = mini && mini.querySelector('[data-ed="play"]'); if (b2) b2.textContent = (S.playing||p.__lineAudio) ? '⏸' : '▶'; };
-    if (!p.__playPoll) p.__playPoll = setInterval(() => { if (p.hidden || !p.isConnected) return; const b2 = p.querySelector('#lyEdBar [data-ed="play"]'); if (b2) { const t = S.playing ? '⏸' : '▶'; if (b2.textContent !== t) b2.textContent = t; } }, 700);   // 다른 곳(두 번 톡톡 등)에서 재생·멈춤해도 단추 모양 맞춤
+    if (!p.__playPoll) p.__playPoll = setInterval(() => { if (p.hidden || !p.isConnected) return; const b2 = p.querySelector('#lyEdBar [data-ed="play"]'); if (b2) { const t = (S.playing||p.__lineAudio) ? '⏸' : '▶'; if (b2.textContent !== t) b2.textContent = t; } }, 700);   // 다른 곳(두 번 톡톡 등)에서 재생·멈춤해도 단추 모양 맞춤
     const undoSync = () => { const u = mini && mini.querySelector('[data-ed="undo"]'), r2 = mini && mini.querySelector('[data-ed="redo"]'); if (u) { u.disabled = !H.u.length; u.style.opacity = H.u.length ? '1' : '.4'; } if (r2) { r2.disabled = !H.r.length; r2.style.opacity = H.r.length ? '1' : '.4'; } };
     p.__lyUndo = dir => { const from = dir < 0 ? H.u : H.r, to = dir < 0 ? H.r : H.u; if (!from.length) return; to.push(ta.value); ta.value = from.pop(); H.last = ta.value; H.typing = false; lyDraftSave(); const keep = act; lyChips(p); if (keep) { const e = box.querySelector('input[data-k="' + keep.bi + '.' + keep.ri + '.' + keep.wi + '"]') || box.querySelector('input[data-k]'); if (e) e.focus(); } };
     if (!box.__undoKey) { box.__undoKey = 1; box.addEventListener('keydown', ev => {
@@ -29114,14 +29114,53 @@ const GPV_BOOST = (() => {
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     /* ▶ 재생·멈춤은 누르는 순간 창(window) 맨 앞에서 바로 처리 (12-13 21:06·21:20 수호: 「재생 버튼이 안 먹네」) — 다른 창의 「밖을 누르면 닫기」(swallowTap)나 칸이 다시 그려지는 것에
        누름을 빼앗기지 않게. 원인은 아직 확인 못 함 → 누를 때마다 그때 상태와 1초 뒤 재생 여부를 기록(journal ly-play, 이 기기 gpv.lyPlayLog)에 남겨 다음에 원인을 찾는다 */
+    // 가사 시각은 원음 기준이다. 악보의 반복 범위나 악기 믹서와 별도로 한 플레이어를 재사용한다.
+    p.__previewLine=(sec)=>{
+      const bytes=AUX.bytes?.byteLength?AUX.bytes:S.score?.backingTrack?.rawAudioFile;
+      if(!bytes?.byteLength)return false;
+      if(isMuted()||S.vol.audio===0){toast('음원이 음소거 상태예요. 음원 볼륨을 올려 주세요.');return true;}
+      if(MET.counting)metCancelCount();
+      if(S.playWait)cancelPlayWait();
+      if(S.playing)togglePlay();
+      if(p.__preview?.bytes!==bytes)p.__releaseLine?.();
+      if(!p.__preview){
+        const url=URL.createObjectURL(new Blob([bytes],{type:AUX.type||''}));
+        const audio=new Audio(url);
+        const player=p.__preview={bytes,audio,seq:0};
+        p.__stopLine=()=>{
+          player.seq++;audio.pause();p.__lineAudio=null;playSync();
+        };
+        p.__releaseLine=()=>{
+          p.__stopLine();audio.onended=audio.onerror=null;
+          audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url);
+          p.__preview=p.__releaseLine=p.__stopLine=null;
+        };
+        audio.onended=()=>{p.__stopLine();audio.currentTime=0;};
+        audio.onerror=()=>{p.__releaseLine();toast('원곡을 열 수 없어요. 음원 연결을 확인해 주세요.');};
+        if(sec==null)sec=(lyAudioMsAt(S.lastTick||0)||0)/1000;
+      }
+      const player=p.__preview,{audio}=player,seq=++player.seq;
+      player.mainStopped=!S.playing;
+      p.__lineAudio=audio;
+      audio.volume=Math.min(1,S.vol.audio);
+      if(sec!=null)audio.currentTime=Math.max(0,sec);
+      box.__userT=-Infinity;
+      playSync();
+      audio.play().catch(()=>{
+        if(player.seq!==seq||p.__preview!==player)return;
+        p.__stopLine();toast('원곡 재생이 중단됐어요. 재생을 다시 눌러 주세요.');
+      });
+      return true;
+    };
     if (!window.__lyPlayCap) { window.__lyPlayCap = true;
       window.addEventListener('pointerdown', ev => { const b = ev.target && ev.target.closest && ev.target.closest('#lyEdBar [data-ed="play"]'); if (!b) return;
         ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
         if(p.__lineAudio){p.__stopLine();return;}
+        if(!S.playing&&p.__previewLine())return;
         const was = !!S.playing, st = { t: Date.now(), was, mode: S.mode, ne: !!NE.on, counting: !!MET.counting, pend: !!S.pendingSeek, ready: !!(S.api && S.api.isReadyForPlayback), aux: !!AUX.name,
           open: Array.from(document.querySelectorAll('.popover:not([hidden]),.drawer:not([hidden]),#auxPad:not([hidden])')).map(e => e.id || e.className).slice(0, 6) };
         let err = ''; try { togglePlay(); } catch (er) { err = String(er && er.message || er); console.warn(er); }
-        setTimeout(() => { const t2 = b.isConnected ? b : document.querySelector('#lyEdBar [data-ed="play"]'); if (t2) t2.textContent = S.playing ? '⏸' : '▶'; }, 250);
+        setTimeout(() => { const t2 = b.isConnected ? b : document.querySelector('#lyEdBar [data-ed="play"]'); if (t2) t2.textContent = (S.playing||p.__lineAudio) ? '⏸' : '▶'; }, 250);
         setTimeout(() => { st.after = !!S.playing; st.err = err; try { const L = JSON.parse(localStorage.getItem('gpv.lyPlayLog') || '[]'); L.push(st); localStorage.setItem('gpv.lyPlayLog', JSON.stringify(L.slice(-20))); } catch (e) { /* 무시 */ }
           try { if (window.AIHelp && AIHelp.record) AIHelp.record('ly-play', st); } catch (e) { /* 무시 */ } }, 1000);
       }, true);
@@ -29164,7 +29203,7 @@ const GPV_BOOST = (() => {
       } };
     /* 가사 칸 ↔ 악보 같은 자리 (12-13 20:33 수호: 「가사 악보가 어딨냐에 따라서 가사 맞추기 메뉴도 같은 곳을 보여 줘, 반대로도 하고 연결시켜 줘, 그래야 고치기 쉬워」)
        칸을 고르면(멈춰 있을 때) 악보 커서를 그 줄의 마디 처음으로 옮겨 악보도 그 자리를 보이고, 악보 커서가 다른 마디로 가면(누르거나 재생) 가사 칸도 그 마디의 줄로 굴러감 */
-    const lyGoScore = r => { try { if (S.playing) return; const bm = /^\s*(\d+)마디/.exec(r.head || ''); let bar = bm ? +bm[1] - 1 : null;
+    const lyGoScore = r => { try { if (S.playing||p.__lineAudio) return; const bm = /^\s*(\d+)마디/.exec(r.head || ''); let bar = bm ? +bm[1] - 1 : null;
         if (bar == null) { const t0 = tSec(r.head) != null ? tSec(r.head) : (r.words[0] && tSec(r.words[0].pre)); const f = t0 != null ? lyBarFinder() : null; const b2 = f ? f(t0 * 1000, true) : null; if (b2 != null) bar = b2; }
         if (bar == null) return; const e = entries().find(q => q.index === bar); if (!e) return; p.__linkBar = bar; if (Math.abs((S.lastTick || 0) - e.start) > 1) seekTick(e.start, false); } catch (er) { /* 무시 */ } };
     let lineTimes=null;
@@ -29220,24 +29259,11 @@ const GPV_BOOST = (() => {
             ev.preventDefault();ev.stopPropagation();
             try{
               const sec=tSec(ln.querySelector('input.tm')?.value);
+              if(sec!=null&&p.__previewLine(sec))return;
               const tick=sec!=null?lyBarFinder(true)?.(sec*1000):entries().find(e=>e.index===barOfRow(b[0]))?.start;
               if(MET.counting)metCancelCount();
               if(S.playWait)cancelPlayWait();
               p.__stopLine?.();
-              if(sec!=null&&AUX.bytes?.byteLength&&!S.playing&&(NE.on||ENS.on||!ready()||tick==null)){
-                const url=URL.createObjectURL(new Blob([AUX.bytes],{type:AUX.type||''}));
-                const audio=new Audio(url);
-                p.__lineAudio=audio;
-                const stop=()=>{
-                  if(p.__lineAudio!==audio)return;
-                  p.__lineAudio=null;p.__stopLine=null;audio.pause();URL.revokeObjectURL(url);playSync();
-                };
-                p.__stopLine=stop;
-                audio.onended=stop;
-                audio.currentTime=sec;
-                audio.play().catch(()=>{if(p.__lineAudio===audio){stop();toast('연결된 음원을 재생하지 못했어요. 음원 연결을 확인해 주세요.');}});
-                playSync();return;
-              }
               if(tick==null)return toast(sec==null?'이 줄에 시작 시각이 없어요. 첫 단어 아래에 시각을 입력해 주세요.':'음원 연결과 가사 시작 시각을 확인해 주세요.');
               S.pauseAt=0;cancelReturnToStart();seekTick(tick,true);setTimeout(playSync,250);
             }catch(er){console.warn('줄 번호 재생',er);p.__stopLine?.();toast('줄 재생 실패 · '+er.message);}
@@ -29297,12 +29323,18 @@ const GPV_BOOST = (() => {
       ['wheel', 'touchmove'].forEach(t => box.addEventListener(t, userT, { passive: true }));
       box.addEventListener('pointerdown', e => { if (e.target === box) userT(); });   // 굴림 막대를 잡을 때
       box.addEventListener('keydown', e => { if (/^(PageUp|PageDown|Home|End)$/.test(e.key)) userT(); });
-      box.addEventListener('scroll', () => { if (box.__progTop == null || Math.abs(box.scrollTop - box.__progTop) > 3) userT(); }, { passive: true }); }
-    const lyCenter = el2 => { if (!el2 || performance.now() - (box.__userT || 0) < 5000) return; const br = box.getBoundingClientRect(), ir = el2.getBoundingClientRect();
+      box.addEventListener('scroll', () => { if (performance.now()<(box.__glideUntil||0))return; if (box.__progTop == null || Math.abs(box.scrollTop - box.__progTop) > 3) userT(); }, { passive: true }); }
+    const lyCenter = el2 => { if (!el2 || performance.now() - (box.__userT ?? -Infinity) < 5000) return; const br = box.getBoundingClientRect(), ir = el2.getBoundingClientRect();
       const want = Math.round(box.scrollTop + (ir.top + ir.height / 2) - (br.top + box.clientHeight / 2)), mx = box.scrollHeight - box.clientHeight, tgt = Math.max(0, Math.min(mx, want));
-      if (Math.abs(tgt - box.scrollTop) < 4) return; box.scrollTop = tgt; box.__progTop = box.scrollTop; };
+      if (Math.abs(tgt - box.scrollTop) < 4) return;
+      if(ir.top>=br.top+box.clientHeight*.2&&ir.bottom<=br.top+box.clientHeight*.78)return;
+      if(box.__progTop===tgt&&performance.now()<box.__glideUntil)return;
+      box.__progTop=tgt;box.__glideUntil=performance.now()+650;
+      box.scrollTo({top:tgt,behavior:'smooth'}); };
     p.__playT = setInterval(() => { try {
-      if(p.__lineAudio&&(S.playing||!p.isConnected||p.hidden||box.hidden))p.__stopLine();
+      if(p.__preview&&(!p.isConnected||p.hidden||box.hidden))p.__releaseLine();
+      if(p.__lineAudio&&S.playing&&!p.__lineAudio.paused&&p.__preview?.mainStopped)p.__stopLine();
+      if(p.__preview)p.__preview.mainStopped=!S.playing;
       if (!p.isConnected || p.hidden || box.hidden) { if (p.__playOn) { p.__playOn.classList.remove('lynow'); p.__playOn = null; } return; }
       /* 악보 커서 마디 → 가사 칸의 그 줄로(마디가 바뀔 때만, 글을 쓰는 중이 아닐 때) */
       try { const es = entries(), tk = S.lastTick || 0; let cb = null; for (const q of es) { if (tk >= q.start && tk < q.end) { cb = q.index; break; } }

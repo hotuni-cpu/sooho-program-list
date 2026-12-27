@@ -330,6 +330,14 @@ async function beatSteps(browser,hz) {
       const start=x(),c=b%4===0?'R':'G';
       positions.push(start);
       check(color()===c,'color at '+tick);
+      if(S.hz && !ensemble){
+       const {band,flash,staff,top}=S.hzPin;
+       const box=flash.getBoundingClientRect(),y=band.getBoundingClientRect().top+S.systems[0].y+staff.y-top;
+       check(box.width>0 && box.top<=y+.1 && box.bottom>=y+staff.h-.1,'pinned melody bounds');
+       check(getComputedStyle(flash).backgroundColor.endsWith(c==='R'?'0.24)':'0.22)'),'pale color');
+       check(getComputedStyle(el.clip.querySelector('.cbs.pinned')).display==='none','double tint');
+       el.paper.scrollTop=150;
+      }
       check(el.clip.querySelector('.curbeat').style.transition==='none','transition');
       time+=40; cursorFast(tick+64);
       check(x()===start && color()===c,'early cutoff');

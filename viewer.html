@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 00:44">
+  <meta name="sooho-upgrade" content="2026-12-28 01:08">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28175,13 +28175,25 @@ const GPV_BOOST = (() => {
     try {
       const targets=review?lyricReviewTargets(W,review.before):null;
       if(review)review.total=targets.size;
-      n = await lyWordFix(W, say || (() => {}),null,null,targets);
-      if(review)review.pending=targets.size;
-      if(source!==AUX.bytes||file!==S.fileName||stem!==AUX.stem?.key||score!==S.score){if(review)review.error='곡 또는 음원이 변경됐습니다.';return 0;}
-      if(ta.value!==raw||lyDoneStop(true)){if(review)review.error='가사가 변경됐습니다.';say?.('가사가 변경되어 분석 결과를 적용하지 않았어요.');return 0;}
-      if(!n){LYAF.done="";return 0;}
-      lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = draft.write(); LYAF.done = recHash(ta.value);say?.('음원 대조 완료 · 단어 '+n+'개 시각 수정 · ↶ 되돌리기 가능');
-      try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
+      let expected=raw,updated=0;
+      const valid=()=>source===AUX.bytes&&file===S.fileName&&stem===AUX.stem?.key&&score===S.score&&ta.value===expected&&!lyDoneStop(true);
+      const saveRow=count=>{
+        if(!valid())throw Error('곡이나 가사가 변경되어 분석을 중지했습니다.');
+        if(!count)return;
+        if(!updated)lyHistPush(raw,'단어 시각 자동 수정 전');
+        updated+=count;
+        expected=draft.write();
+        ta.value=expected;LYAF.done=recHash(expected);
+        lyDraftSave();
+        const box=p.querySelector('#lyChips'),scroll=box?.scrollTop;
+        p.dataset.raw='';lyChips(p);
+        if(box&&scroll!=null)box.scrollTop=scroll;
+      };
+      n=await lyWordFix(W,say||(()=>{}),null,null,targets,{saveRow,valid,progress:p.__lyProgress});
+      if(review){review.pending=targets.size;review.changed=updated;}
+      if(!valid())throw Error('곡이나 가사가 변경됐습니다.');
+      if(!n){LYAF.done="";say?.('새로 확정된 단어 시각이 없습니다.');return 0;}
+      say?.('음원 대조 완료 · 단어 '+updated+'개 시각 수정 · ↶ 되돌리기 가능');
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value,()=>source===AUX.bytes&&file===S.fileName&&LYAF.done===recHash(ta.value)); } finally { LY_FRESH.measured = false; } }
     } catch (e) { LYAF.done='';if(review)review.error=e.message;say?.('단어 시각 분석 실패 · '+e.message);console.warn(e); } finally { LYAF.busy = false; }
     return n;
@@ -28224,7 +28236,7 @@ const GPV_BOOST = (() => {
     }
     return updates;
   }
-  async function lyWordFix(W,say,manual=null,firstPass=null,reviewed=null){
+  async function lyWordFix(W,say,manual=null,firstPass=null,reviewed=null,stream=null){
     const ids=[];
     W.forEach((ws,i)=>{
       if(reviewed){if(reviewed.has(i))ids.push(i);return;}
@@ -28245,24 +28257,39 @@ const GPV_BOOST = (() => {
     if(!plans.length)return 0;
     if(!window.AlignEngine)await loadJs('align.js?v=1');
     say((a.vocal?'보컬':'원곡')+'로 '+plans.length+'줄을 두 번 대조 중…');
-    const result=await window.AlignEngine.align(a.mono,a.sr,plans.flatMap(x=>x.jobs),{
-      onStatus:say,onProgress:m=>say('단어 시각 대조 중 · '+m.i+'/'+m.n)
-    });
-    if(firstPass?!firstPass.valid():bytes!==AUX.bytes||song!==S.fileName)return 0;
-    const changes=new Map();
-    plans.forEach((plan,k)=>{
-      for(const u of lyricConsensus(W,plan,result.lines.slice(k*2,k*2+2),plan.i)){
-        if(manual!=null&&u.i!==manual)continue;
-        if(u.i!==plan.i&&Math.abs(u.times[0]-W[u.i][0][0])<.35)continue;
-        if(!changes.has(u.i)||u.i===plan.i)changes.set(u.i,u.times);
+    let count=0,done=0;
+    if(stream)plans.sort((a,b)=>Number(!!b.flat)-Number(!!a.flat));
+    const batches=stream?plans.map(x=>[x]):[plans];
+    const total=plans.length*2;
+    for(const batch of batches){
+      if(stream&&!stream.valid())throw Error('곡이나 가사가 변경됐습니다.');
+      const label=(batch[0].i+1)+'번 줄';
+      stream?.progress?.(done,total,label,count);
+      const result=await window.AlignEngine.align(a.mono,a.sr,batch.flatMap(x=>x.jobs),{
+        onStatus:say,onProgress:m=>{
+          stream?.progress?.(done+m.i,total,label,count);
+          say('단어 시각 대조 중 · '+(done+m.i)+'/'+total);
+        }
+      });
+      if(firstPass?!firstPass.valid():bytes!==AUX.bytes||song!==S.fileName)return 0;
+      done+=batch.length*2;
+      const changes=new Map();
+      batch.forEach((plan,k)=>{
+        for(const u of lyricConsensus(W,plan,result.lines.slice(k*2,k*2+2),plan.i)){
+          if(manual!=null&&u.i!==manual)continue;
+          if(u.i!==plan.i&&Math.abs(u.times[0]-W[u.i][0][0])<.35)continue;
+          if(!changes.has(u.i)||u.i===plan.i)changes.set(u.i,u.times);
+        }
+      });
+      const previous=count;
+      for(const [i,times] of [...changes].sort((a,b)=>a[0]-b[0])){
+        if(times[0]<=(W[i-1]?.at(-1)[0]??-1)||times.at(-1)>=(W[i+1]?.[0][0]??Infinity))continue;
+        reviewed?.delete(i);
+        firstPass?.confirmed.add(i);
+        W[i].forEach((word,k)=>{if(word[0]!==times[k]){word[0]=times[k];count++;}});
       }
-    });
-    let count=0;
-    for(const [i,times] of [...changes].sort((a,b)=>a[0]-b[0])){
-      if(times[0]<=(W[i-1]?.at(-1)[0]??-1)||times.at(-1)>=(W[i+1]?.[0][0]??Infinity))continue;
-      reviewed?.delete(i);
-      firstPass?.confirmed.add(i);
-      W[i].forEach((word,k)=>{if(word[0]!==times[k]){word[0]=times[k];count++;}});
+      stream?.saveRow(count-previous);
+      stream?.progress?.(done,total,label,count);
     }
     say(count?'두 번 대조해 단어 '+count+'개 수정 후보를 찾았어요.':'일치하는 새 시각이 없어 기존 값을 유지했어요.');
     return count;
@@ -28491,7 +28518,25 @@ const GPV_BOOST = (() => {
       checkStatus.setAttribute('role','status');
       checkStatus.style.cssText='font-size:14px;color:#124882;font-weight:bold;white-space:normal;overflow-wrap:anywhere';
       p.querySelector('#lyChips').after(checkStatus);
-      const reportCheck=msg=>{checkStatus.textContent=msg;};
+      const meter=document.createElement('progress');
+      meter.hidden=true;meter.style.cssText='width:100%;height:14px;accent-color:#15803d';
+      meter.setAttribute('aria-label','단어 시각 분석 진행률');
+      p.querySelector('#lyChips').after(meter);
+      let tick;
+      p.__lyProgress=(done,total,label,count)=>{
+        clearInterval(tick);
+        meter.hidden=false;meter.max=total;meter.value=done;
+        const description=(done===total?'대조 완료':label+' 대조 중')+' · '+done+'/'+total+' · 단어 '+count+'개 시각 수정';
+        checkStatus.textContent=description;
+        if(done<total){
+          const at=Date.now();
+          tick=setInterval(()=>{
+            if(!LYAF.busy){clearInterval(tick);return;}
+            checkStatus.textContent=description+' · 이번 분석 '+Math.floor((Date.now()-at)/1000)+'초 경과';
+          },1000);
+        }
+      };
+      const reportCheck=msg=>{clearInterval(tick);checkStatus.textContent=msg;};
       p.__lyCheck = async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;
 
         if(lyDoneStop())return reportCheck('가사 싱크 완료 상태입니다. 완료를 해제한 뒤 검사하세요.');
@@ -28509,12 +28554,12 @@ const GPV_BOOST = (() => {
           if (ta.value !== before) { lyHistPush(before, '틀린 가사 검사 전'); lyDraftSave(); }
           const review={before};
           {
-            const measured=await lyAutoFix(p,reportCheck,review);
+            const measured=await lyAutoFix(p,t=>{if(meter.hidden)reportCheck(t);else p.querySelector('#lySttMsg').textContent=t;},review);
             if(checkedScore!==S.score||checkedFile!==S.fileName)return;
             if(ta.value!==before&&!measured){p.dataset.raw='';lyChips(p);}
             if(review.total!==0)rv.note=(rv.note||'')+' · '+(measured?'음원 재검사로 단어 '+measured+'개 시각 수정'+(review.pending?' · '+review.pending+'줄 확인 필요':''):'단어 시각 변경 없음 · 음원과 측정 결과 확인 필요');
           }
-          const resultText=(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
+          const resultText=(review.changed?'단어 '+review.changed+'개 시각 수정 · ':'')+(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
           reportCheck(resultText);
           const tc = ta.value !== before ? await lyTimingCheck(ta.value) : tc0;
           /* 말풍선으로 결과와 Claude 의견 (23:07 「다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」) */
@@ -28537,7 +28582,9 @@ const GPV_BOOST = (() => {
         } catch (e) { console.warn('틀린 가사 검사', e); reportCheck('검사 실패 · '+e.message); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
         finally { b.textContent=oldTitle;b.disabled = false; } };
       p.querySelector('.lycheck').addEventListener('click', async () => {
+        if(lyricTasks.has('가사 대조'))return;
         if(lyricTasks.size||S.autoLyricActive?.())return reportCheck('다른 가사 작업 진행 중 · '+[...lyricTasks].join(', '));
+        if(!LYAF.busy)meter.hidden=true;
         reportCheck('검사 준비 중…');
         try{await lyricTask('가사 대조',p.__lyCheck);}catch(e){reportCheck('검사 실패 · '+e.message);}
       });

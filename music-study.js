@@ -52,7 +52,7 @@
      if(!ready()||scope!==pre)throw Error('계정 변경');
      const byParent=items=>{
        const index=new Map();
-       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')){
+       for(const r of items)if(r.parent&&r.parentKind==='owner'){
          const ids=index.get(r.parent)||[];
          // R2 is content addressed, but a paged/retried index must not make the
          // same evidence appear twice. Keep every distinct historical source.
@@ -62,7 +62,9 @@
        return index;
      };
      const opinions=byParent(reviews),judgments=byParent(verdicts);
-     return rows.map(r=>{
+     // Paged results can overlap during retry; keep one row per owner ID.
+     const distinct=new Map();for(const r of rows)if(!distinct.has(r.id))distinct.set(r.id,r);
+     return [...distinct.values()].map(r=>{
        const reviewIds=opinions.get(r.id)||[],verdictIds=judgments.get(r.id)||[];
        const reviewId=reviewIds[0],verdictId=verdictIds[0];
        // Keep the four authorities separate. A linked AI opinion or study report

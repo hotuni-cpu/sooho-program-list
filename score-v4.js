@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.88', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.89', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -258,7 +258,55 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       }
       let total=0,bright=0;for(let y=Math.ceil(l.a);y<=Math.floor(l.b);y++)for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){total++;if(pixels(gr,w,h,x,y)>=195)bright++;}
       /* 12px에서는 두 숫자 사이의 오선 자체가 어둡다. 중앙 기둥을 이미 엄격히 확인했으므로 오선 행 밝기만으로 결합을 막지 않는다. */
-      if(!total||(G!==12&&bright/total<.8))continue;
+      /* CONTINUOUS_BASS_PAIR14_BEGIN */
+      if(!total)continue;
+      if(G!==12&&bright/total<.8){
+        // 14px 4-line bass, 11/12 only: continuous staff ink is not an extra digit. Keep every existing geometry, stem and confidence check.
+        if(G!==14||!bassPairSafe||lead4||tail4||String(a.label)!=='1'||!['1','2'].includes(String(b.label))||
+          ![a.score,a.margin,b.score,b.margin].every(Number.isFinite)||a.score<.83||a.margin<.045||b.score<.83||b.margin<.045||
+          [a,b].some(d=>d.tied||d.merged||d.twoDigit||d.pairLead||d.slideIn||d.slideInto||d.hopo)||bright/total>=.2)continue;
+        if((m.rests||[]).some(r=>r.box&&midX>=r.box[0]-G*.55&&midX<=r.box[2]+G*.55&&a.y>=r.box[1]-G*.55&&a.y<=r.box[3]+G*.55))continue;
+        const onLine=y=>s.lines.some(z=>y>=z.a-1&&y<=z.b+1);
+        const oneSpine=d=>{
+          const [x0,y0,x1,y1]=d.box.map(Math.round),H=y1-y0+1,W=x1-x0+1;
+          if(W>G*.4||H<8||W/H>.6)return false;
+          let rows=0;for(let y=y0+1;y<=y1;y++)if(!onLine(y))rows++;
+          if(rows<4)return false;
+          for(let x=x0;x<x1;x++){
+            let both=0,lower=0;
+            for(let y=y0+1;y<=y1;y++){if(onLine(y))continue;
+              if(pixels(gr,w,h,x,y)<150&&pixels(gr,w,h,x+1,y)<150)both++;
+              if(y>=y0+Math.ceil(H*.4))for(let xx=x0;xx<=x1;xx++)if(xx!==x&&xx!==x+1&&pixels(gr,w,h,xx,y)<150)lower++;
+            }
+            if(both>=rows*.8&&lower<=1)return true;
+          }return false;
+        };
+        if(!oneSpine(a)||(String(b.label)==='1'&&!oneSpine(b)))continue;
+        let off=0,light=0;
+        for(let y=Math.ceil(Math.max(a.box[1],b.box[1]));y<=Math.floor(Math.min(a.box[3],b.box[3]));y++){
+          if(onLine(y))continue;
+          for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){off++;if(pixels(gr,w,h,x,y)>=195)light++;}
+        }
+        if(!off||light/off<.9)continue;
+        const side=[a.box[0]-2,a.box[0]-1,b.box[2]+1,b.box[2]+2].map(x=>pixels(gr,w,h,Math.round(x),Math.round(l.y)));
+        if(!side.every(v=>v<150))continue;
+        // Conservative raw exterior evidence: do not change a candidate with an adjacent
+        // unexplained ink stroke, even if the earlier parenthesis classifier missed it.
+        const exterior=(left)=>{
+          const near=Math.round(left?a.box[0]-1:b.box[2]+1),far=Math.round(near+(left?-1:1)*G*.65);
+          let rows=0,ink=0;
+          for(let y=Math.max(0,Math.floor(Math.min(a.box[1],b.box[1])-G*.2));y<=Math.min(h-1,Math.ceil(Math.max(a.box[3],b.box[3])+G*.2));y++){
+            if(onLine(y))continue;let hit=0;
+            for(let x=Math.min(near,far);x<=Math.max(near,far);x++)if(pixels(gr,w,h,x,y)<150)hit++;
+            if(hit)rows++;ink+=hit;
+          }
+          return {rows,ink};
+        };
+        const exteriorInk=[exterior(true),exterior(false)];
+        if(exteriorInk.some(z=>z.rows>=2&&z.ink>=3))continue;
+        a.continuousStaffPair=true;
+      }
+      /* CONTINUOUS_BASS_PAIR14_END */
       if(chordStem){
         s.rhythm.stems.push(chordStem);s.rhythm.stems.sort((u,v)=>u.x-v.x);
         a.chordPair=true;

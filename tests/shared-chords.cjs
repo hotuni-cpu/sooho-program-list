@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const page=await browser.newPage({viewport:{width:1300,height:1000},serviceWorkers:'block'}),errors=[];page.setDefaultTimeout(9000);page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>8});window.__gpvNtfyBase='https://test.invalid/blocked';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';});
   await page.routeWebSocket('**/*',ws=>ws.close());
-  const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,CHS,draftChords};')
+  const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,CHS,draftChords,applySolfa};')
     .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
     if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
@@ -58,5 +58,18 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     CHS.memo.delete(sc);
     return [stored.length>0,reused,ext,CHS.at(b)[0][1],!!b.text||!!b.chordId];
   }),[true,'Eb','G7','Cm',false]);
+  const guitar=await page.evaluate(()=>{
+    const {S,AT,applySolfa}=testPart;
+    const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 100 . \\track "기타1" \\staff {tabs} \\instrument 25 :4 (3.5 5.4) (3.5 5.4) (0.1 1.2 0.3 2.4 3.5) 0.1 | :4 (3.5 5.4) (3.5 5.4) r r | :4 (0.1 1.2 0.3 2.4 3.5) (0.1 1.2 0.3 2.4 3.5) r r',S.api.settings);
+    sc.finish(S.api.settings);
+    const bars=sc.tracks[0].staves[0].bars.map(b=>b.voices[0].beats);
+    bars[0][0].text='Cm7';S.chordExt={owner:sc,bars:new Map([[1,[[0,'Cm7']]]])};
+    applySolfa(sc);applySolfa(sc);
+    return bars.map(row=>row.map(b=>b.lyrics?.[0]?.slice(1)||''));
+  });
+  assert.deepEqual(guitar[0].slice(0,3),['Cm7','','C']);
+  assert.match(guitar[0][3],/[도레미파솔라시]/);
+  assert.deepEqual(guitar[1].slice(0,2),['Cm7','']);
+  assert.deepEqual(guitar[2].slice(0,2),['C','']);
   assert.deepEqual(errors,[]);console.log('shared-chords OK');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

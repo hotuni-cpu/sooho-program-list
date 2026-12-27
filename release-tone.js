@@ -1,5 +1,6 @@
 // 관리자 화면에서 새 배포를 확인했을 때만 짧게 한 번. 소리 재생 허용 전이나 연주 중이면 보류한다.
 (() => {
+  if (/ SoohoRelease\/1\b/.test(navigator.userAgent || '')) return; // 안드로이드 알림과 중복 방지
   const key = 'sooho.releaseTone.v1';
   let pending = '', busy = false;
   const admin = () => { try { return localStorage.getItem('gpv.role') === 'admin'; } catch { return false; } };

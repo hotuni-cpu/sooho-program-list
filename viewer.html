@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:30">
+  <meta name="sooho-upgrade" content="2026-12-27 23:33">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28316,7 +28316,7 @@ const GPV_BOOST = (() => {
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
-  function lySongReset(p) { p.__selectedLine=p.__lyRow=null;p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
+  function lySongReset(p) { p.__pausedScore=p.__selectedLine=p.__lyRow=null;p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
     if (ta) ta.value = ''; if (ms) ms.textContent = ''; if (ch) { ch.innerHTML = ''; ch.hidden = true; } p.dataset.raw = ''; p.__linkBar = null; p.__playOn = null; }
   window.__gpvSongLeave = function () { try { S.opening = performance.now(); document.documentElement.classList.add('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p) { p.dataset.song = '\u0000'; lySongReset(p); }
@@ -29219,6 +29219,7 @@ const GPV_BOOST = (() => {
       }).finally(()=>clearTimeout(pending));
     }
     p.__previewLine=(sec)=>{
+      p.__pausedScore=null;
       const bytes=AUX.bytes?.byteLength?AUX.bytes:S.score?.backingTrack?.rawAudioFile;
       if(!bytes?.byteLength){toast("가사와 함께 들을 원곡을 먼저 연결해 주세요.");return true;}
       if(isMuted()||S.vol.audio===0){toast('음원이 음소거 상태예요. 음원 볼륨을 올려 주세요.');return true;}
@@ -29271,17 +29272,23 @@ const GPV_BOOST = (() => {
         const space=ev.code==='Space'||ev.key===' ';
         if(!space&&ev.key!=='PageDown'&&ev.key!=='PageUp')return;
         if(ev.target?.closest?.('textarea,select,[contenteditable=true],dialog,[aria-modal=true]')&&!box.contains(ev.target))return;
-        if(space&&!p.__lineAudio&&!p.__preparing&&!S.playing&&!S.playWait&&!MET.counting&&ev.target?.tagName==='INPUT')return;
+        if(space&&!p.__preview&&!p.__lineAudio&&!p.__preparing&&!S.playing&&!S.playWait&&!MET.counting&&ev.target?.tagName==='INPUT')return;
         ev.preventDefault();ev.stopImmediatePropagation();
         if(ev.repeat)return;
         const rows=Array.from(box.querySelectorAll('.ln'));
         const active=p.__playOn?.closest('.ln');
         if(active&&rows.includes(active)&&!p.__preparing)p.__lyRow=rows.indexOf(active);
         if(space){
-          if(p.__lineAudio||p.__preparing)p.__stopLine?.();
-          if(S.playWait)cancelPlayWait();
-          if(MET.counting)metCancelCount();
-          if(S.playing)togglePlay();
+          if(p.__lineAudio||p.__preparing){p.__stopLine?.();return;}
+          if(S.playWait){cancelPlayWait();return;}
+          if(MET.counting){metCancelCount();return;}
+          if(S.playing){
+            const ms=lyAudioMsAt(estTickNow());
+            p.__releaseLine?.();
+            p.__pausedScore=Number.isFinite(ms)?Math.max(0,ms/1000):null;
+            togglePlay();return;
+          }
+          p.__previewLine(p.__pausedScore??undefined);
           return;
         }
         if(!rows.length)return;
@@ -29390,7 +29397,7 @@ const GPV_BOOST = (() => {
       box.replaceChildren();
       let bf = null; try { bf = lyBarFinder(); } catch (e) { bf = null; }
       const barOfRow = r => { const bm = /^\s*(\d+)마디/.exec(r.head || ''); if (bm) return +bm[1] - 1; const t0 = tSec(r.head) != null ? tSec(r.head) : (r.words[0] && tSec(r.words[0].pre)); const b2 = t0 != null && bf ? bf(t0 * 1000, true) : null; return b2 != null ? b2 : null; };
-      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const b0 = b.length ? barOfRow(b[0]) : null; if (b0 != null) ln.dataset.bar = String(b0); } { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 재생 · Space 정지 · Page Up 이전 줄 · Page Down 다음 줄'; no.style.cursor = 'pointer';
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const b0 = b.length ? barOfRow(b[0]) : null; if (b0 != null) ln.dataset.bar = String(b0); } { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 재생 · Space 일시정지·이어듣기 · Page Up 이전 줄 · Page Down 다음 줄'; no.style.cursor = 'pointer';
           no.tabIndex=0;no.setAttribute('role','button');no.setAttribute('aria-label',no.title);
           Object.assign(no.style,{minWidth:'32px',minHeight:'36px',display:'inline-grid',placeItems:'center',color:'#205ca1',background:'#e5f1ff',borderRadius:'7px',touchAction:'manipulation'});
           no.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();no.click();}});

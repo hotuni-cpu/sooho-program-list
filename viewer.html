@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 18:02">
+  <meta name="sooho-upgrade" content="2026-12-27 22:10">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2646,7 +2646,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 })();</script>
 <script src="chatnote.js?v=5"></script>
 <script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="band-store.js?v=1"></script><script src="proof-learning.js?v=20261223a"></script>
-<script src="r2db.js?v=9"></script><script src="pchelper.js?v=5"></script>
+<script src="r2db.js?v=9"></script><script src="pchelper.js?v=6"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
@@ -39387,6 +39387,18 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
     if(!b || !D || (!win && !D.appTab() && !/Android/i.test(navigator.userAgent||'') && !D.phone()))return null;
     const panel=$('songStorage'), open=$('storeOpen'), clear=$('storeClear'), status=$('storeStatus'), resume=$('storeResume');
     const path='D:\\AI\\수호의 프로그램\\수호 악보함';
+    function folderWait(request){
+      let timer;
+      return Promise.race([request,new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('PC 도우미 응답이 늦습니다.')),3500);
+      })]).finally(()=>clearTimeout(timer));
+    }
+    let folderReady=null;
+    const prepareFolder=()=>window.SoohoPC.desktop().then(async desk=>{
+      if(!desk?.fs)return null;
+      const info=await desk.fs.stat(path).catch(()=>null);
+      return info?.isDirectory?desk:null;
+    }).catch(()=>null);
     const draw=()=>{b.hidden=false;b.textContent='📁 보관장소 열기';b.title=win?path:'Download/sooho-program';b.style.alignSelf='stretch';};
     const native=()=>D.appTab() || (!win && !D.phone());
     b.addEventListener('click',async()=>{
@@ -39395,6 +39407,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       $('storePath').textContent=win?path:native()?'내장 저장공간/Download/sooho-program':'선택한 폴더/sooho-program';
       open.textContent=win?'📁 탐색기에서 열기':native()?'📁 파일 앱에서 열기':'📁 저장 폴더 선택';
       if(!panel.open)panel.showModal();
+      if(win&&!window.claude?.use&&window.SoohoPC)folderReady=prepareFolder();
       if(!win && !native())$('storePath').textContent=await D.dirName()||'저장 폴더를 선택해 주세요.';
     });
     $('storeClose').onclick=()=>panel.close();
@@ -39413,22 +39426,27 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       open.disabled=true;
       try{
         if(!win){if(native())D.openFolder();else $('storePath').textContent=await D.pick();return;}
-        const desk=window.claude?.use ? await window.claude.use('desktop') : await window.SoohoPC?.desktop();
-        if(!desk?.fs)throw Error('PC 도우미 연결을 확인하세요.');
-        if(window.claude?.use && await desk.permissions.state('full-access')!=='granted')await D.pcAsk();
-        D.p=null;
-        const root=await D.root(true);
-        if(!root)throw Error('폴더와 파일 권한을 확인하세요.');
-        await root.fs.mkdir(root.dir,{recursive:true});
-        const target=root.dir.replaceAll('/','\\');
+        status.textContent='탐색기를 여는 중…';
+        let desk=folderReady&&await folderWait(folderReady),target=path;
+        if(!desk){
+          desk=window.claude?.use ? await window.claude.use('desktop') : await window.SoohoPC?.desktop();
+          if(!desk?.fs)throw Error('PC 도우미 연결을 확인하세요.');
+          if(window.claude?.use && await desk.permissions.state('full-access')!=='granted')await D.pcAsk();
+          const root=await folderWait(D.root(true));
+          if(!root)throw Error('폴더와 파일 권한을 확인하세요.');
+          await folderWait(root.fs.mkdir(root.dir,{recursive:true}));
+          target=root.dir.replaceAll('/','\\');
+        }
         if(desk.shell?.openPath){
           const err=await desk.shell.openPath(target);
           if(typeof err==='string' && err)throw Error(err);
         }else if(desk.childProcess?.spawn){
           const proc=await desk.childProcess.spawn('explorer.exe',[target]);
-          proc?.on?.('error',()=>alert('탐색기에서 아래 경로를 열어 주세요.\n'+target));
+          if(proc?.started)await folderWait(proc.started);
+          else proc?.on?.('error',()=>alert('탐색기에서 아래 경로를 열어 주세요.\n'+target));
         }else throw Error('탐색기 주소창에 아래 경로를 붙여 넣어 주세요.');
-      }catch(e){window.prompt('보관장소 열기 · '+e.message,path);}
+        status.textContent='탐색기에 열기 요청을 보냈습니다.';
+      }catch(e){folderReady=null;status.textContent='폴더를 열지 못했습니다.';window.prompt('보관장소 열기 · '+e.message,path);}
       finally{open.disabled=false;}
     };
     draw(); return draw;

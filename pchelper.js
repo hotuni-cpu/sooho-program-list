@@ -37,6 +37,7 @@
     var cp = Ev(), so = Ev(), se = Ev(), id = null, dead = false, q = [];
     cp.stdout = so; cp.stderr = se;
     var ready = call('/spawn', { exe: exe, args: args || [] }).then(function (j) { id = j.id; poll(); return id; }, function (e) { dead = true; cp.emit('error', e); throw e; });
+    cp.started = ready;
     ready.catch(function () { /* error 로 알림 */ });
     function poll() {
       if (dead) return;

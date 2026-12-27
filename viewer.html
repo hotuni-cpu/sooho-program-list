@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 04:19">
+  <meta name="sooho-upgrade" content="2026-12-28 04:27">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -22384,7 +22384,10 @@ const GPV_BOOST = (() => {
         if(complete){
           try{
             const status=await shCompleteDrums(snap,meta,rec.id);
-            if(status)toast('공유 폴더 · '+meta.title+' · '+status,4500);
+            if(status){
+              window.dispatchEvent(new Event('sooho-score-saved'));
+              toast('공유 폴더 · '+meta.title+' · '+status,4500);
+            }
           }catch(e){shDirtyMark(file,true);toast('기본 악보 저장 완료 · 드럼 공유 실패 · '+e.message,8000);console.warn(e);return;}
         }
         const info={id:r.id,gpAt:r.gpAt};
@@ -40628,7 +40631,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
     H.init().then(function () { if (!H.state().claude) return null; return H.docGet('secret/shareKey'); }).then(function (d) { var k = d && String(d.key || '').trim(); if (!k || unlocked) return; autoKeyOn = true; $('shPw').value = k; var f = $('shLock'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); }).catch(function () { /* 없으면 손으로 */ }); }
   /* 📦 내 보관함 보기 — 암호·인터넷 없이도 (이 기기에 받아 둔 것만) */
   var boxOn = false;
-  function boxShow(on) { boxOn = !!on; $('shBox').hidden = !boxOn; $('shBoxBtn').textContent = boxOn ? '◀ 공유 악보로' : '📦 내 보관함'; if (boxOn) { $('shLock').hidden = true; $('shBody').hidden = true; boxRender(); } else lockUI(); }
+  function boxShow(on) { boxOn = !!on; $('shBox').hidden = !boxOn; $('shBoxBtn').textContent = boxOn ? '◀ 공유 악보로' : '📦 내 보관함'; if (boxOn) { $('shLock').hidden = true; $('shBody').hidden = true; boxRender(); } else {lockUI();if(unlocked&&!panel.hidden)load();} }
   function boxRender() {
     var L = $('shBoxList'), M = $('shBoxMsg'); L.replaceChildren(); M.textContent = '불러오는 중…';
     if (!SH() || !SH().box) { M.textContent = ''; return; }
@@ -40719,7 +40722,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
     };
     draw(); return draw;
   })();
-  function show(on) { panel.hidden = !on; if (on && pcDir) pcDir(); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on && boxOn) { boxRender(); return; } if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }
+  function show(on) { panel.hidden = !on; if (on && pcDir) pcDir(); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on && boxOn) { boxRender(); return; } if (on) { lockUI(); if (unlocked) load(); else if (!unlocked) autoKey(); } }
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   // 공유 목록과 모든 파트에 같은 권한, 폴더, 곡 묶음을 사용한다.
   SH().canReadParts = () => {
@@ -40828,6 +40831,10 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       return all.filter(x=>!blocked[x.id]);
     });
   }
+  window.addEventListener('sooho-score-saved',()=>{
+    if(unlocked&&!panel.hidden&&!boxOn)load();
+    else loaded=false;
+  });
   let listRequest=0;
   async function load(){
     const id=++listRequest, owner=!!admin, key='shared-list-v2:'+HOST()+':'+(owner?'admin':'member');

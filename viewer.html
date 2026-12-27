@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 09:22">
+  <meta name="sooho-upgrade" content="2026-12-27 09:33">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1015,8 +1015,6 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 /* 2026-12-05 19:19 수호: 「커서 모드를 하나 더 추가해, 빨간 선도 마디 영역 안에서만 그려지는 짧은 커서 모드」 — 오선·타브 줄 자리에만 빨간 선 */
 .cur-btn[data-mode="greens"] svg path { stroke: #ff1744; stroke-width: 3.4; stroke-dasharray: 0 5 8 100; stroke-linecap: butt; }
 #ovl .curbeat .cbl { position: absolute; left: 0; right: 0; display: none; background: #e53935; }
-.app.hl-green.hl-short #ovl .curbeat { background: transparent !important; }
-.app.hl-green.hl-short #ovl .curbeat .cbl { display: block; }
 .fs-cur[data-mode="greens"] i { background: #2e7d32; }
 .fs-cur[data-mode="greens"] i::after { content: ''; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: #ff1744; }
 .app.hl-green.hl-noline #ovl .curbeat, .app.hl-green.hl-noline #ovl .curbeat.idle, .app.hl-green.hl-noline .docov .beat { display: none !important; }
@@ -1024,11 +1022,13 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 .app.hl-green #ovl .curbar, .app.hl-green .docov .hl { background: transparent !important; }
 .app.hl-green.ens-grn .docov .hl { background: rgb(0 200 83 / 20%) !important; }
 .app.hl-green.ens-red .docov .hl { background: rgb(229 57 53 / 22%) !important; }
-.hz-vocal .vocal-pulse { display:none; position:absolute; z-index:1; pointer-events:none; }
-.app.hl-green:not(.ne-on) #ovl .curbar .cbs.pinned { display:none; }
-#ovl .curbar .cbs { position: absolute; left: 0; right: 0; display: none; }
-.app.hl-green.ens-grn #ovl .curbar .cbs, .app.hl-green.ens-grn .hz-vocal .vocal-pulse { display:block; background:rgb(0 200 83 / 22%); }
-.app.hl-green.ens-red #ovl .curbar .cbs, .app.hl-green.ens-red .hz-vocal .vocal-pulse { display:block; background:rgb(229 57 53 / 24%); }
+#ovl .curbar .cbs { position:absolute; left:0; right:0; display:none; }
+/* 마디 전체를 한 레이어로 한 번에 표시한다. 투명한 간격은 가사와 보표 사이 여백이다. */
+.app.hl-green #ovl .curbar { -webkit-mask-image:var(--staff-strips); mask-image:var(--staff-strips); opacity:0; transition:none; will-change:opacity; }
+.app.hl-green.ens-grn #ovl .curbar { background:rgb(0 200 83) !important; opacity:.22; }
+.app.hl-green.ens-red #ovl .curbar { background:rgb(229 57 53) !important; opacity:.24; }
+.app.hl-green.hl-short #ovl .curbeat { background:#e53935 !important; -webkit-mask-image:var(--staff-strips); mask-image:var(--staff-strips); }
+.app.hl-green #ovl .curbar .cbs, .app.hl-green.hl-short #ovl .curbeat .cbl { display:none; }
 .app.hl-green #ovl .curbeat, .app.hl-green .docov .beat, .app.hl-green .playhead { background: #e53935 !important; }
 body.gpv-playing #nePad { display: none !important; }
 #lyPad button.ly-done { background: #1f9d55 !important; color: #fff !important; border-color: #15803d !important; min-width: 96px; }
@@ -4637,7 +4637,11 @@ const GPV_BOOST = (() => {
   function ensBarColor(c) {   // 첫 박 = 빨강, 나머지 박 = 초록, 평소 흰색
     const a = el.app; if (!a.classList.contains('hl-green')) c = 'W';   // 합주가 아니어도 초록 커서면 깜빡임 (2026-12-06)
     if (c === ENS.barC) return; ENS.barC = c;
-    a.classList.toggle('ens-red', c === 'R'); a.classList.toggle('ens-grn', c === 'G');
+    const from= a.classList.contains('ens-red')?'ens-red':a.classList.contains('ens-grn')?'ens-grn':null;
+    const to=c==='R'?'ens-red':c==='G'?'ens-grn':null;
+    if(from && to) a.classList.replace(from,to);
+    else if(to) a.classList.add(to);
+    else if(from) a.classList.remove(from);
   }
   /* 카운트 때 「첫 박이 서버 시각으로 1분 중 몇 초에 시작하는지」를 0.001초까지 (2026-12-05 18:32 수호: 「카운트 시작할 때 첫 박이 절대시간에 1분 중 몇 초에
      시작하는지 자세하게 신호로 카운터에 신호로 보내줘」) — 시작 신호에 at(서버 시각 ms)·atSec(1분 중 초)를 싣고, 모든 기기의 카운트 숫자 아래에 같은 값이 보인다.
@@ -12374,6 +12378,7 @@ const GPV_BOOST = (() => {
     }
     const pin = S.hzPin;
     if (!pin) return;
+    el.paper.removeEventListener('scroll',pin.align);
     pin.observer?.disconnect();
     pin.host.remove();
     el.paper.classList.remove('hz-stack');
@@ -12490,16 +12495,11 @@ const GPV_BOOST = (() => {
       const font = size + 'px/1 ' + family;
       for (const group of surface.querySelectorAll('svg g.at')) group.style.font = font;
     }
-    // 고정 멜로디는 원본과 세로 스크롤 좌표가 다르다. 복제된 보표 안에 박 표시를 둔다.
-    const staff = S.systems[0]?.staffs[idx];
-    const flash = document.createElement('i');
-    flash.className = 'vocal-pulse';
-    if (staff && !staff.lyricsOnly) {
-      flash.style.top = (Math.floor(here.y) - top - 1) + 'px';
-      flash.style.height = (Math.ceil(here.y + here.h) - Math.floor(here.y) + 2) + 'px';
-      band.append(flash);
-    }
-    S.hzPin = {host,band,observer,top,staff,flash};
+    // 고정 멜로디의 실제 화면 위치를 모든 악기의 공통 마스크에 반영한다.
+    const staff=S.systems[0]?.staffs[idx];
+    const align=()=>{if (CUR.c) alignStrips(CUR.c.sy);};
+    S.hzPin={host,band,observer,top,staff,align};
+    el.paper.addEventListener('scroll',align,{passive:true});
     el.paper.classList.add('hz-stack');
     el.clip.prepend(host);
   }
@@ -13535,6 +13535,27 @@ const GPV_BOOST = (() => {
     return a.x + (endX - a.x) * u;
   }
 
+  // 하나의 마디 사각형에 보표 높이만 불투명하게 만든다. 박마다 위치를 재거나 각 줄을 다시 그리지 않는다.
+  function alignStrips(sy) {
+    const pin=!NE.on && S.hzPin;
+    const shift=pin ? pin.band.offsetTop-pin.top : 0;
+    const covered=pin ? pin.band.offsetTop+pin.band.offsetHeight-sy.y : -Infinity;
+    const strips=[];
+    for (const staff of sy.staffs||[]) {
+      if (staff.lyricsOnly) continue;
+      const fixed=staff===pin?.staff;
+      const start=fixed ? staff.y+shift : Math.max(staff.y,covered);
+      const end=staff.y+staff.h+(fixed?shift:0);
+      if(end<=start)continue;
+      strips.push([start,end]);
+    }
+    strips.sort((a,b)=>a[0]-b[0]);
+    const ink='#000';
+    const stops=strips.map(([a,b])=>'transparent '+a+'px,'+ink+' '+a+'px,'+ink+' '+b+'px,transparent '+b+'px');
+    const background=stops.length?'linear-gradient(to bottom,'+stops.join(',')+')':'none';
+    const ovl=$('ovl');
+    if(ovl._strips!==background){ovl._strips=background;ovl.style.setProperty('--staff-strips',background);}
+  }
   function drawCursor(tick) {
     if (voxCover()) return;
     tick=drumViewTick(tick);
@@ -13552,10 +13573,10 @@ const GPV_BOOST = (() => {
     if (!bar) { bar = document.createElement('div'); bar.className = 'curbar'; ovl.appendChild(bar); }
     if (!beat) { beat = document.createElement('div'); beat.className = 'curbeat'; ovl.appendChild(beat); }
     if (bar.hidden) bar.hidden = false; if (beat.hidden) beat.hidden = false;
-    const pin = S.hzPin;
-    if (pin && pin.flash.dataset.bar !== String(bb.x)+','+bb.w) {
-      pin.flash.dataset.bar = String(bb.x)+','+bb.w;
-      pin.flash.style.left = bb.x+'px'; pin.flash.style.width = bb.w+'px';
+    const pin=S.hzPin;
+    if (bar._staffRow!==sy || bar._pin!==pin || bar._editing!==NE.on) {
+      bar._editing=NE.on;
+      alignStrips(sy);
     }
     const idle = !S.playing;
     if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
@@ -13564,7 +13585,7 @@ const GPV_BOOST = (() => {
       if (!S.hzSmooth || bar._staffRow !== sy || beat._staffRow !== sy) {
         bar._staffRow = beat._staffRow = sy;
         const rows=(sy.staffs||[]).filter(t=>!t.lyricsOnly);
-        const st = rows.map(t => '<i class="cbs' + (t===pin?.staff ? ' pinned' : '') + '" style="top:' + (Math.floor(t.y)-1) + 'px;height:' + (Math.ceil(t.y+t.h)-Math.floor(t.y)+2) + 'px"></i>').join(''); bar.innerHTML = sy.staffs?.length ? st : '<i class="cbs" style="top:0;height:100%"></i>';
+        bar.innerHTML = sy.staffs?.length ? rows.map(t=>'<i class="cbs" style="top:'+t.y+'px;height:'+t.h+'px"></i>').join('') : '<i class="cbs" style="top:0;height:100%"></i>';
         beat.innerHTML = rows.map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
       }
     } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)

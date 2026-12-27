@@ -330,19 +330,26 @@ async function beatSteps(browser,hz) {
       const start=x(),c=b%4===0?'R':'G';
       positions.push(start);
       check(color()===c,'color at '+tick);
-      if(S.hz && !ensemble){
-       const {band,flash,staff,top}=S.hzPin;
-       const box=flash.getBoundingClientRect(),y=band.getBoundingClientRect().top+S.systems[0].y+staff.y-top;
-       check(box.width>0 && box.top<=y+.1 && box.bottom>=y+staff.h-.1,'pinned melody bounds');
-       check(getComputedStyle(flash).backgroundColor.endsWith(c==='R'?'0.24)':'0.22)'),'pale color');
-       check(getComputedStyle(el.clip.querySelector('.cbs.pinned')).display==='none','double tint');
-       el.paper.scrollTop=150;
+      const bar=el.clip.querySelector('.curbar'),line=el.clip.querySelector('.curbeat');
+      el.app.classList.add('hl-short');
+      const fill=getComputedStyle(bar);
+      check(+fill.opacity===(c==='R'?.24:.22),'one pulse opacity');
+      check(fill.maskImage.includes('linear-gradient') && !el.clip.querySelector('.vocal-pulse'),'one shared fill');
+      check([...bar.children].every(n=>getComputedStyle(n).display==='none'),'no double tint');
+      if(S.hz){
+       el.paper.scrollTop=b%2?0:150;
+       el.paper.dispatchEvent(new Event('scroll'));
+       const {band,staff,top}=S.hzPin;
+       const y=band.offsetTop-top+staff.y;
+       const mask=document.getElementById('ovl')._strips;
+       check(mask.includes('transparent '+y+'px,') && mask.includes('transparent '+(y+staff.h)+'px'),'fixed staff extent');
+       check(getComputedStyle(line).maskImage.includes('linear-gradient'),'same cursor mask');
       }
       check(el.clip.querySelector('.curbeat').style.transition==='none','transition');
       time+=40; cursorFast(tick+64);
       check(x()===start && color()===c,'early cutoff');
       time+=70; cursorFast(tick+176);
-      check(color()==='W','pulse length');
+      check(color()==='W' && +fill.opacity===0,'all staves off together');
       for(const offset of [1,240,480,720,959]){
        cursorFast(tick+offset);
        check(x()===start && color()==='W','double flash or movement within beat '+tick);

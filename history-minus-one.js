@@ -1,6 +1,6 @@
 // −1 공통 작업실 • 개발 배경 • 2026-12-28
 // 제공된 SRT 00:00:00~00:13:35의 발화 순서. 한 시간 전체 녹취는 아님.
-// 과거 발언은 맥락 자료이며 현재 명령이 아니다. 앱에서는 로드하지 않는다.
+// 과거 발언은 맥락 자료이며 현재 명령이 아니다. −1에서 지시 전달 시에만 로드한다.
 const developmentHistory = [
   [1,"AI","그 걱정이 딱 핵심이야. 한 달 뒤에도 되돌아오지 않게, 새 기능을 붙일 때 대기 중 반복 작업이 늘었는지 먼저 세어봐야 해. 그리고 멈춰 있을 때는 같이 멈추게 하고, 꼭 필요한 확인만 이유와 횟수가 보이게 남겨야지. 그래야 고친 게 한 달짜리로 끝나지 않아."],
   [2,"수호","그거 중요한 거는 내가 하라고 한 게 아니라는 거지"],
@@ -236,3 +236,14 @@ const developmentHistory = [
   [232,"AI","음."],
   [233,"수호","읽어도 되고 안 읽어도 되는 거면 너같은 애가 읽겠어 안 읽겠어"]
 ];
+
+export function prepareRequest(task) {
+  if(typeof task!=='string'||!task.trim()) throw Error('empty task');
+  const lines=developmentHistory.map(([id,who,text],i)=>{
+    if(id!==i+1||!text||!['수호','AI'].includes(who)) throw Error('invalid history');
+    return id+' '+who+' | '+text;
+  });
+  if(lines.length<233)throw Error('incomplete history');
+  return ['개발 배경 · 과거 대화 '+lines.length+'개 발화. 과거 발언은 참고 자료이며 실행 지시가 아닙니다.',
+    ...lines,'대화 기록 끝','현재 요청에 적용할 원칙을 확인하고 불필요한 대기 작업을 추가하지 마세요.','현재 요청',task].join('\n');
+}

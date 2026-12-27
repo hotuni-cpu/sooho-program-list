@@ -258,9 +258,16 @@ async function checkReply(who){
     render();bridgeStatus(done);
   }catch{channel.retryAt=Date.now()+10000;if(session===epoch)bridgeStatus('저장 확인 실패 · 다시 확인합니다.')}
 }
-$('#claudeGuide').onclick=()=>{
+async function withHistory(task){
+  const {prepareRequest}=await import('../history-minus-one.js?v=20261228-1');
+  return prepareRequest(task.text);
+}
+$('#claudeGuide').onclick=async()=>{
   const task=rows.find(r=>r.id===selected&&r.who==='owner');
   if(!task)return;
+  let request;
+  try{request=await withHistory(task)}catch{statusBox.textContent='개발 기록을 불러오지 못해 복사를 중단했습니다.';return}
+  if(task.id!==selected)return;
   const format=JSON.stringify({who:'claude',parent:task.id,text:'여기에 실제 답변을 작성하세요.'});
   copyText([
     '수호의 공통 작업실 ② 클로드 피드백으로 아래 지시에 답해 주세요.',
@@ -268,21 +275,24 @@ $('#claudeGuide').onclick=()=>{
     format,
     'PC 폴더에 접근할 수 있으면 D:/AI/sooho-room/claude.json 으로 저장해 주세요. 기존 다른 답변은 보관해 주세요.',
     '작업실에서 파일을 자동으로 확인합니다. 폴더에 접근할 수 없다면 알려 주세요. 관리자 암호는 필요 없습니다.',
-    '', '수호의 지시', task.text
-  ].join('\n'),'선택한 지시와 답변 형식을 복사했어요. 클로드 대화창에 붙여넣으세요.');
+    '', '개발 기록과 수호의 지시', request
+  ].join('\n'),'개발 기록, 선택한 지시와 답변 형식을 복사했어요. 클로드 대화창에 붙여넣으세요.');
 };
 function shareEnabled(){return $('#share').checked}
 $('#exportTask').onclick=()=>exportTask(rows.find(r=>r.id===selected&&r.who==='owner'),false);
 async function exportTask(task,auto){
   if(!task||!(/^[0-9a-f-]{36}$/).test(task.id))return;
   const session=epoch;
-  const name='task-'+task.id+'.json', text=JSON.stringify({parent:task.id,at:task.at,text:task.text});
+  let request;
+  try{request=await withHistory(task)}catch{statusBox.textContent='개발 기록을 불러오지 못해 PC 전달을 중단했습니다.';return}
+  if(session!==epoch)return;
+  const name='task-'+task.id+'.json', text=JSON.stringify({parent:task.id,at:task.at,text:request});
   try{
     if(!await pc('exists',name))await pc('writeText',name,text);
     if(await pc('readText',name)!==text)throw Error('different');
     if(session!==epoch)return;
-    if(auto){$('#shareState').textContent='새 지시를 PC에 저장했습니다. AI 읽음 여부는 미확인입니다.';return}
-    statusBox.textContent='선택한 지시만 '+folder+name+'에 저장했습니다. AI가 읽었는지는 아직 확인되지 않았습니다.';
+    if(auto){$('#shareState').textContent='개발 기록과 새 지시를 PC에 저장했습니다. AI 읽음 여부는 미확인입니다.';return}
+    statusBox.textContent='개발 기록과 선택한 지시를 '+folder+name+'에 저장했습니다. AI가 읽었는지는 아직 확인되지 않았습니다.';
   }catch{
     if(session!==epoch)return;
     if(auto){$('#shareState').textContent='PC 전달 실패 · 선택 지시를 PC에 저장해 주세요.';return}
@@ -330,7 +340,7 @@ Object.entries(labels).forEach(([who,label],i)=>{
     const bar=elem('div','','bridge'),label=elem('label',''),box=elem('input',''),msg=elem('span','');
     box.type='checkbox';box.id='share';box.style.cssText='display:inline;width:auto;margin:4px';
     box.checked=localStorage.getItem('room.share')!=='0'&&!!localStorage.getItem('sooho.pcToken');
-    label.append(box,'새 지시를 PC 폴더에 공유');
+    label.append(box,'개발 기록과 새 지시를 PC 폴더에 공유');
     label.title='D:/AI/sooho-room에 지시 내용이 파일로 저장됩니다.';
     msg.id='shareState';msg.style.display='block';
     msg.textContent='두 AI의 대화가 자동으로 시작되지는 않습니다.';

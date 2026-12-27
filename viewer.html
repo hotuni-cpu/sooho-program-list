@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 03:46">
+  <meta name="sooho-upgrade" content="2026-12-28 04:14">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -3743,6 +3743,8 @@ const GPV_BOOST = (() => {
       if (score && allPartsOn()) profApply(view || score);
       window.SoohoDrums?.notation?.(view || score,AT);
       if(!view) {
+        const merged=editEnsemble(score);
+        if(merged)return renderBase.call(this,merged.score,merged.indices,hints);
         const row=editLyricRow(score);
         if(!row)return renderBase.call(this,score,indices,hints);
         return renderBase.call(this,Object.create(score,{tracks:{value:[...score.tracks,row]}}),[score.tracks.length,...(indices||score.tracks.map((_,i)=>i))]);
@@ -6543,8 +6545,35 @@ const GPV_BOOST = (() => {
     editRow={score,sig,clock:score.__wordClock,track};
     return track;
   }
+  // Keep original note identities for editing. Extra staves never enter the saved GP.
+  const editGuests=new WeakMap();
+  function editEnsemble(score){
+    const sheet=S.partSheet;
+    if(!score||sheet?.owner!==score||sheet.lyricOnly||!allPartsOn()||(!NE.on&&!sheet.refreshing))return null;
+    const tracks=score.tracks.slice(),indices=[],used=new Set();
+    let guests=editGuests.get(sheet);
+    if(!guests){
+      const J=AT.model.JsonConverter,src=Object.create(sheet.score);
+      src.backingTrack=undefined;
+      guests=J.jsObjectToScore(J.scoreToJsObject(src),S.api.settings);
+      editGuests.set(sheet,guests);
+    }
+    const show=i=>{if(!used.has(i)){indices.push(i);used.add(i);}};
+    for(const i of orderedPartIndices(sheet.score)){
+      const source=sheet.sourceTracks[i];
+      if(source!=null&&tracks[source]){show(source);continue;}
+      const t=guests.tracks[i];
+      if(!t||t.staves.some(st=>st.bars.length<score.masterBars.length))continue;
+      t.index=tracks.length;show(t.index);tracks.push(t);
+    }
+    const row=!tracks.some(t=>Math.floor(partRank(t))===0)&&editLyricRow(score);
+    if(row){row.index=tracks.length;indices.unshift(row.index);tracks.push(row);}
+    const display=Object.create(score,{tracks:{value:tracks}});
+    profApply(display);
+    return {score:display,indices};
+  }
   function partSheet(score) {
-    return score && S.partSheet?.owner===score && allPartsOn() && !NE.on ? S.partSheet.score : null;
+    return score && S.partSheet?.owner===score && allPartsOn() && !NE.on && !S.partSheet.refreshing ? S.partSheet.score : null;
   }
   function allPartsRedraw() { if (!S.score || S.mode === 'doc') return; try { applySolfa(S.score); } catch (e) { /* 무시 */ } S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); const ix = viewIdx(); S.api.renderTracks(ix.map(i => S.score.tracks[i])); }
   /* 「내 악기」 창에서 악기를 누를 때 (12-15 07:28 수호: 「악기를 누르면 그에맞는 악기의 악보를 보여준다 없으면 아무것도 보여주지 않는다」)
@@ -15259,10 +15288,9 @@ const GPV_BOOST = (() => {
     NE.on = !!on;
     if (S.hzPin && neWas!==NE.on) placeScoreNumbers();
     NE.autoOn = false; if (PICK.from) pickNote(null);
-    // 가사 표시용 복사본이 다시 생기지 않도록 수정 모드를 켠 뒤 원본을 그린다.
     if(on && !neWas && S.partSheet){
-      S.partSheet=null; allPartsRedraw();
-      toast('수정할 때는 처음 연 악보만 보여요.',2500);
+      if(S.partSheet.lyricOnly)S.partSheet=null;
+      allPartsRedraw();
     }
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
@@ -15280,6 +15308,7 @@ const GPV_BOOST = (() => {
       // Rebuild from the edited owner. Guest tracks stay display-only.
       const selection = NE.sharedSelection;
       NE.sharedSelection = null;
+      if(S.partSheet?.owner===S.score){S.partSheet.refreshing=true;allPartsRedraw();}
       if (!S.isSample && window.__gpvShared?.canReadParts?.()) S.readParts(true,selection);
       else viewNow(allPartsRedraw);
     }
@@ -15346,7 +15375,7 @@ const GPV_BOOST = (() => {
         list.forEach((bb, k) => {
           const staffOf=b=>b.bar?.staff || b.beats?.[0]?.beat?.voice.bar.staff;
           const staff=staffOf(bb);
-          if(staff && staff.track===editRow?.track)return;   // 맨 위 가사 줄은 고르는 악보가 아니다
+          if(staff && (staff.track===editRow?.track || NE.on&&!S.score.tracks.includes(staff.track)))return;   // 맨 위 가사 줄은 고르는 악보가 아니다
           // 같은 악기의 오선·TAB 쌍만 묶는다. 맨 위의 단독 TAB도 숫자이다.
           const paired=staff && list.slice(k+1).some(b=>staffOf(b)===staff);
           const kind=paired || !staff?.tuning?.length || staff.isPercussion || staff.showTablature===false ? 'score' : 'tab';
@@ -16284,8 +16313,13 @@ const GPV_BOOST = (() => {
     src.backingTrack=undefined;
     const first=base.masterBars[0],head=new M.MasterBar();
     head.timeSignatureNumerator=head.timeSignatureDenominator=4;
-    head.tempoAutomations=first.tempoAutomations.slice();
+    head.tempoAutomations=first.tempoAutomations.filter(a=>!a.ratioPosition).slice(0,1);
     src.masterBars=add?[head,...base.masterBars]:base.masterBars.slice(1);
+    if(add&&head.tempoAutomations.length){
+      const m=Object.create(first);
+      m.tempoAutomations=first.tempoAutomations.filter(a=>a!==head.tempoAutomations[0]);
+      src.masterBars[1]=m;
+    }
     if(!add&&!src.masterBars[0].tempoAutomations.length){
       const m=Object.create(src.masterBars[0]);m.tempoAutomations=head.tempoAutomations;src.masterBars[0]=m;
     }
@@ -16365,11 +16399,6 @@ const GPV_BOOST = (() => {
     const clock=score.__wordClock;
     if(clock?.n===n)preview.__wordClock={...clock,n:m,rows:clock.rows.map(r=>({...r,bi:r.bi+delta})).filter(r=>r.bi>=0)};
     preview.masterBars.forEach((b,j)=>{b.__narration=score.masterBars[j-delta]?.__narration;});
-    if(add&&i<0){
-      for(const t of preview.tracks)for(const st of t.staves){
-        const v=st.bars[0].voices[0];if(v?.beats[0])v.beats[0].text='×　×　×　×';
-      }
-    }
     let projected=null;
     if(sync){
     const copy=syncCopy(sync);
@@ -38864,7 +38893,7 @@ const GPV_BOOST = (() => {
         const rows=selection?.others || [], results=new Array(rows.length);
         const previous=S.partSheet?.owner===owner && S.partSheet.selection;
         const sameRow=(a,b)=>a?.id===b?.id && a?.at===b?.at && !!a?.at;
-        if(!opening && previous && !selection?.missing && sameRow(previous.anchor,selection?.anchor)
+        if(!opening && !S.partSheet?.refreshing && previous && !selection?.missing && sameRow(previous.anchor,selection?.anchor)
            && previous.others.length===rows.length && rows.every((r,i)=>sameRow(r,previous.others[i])))return;
         const versions=new Set(rows.map(row=>row.id+'|'+row.at));
         for(const key of partFiles.keys())if(!versions.has(key))partFiles.delete(key);

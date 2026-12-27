@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,150))});
  console.log(await p.evaluate(async()=>{
    const {S,AT,AUX,fillPreview,fillReset,partSheet,firstHitReady}=viewerTest;
-   const make=n=>AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . '+Array.from({length:n},(_,i)=>'\\track "Track'+i+'" :4 1.3 r r r | :4 2.3 r r r').join(' '),S.api.settings);
+   const make=n=>AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . '+Array.from({length:n},(_,i)=>'\\track "Track'+i+'" \\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 25 :4 1.3 r r r | :4 2.3 r r r').join(' '),S.api.settings);
    const owner=make(2),all=make(4);
    for(const sc of [owner,all])sc.tracks[1].staves[0].isPercussion=true;
    S.isSample=false;S.score=owner;S.partSheet={owner,score:all,sourceTracks:[0,1,null,null],extra:new Map()};
@@ -18,6 +18,9 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
    if(!firstHitReady())throw Error('output not ready');
    AT.importer.ScoreLoader.loadScoreFromBytes=()=>{throw Error('GP reload')};
    const sync=AUX.sync={pts:[0,2,4],off:0,beats:[[0,.5,1,1.5],[2,2.5,3,3.5]]};AUX.bytes=new Uint8Array(1);
+   fillPreview(true,-1);
+   if(S.score.masterBars.slice(0,2).flatMap(b=>b.tempoAutomations).length!==1||S.score.tracks.some(t=>t.staves[0].bars[0].voices[0].beats.some(b=>b.text?.includes('×'))))throw Error('opening marks');
+   fillReset();
    fillPreview(true,1);
    const added=S.score,more=S.partSheet;
    if(partSheet(added)?.tracks.length!==4||more.score.masterBars.length!==3||added.tracks[1].staves[0].bars[0].voices[0].beats.filter(b=>b.notes.length).length!==4||AUX.sync.pts.join()!=='-2,0,2,4')throw Error('add');
@@ -27,9 +30,18 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
    S.score=added;S.partSheet=more;AUX.sync=projected;
    fillPreview(false,1);
    if(partSheet(S.score)?.tracks.length!==4||S.partSheet.score.masterBars.length!==2||AUX.sync.pts.join()!=='0,2,4')throw Error('hide');
-   await new Promise(r=>setTimeout(r,300));const r=S.api.renderer;
+   await new Promise(r=>setTimeout(r,450));const r=S.api.renderer;
    if(S.score!==S.partSheet.owner||(r.tracks||r._trackIndexes)?.length!==4)throw Error("display "+[r.tracks?.length,r._trackIndexes?.length]);
-   return {before,ready:firstHitReady(),parts:partSheet(S.score).tracks.length,times:AUX.sync.pts};
+   fillReset();S.score=owner;S.partSheet=sheet;AUX.sync=sync;viewerTest.auxRerender();await new Promise(r=>setTimeout(r,700));viewerTest.neMode(true);
+   await new Promise(r=>setTimeout(r,450));
+   if((r.tracks||r._trackIndexes).length!==4||S.score.tracks.length!==2)throw Error('edit view');
+   const note=owner.tracks[0].staves[0].bars.flatMap(b=>b.voices[0].beats.flatMap(bt=>bt.notes))[0];
+   note.fret=7;viewerTest.NE.pending=true;viewerTest.neRender();
+   await new Promise(r=>setTimeout(r,450));
+   if((r.tracks||r._trackIndexes).length!==4||!viewerTest.NE.boxes.some(b=>b.note===note)||viewerTest.NE.boxes.some(b=>!owner.tracks.includes(b.note.beat.voice.bar.staff.track)))throw Error('edit targets');
+   viewerTest.neMode(false);
+   await new Promise(r=>setTimeout(r,450));
+   return {before,ready:firstHitReady(),parts:(r.tracks||r._trackIndexes).length,times:AUX.sync.pts};
  }));
  await p.waitForTimeout(500);assert.deepEqual(errors,[]);
  }finally{await b.close()}

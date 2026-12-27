@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 02:25">
+  <meta name="sooho-upgrade" content="2026-12-28 02:34">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28248,6 +28248,76 @@ const GPV_BOOST = (() => {
     }));
     return {lo,hi,jobs};
   }
+  // Match successive occurrences to distinct vocal attacks, irrespective of line breaks.
+  function lyricRepeatGroups(W){
+    const all=W.flatMap((row,i)=>row.map(w=>({w,i,key:w[1].normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')})));
+    const groups=[];
+    for(let i=0,j;i<all.length;i=j){
+      j=i+1;
+      while(j<all.length&&all[i].key&&all[j].key===all[i].key&&all[j].w[0]-all[j-1].w[0]<4)j++;
+      if(j-i>1)groups.push({items:all.slice(i,j),get before(){return all[i-1]?.w[0]??-1;},get after(){return all[j]?.w[0]??Infinity;}});
+    }
+    return groups;
+  }
+  function lyricAttackTimes(group,audio){
+    const {items,before,after}=group,{mono,sr}=audio;
+    const old=items.map(x=>x.w[0]);
+    if(!audio.vocal||old.some((t,i)=>!Number.isFinite(t)||t<=before||t>=after||(i&&t-old[i-1]<.08)))return null;
+    const step=Math.max(1,Math.round(sr*.01)),dt=step/sr;
+    const begin=Math.max(0,Math.floor((old[0]-.55)/dt));
+    const end=Math.min(Math.floor(mono.length/step),Math.ceil(Math.min(after,old.at(-1)+2.6)/dt));
+    if(end-begin<20)return null;
+    const db=[];
+    for(let i=begin;i<end;i++){
+      let sum=0;
+      for(let k=i*step;k<(i+1)*step;k+=2)sum+=mono[k]*mono[k];
+      db.push(10*Math.log10(sum*2/step+1e-12));
+    }
+    const sorted=db.slice().sort((a,b)=>a-b),peak=sorted[sorted.length-1-Math.min(10,Math.floor(.1*sorted.length))];
+    if(peak< -65)return null;
+    const mean=(i,n)=>{let v=0;for(let j=i;j<i+n;j++)v+=db[j];return v/n;};
+    const attacks=[];
+    for(let i=7;i+9<db.length;i++){
+      const t=Math.round((begin+i)*dt*100)/100;
+      if(t<before+.08||t>after-.08)continue;
+      const post=mean(i,5),rise=post-mean(i-5,5);
+      if(post<peak-11||rise<3||mean(i+4,5)<peak-11)continue;
+      const hit={t,rise:Math.min(22,rise),strength:rise};
+      const last=attacks.at(-1);
+      if(last&&t-last.t<.11){if(rise>last.strength)attacks[attacks.length-1]=hit;}
+      else attacks.push(hit);
+    }
+    // Monotone assignment: one attack per word. Retain the model time if evidence is weak.
+    let states=[{t:before,cost:0,path:[]}];
+    for(let i=0;i<old.length;i++){
+      const choices=[{t:old[i],rise:0},...attacks.filter(h=>Math.abs(h.t-old[i])<=(i?2.4:.2)&&(i===0||h.rise>=6))];
+      const next=[];
+      for(const h of choices){
+        const d=Math.abs(h.t-old[i]);
+        let cost=Infinity,prev;
+        for(const state of states){
+          if(h.t-state.t<.08)continue;
+          const c=state.cost+d*(i?2.5:8)-(h.rise?Math.min(16,h.rise-1):0);
+          if(c<cost){cost=c;prev=state;}
+        }
+        if(prev)next.push({t:h.t,cost,path:[...prev.path,h.t]});
+      }
+      states=next;
+    }
+    return states.sort((x,y)=>x.cost-y.cost)[0]?.path||null;
+  }
+  function lyricApplyAttacks(groups,audio,manual=null){
+    let count=0;
+    for(const group of groups){
+      if(manual!=null&&group.items.some(x=>x.i!==manual))continue;
+      const times=lyricAttackTimes(group,audio);
+      if(!times)continue;
+      const final=times.map((t,k)=>Math.abs(group.items[k].w[0]-t)<.02?group.items[k].w[0]:t);
+      if(final.some((t,k)=>k&&t-final[k-1]<.08))continue;
+      group.items.forEach(({w},k)=>{if(w[0]!==final[k]){w[0]=final[k];count++;}});
+    }
+    return count;
+  }
   function lyricRepeatBand(W,retry=null){
     const key=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
     for(let i=1;i+2<W.length;i++){
@@ -28317,10 +28387,13 @@ const GPV_BOOST = (() => {
        Math.abs(times[0]-band.start)>1.5||times[0]<=(W[band.lo-1]?.at(-1)[0]??-1)||
        times.some((t,k)=>!Number.isFinite(t)||t>=band.end||(k&&t-times[k-1]<.08)))
       throw Error('해당 구간의 단어 순서를 확인하지 못해 기존 시각을 유지했습니다.');
-    let count=0;
     const affected=band.edge?W[band.lo]:[...words,W[band.hi][0]];
     if(band.edge&&points.slice(0,affected.length).some(x=>x.conf<.03))stream.estimates?.add(band.lo);
-    affected.forEach((w,k)=>{if(w[0]!==times[k]){w[0]=times[k];count++;}});
+    const beforeRefine=new Map(W.flat().map(w=>[w,w[0]]));
+    affected.forEach((w,k)=>{w[0]=times[k];});
+    let count=0;
+    lyricApplyAttacks(lyricRepeatGroups(W).filter(g=>!band.edge||g.items.every(x=>x.i!==band.hi)),audio);
+    for(const [w,t] of beforeRefine)if(w[0]!==t)count++;
     stream.saveRow(count);
     stream.progress?.(1,1,label,count);
     return count;
@@ -28370,15 +28443,27 @@ const GPV_BOOST = (() => {
       if(ws.some(([t],k)=>!Number.isFinite(t)||(next!=null&&t>=next)||
         (k&&(t-ws[k-1][0]<.095||t-ws[k-1][0]>3))))ids.push(i);
     });
-    if(!ids.length)return 0;
+    const repeats=lyricRepeatGroups(W);
+    if(!ids.length&&!repeats.length)return 0;
     const bytes=AUX.bytes,song=S.fileName;
-    say('단어 시각 '+ids.length+'줄 · 음원 준비 중…');
+    say(ids.length?'단어 시각 '+ids.length+'줄 · 음원 준비 중…':'반복 발음 '+repeats.length+'곳 · 음원 준비 중…');
     const a=firstPass?.audio||await lySttAudio();
     if(!a||!a.sr||!a.mono?.length)throw Error('분석할 보컬 음원이 없습니다.');
     if(firstPass?!firstPass.valid():bytes!==AUX.bytes||song!==S.fileName)return 0;
     const plans=ids.map(i=>({i,...lyricWindows(W,i,a.mono.length/a.sr,!!reviewed)}))
       .filter(plan=>plan.jobs.every(j=>j.t1-j.t0>=.5&&j.t1-j.t0<=30));
-    if(!plans.length)return 0;
+    const refine=()=>{
+      if(!a.vocal||!repeats.length||stream&&!stream.valid())return 0;
+      const changed=lyricApplyAttacks(lyricRepeatGroups(W),a,manual);
+      if(changed){stream?.saveRow(changed);stream?.source?.('분리 보컬 · 반복 발음 보정');}
+      return changed;
+    };
+    if(!plans.length){
+      if(repeats.length&&!a.vocal){stream?.source?.('반복 발음 보류 · 분리 보컬 없음');say('반복 발음 분석에는 분리 보컬이 필요합니다.');return 0;}
+      const count=refine();
+      if(repeats.length)stream?.progress?.(1,1,'반복 발음',count);
+      return count;
+    }
     if(!window.AlignEngine)await loadJs('align.js?v=1');
     stream?.source?.(a.vocal?'분리 보컬':'원곡');
     say((a.vocal?'보컬':'원곡')+'로 '+plans.length+'줄을 두 번 대조 중…');
@@ -28417,6 +28502,7 @@ const GPV_BOOST = (() => {
       stream?.saveRow(count-previous);
       stream?.progress?.(done,total,label,count);
     }
+    count+=refine();
     say(count?'두 번 대조해 단어 '+count+'개 수정 후보를 찾았어요.':'일치하는 새 시각이 없어 기존 값을 유지했어요.');
     return count;
   }
@@ -28691,7 +28777,7 @@ const GPV_BOOST = (() => {
             if(ta.value!==before&&!measured){p.dataset.raw='';lyChips(p);}
             if(review.total!==0)rv.note=(rv.note||'')+' · '+(measured?'음원 재검사로 단어 '+measured+'개 시각 수정'+(review.pending?' · '+review.pending+'줄 확인 필요':''):'단어 시각 변경 없음 · 음원과 측정 결과 확인 필요');
           }
-          const resultText=(review.summary||'')+(review.changed?'단어 '+review.changed+'개 시각 수정 · ':'')+(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?'변경되거나 시각이 겹친 줄이 없습니다.':review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
+          const resultText=(review.summary||'')+(review.changed?'단어 '+review.changed+'개 시각 수정 · ':'')+(rv.web?'인터넷 대조 완료 · ':'인터넷 미확인 · ')+(review.error?'단어 분석 실패 · '+review.error:review.total===0?(review.changed?'반복 발음 보정 완료':'추가로 변경할 시각이 없습니다.'):review.total+'줄 음원 대조 · '+(review.total-review.pending)+'줄 확인 · '+review.pending+'줄 재검토 필요');
           reportCheck(resultText);
           const tc = ta.value !== before ? await lyTimingCheck(ta.value) : tc0;
           /* 말풍선으로 결과와 Claude 의견 (23:07 「다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」) */
@@ -29274,7 +29360,8 @@ const GPV_BOOST = (() => {
     const panel=document.getElementById('lySyncDlg');
     const lastBand=panel?.__lastBand;
     const retry=lastBand&&lastBand.file===S.fileName&&lastBand.source===AUX.bytes&&lastBand.text===text?lastBand.index:null;
-    if(panel&&text&&lyricRepeatBand(lyricTimedDraft(text).W,retry)){
+    const timedRows=lyricTimedDraft(text).W;
+    if(panel&&text&&lyricRepeatBand(timedRows,retry)){
       if(LYAF.busy)return toast('이미 단어 시각을 분석 중입니다.');
       const review={before:text,retry};
       const changed=await lyAutoFix(panel,msg=>{panel.querySelector('#lySttMsg').textContent=msg;},review);

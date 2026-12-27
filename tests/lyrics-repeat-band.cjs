@@ -7,7 +7,7 @@ const window={AlignEngine:{align:async(a,sr,jobs)=>{
   calls++;assert.equal(jobs.length,1);
   return {lines:[[3,5,8,9,10].map((t,w)=>({t,w,conf:.2}))]};
 }}};
-eval(s.slice(s.indexOf('  function lyricRepeatBand('),s.indexOf('  function lyricConsensus(')));
+eval(s.slice(s.indexOf('  function lyricRepeatGroups('),s.indexOf('  function lyricConsensus(')));
 (async()=>{
  const band=lyricRepeatBand(W);
  const stream={valid:()=>true,saveRow:n=>saved=n};

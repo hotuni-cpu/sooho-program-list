@@ -56,17 +56,39 @@
   };
   for (const name of ['pointerup','keydown','visibilitychange','pageshow'])
     window.addEventListener(name, retry, true);
-  // 목록이 감싼 뷰어는 목록에서 확인한다. 단독 뷰어도 같은 배포 신호를 받는다.
-  const me = document.querySelector('meta[name="sooho-upgrade"]')?.content;
-  if (me && window.top === window) {
-    let checking = false;
-    setInterval(async () => {
-      if (!admin() || checking || document.hidden) return;
-      checking = true;
-      try {
-        const res = await fetch('index.html?t=' + Date.now(), {cache:'no-store'});
-        if (res.ok) window.soohoRelease(await res.text(), me);
-      } catch {} finally { checking = false; }
-    }, 10000);
+})();
+(() => {
+  const key=()=>{try{return sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');}catch{return null;}};
+  const admin=()=>{try{return localStorage.getItem('gpv.role')==='admin'||window.soohoRoomAdmin===true;}catch{return false;}};
+  window.soohoReleaseAdmin=admin;
+  if(window.top!==window){
+    window.addEventListener('message',e=>{
+      if(admin()&&e.source===window.parent&&e.origin===location.origin&&e.data==='sooho-release')
+        window.dispatchEvent(new Event('sooho-release'));
+    });
+    return;
   }
+  let socket,activeKey;
+  function connect(){
+    const token=admin()&&key();
+    if(socket&&activeKey!==token){socket.close();socket=null;}
+    if(!token||document.hidden||socket?.readyState<=1||!navigator.onLine)return;
+    try{
+      const ws=socket=new WebSocket('wss://sooho-sound.hotuni.workers.dev/release/ws');
+      activeKey=token;
+      ws.onopen=()=>{if(socket===ws&&key()===token&&admin())ws.send(token);else ws.close();};
+      ws.onmessage=e=>{
+        if(!admin()||key()!==token){ws.close();return;}
+        if(e.data==='ready'){window.dispatchEvent(new Event('sooho-release-ready'));return;}
+        if(e.data!=='released'||ws!==socket)return;
+        window.dispatchEvent(new Event('sooho-release'));
+        for(const f of document.querySelectorAll('iframe'))f.contentWindow?.postMessage('sooho-release',location.origin);
+      };
+    }catch{}
+  }
+  for(const event of ['storage','sooho-role','pageshow'])window.addEventListener(event,connect);
+  window.addEventListener('online',connect);
+  window.addEventListener('focus',connect);
+  document.addEventListener('visibilitychange',connect);
+  window.addEventListener('pagehide',()=>{socket?.close();socket=null;});
 })();

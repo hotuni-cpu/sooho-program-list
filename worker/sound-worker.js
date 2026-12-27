@@ -790,7 +790,7 @@ async function mcp(request, env) {
 // 한 곳에서 신호를 받아 이어진 모든 기기(보낸 기기 포함 — 보낸 기기는 자기 신호로 전달 시간을 잰다)에 바로 보낸다.
 // 최근 60초·200개는 기억해 두어 /band/wait(클로드 버전)도 받는다. 번호는 시각 기반이라 방이 잠들었다 깨도 거꾸로 가지 않는다.
 export class BandRoom {
-  constructor(state) { this.state = state; this.buf = []; this.n = 0; this.waiters = new Set(); }
+  constructor(state,env) { this.env=env; this.state = state; this.buf = []; this.n = 0; this.waiters = new Set(); }
   nextId() { this.n = (this.n + 1) % 1000; return String(Date.now() * 1000 + this.n); }
   pub(t) {
     const m = { id: this.nextId(), at: Date.now(), t };
@@ -803,6 +803,18 @@ export class BandRoom {
   since(id) { const k = Number(id) || 0; return this.buf.filter(m => Number(m.id) > k); }
   async fetch(request) {
     const u = new URL(request.url);
+    if(u.pathname==='/release/ws'){
+      const pair=new WebSocketPair();
+      this.state.acceptWebSocket(pair[1],['release']);
+      pair[1].serializeAttachment({release:true,admin:false});
+      return new Response(null,{status:101,webSocket:pair[0]});
+    }
+    if(u.pathname==='/release/notify'){
+      // Never relay client input. Announce only a verified change on the published site.
+      if(this.checking)return this.checking.then(result=>json(result));
+      this.checking=this.checkRelease().finally(()=>{this.checking=null;});
+      return json(await this.checking);
+    }
     if (u.pathname === '/ws') {
       const pair = new WebSocketPair(); this.state.acceptWebSocket(pair[1]);
       return new Response(null, { status: 101, webSocket: pair[0] });
@@ -818,7 +830,30 @@ export class BandRoom {
     }
     return text(404, '없어요');
   }
+  async checkRelease(){
+    const store=this.state.storage;
+    const last=await store.get('published');
+    if(last&&Date.now()-last.at<30000)return {version:last.version};
+    const page=await fetch('https://hotuni-cpu.github.io/sooho-program-list/index.html?release='+Date.now(),{redirect:'error'});
+    if(!page.ok)throw Error('Pages unavailable');
+    const version=/<meta name="sooho-list" content="(\d{4}-\d\d-\d\d \d\d:\d\d)"/.exec(await page.text())?.[1];
+    if(!version)throw Error('Missing release version');
+    await store.put('published',{version,at:Date.now()});
+    if(!last||version>last.version){
+      for(const ws of this.state.getWebSockets('release')){
+        try{if(ws.deserializeAttachment()?.admin)ws.send('released');}catch{}
+      }
+    }
+    return {version};
+  }
   webSocketMessage(ws, msg) {
+    if(ws.deserializeAttachment?.()?.release){
+      if(typeof msg!=='string'||roleOf(this.env,msg)!=='admin'||this.env.ADMIN_KEY===this.env.VIEW_KEY){
+        ws.close(1008,'admin only');return;
+      }
+      ws.serializeAttachment({release:true,admin:true});
+      ws.send('ready');return;
+    }
     if (typeof msg !== 'string' || !msg || msg.length > 4000) return;
     try { JSON.parse(msg); } catch (e) { return; }
     this.pub(msg);
@@ -845,6 +880,13 @@ export default {
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
+    const pathRelease=new URL(request.url).pathname;
+    if(pathRelease==='/release/ws'||pathRelease==='/release/notify'){
+      if(!env.BAND)return text(503,'unavailable');
+      if(pathRelease==='/release/ws'?(request.headers.get('Upgrade')||'').toLowerCase()!=='websocket':request.method!=='POST')return text(405,'method');
+      const room=env.BAND.get(env.BAND.idFromName('release-v1'));
+      return room.fetch(request);
+    }
     if(new URL(request.url).pathname.startsWith('/proof-learning/')){
       if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
       try{return await proofRoute(request,env,new URL(request.url).pathname);}catch(_){return text(503,'R2 학습 저장소 연결 실패');}

@@ -6,9 +6,9 @@
 <script src="noprog.js?v=1"></script><script src="pchelper.js?v=5"></script><script src="astra-link.js?v=f0df3884d5be"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<title>수호의 프로그램 리스트 v2026-12-28 04:27</title>
-<meta name="sooho-list" content="2026-12-28 04:27">
-<script src="release-tone.js?v=1"></script>
+<title>수호의 프로그램 리스트 v2026-12-28 04:49</title>
+<meta name="sooho-list" content="2026-12-28 04:49">
+<script src="release-tone.js?v=2"></script>
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -93,7 +93,7 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-28 04:27', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-28 04:49', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-24 06:53', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: 'AI 영상 악보', num: 4, color: '#366740', url: 'score4.html', upgraded: '2026-12-27 06:33', emoji: '🎸', desc: '영상 원본을 AI에 보내 파트별 PDF·GP 받기 · 1번 악보에 적용' },
@@ -203,7 +203,7 @@ PROGRAMS.forEach(function (p) {
   if (!ON_GITHUB || location.origin !== 'https://hotuni-cpu.github.io') return;
   var voice, version = 0;
   async function checkRoom() {
-    var current = ++version;
+    var current = ++version; window.soohoRoomAdmin=false;window.dispatchEvent(new Event('sooho-role'));
     if (voice) voice.remove();
     try {
       var key = sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey');
@@ -213,6 +213,7 @@ PROGRAMS.forEach(function (p) {
         body:JSON.stringify({key:key,action:'access'})
       });
       if (!r.ok || (await r.json()).admin !== true || current !== version || (sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey')) !== key) return;
+      window.soohoRoomAdmin=true;window.dispatchEvent(new Event('sooho-role'));
       voice = document.createElement('a');
       voice.className = 'item'; voice.href = 'admin/voice.html?v=202612210321';
       voice.innerHTML = '<span class="num" style="background:#08736c">−2</span><span class="emoji">🎙️</span><span class="name">공통 대화방<span class="desc">수호 · Claude · GPT 대화 · PC와 휴대폰 연결</span></span>';
@@ -299,16 +300,15 @@ PROGRAMS.forEach(function (p) {
     fr.src = href;
   });
 })();
-// 10초마다 새 판 확인 (2026-12-10 04:17 수호: 「수호의 프로그램 리스트는 10초마다 새로고침을 해 줘, 쳐다만 봐도 버전을 비교할 수 있게」)
-// 10초마다 목록 파일을 새로 받아 날짜를 비교하고, 하나라도 바뀌었으면 화면을 새로 읽는다(안 바뀌면 그대로 — 보고 있던 화면이 흔들리지 않게). 맨 위에 마지막 확인 시각
 (function () {
   var mine = {}; PROGRAMS.forEach(function (p) { mine[p.url] = p.upgraded || ''; });
   var tag = document.createElement('div'); tag.id = 'verTick'; tag.style.cssText = 'text-align:center;font-size:13px;color:#2e7d32;margin:4px 0 8px;font-weight:700';
   var row = document.querySelector('.fsrow'); if (row && row.parentNode) row.parentNode.insertBefore(tag, row.nextSibling); else document.body.insertBefore(tag, document.body.firstChild);
   var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
   function check() {
+    if(!window.soohoReleaseAdmin?.())return;
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-      var d = new Date(); tag.textContent = '🔄 10초마다 새 판 확인 · 마지막 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+      var d = new Date(); tag.textContent = '🔄 배포 알림 · 마지막 확인 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
       if (!t) return;
       try { window.soohoRelease?.(t, document.querySelector('meta[name="sooho-list"]').content); } catch {}
       var re = /url: '([^']+)'[^}]*?upgraded: '([^']*)'/g, m, changed = false;
@@ -318,7 +318,9 @@ PROGRAMS.forEach(function (p) {
       if (changed) { tag.textContent = '새 판이 있어요 — 🔄 새로고침을 누르면 바뀌어요'; tag.style.color = '#b42318'; var rb = document.getElementById('reloadBtn'); if (rb) { rb.style.background = '#d32f2f'; rb.style.color = '#fff'; rb.style.borderColor = '#b71c1c'; } }
     }).catch(function () {});
   }
-  check(); setInterval(check, 10000);
+  window.addEventListener('sooho-release-ready',check);
+  window.addEventListener('sooho-release',check);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
 })();
 // 아스트라 PC 도우미 (2026-12-24 19:46 수호: 「도우미를 메인목록에서 켜면 좋을것 같애」「자동으로 실행되게 해줘」)
 // 도우미를 쓰는 윈도 PC에서만 보인다. 목록을 열면 저절로 켜고, 단추는 켜짐을 보여 주며 꺼져 있을 때 누르면 켠다.

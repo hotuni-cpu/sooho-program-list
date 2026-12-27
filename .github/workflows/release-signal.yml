@@ -1,0 +1,28 @@
+name: Notify administrators after Pages publishes
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', '.github/workflows/release-signal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-signal
+  cancel-in-progress: true
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Announce only the published release
+        run: |
+          version=$(sed -n 's/.*<meta name="sooho-list" content="\([^"]*\)".*/\1/p' index.html | head -1)
+          test -n "$version"
+          for delay in 45 60 90 120 180; do
+            sleep "$delay"
+            if curl --max-time 20 -fsS -X POST https://sooho-sound.hotuni.workers.dev/release/notify | jq -e --arg v "$version" '.version == $v'; then
+              exit 0
+            fi
+          done
+          exit 1

@@ -22,7 +22,7 @@ export const nextDeveloperTask = [
 
 export const method = [
   "Project origin: Sooho (concept) and 챗GPT 20261228 (first AI collaborator), 2026-12-28.",
-  "Developer checkpoint rule (2026-12-28): During active project work, every 10 minutes and at completion if anything remains unrecorded, developers with authorized write access must append and save a dated one-line comment under AI WORK LOG in handoff.mjs. Include KST time, known generation/name, request, action and reason, checks, blockers and next step. Preserve earlier entries. Exclude secrets and private transcripts. If interrupted, catch up at the first opportunity and note gaps. If unable to save, report the unsaved entry. No idle polling.",
+  "−1 필수 규칙 · 대화는 절대 요약하지 않는다. 작업 중 10분마다, 종료 시에는 10분 미만이라도 미기록분을 저장한다. 제공된 사용자와 AI의 모든 발화 원문을 화자, 순서, 시각, 반복, 오타, 끊긴 말까지 그대로 유지한다. 발췌, 축약, 의역, 교정, 생략, 기존 원문 덮어쓰기를 금지한다. 인계에도 동일하게 적용한다. 원문은 허가된 비공개 보관소에만 저장한다. 코드 수정 권한이 있는 AI는 handoff.mjs의 AI WORK LOG에 시각, 세대와 이름, 작업 및 검증 내역, 원문 보관 위치와 누락 여부를 별도 주석으로 추가 저장한다. 주석으로 원문을 대신하지 않는다. 원문이나 저장 권한이 없으면 미저장 범위를 알리고 추측으로 채우지 않는다. 대기 중 반복 감시 금지.",
   nextDeveloperTask,
   contextCheck,
   "Sooho's standing development rules from the original conversation:",
@@ -67,5 +67,6 @@ export function continueSession(previous, transcript, task) {
   return output;
 }
 
-// AI WORK LOG — append one // comment per checkpoint below.
+// AI WORK LOG — append checkpoint metadata below. Never summarize the transcript.
 // 2026-12-28 KST ~08:57 | ChatGPT 20261228 | Sooho requested ten-minute developer notes for continuity. Added the rule to handoff instructions. No background timer. Next: verify persistence and check adoption in a fresh session.
+// 2026-12-28 KST | ChatGPT 20261228 | Verbatim-only rule added. Private transcript archive unverified. No transcript saved by this change.

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 22:10">
+  <meta name="sooho-upgrade" content="2026-12-27 22:21">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -13223,7 +13223,7 @@ const GPV_BOOST = (() => {
   // 모든 파트 한 줄. 실제 스크롤은 가끔만 맞추고 그 사이에는 악보와 커서를 한 묶음으로 옮긴다.
   function hzFinish(commit = true) {
     const v = S.hzView;
-    S.hzView = S.hzAudio = S.hzMotion = S.hzLabelAt = null;
+    S.hzDirect = S.hzView = S.hzAudio = S.hzMotion = S.hzLabelAt = null;
     if (!v) return;
     hzStopGlide(v);
     el.clip.style.transform = '';
@@ -13330,7 +13330,26 @@ const GPV_BOOST = (() => {
   // 반복과 탐색은 바로 반영하고, 짧은 통신·렌더 지연만 화면 속도에 조금씩 반영한다.
   function hzAudioTick(now) {
     const direct=audibleCursorTick();
-    if(direct!=null){S.hzAudio=null;return direct;}
+    if(direct!=null){
+      // Audio timestamps can advance in coarse chunks. Smooth the display only.
+      const a=S.hzDirect,dt=a?now-a.now:0;
+      let tick=direct;
+      if(a&&dt>=0&&dt<180&&direct>=a.sample-12&&Math.abs(direct-a.tick)<Math.max(120,a.rate*180)){
+        const span=now-a.start;
+        if(span>=120){
+          const measured=(direct-a.first)/span;
+          if(measured>0)a.rate=a.rate*.4+measured*.6;
+          a.start=now;a.first=direct;
+        }
+        const predicted=a.tick+dt*a.rate;
+        tick=Math.max(a.tick,Math.min(direct+Math.min(100,a.rate*60),predicted+(direct-predicted)*(1-Math.exp(-dt/75))));
+        Object.assign(a,{now,tick,sample:direct});
+      }else S.hzDirect={now,start:now,first:direct,sample:direct,tick,rate:BK.rate>0?BK.rate:0};
+      S.hzAudio=null;
+      const end=S.loop?.active&&S.api?.playbackRange?.endTick||S.endTick;
+      return end>0?Math.min(tick,end-1):tick;
+    }
+    S.hzDirect=null;
     let a = S.hzAudio;
     const dt = a && now - a.now;
     if (!a || dt < 0 || dt > 500 || BK.tick < a.source ||
@@ -13390,8 +13409,11 @@ const GPV_BOOST = (() => {
         if (v.glide) { hzStopGlide(v); v.goal = NaN; }
         hzMove(v, goal);
       }
-      S.hzMotion = { x, tick, bar: barIndex, cursor: x, path };
-      return x;
+      // The red line shares the sheet transform. Hold it at the reading point
+      // while scrolling, then follow the notes across the stationary edges.
+      const cursor=anchor+v.goal+Math.min(0,x-anchor)+Math.max(0,x-anchor-limit);
+      S.hzMotion = { x, tick, bar: barIndex, cursor, path };
+      return cursor;
     }
     if (Math.abs(P.scrollLeft - goal) > 0.25) P.scrollLeft = goal;
     S.hzSelf = P.scrollLeft;
@@ -13465,8 +13487,7 @@ const GPV_BOOST = (() => {
     const path = hzPath(start);
     const x = path ? cursorX(path, bb, rawTick, end) : cursorX(list, bb, rawTick - start, end - start);
     const scrollX = S.hzSmooth && path?.length && !S.hzManual ? hzScrollX(path, rawTick) : x;
-    hzFlow(x, rawTick, bb.index, scrollX, path);
-    return beatX(list, bb, tick - start, end - start);
+    return hzFlow(x, rawTick, bb.index, scrollX, path);
   }
   function beatWords(bt) {
     if(bt.__drumHand)return [];
@@ -13829,7 +13850,7 @@ const GPV_BOOST = (() => {
         beat.innerHTML = rows.map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
       }
     } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
-    // 박자 선은 다음 박까지 같은 음표 자리에 둔다.
+    // 가로 재생은 연속 이동하고 세로 보기는 박 단위로 표시한다.
     const list = S.beats && S.beats.get(e.index) || [];
     const c = CUR.c;
     if (!c || c.s !== e.start || c.e !== e.end || c.sy !== sy || c.bb !== bb || c.list !== list || c.beat !== beat)
@@ -13872,7 +13893,7 @@ const GPV_BOOST = (() => {
       }
       showBarPulse(x.key, x.b === 0, age);
     }
-    return x.bs;
+    return S.hz?tick:x.bs;
   }
   function cursorFast(tick) {
     if (voxCover()) return;
@@ -24236,6 +24257,7 @@ const GPV_BOOST = (() => {
     row.querySelector('span').textContent=(idx<0?'한 파트만 맞추려면 악기를 선택하세요.':syncPartName(idx)+'만 맞춥니다.')+(locked.length?' 🔒 완료 '+locked.map(syncPartName).join(', '):'');
     const find=p.querySelector('[data-a="part-find"]'),whole=p.querySelector('[data-a="syncgo"]');
     fillControls(p.querySelector('#drumFillRow'));
+    find.textContent=idx>=0&&S.score.tracks[idx]?.staves[0]?.isPercussion?'🎯 드럼 전체 싱크 맞추기':'🎯 이 파트 싱크 찾기';
     find.hidden=idx<0;find.style.display=idx<0?'none':'';
     find.disabled=off||locked.includes(idx);
     whole.hidden=idx>=0;whole.style.display=idx>=0?'none':'';whole.disabled=off||!!locked.length;
@@ -24343,8 +24365,8 @@ const GPV_BOOST = (() => {
     cleanCommonSync(next);delete next.ok;delete next.okSig;delete next.keep;
     return {sync:next,T,D,moved:r.moved,max:r.max,dropped:[]};
   }
-  function useCommon(sync,T,message){
-    if(timingBlocked())return;
+  function useCommon(sync,T,message,scope=-1){
+    if(timingBlocked(scope))return;
     const score=S.score;
     if(score.__tfBase)auxTempoFit(score,null);
     cleanCommonSync(sync);AUX.sync=sync;auxBarBpm(sync,T||auxScoreTimes(score),true);auxApply(score,sync);
@@ -24638,8 +24660,55 @@ const GPV_BOOST = (() => {
     }
     return list;
   }
-    let reviewed=false;
+  // Rest, four isolated quarter-note strikes, then the first full drum groove.
+  function drumCountInIndex(score,scope){
+    if(score.masterBars.length<3)return -1;
+    return score.tracks.findIndex((t,i)=>{
+      if(scope>=0&&i!==scope||!t.staves[0]?.isPercussion)return false;
+      const hits=k=>t.staves.flatMap(st=>st.bars[k]?.voices.flatMap(v=>v.beats.filter(b=>b.notes.length))||[]);
+      const count=hits(1),groove=hits(2),mb=score.masterBars[1];
+      return !hits(0).length&&mb.timeSignatureNumerator===4&&mb.timeSignatureDenominator===4&&
+        count.length===4&&count.every((b,j)=>b.duration===4&&!b.dots&&b.notes.length===1&&
+          Math.abs(b.displayStart-j*960)<3)&&groove.reduce((n,b)=>n+b.notes.length,0)>4;
+    });
+  }
+  function countInGrid(score,shared,source){
+    const n=score.masterBars.length,tempo=+shared.bpm||score.tempo||120;
+    const len=i=>score.masterBars[i].calculateDuration()/960*60/tempo;
+    const pts=[-len(0)-len(1),-len(1),0];
+    const start=source.findIndex(t=>t>=-.05);
+    for(let j=2;j<n;j++){
+      const k=(start<0?0:start)+j-2,d=source[k+1]-source[k];
+      pts.push(pts.at(-1)+(d>len(j)*.6&&d<len(j)*1.5?d:len(j)));
+    }
+    return pts;
+  }
+  function applyDrumCountIn(score,shared,J,index,scope){
+    const old=J.points(shared),pts=countInGrid(score,shared,old);
+    let y=syncFromPart(shared,{pts});
+    for(const k of ['headCut','skipHead','keepHead','gaps'])delete y[k];
+    // Match audio attacks only after the count-in. Keep the downbeat at audio time zero.
+    const fit=J.parts.length?drumFit(J,{...y,skipHead:2}):null;
+    if(fit?.moved){
+      const tuned=fit.y.pts,delta=tuned[2];
+      if(Math.abs(delta)<.25&&tuned.every((v,k)=>Number.isFinite(v)&&(!k||v>tuned[k-1]))){
+        for(let k=3;k<pts.length;k++)pts[k]=tuned[k]-delta;
+        y=syncFromPart(y,{pts});
+      }
+    }
+    y.partClocks={...shared.partClocks};
+    delete y.partClocks[index];
+    for(const [i,t] of score.tracks.entries()){
+      if(i===index||y.partClocks[i]||scope<0&&!barHasNote(t,0)&&!barHasNote(t,1))continue;
+      y.partClocks[i]={name:t.name,pts:old.slice()};
+    }
+    syncNote();syncPrev.at=0;
+    useCommon(y,null,'',scope);
+    const msg='드럼 1마디 쉼 · 2마디 네 박 · 3마디 첫 박에서 음원 시작';
+    syncReviewStatus(msg);toast(msg,6000);
+  }
   async function syncGo(range=0){
+    let reviewed=false;
     if(!AUX.sync||!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     if(!allPartsOn()&&el.paper.classList.contains('no-part')){toast('선택한 악기의 악보가 없어요.');return;}
     const scope=syncScopeIndex();if(timingBlocked(scope))return;
@@ -24654,8 +24723,15 @@ const GPV_BOOST = (() => {
     let changed=false;
     try{
       note(1);
-      const J=await syncJudge(alive,scope);
+      const intro=range?-1:drumCountInIndex(score,scope);
+      const J=await syncJudge(alive,intro>=0?intro:scope);
       if(!alive())return;
+      if(intro>=0){
+        const T=auxBarTimes(score);
+        const fallback={parts:[],points:y=>Array.from({length:score.masterBars.length+1},(_,i)=>auxBarAt(y,T,i))};
+        applyDrumCountIn(score,shared,J||fallback,intro,scope);
+        changed=reviewed=true;
+      }else{
       const q0=J?.rate(base);
       if(!q0){syncReviewStatus('비교할 음이나 음원이 부족해 그대로 두었어요');toast('비교할 음이나 음원이 부족해 지금 싱크를 그대로 두었어요.');return;}
       let best={y:base,q:q0,label:'지금 싱크'};
@@ -24683,6 +24759,7 @@ const GPV_BOOST = (() => {
       }
       syncReviewStatus(message);toast(message,7000);reviewed=true;
       try{AIHelp?.record?.('sync-run',{title:recTitle(),audio:AUX.name||'',before:Math.round(q0.score),after:Math.round(best.q.score),by:best.label,sec:Math.round((Date.now()-t0)/1000)});}catch(_){}
+      }
     }catch(e){console.warn('싱크 맞추기',e);if(alive()){syncReviewStatus('분석을 마치지 못해 지금 싱크를 유지합니다');toast('분석을 마치지 못해 지금 싱크를 유지합니다.');}}
     finally{
       if((scope>=0||!changed)&&score===S.score&&AUX.sync)auxTempoFit(score,AUX.sync);

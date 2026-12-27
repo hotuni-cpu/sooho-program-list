@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-28 02:34">
+  <meta name="sooho-upgrade" content="2026-12-28 02:42">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -29805,6 +29805,26 @@ const GPV_BOOST = (() => {
     };
     if(!p.__lineKeys){
       p.__lineKeys=true;
+      function pauseLyricPlayback(){
+          if(p.__lineAudio||p.__preparing){p.__stopLine?.();return true;}
+          if(S.playWait){cancelPlayWait();return true;}
+          if(MET.counting){metCancelCount();return true;}
+          if(S.playing){
+            const ms=lyAudioMsAt(estTickNow());
+            p.__releaseLine?.();
+            p.__pausedScore=Number.isFinite(ms)?Math.max(0,ms/1000):null;
+            togglePlay();return true;
+          }
+          return false;
+      }
+      box.addEventListener('click',function pauseOnLyricBlank(ev){
+        if(ev.defaultPrevented||ev.button!==0||p.hidden||box.hidden)return;
+        if(ev.target!==box&&!ev.target.classList.contains('ln'))return;
+        const rect=box.getBoundingClientRect();
+        if(ev.clientX-rect.left-box.clientLeft>=box.clientWidth||
+           ev.clientY-rect.top-box.clientTop>=box.clientHeight)return;
+        pauseLyricPlayback();
+      });
       box.addEventListener('focusin',ev=>{
         const row=ev.target.closest('.ln');
         if(row)p.__lyRow=Array.from(box.querySelectorAll('.ln')).indexOf(row);
@@ -29821,15 +29841,7 @@ const GPV_BOOST = (() => {
         const active=p.__playOn?.closest('.ln');
         if(active&&rows.includes(active)&&!p.__preparing)p.__lyRow=rows.indexOf(active);
         if(space){
-          if(p.__lineAudio||p.__preparing){p.__stopLine?.();return;}
-          if(S.playWait){cancelPlayWait();return;}
-          if(MET.counting){metCancelCount();return;}
-          if(S.playing){
-            const ms=lyAudioMsAt(estTickNow());
-            p.__releaseLine?.();
-            p.__pausedScore=Number.isFinite(ms)?Math.max(0,ms/1000):null;
-            togglePlay();return;
-          }
+          if(pauseLyricPlayback())return;
           p.__previewLine(p.__pausedScore??undefined);
           return;
         }

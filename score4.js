@@ -177,7 +177,7 @@ async function apply(items,automatic=false){
     }else{
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
-      if(!automatic&&unknown&&!bridge.isNew?.()&&!confirm('AI 파일의 곡명 ‘'+items[0].title+'’을 확인해 주세요.\n\n1번의 ‘'+name+'’에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?\n마디와 박자가 맞는 경우에만 적용합니다.'))return;
+      if(!automatic&&unknown&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+items.map(i=>i.part).join(', ')+'\n\n이 악보에 적용할까요?'))return;
       if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const i of items)winners.set(i.part,i.id);

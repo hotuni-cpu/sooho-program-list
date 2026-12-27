@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 17:41">
+  <meta name="sooho-upgrade" content="2026-12-27 17:43">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -36081,9 +36081,9 @@ const GPV_BOOST = (() => {
     /* 되돌이표 풀기 (12-15 07:19 수호: 「되돌이표가 있는 악보는 기타파일로 풀때 되돌이표 없는 악보로 변환한다」) — 올린 악보에 되돌이표·1번 2번 끝이 있으면 연주 순서대로 마디를 펴서 되돌이표 없는 악보로.
        같은 마디가 여러 번 나오므로 파일을 그 횟수만큼 다시 읽어 마디를 가져온다. D.S.·코다 같은 건너뛰기 표시는 풀지 않는다 */
     // 먼저 맞춘 마디 시각은 그대로 두고, 이 파트의 마디가 음원의 어느 마디인지 찾는다. 돌려줌: 새 마디마다 원래 마디 번호(-1 은 빈 마디), 옮길 것이 없으면 null
-    async function partPlan(sc, ti, active,visual=false) {
+    async function partPlan(sc, ti, active,visual=false,anchor=false) {
       const score=S.score, sync=AUX.sync, audio=AUX.bytes, tr=sc.tracks[ti];
-      if(!sync||!audio||!tr||sc.masterBars.some(b=>b.isAnacrusis||b.isFreeTime))return null;
+      if(!sync||!audio||!tr||!anchor&&sc.masterBars.some(b=>b.isAnacrusis||b.isFreeTime))return null;
       const same=()=>S.score===score&&AUX.sync===sync&&AUX.bytes===audio&&(!active||active());
       const T=auxScoreTimes(sc,ti), T0=auxBarTimes(score), n=score.masterBars.length, grid=[];
       for(let i=0;i<=n;i++)grid.push(auxBarAt(sync,T0,i));
@@ -36100,6 +36100,7 @@ const GPV_BOOST = (() => {
       while(grid.at(-1)+len<=end&&grid.length<2000)grid.push(grid.at(-1)+len);
       const full=sc.masterBars.map((_,i)=>tr.staves.some(st=>st.bars[i]?.voices.some(v=>v.beats.some(b=>b.notes.length))));
       const R=T.drum?drumPlacement(T,grid,mono,sr,visual):await engine.placePart(mono,sr,grid,T.notes,T.barSec.concat([T.endSec]),full,same);
+      if(anchor)return same()?(R?.off?.[full.indexOf(true)]??null):null;
       if(!R||!same()||!R.off.some(Boolean))return null;
       if(T.drum){
         const d=R.off[0],add=Math.max(0,d),cut=Math.max(0,-d);
@@ -36124,12 +36125,12 @@ const GPV_BOOST = (() => {
       if(order.some((j,k)=>j>=0&&meter(sc.masterBars[j])!==meter(base(k))))return null;
       return {order,lead,was:R.was,now:R.now,add,cut,whole};
     }
-    function partRelay(bytes, order, lead=0) {
-      const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings), old=sc.masterBars.slice(), n0=S.score.masterBars.length;
+    function partRelay(bytes, order, lead=0, reference=S.score) {
+      const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings), old=sc.masterBars.slice(), n0=reference.masterBars.length;
       const group=old[0].repeatGroup, tempo=old[0].tempoAutomations?.slice()||[];
       const bars=order.map((j,k)=>{
         if(j>=0)return old[j];
-        const ref=S.score.masterBars[clamp(k-lead,0,n0-1)], x=new AT.model.MasterBar();
+        const ref=reference.masterBars[clamp(k-lead,0,n0-1)], x=new AT.model.MasterBar();
         for(const p of ['timeSignatureNumerator','timeSignatureDenominator','timeSignatureCommon','keySignature','keySignatureType','tripletFeel'])try{if(ref[p]!==undefined)x[p]=ref[p];}catch(_){}
         return x;
       });
@@ -37398,63 +37399,61 @@ const GPV_BOOST = (() => {
           else {partBlank(false);allPartsRedraw();}
         };
         // Match the incoming GP to the open song, without moving the other instruments.
-        async function alignGuitars4(items,score,current){
-          const guitars=items.filter(i=>/기타/.test(i.part));
-          const audio=AUX.bytes,sync=AUX.sync;
-          if(!guitars.length||!audio?.length||!sync)return;
-          const T0=auxBarTimes(score),n=score.masterBars.length;
-          const clock=()=>Array.from({length:n+1},(_,i)=>auxBarAt(sync,T0,i));
-          const grid=clock();
-          const active=()=>current()&&audio===AUX.bytes&&sync===AUX.sync;
-          if(!grid.every((t,i)=>Number.isFinite(t)&&(!i||grid[i-1]<t)))
-            throw Error('1번에서 음원 싱크를 확인한 뒤 다시 적용하세요.');
-          const engine=await loadSyncEngines();
-          let mono,sr;
-          const stems=STEM();
-          if(stems&&AUX.stem?.key&&!skipsOf(sync).length){
-            try{mono=await syncStem(stems,AUX.stem.key,'guitar');sr=stems.SR;}catch{}
-          }
-          if(!mono?.length||!sr||AUX.dur&&Math.abs(mono.length/sr-AUX.dur)>.25){
-            const buf=await auxDecode(audio);mono=auxMonoOf(buf);sr=buf.sampleRate;
-          }
+        function firstOrder4(full,n,offset){
+          const first=full.indexOf(true);
+          if(first<0||!n)throw Error('연주 음표가 없습니다.');
+          const shift=Math.max(-first,Number.isInteger(offset)?offset:0);
+          return Array.from({length:Math.max(n,full.length+shift)},(_,i)=>{
+            const src=i-shift;
+            return src<0||src>=full.length?-1:src;
+          });
+        }
+        function fitMeter4(base,sc,t){
+          const gcd=(a,b)=>b?gcd(b,a%b):a;
+          sc.masterBars.forEach((src,i)=>{
+            const dst=base.masterBars[i];
+            const a=src.timeSignatureNumerator*dst.timeSignatureDenominator;
+            const b=dst.timeSignatureNumerator*src.timeSignatureDenominator;
+            if(!a||!b||a===b)return;
+            // Keep relative attacks inside each bar on the existing score clock.
+            for(const st of t.staves)for(const v of st.bars[i].voices){
+              if(!v.beats.some(x=>x.notes.length))continue;
+              for(const x of v.beats){
+                if(x.graceType)continue;
+                const top=a*(x.tupletNumerator>0?x.tupletNumerator:1);
+                const bottom=b*(x.tupletDenominator>0?x.tupletDenominator:1);
+                const d=gcd(top,bottom);
+                x.tupletNumerator=top===bottom?-1:top/d;
+                x.tupletDenominator=top===bottom?-1:bottom/d;
+                x.tupletGroup=null;
+              }
+            }
+          });
+        }
+        async function alignParts4(items,score,current){
           const read=bytes=>AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
-          for(const item of guitars){
-            if(!active())throw Error('음원이나 악보가 변경됐습니다.');
+          for(const item of items){
+            if(!current())return;
             const sc=read(item.bytes),track=sc.tracks[0];
             if(sc.tracks.length!==1||track.name!==item.part)throw Error(item.part+' GP의 트랙을 확인하세요.');
-            const T=auxScoreTimes(sc,0);
-            const full=sc.masterBars.map((_,i)=>track.staves.some(st=>st.bars[i]?.voices.some(v=>v.beats.some(b=>b.notes.length))));
-            const compatible=(i,j)=>{
-              const a=sc.masterBars[i],b=score.masterBars[Math.min(n-1,j)];
-              return !a.isFreeTime&&!b.isFreeTime&&!!a.isAnacrusis===!!b.isAnacrusis&&
-                a.timeSignatureNumerator===b.timeSignatureNumerator&&a.timeSignatureDenominator===b.timeSignatureDenominator;
-            };
-            const plan=await engine.placePart(mono,sr,grid,T.notes,T.barSec.concat(T.endSec),full,active,compatible);
-            if(!active()||clock().some((t,i)=>Math.abs(t-grid[i])>.001))throw Error('분석 중 음원 싱크가 바뀌었습니다. 다시 적용하세요.');
-            if(!plan?.order){
-              if(samePartGrid(score,sc)){item.match='기존 마디 유지 · 음원 근거 부족';continue;}
-              throw Error(item.part+' · 음원에 맞는 마디 위치를 찾지 못했습니다. 1번에서 음원 연결과 싱크를 확인하세요.');
+            const counts=t=>t.staves[0].bars.map((_,i)=>t.staves.reduce((s,st)=>s+st.bars[i].voices.reduce((v,x)=>v+x.beats.reduce((k,b)=>k+b.notes.length,0),0),0));
+            const notes=counts(track),full=notes.map(Boolean);
+            let offset=null;
+            try{offset=await partPlan(sc,0,current,false,true);}catch(e){console.warn('첫 연주 위치 분석',e);}
+            if(!current())return;
+            if(offset==null){
+              const k=partSame(item.part,score);
+              const existing=k<0?-1:counts(score.tracks[k]).findIndex(Boolean);
+              if(existing>=0)offset=existing-full.indexOf(true);
             }
-            const order=plan.order;
-            const gaps=[],kept=new Set();
-            order.forEach((src,j)=>{if(src<0)gaps.push(j+1);else kept.add(src);});
-            if(full.some((played,i)=>played&&!kept.has(i)))throw Error(item.part+' 연주 마디를 보존할 수 없습니다.');
-            if(order.some((src,j)=>src!==j)||sc.masterBars.length!==n){
-              const fitted=partRelay(item.bytes,order);
-              const check=read(fitted);
-              const notes=(track,i)=>track.staves.reduce((s,st)=>s+st.bars[i].voices.reduce((x,v)=>x+v.beats.reduce((k,b)=>k+b.notes.length,0),0),0);
-              if(!samePartGrid(score,{masterBars:check.masterBars.slice(0,n)})||order.some((src,j)=>notes(check.tracks[0],j)!==(src<0?0:notes(track,src))))
-                throw Error(item.part+' 정렬 후 음표 수가 달라 기존 악보를 유지했습니다.');
+            const order=firstOrder4(full,score.masterBars.length,offset);
+            if(order.length!==full.length||order.some((src,i)=>src!==i)){
+              const fitted=partRelay(item.bytes,order),after=counts(read(fitted).tracks[0]);
+              if(order.some((src,i)=>after[i]!== (src<0?0:notes[src])))throw Error(item.part+' 음표 보존 확인 실패');
               item.bytes=fitted;
             }
-            item.aligned=true;
-            const first=order.findIndex(src=>src>=0&&full[src]);
-            const firstOn=T.notes.reduce((t,v)=>Math.min(t,v.t),Infinity);
-            const src=order[first],end=T.barSec[src+1]??T.endSec;
-            const fraction=clamp((firstOn-T.barSec[src])/(end-T.barSec[src]),0,1);
-            const at=grid[first]+fraction*(grid[first+1]-grid[first]);
-            item.match='첫 연주 '+(first+1)+'마디 · 음원 '+Math.max(0,at).toFixed(1)+'초';
-            item.bars=order.length;
+            item.aligned=true;item.bars=order.length;
+            item.match='첫 연주 '+(1+order.indexOf(full.indexOf(true)))+'마디'+(offset==null?' · GP 시작 위치 유지':'');
           }
         }
         // Both import dialogs use the same validated viewer transaction.
@@ -37465,7 +37464,11 @@ const GPV_BOOST = (() => {
               const before=newSong?null:gpExportBytes(false).bytes;
               const oldLength=score?.masterBars.length||0;
               const goal=Math.max(oldLength,...items.map(i=>i.bars||0));
-              const extend=(bytes,count)=>partRelay(bytes,Array.from({length:goal},(_,i)=>i<count?i:-1));
+              const reference=score||read(items[0].bytes);
+              const extend=(bytes,count)=>partRelay(bytes,Array.from({length:goal},(_,i)=>i<count?i:-1),0,reference);
+              if(newSong&&items[0].from4&&items.length>1){
+                for(const item of items)if(item.bars<goal)item.bytes=extend(item.bytes,item.bars);
+              }
               const base=read(before&&goal>oldLength?extend(before,oldLength):before||items[0].bytes);
               // The backing track is shared. Preserve its word times when adding tracks or trailing bars.
               const clock4=before&&items[0]?.from4&&score.__wordClock?.n===oldLength&&score.__wordClock.rows?.length
@@ -37492,7 +37495,11 @@ const GPV_BOOST = (() => {
                 if(!placeholder&&songTitle(base)&&songTitle(ns)&&songTitle(base)!==songTitle(ns))
                   throw Error(role+' · 받은 곡 ‘'+ns.title+'’과 현재 곡 ‘'+base.title+'’이 다릅니다. 1번에서 해당 곡을 열고 다시 적용하세요.');
                 // 4번은 연주 트랙만 가져오고 1번의 마디별 빠르기를 그대로 쓴다.
-                if(!samePartGrid(base,ns))
+                if(item.from4){
+                  if(base.masterBars.length!==ns.masterBars.length)throw Error(role+' · 연주 위치를 정렬하지 못했습니다.');
+                  fitMeter4(base,ns,t);
+                }
+                else if(!samePartGrid(base,ns))
                   throw Error(role+' · 현재 악보 '+base.masterBars.length+'마디, 받은 GP '+ns.masterBars.length+'마디입니다. 마디 수, 박자표, 못갖춘마디 또는 자유 박자를 확인하세요.');
                 if(!item.from4&&!item.aligned&&base.tempo!==ns.tempo)
                   throw Error(role+' · 현재 악보 '+base.tempo+' BPM과 받은 GP '+ns.tempo+' BPM이 다릅니다.');
@@ -37586,7 +37593,7 @@ const GPV_BOOST = (() => {
               if(S.curFiles?.[0]!==opened)return;
               if(part)showPart(part);
               const matches=items.filter(i=>i.match).map(i=>i.part+' · '+i.match);
-              toast(matches.length?'음원 싱크 적용 완료\n'+matches.join('\n')+(goal>oldLength?'\n악보 끝 '+(goal-oldLength)+'마디 연장':''):
+              toast(matches.length?'파트 적용 완료\n'+matches.join('\n')+(goal>oldLength?'\n악보 끝 '+(goal-oldLength)+'마디 연장':''):
                 [...used].join(', ')+' 적용 완료 · AI 악보 받기에서 PDF와 GP를 저장하세요.',matches.length?12000:6000);
               return S.curFiles?.[0]===opened;
             }catch(e){
@@ -37619,18 +37626,11 @@ const GPV_BOOST = (() => {
               }
               const audio=AUX.bytes,sync=AUX.sync;
               const stable=()=>current()&&audio===AUX.bytes&&sync===AUX.sync;
-              if(autoPart){
-                if(items.length!==1||items[0].part!==autoPart)throw Error('파트 정보가 변경됐습니다.');
-                if(!newSong){
-                  const incoming=AT.importer.ScoreLoader.loadScoreFromBytes(items[0].bytes,S.api.settings);
-                  const count=incoming.masterBars.length,n=score.masterBars.length;
-                  if(!count||!n)throw Error('마디가 없는 악보입니다.');
-                  // Preserve all played bars. Pad only the end with rests.
-                  if(count<n)items[0].bytes=partRelay(items[0].bytes,Array.from({length:n},(_,i)=>i<count?i:-1));
-                  items[0].bars=count;
-                  items[0].aligned=true;
-                }
-              }else if(!newSong)await alignGuitars4(items,score,stable);
+              if(autoPart&&(items.length!==1||items[0].part!==autoPart))throw Error('파트 정보가 변경됐습니다.');
+              if(!newSong)await alignParts4(items,score,stable);
+              else if(items.length>1){
+                for(const item of items)item.bars=AT.importer.ScoreLoader.loadScoreFromBytes(item.bytes,S.api.settings).masterBars.length;
+              }
               if(!stable())return false;
               const ok=await placePreparedParts(items,{current:stable,score:newSong?null:score,newSong,part:items.length===1?items[0].part:''});
               if(ok){
@@ -38113,7 +38113,7 @@ const GPV_BOOST = (() => {
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=17';
+          frame.src='score4.html?viewer=1&v=18';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

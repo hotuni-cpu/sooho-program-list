@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-27 23:27">
+  <meta name="sooho-upgrade" content="2026-12-27 23:30">
 <script src="release-tone.js?v=1"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28316,7 +28316,7 @@ const GPV_BOOST = (() => {
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
-  function lySongReset(p) { p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
+  function lySongReset(p) { p.__selectedLine=p.__lyRow=null;p.__releaseLine?.(); p.__mediaBytes=null; const ta = p.querySelector('#lySyncText'), ms = p.querySelector('#lySttMsg'), ch = p.querySelector('#lyChips');
     if (ta) ta.value = ''; if (ms) ms.textContent = ''; if (ch) { ch.innerHTML = ''; ch.hidden = true; } p.dataset.raw = ''; p.__linkBar = null; p.__playOn = null; }
   window.__gpvSongLeave = function () { try { S.opening = performance.now(); document.documentElement.classList.add('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p) { p.dataset.song = '\u0000'; lySongReset(p); }
@@ -29025,7 +29025,7 @@ const GPV_BOOST = (() => {
   }
   function lyScoreChipsText() {
     let L = []; try { L = voxBuild(); } catch (e) { L = []; } if (!L.length) return '';
-    const es = entries(), ft = tick => { let ms = 0; try { ms = metMs(tick); } catch (e) { ms = 0; } const sec = Math.max(0, ms / 1000), m = Math.floor(sec / 60), r = sec - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
+    const es = entries(), ft = tick => { let ms = 0; try { ms = lyAudioMsAt(tick) ?? metMs(tick); } catch (e) { ms = 0; } const sec = Math.max(0, ms / 1000), m = Math.floor(sec / 60), r = sec - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
     return L.map(ln => { const words = [];
       (ln.ws || []).forEach((x, k) => { const glue = x.d != null ? (k > 0 && !x.sp) : (k > 0 && /^[가-힣]$/.test(x.w) && words.length && /[가-힣]$/.test(words[words.length - 1].t)); const txt = String(x.d != null ? x.d : x.w).replace(/-$/, '');
         if (glue && words.length) { const parts = txt.split(' '); words[words.length - 1].t += parts.shift(); parts.forEach(q => q && words.push({ t: q, tick: x.tick })); }
@@ -29078,6 +29078,7 @@ const GPV_BOOST = (() => {
        시각이 없는 글도 「칸으로 보기」를 누르면 칸으로(dataset.raw '0' = 칸으로 보기를 고름) */
     const chipsOn = p.dataset.raw === '1' ? false : (timed || p.dataset.raw === '0') && !!ta.value.trim();
     if (rawBtn) { rawBtn.hidden = !ta.value.trim(); rawBtn.textContent = chipsOn ? '글로 보기' : '칸으로 보기'; }
+    if(p.__lyStatus)p.__lyStatus.hidden=!chipsOn;
     if (!chipsOn) { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
     if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}#lyChips .cw{display:inline-flex;flex-direction:column;align-items:center;gap:2px}#lyChips .ln.lyhere{background:#eaf3ff;border-radius:8px}#lyChips input.lybad{border-color:#e53935;background:#fff0f0;box-shadow:inset 0 0 0 2px #e53935}#lyChips input.tm.lybad{color:#d32f2f;background:#fff0f0;border-color:#e53935}#lyChips input.lynow{background:#d7ebff!important;color:#073b80!important;outline:3px solid #1e6fe0!important;outline-offset:1px}#lyChips input.lynow.act{outline-color:#1e6fe0;border-color:#f2b705;box-shadow:inset 0 0 0 2px #f2b705}#lyChips input.tm{font:600 11px ui-monospace,Consolas,monospace;padding:1px 2px;border:1px solid transparent;border-radius:5px;background:transparent;color:#6b7c93;width:8.4ch;min-width:0;box-sizing:border-box;text-align:center}#lyChips input.tm:focus{border-color:#1e6fe0;background:#fff;outline:2px solid #8ecae6;color:#123}#lyChips input.tm.none{color:#c4c4c4}#lyChips .bar{height:44px}'; document.head.appendChild(st); }
     /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
@@ -29259,6 +29260,37 @@ const GPV_BOOST = (() => {
       });
       return true;
     };
+    if(!p.__lineKeys){
+      p.__lineKeys=true;
+      box.addEventListener('focusin',ev=>{
+        const row=ev.target.closest('.ln');
+        if(row)p.__lyRow=Array.from(box.querySelectorAll('.ln')).indexOf(row);
+      });
+      window.addEventListener('keydown',function lyricLineKey(ev){
+        if(p.hidden||box.hidden||!p.isConnected||ev.isComposing||ev.ctrlKey||ev.metaKey||ev.altKey||ev.shiftKey)return;
+        const space=ev.code==='Space'||ev.key===' ';
+        if(!space&&ev.key!=='PageDown'&&ev.key!=='PageUp')return;
+        if(ev.target?.closest?.('textarea,select,[contenteditable=true],dialog,[aria-modal=true]')&&!box.contains(ev.target))return;
+        if(space&&!p.__lineAudio&&!p.__preparing&&!S.playing&&!S.playWait&&!MET.counting&&ev.target?.tagName==='INPUT')return;
+        ev.preventDefault();ev.stopImmediatePropagation();
+        if(ev.repeat)return;
+        const rows=Array.from(box.querySelectorAll('.ln'));
+        const active=p.__playOn?.closest('.ln');
+        if(active&&rows.includes(active)&&!p.__preparing)p.__lyRow=rows.indexOf(active);
+        if(space){
+          if(p.__lineAudio||p.__preparing)p.__stopLine?.();
+          if(S.playWait)cancelPlayWait();
+          if(MET.counting)metCancelCount();
+          if(S.playing)togglePlay();
+          return;
+        }
+        if(!rows.length)return;
+        const dir=ev.key==='PageDown'?1:-1;
+        const next=(p.__lyRow??0)+dir;
+        if(!rows[next]){toast(dir>0?'마지막 가사 줄입니다.':'첫 가사 줄입니다.');return;}
+        rows[next].querySelector('.ln-no')?.click();
+      },true);
+    }
     if (!window.__lyPlayCap) { window.__lyPlayCap = true;
       window.addEventListener('pointerdown', ev => { const b = ev.target && ev.target.closest && ev.target.closest('#lyEdBar [data-ed="play"]'); if (!b) return;
         ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
@@ -29358,13 +29390,15 @@ const GPV_BOOST = (() => {
       box.replaceChildren();
       let bf = null; try { bf = lyBarFinder(); } catch (e) { bf = null; }
       const barOfRow = r => { const bm = /^\s*(\d+)마디/.exec(r.head || ''); if (bm) return +bm[1] - 1; const t0 = tSec(r.head) != null ? tSec(r.head) : (r.words[0] && tSec(r.words[0].pre)); const b2 = t0 != null && bf ? bf(t0 * 1000, true) : null; return b2 != null ? b2 : null; };
-      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const b0 = b.length ? barOfRow(b[0]) : null; if (b0 != null) ln.dataset.bar = String(b0); } { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 — 누르면 이 줄 노래부터 재생'; no.style.cursor = 'pointer';
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const b0 = b.length ? barOfRow(b[0]) : null; if (b0 != null) ln.dataset.bar = String(b0); } { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 재생 · Space 정지 · Page Up 이전 줄 · Page Down 다음 줄'; no.style.cursor = 'pointer';
           no.tabIndex=0;no.setAttribute('role','button');no.setAttribute('aria-label',no.title);
           Object.assign(no.style,{minWidth:'32px',minHeight:'36px',display:'inline-grid',placeItems:'center',color:'#205ca1',background:'#e5f1ff',borderRadius:'7px',touchAction:'manipulation'});
           no.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();no.click();}});
           no.addEventListener('click',ev=>{
             ev.preventDefault();ev.stopPropagation();
             try{
+              p.__selectedLine=p.__lyRow=bi;
+              p.__playOn?.classList.remove('lynow');p.__playOn=null;
               const sec=tSec(ln.querySelector('input.tm')?.value);
               if(sec!=null&&p.__previewLine(sec))return;
               const tick=sec!=null?lyBarFinder(true)?.(sec*1000):entries().find(e=>e.index===barOfRow(b[0]))?.start;
@@ -29419,6 +29453,66 @@ const GPV_BOOST = (() => {
       tms.forEach((tm, i) => { const bad = v[i] != null && !good.has(i);
         tm.classList.toggle('lybad', bad); const w = tm.parentNode && tm.parentNode.querySelector('input[data-k]'); if (w) { w.classList.toggle('lybad', bad); w.title = bad ? '시각 순서가 어긋났어요 — 노래방에서 따로 떨어져 보여요. 밑의 시각을 고쳐 주세요' : ''; } });
     }
+    if(!p.__lyStatus){
+      const panel=p.__lyStatus=document.createElement('div');
+      panel.style.cssText='font-size:13px;color:#15436b;background:#eff7ff;padding:5px 8px;border-radius:8px';
+      panel.innerHTML='<button type="button" style="margin-right:8px;width:auto">이 줄 음원에 맞추기</button><span></span>';
+      box.before(panel);
+    }
+    const status=p.__lyStatus.querySelector('span'),alignRow=p.__lyStatus.querySelector('button');
+    const firstTime=b=>b?.length?(tSec(b[0].words[0]?.pre)??tSec(b[0].head)):null;
+    let lastStatus='';
+    function showLyricState(now){
+      const source=AUX.bytes?.byteLength||S.score?.backingTrack?.rawAudioFile?.byteLength;
+      const selected=p.__selectedLine,active=p.__lyRow;
+      const state=p.__preparing?'음원 준비 중':p.__lineAudio?(p.__preview?.mixed?'분리 음원 재생':'원곡 재생'):S.playing?'악보 재생':source?'음원 연결됨':'음원 미연결';
+      const label=state+(selected!=null?' · 선택 '+(selected+1)+'번':'')+
+        (now!=null?' · 재생 '+tFmt(Math.floor(now*10)/10):'')+
+        (active!=null&&blocks[active]?' · 가사 '+(active+1)+'번 '+(firstTime(blocks[active])==null?'시각 없음':tFmt(firstTime(blocks[active]))+' 시작'):'');
+      if(lastStatus!==label){status.textContent=lastStatus=label;}
+      const caption=active!=null?(active+1)+'번 음원에 맞추기':'이 줄 음원에 맞추기';
+      if(!alignRow.disabled&&alignRow.textContent!==caption)alignRow.textContent=caption;
+    }
+    showLyricState(null);
+    alignRow.onclick=async()=>{
+      if(lyDoneStop())return;
+      const index=p.__lyRow,group=blocks[index],start=firstTime(group);
+      if(start==null)return toast('시작 시각이 있는 줄 번호를 먼저 누르세요.');
+      if(!AUX.bytes)return toast('먼저 이 곡의 음원을 연결해 주세요.');
+      if(LYAF.busy||STT.busy)return toast('가사 분석을 마친 뒤 다시 눌러 주세요.');
+      const words=group.flatMap(r=>r.words).filter(w=>w.text.trim());
+      if(!words.length)return;
+      const groupNode=box.querySelectorAll(".ln")[index],src=AUX.bytes,raw=ta.value,song=S.fileName,after=firstTime(blocks[index+1]);
+      const before=blocks[index-1]?.flatMap(r=>r.words.map(w=>tSec(w.pre)??tSec(r.head))).filter(t=>t!=null).pop()??0;
+      p.__stopLine?.();if(S.playing)togglePlay();
+      alignRow.disabled=true;alignRow.textContent=(index+1)+'번 분석 중…';
+      try{
+        const a=await lySttAudio();
+        if(!a)throw Error('음원을 읽지 못했어요.');
+        if(!window.AlignEngine)await loadJs('align.js?v=1');
+        const t0=Math.max(before,start-2),t1=Math.min(a.mono.length/a.sr,after??start+Math.max(6,words.length*1.2));
+        if(!(t1>t0))throw Error('앞뒤 줄 시각을 확인해 주세요.');
+        const result=await window.AlignEngine.align(a.mono,a.sr,[{t0,t1,text:words.map(w=>w.text).join(' ')}],{onStatus:()=>{},onProgress:()=>{}});
+        if(src!==AUX.bytes||song!==S.fileName||ta.value!==raw||!box.contains(groupNode))return;
+        const times=words.map((w,k)=>result.lines[0]?.find(q=>q.w===k)?.t);
+        if(times.some((t,k)=>!Number.isFinite(t)||t<t0||t>=t1||(k&&t<=times[k-1])))throw Error('단어 시각을 구분하지 못해 기존 가사를 유지했어요.');
+        lyHistPush(raw,'줄 음원 맞추기 전');
+        let k=0;const locate=lyBarFinder();
+        for(const row of group){
+          let first=true;
+          for(const word of row.words){
+            if(!word.text.trim())continue;
+            const stamp=tFmt(times[k++]);
+            if(first){const bar=locate?.(times[k-1]*1000,true);row.head=(bar!=null?(bar+1)+'마디 ':'')+'['+stamp+'] ';word.pre='';first=false;}
+            else word.pre='<'+stamp+'>';
+          }
+        }
+        write();LYAF.done=recHash(ta.value);draw();markBad();
+        toast((index+1)+'번 · '+(a.vocal?'보컬':'원곡')+' 기준 '+times.length+'단어 수정 · ↶ 되돌리기 가능');
+        if(!p.hidden&&!box.hidden&&!p.__lineAudio&&!p.__preparing&&!S.playing&&p.__lyRow===index)box.querySelectorAll('.ln-no')[index]?.click();
+      }catch(e){toast('줄 싱크 · '+e.message,5000);}
+      finally{alignRow.disabled=false;alignRow.textContent='이 줄 음원에 맞추기';}
+    };
     draw(); box.hidden = false; ta.hidden = true; undoSync(); try { markBad(); } catch (e) { /* 무시 */ }
     /* 빨간 칸·끊긴 문장이 있으면 묻지 않고 저절로 고침 (12-13 20:54 수호: 「모든 권한을 프로그램에 준다」 · 21:07 「So kiss | me 이렇게 붙여서」) — 가사 창을 열어 칸을 그릴 때만(손으로 시각을 고치는 중에는 안 건드림) */
     if (!LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if (ms) ms.textContent = t; }).catch(e => console.warn(e)); }, 300);
@@ -29448,14 +29542,16 @@ const GPV_BOOST = (() => {
         if (cb != null && cb !== p.__linkBar) { p.__linkBar = cb; const rows = Array.from(box.querySelectorAll('.ln[data-bar]')); let hitR = null; for (const r2 of rows) { if (+r2.dataset.bar <= cb) hitR = r2; else break; }
           const ae = document.activeElement, editing = ae && box.contains(ae) && ae.closest('.ln') === hitR;
           if (hitR && !editing && !S.playing && !p.__lineAudio) { const br = box.getBoundingClientRect(), ir = hitR.getBoundingClientRect(); if (ir.top < br.top || ir.bottom > br.bottom) box.scrollTop += ir.top - br.top - box.clientHeight / 3; box.querySelectorAll('.ln.lyhere').forEach(x => x.classList.remove('lyhere')); hitR.classList.add('lyhere'); } } } catch (e) { /* 무시 */ }
-      if (!S.playing&&!p.__lineAudio) { if (p.__playOn) { p.__playOn.classList.remove('lynow'); p.__playOn = null; } return; }
+      if (!S.playing&&!p.__lineAudio) { showLyricState(null); if (p.__playOn) { p.__playOn.classList.remove('lynow'); p.__playOn = null; } return; }
       const now=lyricPlaybackSeconds();
       if(!Number.isFinite(now))return;
       const inp=wordAtTime(now);
       if(inp!==p.__playOn){
         p.__playOn?.classList.remove('lynow');
         p.__playOn=inp;
+        if(inp)p.__lyRow=Number(inp.dataset.k.split(".")[0]);
       }
+      showLyricState(now);
       if(inp){
         inp.classList.add('lynow');
         lyCenter(inp);

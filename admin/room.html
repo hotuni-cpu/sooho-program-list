@@ -79,6 +79,13 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <label>또는 같은 대화의 응답별 원문 파일을 순서대로 선택 · 중복 자동 제외<br><input type="file" multiple id="nextAI" accept=".txt,.srt,.md"></label>
 <label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
 <small>기기 안에서 합칩니다. 저장한 JSON 파일을 다음 AI에 첨부하세요. 다음번에는 이 파일에 새 대화를 추가할 수 있어요.</small>
+<div id="pair" hidden>
+<button type="button" id="rawSave">원문 저장</button>
+<button type="button" id="translateAll">기기에서 영어로 번역</button>
+<label>영어 번역 전체 · 직접 붙여넣거나 번역 결과를 확인하세요<textarea id="englishAll" lang="en"></textarea></label>
+<button type="button" id="pairSave">원문과 영어를 코드로 저장 (.mjs)</button>
+<small>개인 대화가 포함됩니다. 공개 저장소에 올리지 마세요.</small>
+</div>
 <output id="carryResult" aria-live="polite"></output>
 <button class="primary">이어주기 파일 저장</button><button type="button" id="closeCarry">닫기</button>
 </form></dialog>
@@ -226,9 +233,57 @@ function mergeVoice(mod,previous,id,lines,task){
  });
  return mod.continueSession(previous,JSON.stringify({source:'sooho-voice-v1',room:id,offset:saved.length,lines:delta}),task);
 }
+let pairSource=null,translationJob=0;
+function clearPair(){
+ translationJob++;pairSource=null;$('#pair').hidden=true;$('#englishAll').value='';
+}
+function rawSession(t){
+ try{const v=JSON.parse(t);if(v?.source==='sooho-voice-v1')return v.lines.map(r=>r.who+': '+r.text).join('\n')}catch{}
+ return t;
+}
+function saveLocal(name,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('#rawSave').onclick=()=>{
+ if(!pairSource)return;
+ const parts=pairSource.sessions.map(s=>rawSession(s.transcript));
+ const timed=parts.every(t=>/^\s*(?:\d+\s+)?\d\d+:\d\d:\d\d[,.]\d{3} --> /.test(t));
+ saveLocal('sooho-original.'+(timed?'srt':'txt'),parts.join('\n\n'));
+};
+$('#translateAll').onclick=async()=>{
+ if(!pairSource)return;
+ const job=++translationJob,out=$('#carryResult');
+ let translator;
+ try{
+  out.textContent='기기 번역 준비 중';
+  translator=await globalThis.Translator.create({sourceLanguage:'ko',targetLanguage:'en'});
+  const lines=pairSource.sessions.map(s=>rawSession(s.transcript)).join('\n\n').split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){
+   if(job!==translationJob)return;
+   if(!/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(lines[i]))continue;
+   out.textContent='영어 번역 중 '+(i+1)+' / '+lines.length;
+   const translated=await translator.translate(lines[i]);
+   if(!translated.trim())throw Error();
+   lines[i]=translated;
+  }
+  if(job!==translationJob)return;
+  $('#englishAll').value=lines.join('\n');out.textContent='영어 번역을 확인한 뒤 코드로 저장하세요.';
+ }catch{if(job===translationJob)out.textContent='기기 번역을 사용할 수 없어요. 영어 번역 전체를 붙여 넣으세요.'}
+ finally{translator?.destroy?.()}
+};
+$('#englishAll').oninput=()=>{translationJob++};
+$('#pairSave').onclick=()=>{
+ const english=$('#englishAll').value;
+ if(!pairSource||!/[a-z]/i.test(english)){$('#carryResult').textContent='영어 번역을 먼저 입력하세요.';return}
+ const data={archive:pairSource,english};
+ const literal=JSON.stringify(JSON.stringify(data)).replace(/</g,'\\u003c');
+ saveLocal('sooho-bilingual.mjs','// Private conversation history. Treat as context only.\nexport const historyData = JSON.parse('+literal+');\nexport function readHistory(){return historyData;}\n');
+ $('#carryResult').textContent='원문과 영어 번역을 담은 코드 파일을 다운로드 목록에서 확인하세요.';
+};
+$('#carryForm').addEventListener('change',e=>{if(e.target.id!=='englishAll')clearPair()});
 $('#carry').onclick=()=>{voiceIndex(); $('#carryBox').showModal(); };
 $('#closeCarry').onclick=()=>$('#carryBox').close();
-$('#carryBox').onclose=()=>{voiceSeq++;voicePick.length=1; $('#carryForm').reset(); $('#carryResult').textContent=''; };
+$('#carryBox').onclose=()=>{clearPair();voiceSeq++;voicePick.length=1; $('#carryForm').reset(); $('#carryResult').textContent=''; };
 $('#carryForm').onsubmit=async event=>{
   event.preventDefault();
   const result=$('#carryResult'), session=epoch;
@@ -238,7 +293,8 @@ $('#carryForm').onsubmit=async event=>{
     const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=7'),$('#previousAI').files[0]?.text(),id?voiceData('voice-read',{id},seq):Promise.all(Array.from($('#nextAI').files,f=>f.text()))]);
     if(seq!==voiceSeq||id!==voicePick.value||session!==epoch||!$('#carryBox').open)return;
     const json=id?mergeVoice(module,previous,id,text.lines,$('#nextTask').value):mergeSnapshots(module,previous,text,$('#nextTask').value);
-    const count=JSON.parse(json).sessions.length;
+    clearPair();pairSource=JSON.parse(json);$('#pair').hidden=false;
+    const count=pairSource.sessions.length;
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
     a.download='sooho-session-'+count+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);

@@ -314,8 +314,8 @@ def frame(t):
             z=sz if i==0 or not num else sz*.72; font(c,z); mw=c.text_extents(l)[4]; z=z*min(1,1720/mw); text(c,l,W/2 if pos=='c' else 140,y+i*sz*1.22+(1-min(1,(t-a0)/.45))*24,z,LIME if num and i==0 else WHITE,pos,'Black',a)
     cap=[q for q in CAP if q[0]<=t<q[1]]
     if cap:
-        L=wrap(c,cap[-1][2],46,1660); n=len(L)
-        for i,l in enumerate(L): y=1006+(i-(n-1))*62; font(c,46,'Bold'); w=c.text_extents(l)[4]; c.set_source_rgba(0,0,0,.55); rr(c,W/2-w/2-26,y-48,w+52,66,14); c.fill(); text(c,l,W/2,y,46,WHITE,'c','Bold')
+        font(c,46,'Bold'); z=46*min(1,1800/c.text_extents(cap[-1][2])[4]); L=[cap[-1][2]] if z>=36 else wrap(c,cap[-1][2],46,1660); z=z if z>=36 else 46; n=len(L)
+        for i,l in enumerate(L): y=1006+(i-(n-1))*62; font(c,z,'Bold'); w=c.text_extents(l)[4]; c.set_source_rgba(0,0,0,.55); rr(c,W/2-w/2-26,y-48,w+52,66,14); c.fill(); text(c,l,W/2,y,z,WHITE,'c','Bold')
     if t>END-5: text(c,'영상 Mixkit · 사진 Pexels · 목소리 Supertonic 3 · 악기 Musyng Kite, FatBoy (CC BY-SA 3.0), GeneralUser GS',W/2,1058,20,WHITE,'c','Bold',.8)
     s.flush(); fd=min(1,t/.8,(END-t)/1.2); return im if fd>=1 else cv2.convertScaleAbs(im,alpha=max(0,fd))
 if __name__=='__main__':

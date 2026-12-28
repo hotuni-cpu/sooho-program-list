@@ -28,6 +28,8 @@ export function answer(question,previous=''){
   const result=(text,ids=[],topic='')=>({text,topic,refs:ids.map(id=>history[id-1]).filter(Boolean)});
   const unknown=()=>result('기록에서 답을 확인할 수 없어.');
   if(/과일/.test(q))return result('과일은 퀴즈 예시였어. 어떤 과일을 제일 좋아하는지는 확인할 수 없어.',[373,381]);
+  // A friend’s performance cannot establish the speaker’s taste.
+  if(!/친구/.test(context)&&/악기|재즈|베이스|장르/.test(q))return unknown();
   if(/친구|연주|악기|장르|재즈/.test(context)&&/연주|악기|장르|음악|재즈|베이스|악곡|뭐해/.test(q)){
     const hit=retrieve('좋아하는친구연주').find(d=>/친구는.+로.+를연주/.test(clean(d.text)));
     const m=hit&&clean(hit.text).match(/친구는(.+?)로(.+?)를연주/);

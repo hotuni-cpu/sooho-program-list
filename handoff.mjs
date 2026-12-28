@@ -111,3 +111,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 12:56 KST | ChatGPT Ieum | Evidence quiz and next-task JSON round trip. Mock tests rejected absent tasks, wrong evidence and changed files. Semantic truth and automatic project delivery unverified. Library SRT through 76; subsequent turns pending.
 
 // 2026-12-28 12:57 KST | ChatGPT Ieum | Preserve prior letters in linked JSON and request the same four fields. Mock two-round check passed. Partial historical review. Private follow-up pending at commit time.
+
+// 2026-12-28 13:12 KST | ChatGPT Ieum visit 3 | Local letter auto-open, topic lookup, source-match score. Two-round simulated test passed. Private follow-up through turn 186 prepared. Project registration unverified.

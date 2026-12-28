@@ -10,8 +10,9 @@ def gap(d): St.t+=d
 def now(): return St.t
 def bg(n,dark=.42,off=0): BG.append((St.t,n,dark,off))
 SUB=[(r'Am7','에이 마이너 세븐'),(r'Am','에이 마이너'),(r'Em','이 마이너'),(r'Dm','디 마이너'),(r'A7','에이 세븐'),(r'D7','디 세븐'),(r'E7','이 세븐'),(r'\bA\b(?=[ ,.가-힣]|$)','에이'),(r'\bF\b','에프'),(r'\bC\b','씨'),(r'\bG\b','지'),(r'\bD\b','디'),(r'\bE\b','이'),
- (r'5플랫','다섯 번째 플랫'),(r'6플랫','여섯 번째 플랫'),(r'7플랫','일곱 번째 플랫'),(r'8플랫','여덟 번째 플랫'),(r'9플랫','아홉 번째 플랫'),(r'10플랫','열 번째 플랫'),(r'3플랫','세 번째 플랫'),(r'4플랫','네 번째 플랫'),(r'12플랫','열두 번째 플랫'),(r'1번 줄','일번 줄'),(r'2번 줄','이번 줄'),(r'3번 줄','삼번 줄'),(r'4번 줄','사번 줄'),(r'6번 줄','육번 줄')]
+ (r'14플랫','열네 번째 플랫'),(r'15플랫','열다섯 번째 플랫'),(r'17플랫','열일곱 번째 플랫'),(r'5플랫','다섯 번째 플랫'),(r'6플랫','여섯 번째 플랫'),(r'7플랫','일곱 번째 플랫'),(r'8플랫','여덟 번째 플랫'),(r'9플랫','아홉 번째 플랫'),(r'10플랫','열 번째 플랫'),(r'3플랫','세 번째 플랫'),(r'4플랫','네 번째 플랫'),(r'12플랫','열두 번째 플랫'),(r'1번 줄','일번 줄'),(r'2번 줄','이번 줄'),(r'3번 줄','삼번 줄'),(r'4번 줄','사번 줄'),(r'6번 줄','육번 줄')]
 def spoken(s):
+    X={'Dm7':'디 마이너 세븐','G7':'지 세븐','Cmaj7':'씨 메이저 세븐','Bm':'비 마이너','F♯7':'에프 샵 세븐'}; s=re.sub(r'(?<![A-Za-z])(Dm7|G7|Cmaj7|Bm|F♯7)(?![A-Za-z0-9])',lambda m:X[m[1]],s)
     s=re.sub(r'(?<![A-Za-z])(Am7|Am|Em|Dm|A7|D7|E7)(?![A-Za-z0-9])',lambda m:dict((a,b) for a,b in SUB[:7])[m[1]],s)
     s=re.sub(r'(?<![A-Za-z])([ACDEFG])(?![A-Za-z0-9])',lambda m:{'A':'에이','C':'씨','D':'디','E':'이','F':'에프','G':'지'}[m[1]],s)
     for a,b in SUB[13:]: s=s.replace(a,b)
@@ -34,10 +35,12 @@ def say(s,v=None,after=.36):
 def big(txt,t0,t1,size=150,pos='c'): BIG.append((t0,t1,txt,pos,size))
 def point(n,head,line,s,after=1.0,size=128):
     t=St.t; big(f'{n}. {head}\n{line}',t-.4,0,size); say(s,after=after); BIG[-1]=(t-.4,St.t-.1)+BIG[-1][2:]
-CH={'Am':[45,52,57,60],'F':[41,48,53,57],'C':[48,52,55,60],'G':[43,50,55,59],'Em':[40,47,52,55],'Dm':[50,53,57,62],'D':[50,54,57,62],'A7':[45,52,55,61],'D7':[50,54,57,60],'E7':[40,47,50,56],'G3':[43,50,55,59],'C3':[48,52,55,60],'D3':[50,54,57,62]}
-BPM={'ballad':72,'blues':84,'waltz':84,'rock':92}; MET={'waltz':3}
+CH={'Am':[45,52,57,60],'F':[41,48,53,57],'C':[48,52,55,60],'G':[43,50,55,59],'Em':[40,47,52,55],'Dm':[50,53,57,62],'D':[50,54,57,62],'A7':[45,52,55,61],'D7':[50,54,57,60],'E7':[40,47,50,56],'G3':[43,50,55,59],'C3':[48,52,55,60],'D3':[50,54,57,62],'Bm':[47,54,59,62],'A':[45,52,57,61],'Dm7':[50,57,60,65],'G7':[43,53,59,62],'Cmaj7':[48,55,59,64],'Am7':[45,52,55,60],'F♯7':[42,52,58,61]}
+MUTE=set()
+BPM={'ballad':72,'blues':84,'waltz':84,'rock':92,'jazz':112,'bossa':120,'funk':96,'country':100}; MET={'waltz':3}
 def back(t0,bt,style,chords,vol=1):
-    D=lambda n,t,v:M.append(('drum',n,t,.2,int(v*vol),None)); B=lambda n,t,d,v:M.append(('bass',n,t,d,int(v*vol),None)); K=lambda n,t,d,v:M.append(('comp',n,t,d,int(v*vol),None)); me=MET.get(style,4)
+    mu=set(MUTE); P=lambda k,*a:None if k in mu else M.append((k,*a,None))
+    D=lambda n,t,v:P('drum',n,t,.2,int(v*vol)); B=lambda n,t,d,v:P('bass',n,t,d,int(v*vol)); K=lambda n,t,d,v:P('comp',n,t,d,int(v*vol)); me=MET.get(style,4)
     for i,c in enumerate(chords):
         if not c: continue
         n=CH[c]; t=t0+i*me*bt; r=n[0]-12 if n[0]-12>=28 else n[0]
@@ -47,6 +50,28 @@ def back(t0,bt,style,chords,vol=1):
                 if k%2: [K(m,t+k*bt+j*.008,bt*.35,46) for j,m in enumerate(n[1:])]
         elif style=='waltz':
             B(r,t,bt*2.8,70); D(36,t,46); [ (D(37,t+k*bt,28),D(42,t+k*bt,34)) for k in (1,2)]; [K(m,t+k*bt+j*.03,bt*1.6,46) for k in (0,1,2) for j,m in enumerate(n[1:] if k else n)]
+        elif style=='jazz':
+            nx=CH[chords[i+1]][0] if i+1<len(chords) and chords[i+1] else n[0]; nx=nx-12 if nx-12>=28 else nx; th=3 if 'm' in c and 'maj' not in c else 4
+            for k,m in enumerate((r,r+th,r+7,nx-1 if nx!=r else r+9)): B(m,t+k*bt,bt*.85,70)
+            for k in (0,1,5/3,2,3,11/3): D(51,t+k*bt,40 if k%1==0 else 30)
+            for k in (1,3): D(44,t+k*bt,34)
+            for k,d in ((0,1.2),(5/3,.5)): [K(m,t+k*bt+j*.006,bt*d,44) for j,m in enumerate(n[1:])]
+        elif style=='bossa':
+            for k,m,d in ((0,r,1.4),(1.5,r+7,.45),(2,r+7,1.4),(3.5,r,.45)): B(m,t+k*bt,bt*d,68)
+            for k in range(8): D(42,t+k*bt/2,32 if k%2==0 else 24)
+            for k in ((0,1.5,3) if i%2==0 else (1,2.5)): D(37,t+k*bt,44)
+            for k in (0,2): D(36,t+k*bt,42)
+            for k in ((0,1.5,3) if i%2==0 else (.5,2,3.5)): [K(m,t+k*bt+j*.005,bt*.8,44) for j,m in enumerate(n[1:])]
+        elif style=='funk':
+            for k in range(16): D(42,t+k*bt/4,44 if k%4==0 else 26 if k%2 else 34)
+            for k in (0,.75,2.5): D(36,t+k*bt,62)
+            for k in (1,3): D(38,t+k*bt,60)
+            for k,m,d in ((0,r,.4),(.75,r,.2),(1.5,r+12,.2),(2.5,r,.35),(3.5,r+10,.2),(3.75,r+12,.2)): B(m,t+k*bt,bt*d,74)
+            for k in (1.5,1.75,3.25): [K(m,t+k*bt+j*.003,.09,46) for j,m in enumerate(n[1:])]
+        elif style=='country':
+            B(r,t,bt*.8,72); B(r+7 if r<36 else r-5,t+2*bt,bt*.8,66); D(36,t,48); D(36,t+2*bt,44)
+            for k in range(8): D(38,t+k*bt/2,34 if k%4==2 else 17)
+            for k in (1,1.5,3,3.5): [K(m,t+k*bt+j*.007,bt*.42,48 if k%1==0 else 38) for j,m in enumerate(n[1:])]
         elif style=='rock':
             for k in range(8): D(42,t+k*bt/2,44 if k%2==0 else 34); B(r,t+k*bt/2,bt*.45,68 if k%4==0 else 58)
             for k in (0,2.5): D(36,t+k*bt,64)
@@ -61,8 +86,10 @@ def bar(s,syl='',hot=()):
     for w in s.split():
         p,q=w.split('/'); mm=re.match(r'([\d.]+)(.*)',q); b=float(mm[1]); f=mm[2]
         if p=='-': o.append(None if False else dict(b=b)); continue
-        st,fr=map(int,p.split('.')); g=lambda k:(int(re.search(re.escape(k)+r'(\d+)',f)[1]) if re.search(re.escape(k)+r'(\d+)',f) else 0)
-        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib='v' in f,ham='h' in f,hot='*' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
+        ps=p.split('+')
+        for q in ps[:-1]: a,z=map(int,q.split('.')); o.append(dict(b=b,adv=0,s=a,f=z,m=OPEN[a]+z,bend=0,rel=0,pre=0,sl=2 if '<' in f else 0,vib='v' in f,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f,syl=''))
+        st,fr=map(int,ps[-1].split('.')); g=lambda k:(int(re.search(re.escape(k)+r'(\d+)',f)[1]) if re.search(re.escape(k)+r'(\d+)',f) else 0)
+        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib='v' in f,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
     return o
 def curve(n,u,d):
     """음이 시작하고 u초 뒤의 높이(반음)"""
@@ -73,18 +100,19 @@ def curve(n,u,d):
     if n['sl']: k=k-n['sl']*(1-ss(.0,.13))
     if n['vib']: a=.22 if not n['bend'] else .5; k=k+.38*np.clip((u-a)/.35,0,1)*np.sin(2*np.pi*5.3*(u-a))*(u>a)
     return k
-def play(bars,style='ballad',chords=None,labels=None,title='',keep=1.0,view='phrase',marks=(),lo=3,hi=10,bpm=None,tone='lead',vol=1.0,nums=False,bv=1,lead=True,pre=.3,dyn=None):
+def play(bars,style='ballad',chords=None,labels=None,title='',keep=1.0,view='phrase',marks=(),lo=3,hi=10,bpm=None,tone='lead',vol=1.0,nums=False,bv=1,lead=True,pre=.3,dyn=None,fx=None):
     if isinstance(bars[0],dict): bars=[bars]
-    bt=60/(bpm or BPM[style]); me=MET.get(style,4); t0=St.t+pre; n=len(bars); one=n==1; L=max(me,math.ceil(sum(x['b'] for x in bars[0])/me-.02)*me) if one else me; tot=L if one else n*me
+    bt=60/(bpm or BPM[style]); me=MET.get(style,4); t0=St.t+pre; n=len(bars); one=n==1; L=max(me,math.ceil(sum(x.get('adv',x['b']) for x in bars[0])/me-.02)*me) if one else me; tot=L if one else n*me
     if chords: back(t0,bt,style,chords,bv)
     out=[]
     for i,bb in enumerate(bars):
         t=t0+i*me*bt
         for x in bb:
             if 'm' in x:
-                y=dict(x,t=t,d=x['b']*bt,i=i); out.append(y)
-                if lead: M.append((tone,x['m'],t,x['b']*bt*.97,min(127,int(92*vol*(dyn[i] if dyn else 1))),y))
-            t+=x['b']*bt
+                y=dict(x,t=t,d=x['b']*bt,i=i,fx=fx); out.append(y)
+                if lead: M.append(('over' if x['alt'] else tone,x['m'],t,x['b']*bt*.97,min(127,int(92*vol*(dyn[i] if dyn else 1))),y))
+            t+=x.get('adv',x['b'])*bt
+    if not marks and view!='phrase': marks=[(q[0],q[1],ko(OPEN[q[0]]+q[1]),'d') for q in dict.fromkeys((x['s'],x['f']) for x in out)]
     PH.append(dict(t0=t0-pre,t1=t0+tot*bt+keep,beg=t0,bt=bt,me=L if one else me,n=n,notes=out,labels=labels or (['']*n),title=title,view=view,marks=list(marks),lo=lo,hi=hi,nums=nums)); St.t=t0+tot*bt+.3; return t0
 def board(t0,t1,marks,lo=3,hi=10,barre=None,title=''): BRD.append(dict(t0=t0,t1=t1,marks=list(marks),lo=lo,hi=hi,barre=barre,title=title))
 def strum(notes,d=2.2,vel=74,gapd=.035,tone='comp'):
@@ -93,6 +121,12 @@ def strum(notes,d=2.2,vel=74,gapd=.035,tone='comp'):
 def chairs(t0,t1,ch,ns,who=None): CHR.append((t0,t1,ch,ns,who))
 def lst(items,t1,title=''): LST.append((items,t1,title))
 def graph(t0,t1,pts,labs,title='',run=None): GRF.append((t0,t1,pts,labs,title,run))
+def intro(b,dark,nth,line,title,size=170):
+    bg(b,dark); gap(.8); t=now(); say(f'안녕하세요. {nth} 번째 시간입니다.'); say(line); big(title,t-.5,now(),size)
+def recap(b,items,dark=.35):
+    bg(b,dark); say('정리하겠습니다.',after=.25); q=[]
+    for i,x in enumerate(items): q.append((now(),x)); say(x+'.',after=.7 if i==len(items)-1 else .36)
+    lst(q,now(),'오늘의 이야기')
 def finish(extra=1.6): global END; gap(extra); END=St.t
 def load(name):
     global END
@@ -118,6 +152,16 @@ def audio(name):
         else:
             x=note(k,m,v,d)
             if n and n['ham']: x=x[int(.07*SR):].copy(); x[:600]*=np.linspace(0,1,600)[:,None]; x*=.85
+        if n and n.get('fx'):
+            from scipy.signal import butter,sosfilt,fftconvolve
+            if n['fx']=='dark': x=sosfilt(butter(2,650,'low',fs=SR,output='sos'),x,axis=0).astype(np.float32)
+            else:
+                z=np.zeros((len(x)+int(1.9*SR),2),np.float32); z[:len(x)]=x
+                if n['fx']=='echo':
+                    for q,a in ((1,.42),(2,.2),(3,.09)): i=int(q*.417*SR); z[i:i+len(x)]+=x*a
+                else:
+                    e=np.random.default_rng(3).normal(size=(int(1.7*SR),2))*np.exp(-np.arange(int(1.7*SR))/SR*3.6)[:,None]; e/=np.sqrt((e**2).sum(0)); z+=.42*fftconvolve(z,e,axes=0)[:len(z)].astype(np.float32)
+                x=z
         ren.append((k,t,x))
     for k,_,x in ren: ref[k]=max(ref.get(k,0),float(np.abs(x).max()))
     for k,t,x in ren: i=int(t*SR); x=x[:N-i]*(FONT[k][1]/ref[k]*.8); mix[i:i+len(x)]+=x
@@ -202,7 +246,7 @@ def drawboard(c,R,lo,hi,marks,t,a,notes=(),barre=None,title=''):
         s,f,l,k=q[:4]; ta=q[4] if len(q)>4 else -1e9; aa=a*max(0,min(1,(t-ta)/.25)); 
         if aa<=0: continue
         if k=='h': c.set_source_rgba(*LIME,aa); c.set_line_width(4); c.new_path(); c.arc(X(f),Y(s),r-2,0,7); c.stroke(); text(c,l,X(f),Y(s)+r*.38,r*1.05,LIME,'c','Black',aa)
-        else: dot(c,X(f),Y(s),r,{'l':LIME,'o':HOT,'d':(.5,.52,.42),'w':WHITE}[k],aa*(.55 if k=='d' else 1)); text(c,l,X(f),Y(s)+r*.34,r*(1.05 if len(l)<2 else .72),INK,'c','Black',aa)
+        else: dot(c,X(f),Y(s),r,{'l':LIME,'o':HOT,'d':(.36,.4,.24),'w':WHITE}[k],aa*(.8 if k=='d' else 1)); text(c,l,X(f),Y(s)+r*.34,r*(1.05 if len(l)<2 else .72),WHITE if k=='d' else INK,'c','Black',aa)
     for z in act:
         dx=0
         if z['sl']: dx=-z['sl']*fw*(1-min(1,(t-z['t'])/.13))

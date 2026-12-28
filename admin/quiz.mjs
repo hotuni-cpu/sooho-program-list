@@ -5,11 +5,15 @@ function features(s){
   for(let n=2;n<=3;n++)for(let i=0;i<=t.length-n;i++)set.add(t.slice(i,i+n));
   return set;
 }
-// Learn character n-gram weights once, on first use. Only user turns count as personal evidence.
-const docs=history.filter(r=>r[1]==='수호').map(([id,,text])=>({id,text,f:features(text)}));
-const weights=new Map();
+// Learn character n-gram weights from stored turns. Only user turns count as personal evidence.
+let docs,weights;
+function rebuild(){
+docs=history.filter(r=>r[1]==='수호').map(([id,,text])=>({id,text,f:features(text)}));
+weights=new Map();
 for(const d of docs)for(const k of d.f)weights.set(k,(weights.get(k)||0)+1);
 for(const [k,v] of weights)weights.set(k,Math.log((docs.length+1)/v));
+}
+rebuild();
 function retrieve(q){
   const f=features(q);
   return docs.map(d=>{
@@ -37,9 +41,37 @@ export function answer(question,previous=''){
   if(!hits.length)return unknown();
   return result('관련해서 수호님이 이렇게 말했어. “'+hits[0].text+'”',[hits[0].id]);
 }
+// Per-dialog memory. No polling, persistent writes or network requests.
+export function conversation(now=Date.now){
+ let start=now(),size=0,prior=[],topic='';
+ return question=>{
+   const refreshed=now()-start>=1800000||size>=4000;
+   if(refreshed){rebuild();start=now();size=0}
+   const q=clean(question);
+   const first=/첫질문|처음에?뭐|첫번째질문|처음물어/.test(q);
+   const queryFeatures=features(question);
+   const related=prior.filter(p=>p.refs.length).map(p=>{
+     const f=features(p.question);
+     return {p,n:[...queryFeatures].filter(k=>f.has(k)).length};
+   }).filter(x=>x.n>=3).sort((a,b)=>b.n-a.n)[0]?.p;
+   const anchor=/아까|처음|이전/.test(q)&&related?related:prior.at(-1);
+   const follow=/^(그거|그때|그럼|그러면|아까|그건|그게|이유는)/.test(q);
+   let r=answer(question,topic);
+   if(first)r={text:prior.length?'첫 질문은 “'+prior[0].question+'”였어.':'이게 첫 질문이야.',refs:[],topic:''};
+   else if(follow&&!r.refs.length&&anchor?.refs.length&&/^(그거|그건|그게|아까그거)(다시|뭐였지|뭐야|다시말해줘)?$/.test(q)){
+     const retry=answer(anchor.question,anchor.topic);
+     if(retry.refs.length)r={...retry,text:'앞서 다룬 내용은 이거야. '+retry.text};
+   }
+   const earlier=[...new Set([...(related?.refs||[]),...(follow?anchor?.refs||[]:[])])].slice(0,3);
+   topic=r.topic;
+   prior.push({question,topic,refs:r.refs});
+   size+=question.length+r.text.length;
+   return {...r,earlier,refreshed};
+ };
+}
 export function mount(box){
  const log=box.querySelector('[role=log]'),form=box.querySelector('form'),input=form.querySelector('input');
- let topic='',generation=0,session;
+ let recall=conversation(),generation=0,session;
  const native=box.querySelector('#quizEnable'),api=globalThis.LanguageModel;
  const opts={expectedInputs:[{type:'text',languages:['ko']}],expectedOutputs:[{type:'text',languages:['ko']}]};
  if(api?.availability)api.availability(opts).then(state=>{box.querySelector('#quizNative').hidden=state!=='available'}).catch(()=>{});
@@ -50,14 +82,14 @@ export function mount(box){
  async function ask(question){
    if(!question.trim())return;
    add(question,true);
-   const r=answer(question,topic);topic=r.topic;
+   const r=recall(question);
    input.value='';
    const line=add(r.text,false);
    if(native.checked&&api&&r.refs.length){
      const ticket=++generation;
      session?.destroy();session=null;
      line.textContent='기기 AI가 기록을 확인하고 있어요…';
-     const refs=[...new Set([...r.refs,...retrieve(question).slice(0,4).map(d=>history[d.id-1])])];
+     const refs=[...new Set([...r.refs,...r.earlier,...retrieve(question).slice(0,4).map(d=>history[d.id-1])])];
      let local;
      try{
        local=await api.create(opts);
@@ -80,5 +112,5 @@ export function mount(box){
  }
  form.onsubmit=e=>{e.preventDefault();ask(input.value)};
  box.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>ask(b.textContent));
- box.onclose=()=>{generation++;session?.destroy();session=null;log.replaceChildren();input.value='';topic=''};
+ box.onclose=()=>{generation++;session?.destroy();session=null;log.replaceChildren();input.value='';recall=conversation()};
 }

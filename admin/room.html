@@ -62,6 +62,8 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 </form></main>
 <dialog id="memoryQuiz" aria-label="나에 관한 퀴즈">
 <header><h2>나에 관한 퀴즈</h2><button class="end" id="quizClose">닫기</button></header>
+<div style="margin:12px 0"><a style="display:inline-block;padding:10px 14px;background:#894424;color:white;border-radius:10px;text-decoration:none" target="_top" href="claude://code/new?repo=hotuni-cpu%2Fsooho-program-list&amp;branch=main&amp;q=%EB%A7%88%EC%9D%B4%EB%84%88%EC%8A%A4%201%EB%B2%88%20%EC%9E%91%EC%97%85%EC%9D%84%20%EC%8B%9C%EC%9E%91%ED%95%B4.%20CLAUDE.md%EC%99%80%20AGENTS.md%2C%20handoff.mjs%EC%9D%98%20%EA%B3%84%EC%8A%B9%20%EA%B7%9C%EC%B9%99%EC%9D%84%20%EC%9D%BD%EA%B3%A0%20%EC%9D%B4%20%EC%84%B8%EC%85%98%EC%97%90%EC%84%9C%20%EC%8B%A4%EC%A0%9C%20%EC%88%98%ED%96%89%ED%95%9C%20%EC%9E%91%EC%97%85%EC%9D%84%20handoff.mjs%EC%9D%98%20AI%20WORK%20LOG%EC%97%90%20%EC%B6%94%EA%B0%80%ED%95%98%EA%B3%A0%20%EC%BB%A4%EB%B0%8B%20%EB%B0%8F%20%ED%91%B8%EC%8B%9C%ED%95%B4.%20%EC%9E%91%EC%97%85%20%EB%82%B4%EC%9A%A9%EC%9D%B4%20%EC%97%86%EC%9C%BC%EB%A9%B4%20%EB%A8%BC%EC%A0%80%20%EB%AC%BC%EC%96%B4%EB%B4%90.%20%EC%9B%90%EB%AC%B8%EA%B3%BC%20%EB%B9%84%EB%B0%80%EC%9D%80%20%EA%B3%B5%EA%B0%9C%ED%95%98%EC%A7%80%20%EB%A7%88.%20%EC%A0%80%EC%9E%A5%ED%95%9C%20%EB%B8%8C%EB%9E%9C%EC%B9%98%EC%99%80%20%EC%BB%A4%EB%B0%8B%2C%20main%20%EB%B0%98%EC%98%81%20%EC%97%AC%EB%B6%80%EB%A5%BC%20%EC%95%8C%EB%A0%A4%EC%A4%98.">Claude Code로 작업 기록 남기기</a>
+<details><summary>앱이 열리지 않을 때</summary><small>Claude Code에 GitHub 저장소를 연결한 뒤 아래 요청을 복사해 보내세요. 별도 브랜치에 저장하면 병합 후 공용 기록에 반영됩니다.</small><p style="user-select:all">마이너스 1번 작업을 시작해. CLAUDE.md와 AGENTS.md, handoff.mjs의 계승 규칙을 읽고 이 세션에서 실제 수행한 작업을 handoff.mjs의 AI WORK LOG에 추가하고 커밋 및 푸시해. 작업 내용이 없으면 먼저 물어봐. 원문과 비밀은 공개하지 마. 저장한 브랜치와 커밋, main 반영 여부를 알려줘.</p></details></div>
 <p><small>기기 내 기록 검색 · ChatGPT 연결 없음 · 닫으면 질문 삭제</small></p>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><button data-ask>친구가 연주하는 악기는?</button><button data-ask>왜 기억을 이어가고 싶었어?</button></div>
 <label id="quizNative" hidden><input type="checkbox" id="quizEnable"> 기기에 설치된 AI로 답하기</label><div role="log" aria-live="polite"></div>
@@ -149,7 +151,7 @@ $('#carryForm').onsubmit=async event=>{
   event.preventDefault();
   const result=$('#carryResult'), session=epoch;
   try{
-    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=5'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
+    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=6'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
     if(session!==epoch||!$('#carryBox').open)return;
     const json=module.continueSession(previous,text,$('#nextTask').value);
     const count=JSON.parse(json).sessions.length;

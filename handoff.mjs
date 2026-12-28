@@ -109,3 +109,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 KST 12:43 | ChatGPT Ieum | Local topic index and transcript pointers. Node mock DOM: three formats, context and clear verified. Browser and full-history review pending. Private Library through turn 55; later turns pending.
 
 // 2026-12-28 12:56 KST | ChatGPT Ieum | Evidence quiz and next-task JSON round trip. Mock tests rejected absent tasks, wrong evidence and changed files. Semantic truth and automatic project delivery unverified. Library SRT through 76; subsequent turns pending.
+
+// 2026-12-28 12:57 KST | ChatGPT Ieum | Preserve prior letters in linked JSON and request the same four fields. Mock two-round check passed. Partial historical review. Private follow-up pending at commit time.

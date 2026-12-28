@@ -1184,6 +1184,14 @@
             st && st.dir===-1 && !st.inner && !st.recovered && st.anchor!=null && st.near<=s.top && st.far<s.top-G*.7 ? st : null;
           if(reviewStem)return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low }, reviewStem };
           /* REVIEW_SHARED_BASS_STEM_END */
+          /* REVIEW_ADJACENT_UNTIMED_BASS_BEGIN
+             14px 4줄 베이스의 분리 숫자 중 한쪽만 기둥과 연결되는 사례(괄호 그림 포함).
+             동일 기둥 보류 판단에 필요한 표식만 남기고 기존 프렛·길이는 그대로 둔다. */
+          if(G===14 && lines.length===4 && !st && !timed && notes.length===1 && c.ds.length===1 &&
+            (/^\d$/.test(String(d0.label)) || (d0.label==='11' && d0.leadOne)) &&
+            !reviewProtected?.has(d0) && !reviewFlags.some(k=>d0[k]))
+            return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low }, reviewUntimedFragment:true };
+          /* REVIEW_ADJACENT_UNTIMED_BASS_END */
           return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low } };
         });
         /* 지워진 붙임줄 뒤 음(2026-12-01 수호: 「연음일 때 숫자를 지운 음을 프로그램이 인식을 못하네 … 그 음은 연음이다 라고 알려줘서 gp 로 바꿀 때 실수하지 않도록」).
@@ -1444,17 +1452,22 @@
       if(reasons.length)at.review={reasons,flexible,before:before.map(x=>x.units),after:beats.map(x=>x.units)};
       /* REVIEW_SHARED_BASS_STEM_BAR_BEGIN
          기존 검수 마디에만 기둥 충돌 이유와 박 번호를 보탠다.
-         기존 flexible(자동 길이 보정 허용 범위), 우선순위·호출 수는 늘리지 않는다. */
+         기존 flexible(자동 길이 보정 허용 범위), 우선순위·호출 수는 늘리지 않는다.
+         12-29: 한쪽 기둥 미연결 후보도 같은 순회에서 확인하고 별도 근거를 표시한다. */
       if(at.review && b.sG===14){
-        const staff=models[b.mi]?.staves?.find(s=>s.top===b.sTop), stems=staff?.rhythm?.stems||[], sharedStemPairs=[];
+        const staff=models[b.mi]?.staves?.find(s=>s.top===b.sTop), stems=staff?.rhythm?.stems||[], sharedStemPairs=[], adjacentUntimedStemPairs=[];
         if(staff?.lines?.length===4)for(let i=0;i+1<b.evs.length;i++){
-          const a=b.evs[i],z=b.evs[i+1],st=a.reviewStem,dx=z.x-a.x;
-          if(!st||z.reviewStem!==st||!a.timed||!z.timed||a.notes.length!==1||z.notes.length!==1||
-            a.notes[0].string!==z.notes[0].string||dx<b.sG*.55||dx>b.sG*.95||st.x<=a.x||st.x>=z.x||
+          const a=b.evs[i],z=b.evs[i+1],dx=z.x-a.x;
+          if(a.notes.length!==1||z.notes.length!==1||a.notes[0].string!==z.notes[0].string||dx<b.sG*.55||dx>b.sG*.95)continue;
+          const shared=a.timed&&z.timed&&a.reviewStem&&z.reviewStem===a.reviewStem;
+          const untimed=a.reviewUntimedFragment?a:z.reviewUntimedFragment?z:null;
+          const st=shared?a.reviewStem:untimed===a?z.reviewStem:untimed===z?a.reviewStem:null;
+          if(!st||st.x<=a.x||st.x>=z.x||(!shared&&(!untimed||a.timed===z.timed||Math.abs(st.x-untimed.x)>b.sG*.7))||
             stems.filter(t=>t.x>=a.x-b.sG*.12&&t.x<=z.x+b.sG*.12).length!==1)continue;
-          sharedStemPairs.push([i,i+1]);
+          (shared?sharedStemPairs:adjacentUntimedStemPairs).push([i,i+1]);
         }
         if(sharedStemPairs.length){reasons.push('shared-rhythm-stem');at.review.sharedStemPairs=sharedStemPairs;}
+        if(adjacentUntimedStemPairs.length){reasons.push('adjacent-untimed-stem');at.review.adjacentUntimedStemPairs=adjacentUntimedStemPairs;}
       }
       /* REVIEW_SHARED_BASS_STEM_BAR_END */
       return {beats,at};
@@ -4544,6 +4557,6 @@
     return box;
   }
 
-  root.TabScan = { rowNumber, numberRows, scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.135', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { rowNumber, numberRows, scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.136', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);
 

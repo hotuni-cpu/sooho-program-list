@@ -795,6 +795,11 @@
   function applyMeasureProposal(it,a) {
     if(!it||!a||a.sure!==true||a.noStructuralChange!==true||!Array.isArray(a.units)||!it.untouched||!it.flexible.length)return false;
     if(it.reasons.includes('inferred-rest')||it.reasons.includes('inferred-tie'))return false;
+    /* REVIEW_STEM_CONFLICT_GUARD_BEGIN
+       한 실제 기둥의 숫자 분리/누락 가능성을 표시한 마디는 음수·구조부터 확인해야 한다.
+       AI가 총합만 맞춘 길이를 확신해도 자동 적용하지 않고 기존 제안 기록 경로에 남긴다. */
+    if(it.reasons.includes('shared-rhythm-stem')||it.reasons.includes('adjacent-untimed-stem'))return false;
+    /* REVIEW_STEM_CONFLICT_GUARD_END */
     const bt=it.bar.beats;
     if(a.units.length!==bt.length||a.units.some(u=>!REVIEW_UNITS.has(u))||a.units.reduce((n,u)=>n+u,0)!==it.expected)return false;
     // 중간에 다른 보정이 들어갔으면 기존 데이터를 훼손하지 않는다.

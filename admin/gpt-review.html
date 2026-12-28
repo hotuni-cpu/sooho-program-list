@@ -17,7 +17,7 @@
 <div class="field"><label for="correct">수호님이 결정한 값</label><input id="correct" placeholder="정확한 숫자·가사·기호 또는 편집 값" disabled></div><div class="field"><label for="classify">수정 성격</label><select id="classify" disabled><option value="objective">원본 판독 오류 — 객관적 정답</option><option value="preference">내 취향 — 의도한 편집·연주 방식</option><option value="uncertain">판단 보류 — 정답으로 사용하지 않음</option></select></div><div class="field"><label for="reason">판단 근거 (선택)</label><input id="reason" placeholder="예: 원본은 8분쉼표, 나는 이 운지를 선호" disabled></div><button id="save" class="primary" disabled>판단 저장</button><p class="muted">사람이 분류한 기록만 학습 후보로 내보냅니다. 자동으로 회원용 정답 사전을 바꾸지 않습니다.</p></section></div></main>
 <script src="../supabase-backup-config.js"></script>
 <script src="../server-failover.js"></script>
-<script src="../music-study.js?v=4"></script>
+<script src="../music-study.js?v=5"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), api='https://sooho-sound.hotuni.workers.dev/gpt';
@@ -102,7 +102,7 @@ function showPatterns(summary){
  }
 }
 function counts(){const d=items.filter(x=>!x.readOnly).map(x=>decisionState(x,decisions.get(x.id)));$('pending').textContent=d.filter(x=>!x.confirmed).length;$('confirmed').textContent=d.filter(x=>x.category==='objective'&&x.confirmed).length;$('preferences').textContent=d.filter(x=>x.category==='preference'&&x.confirmed).length;$('export').disabled=!decisions.size;}
-function renderQueue(){const q=$('queue');q.replaceChildren();const f=$('filter').value, filtered=items.filter(x=>f==='all'||(f==='done'?decisionState(x,decisions.get(x.id)).confirmed:f==='pending'?!x.readOnly&&!decisionState(x,decisions.get(x.id)).confirmed:x.kind===f));if(!filtered.length){const e=document.createElement('div');e.className='empty';e.textContent='표시할 기록이 없습니다.';q.append(e);}for(const x of filtered){const b=document.createElement('button');b.className='row';b.setAttribute('aria-current',String(selected?.id===x.id));const t=document.createElement('span');t.textContent=x.title+' · '+(x.type==='digit'?'프렛 숫자':x.type==='lyric'?'가사':x.type==='chord'?'코드 · '+(reasonsKr[x.reasons[0]]||'확인'):x.type==='tempo'?'빠르기 · '+(reasonsKr[x.reasons[0]]||'확인'):x.type==='measure'?partLabel(x)+' · '+(reasonsKr[x.reasons[0]]||'박자 검토'):x.type);const s=document.createElement('span');s.className='badge';s.textContent=x.readOnly?'참고 전용':decisions.has(x.id)?(decisionState(x,decisions.get(x.id)).confirmed?'분류됨':'판단 보류'):x.kind==='owner'?'기존 수정':x.score===null?'미확정':'신뢰도 '+Math.round(x.score*100)+'%';b.append(t,s);b.onclick=()=>choose(x);q.append(b);}counts();}
+function renderQueue(){const q=$('queue');q.replaceChildren();const f=$('filter').value, filtered=items.filter(x=>f==='all'||(f==='done'?decisionState(x,decisions.get(x.id)).confirmed:f==='pending'?!x.readOnly&&!decisionState(x,decisions.get(x.id)).confirmed:x.kind===f));if(!filtered.length){const e=document.createElement('div');e.className='empty';e.textContent='표시할 기록이 없습니다.';q.append(e);}for(const x of filtered){const b=document.createElement('button');b.className='row';b.setAttribute('aria-current',String(selected?.id===x.id));const t=document.createElement('span');t.textContent=x.title+' · '+(x.type==='digit'?'프렛 숫자':x.type==='lyric'?'가사':x.type==='chord'?'코드 · '+(reasonsKr[x.reasons[0]]||'확인'):x.type==='tempo'?'빠르기 · '+(reasonsKr[x.reasons[0]]||'확인'):x.type==='measure'?partLabel(x)+' · '+(reasonsKr[x.reasons[0]]||'박자 검토'):x.type);const s=document.createElement('span');s.className='badge';s.textContent=x.readOnly?(x.recordKind==='owner'?'대조 보류 · 재조회':'참고 전용'):decisions.has(x.id)?(decisionState(x,decisions.get(x.id)).confirmed?'분류됨':'판단 보류'):x.kind==='owner'?'기존 수정':x.score===null?'미확정':'신뢰도 '+Math.round(x.score*100)+'%';b.append(t,s);b.onclick=()=>choose(x);q.append(b);}counts();}
 function renderOwnerLinks(x){
  const panel=$('reviewLinks'),body=$('reviewLinkRows');body.replaceChildren();panel.hidden=!x?.sourceLinks?.length;panel.open=false;
  for(const link of x?.sourceLinks||[]){const p=document.createElement('p');p.className='muted';p.style.overflowWrap='anywhere';p.textContent=link.text+' · '+link.id.slice(0,12);body.append(p);}
@@ -111,7 +111,7 @@ function choose(x){selected=x;renderOwnerLinks(x);$('reviewTitle').textContent=x
 if(x.recordId)$('reviewMeta').textContent+=' · '+x.recordId.slice(0,12);
 $('source').replaceChildren();if(x.source){const img=document.createElement('img');img.alt='악보 원본 조각';img.src=x.source;$('source').append(img);}else $('source').textContent='원본 조각 없음 — 객관적 정답을 확정하기 전 원본 확인 필요';$('guess').textContent=x.guess||'미인식';$('proposal').textContent=(x.proposal||'미확정')+(x.proposalReason?' · '+x.proposalReason:'');const d=decisions.get(x.id),state=decisionState(x,d);$('correct').value=d?.value??x.proposal??'';$('classify').value=state.category||'uncertain';$('reason').value=d?.reason||'';$('reviewStatus').textContent=state.held?'이전 객관 오류 분류는 원본·연결 대조 전 보류합니다. 옛 값과 근거는 보류 기록에 보존됩니다.':'';for(const id of ['correct','classify','reason','save'])$(id).disabled=x.readOnly;$('ask').disabled=x.readOnly||!token||!x.source||busy;renderQueue();}
 $('filter').onchange=renderQueue;
-$('file').onchange=async (e,remote=false,verifiedSources=new Set())=>{if(busy){$('importStatus').textContent='검수·판단 저장이 끝난 뒤 다시 읽으세요.';return;}const f=e.target.files[0];if(!f)return;try{if(f.size>25000000)throw Error('25MB 이하 JSON 파일을 선택해 주세요.');const o=JSON.parse(await f.text()),r=Array.isArray(o)?o:o.records;if(!Array.isArray(r))throw Error('records 배열이 필요합니다.');items=normalize(!remote&&Array.isArray(o.heldRecords)?r.concat(o.heldRecords):r,remote,verifiedSources);showPatterns(o.learningSummary);$('filter').value='all';decisions.clear();items.forEach(x=>{if(x.initialDecision)decisions.set(x.id,x.initialDecision);});selected=null;$('importStatus').textContent=items.length+'개 기록을 가져왔습니다.';if(items.length)choose(items[0]);else{renderOwnerLinks(null);$('source').replaceChildren();$('source').textContent='원본 조각 없음';$('reviewTitle').textContent='원본과 인식 결과 비교';$('reviewMeta').textContent='검토할 기록이 없습니다.';$('guess').textContent=$('proposal').textContent='—';$('correct').value=$('reason').value=$('reviewStatus').textContent='';$('classify').value='uncertain';for(const id of ['correct','classify','reason','save','ask'])$(id).disabled=true;renderQueue();}}catch(e){$('importStatus').textContent=e.message||'기록을 읽지 못했습니다.';}};
+$('file').onchange=async (e,remote=false,verifiedSources=new Set(),active=()=>true)=>{if(remote&&!active())return;if(busy){$('importStatus').textContent='검수·판단 저장이 끝난 뒤 다시 읽으세요.';return;}const f=e.target.files[0];if(!f)return;try{if(f.size>25000000)throw Error('25MB 이하 JSON 파일을 선택해 주세요.');const raw=await f.text();if(remote&&!active())return;const o=JSON.parse(raw),r=Array.isArray(o)?o:o.records;if(!Array.isArray(r))throw Error('records 배열이 필요합니다.');items=normalize(!remote&&Array.isArray(o.heldRecords)?r.concat(o.heldRecords):r,remote,verifiedSources);showPatterns(o.learningSummary);$('filter').value='all';decisions.clear();items.forEach(x=>{if(x.initialDecision)decisions.set(x.id,x.initialDecision);});selected=null;$('importStatus').textContent=items.length+'개 기록을 가져왔습니다.';if(items.length)choose(items[0]);else{renderOwnerLinks(null);$('source').replaceChildren();$('source').textContent='원본 조각 없음';$('reviewTitle').textContent='원본과 인식 결과 비교';$('reviewMeta').textContent='검토할 기록이 없습니다.';$('guess').textContent=$('proposal').textContent='—';$('correct').value=$('reason').value=$('reviewStatus').textContent='';$('classify').value='uncertain';for(const id of ['correct','classify','reason','save','ask'])$(id).disabled=true;renderQueue();}}catch(e){$('importStatus').textContent=e.message||'기록을 읽지 못했습니다.';}};
 $('connect').onclick=async()=>{const k=$('key').value.trim();token='';$('ask').disabled=true;$('disconnect').hidden=true;$('key').value='';if(k.startsWith('sk-')){$('connection').textContent='OpenAI API 키는 여기에 입력하지 마세요.';return;}if(k.length<24||k.length>512){$('connection').textContent='24자 이상의 검토 전용 키가 필요합니다.';return;}$('connect').disabled=true;try{const r=await fetch(api+'/status',{headers:{Authorization:'Bearer '+k},cache:'no-store',signal:AbortSignal.timeout(12000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'서버 연결 실패');token=k;$('connection').textContent=v.model+' · 오늘 '+v.used+'/'+v.limit+'회';$('disconnect').hidden=false;$('ask').disabled=!selected?.source;}catch(e){$('connection').textContent='미연결 · '+(e.message||'서버 오류');}finally{$('connect').disabled=false;}};
 $('disconnect').onclick=()=>{token='';$('disconnect').hidden=true;$('connection').textContent='미연결';$('ask').disabled=true;};
 $('ask').onclick=async()=>{if(!selected?.source||selected.readOnly||!token||busy)return;const x=selected, k=token, session=lab;busy=true;$('ask').disabled=true;$('reviewStatus').textContent='';try{const prompt=(x.type==='measure'?'검토할 파트: '+partLabel(x)+'. 이 원본 파트의 음높이·음·쉼표·붙임줄·박자 길이를 비교해 주세요. 16분음표=1. 박자 합에 맞추려고 기호를 만들어 내지 마세요. 판독에 확신이 없으면 sure=false. 검토 이유: '+x.reasons.join(', ')+'. 기대 길이: '+x.expected+'. ': x.type==='chord'?'인쇄된 코드 하나를 읽어 주세요. 플랫/샵/슬래시/접미사를 확인하고 확실한 원본 코드일 때만 printed=true. ':x.type==='tempo'?'실제 음표=숫자 표시인지 확인하세요. 확실할 때만 printed=true, value는 정수, unit은 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half. 추정 BPM 금지. ':'이 악보 조각의 중심 기호를 원본으로부터 판독해 주세요. 종류: '+x.type+'. ')+'엔진 추측: '+x.guess+'. 추측에 끌려가지 말고 불확실하면 sure=false. JSON 객체로만 {"value":"판독값(tempo는 정수)","unit":"tempo 음표 단위","printed":true,"sure":true,"reason":"짧은 시각적 근거"} 형식으로 답하세요.';const r=await fetch(api+'/review',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify({prompt,images:[x.source]}),signal:AbortSignal.timeout(55000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'GPT 요청 실패');if(k!==token||!items.includes(x)||session!==lab)return;const z=v.result,typed=['chord','tempo'].includes(x.type),nv=typed?notationValue(x.type,z):z?.sure===true&&typeof z.value==='string'?z.value.slice(0,300):null;if(lab&&(x.kind==='pending'||x.importedOwner)){
@@ -189,25 +189,32 @@ function verdictText(d){
     d.category==='objective'&&d.confirmed?'판단 보류 · 이전 객관 오류 분류 · 원본 대조 필요':'판단 보류';
   return label+' · '+txt(d.reason);
 }
-async function describeOwner(current,row,item){
+async function describeOwner(current,row,item,active=()=>true){
   item.answer.info+=' · 출처 수호 확정';
   const reviewIds=row.reviewIds?.length?row.reviewIds:[row.reviewId].filter(Boolean);
   const verdictIds=row.verdictIds?.length?row.verdictIds:[row.verdictId].filter(Boolean);
-  const links=[];let checked=0,held=0;
+  const links=[];let checked=0,held=0,indexHeld=0;
   for(const [kind,rawIds] of [['review',reviewIds],['verdict',verdictIds]]){
     const ids=[...new Set(rawIds)];
     if(!ids.length){
-      item.answer.info+=kind==='review'?' · 출처 AI 검수 대기':' · 출처 비공개 연구실 판단 대기';
+      const unavailable=(kind==='review'?row.reviewState:row.verdictState)==='unavailable';
+      if(unavailable){
+        item.answer.info+=kind==='review'?' · 출처 AI 검수 목록 대조 보류 · 재조회 필요':' · 출처 비공개 연구실 목록 대조 보류 · 재조회 필요';
+        indexHeld++;
+      }else item.answer.info+=kind==='review'?' · 출처 AI 검수 대기':' · 출처 비공개 연구실 판단 대기';
       continue;
     }
     const label=kind==='review'?'출처 AI 검수':'출처 비공개 연구실';
     for(let i=0;i<ids.length;i++){
+      if(!active())throw Error('계정 변경');
       const id=ids[i],nth=ids.length>1?' '+(i+1)+'/'+ids.length:'';
       try{
         const {data:d}=await current.read(kind,id);
+        if(!active())throw Error('계정 변경');
         if(d.parent!==row.id||d.parentKind!=='owner')throw Error('연결 대조 실패');
         links.push({kind,id,checked:true,text:label+nth+(kind==='review'?' · 수정 전후만 검토 · '+opinionText(d):' · '+verdictText(d))});checked++;
       }catch(_){
+        if(!active())throw Error('계정 변경');
         // A missing or unmatched child must not hide other independent records.
         // Keep its identifier, not its unverified opinion or error response.
         links.push({kind,id,checked:false,text:label+nth+' · 연결 대조 보류 · 재조회 필요'});held++;
@@ -216,7 +223,39 @@ async function describeOwner(current,row,item){
   }
   item.answer.sourceLinks=links;
   item.answer.info+=' · 연결 대조 '+checked+'건 · 보류 '+held+'건';
-  return {checked,held};
+  return {checked,held,indexHeld};
+}
+// Only independently hash-checked, typed owner confirmations can be edited.
+// An inaccessible index row is a read-only placeholder: no alleged content
+// is displayed, exported as a correction, or used for learning.
+function validOwnerBody(o){
+  const d=o?.data;
+  return o?.v===1&&o.kind==='owner'&&Number.isSafeInteger(o.t)&&o.t>0&&
+    d&&typeof d==='object'&&!Array.isArray(d)&&
+    ['sync','lyrics','timing','bar','barLyrics'].includes(d.type)&&typeof d.song==='string'&&
+    Object.hasOwn(d,'after')&&d.confirmed===true;
+}
+async function loadOwnerPage(current,rows,active){
+  const records=[];let ownerChecked=0,ownerHeld=0,linkChecked=0,linkHeld=0,indexHeld=0;
+  for(const row of rows){
+    if(!active())return null;
+    let o;
+    try{
+      o=await current.read('owner',row.id);
+      if(!validOwnerBody(o))throw Error('확정 기록 형식 대조 실패');
+    }catch(_){
+      if(!active())return null;
+      records.push({kind:'reference',recordKind:'owner',recordId:recordIdOk(row.id)?row.id:null,
+        title:'확정 기록 대조 보류',answer:{type:'재조회 필요',info:'수호 확정 목록 · 본문 대조 실패 · 원본 및 정답 미확정 · 이번 검수에서 제외'}});
+      ownerHeld++;continue;
+    }
+    if(!active())return null;
+    const item=showRemote(o,row.id),status=await describeOwner(current,row,item,active);
+    if(!active())return null;
+    ownerChecked++;linkChecked+=status.checked;linkHeld+=status.held;indexHeld+=status.indexHeld;
+    records.push(item);
+  }
+  return {records,ownerChecked,ownerHeld,linkChecked,linkHeld,indexHeld};
 }
 async function loadRemote(){
   if(!lab||loading||busy)return;
@@ -224,20 +263,29 @@ async function loadRemote(){
   loading=true;$('labRead').disabled=true;$('labKind').disabled=true;
   try{
     labStatus('뮤직런 기록 확인 중');
-    const all=section==='owner'?await current.ownerQueue():await current.list(section),records=[],verifiedSources=new Set();let linkChecked=0,linkHeld=0;
-    for(const row of all.slice(page*8,page*8+8)){
-      if(lab!==current)return;
+    const all=section==='owner'?await current.ownerQueue():await current.list(section);
+    const active=()=>lab===current&&current.connected();
+    if(!active())return;
+    const rows=all.slice(page*8,page*8+8),verifiedSources=new Set();let records=[],ownerPage=null;
+    if(section==='owner'){
+      ownerPage=await loadOwnerPage(current,rows,active);
+      if(!ownerPage||!active())return;
+      records=ownerPage.records;
+    }else for(const row of rows){
+      if(!active())return;
       const item=showRemote(await current.read(section,row.id),row.id);
-      if(section==='owner'){const status=await describeOwner(current,row,item);linkChecked+=status.checked;linkHeld+=status.held;}
       if(section==='verdict'&&await verifiedVerdictSource(current,row.id,item))verifiedSources.add(row.id);
       records.push(item);
     }
-    if(lab!==current)return;
-    await $('file').onchange({target:{files:[{size:0,text:async()=>JSON.stringify({records})}]}},true,verifiedSources);
+    if(!active())return;
+    await $('file').onchange({target:{files:[{size:0,text:async()=>JSON.stringify({records})}]}},true,verifiedSources,active);
+    if(!active())return;
     $('labPrev').disabled=!page;$('labNext').disabled=(page+1)*8>=all.length;
     $('labRange').textContent=all.length? (page*8+1)+'–'+(page*8+records.length)+' / '+all.length+'건':'기록 없음';
-    labStatus('관리자 연결됨 · 판단 저장 시 R2에 자동 전송'+(section==='owner'?' · 현재 페이지 연결 대조 '+linkChecked+'건, 보류 '+linkHeld+'건':''));
-  }catch(e){labStatus('불러오기 실패 · '+e.message);}
+    labStatus('관리자 연결됨 · 판단 저장 시 R2에 자동 전송'+(ownerPage?
+      ' · 현재 페이지 확정 기록 대조 '+ownerPage.ownerChecked+'건, 보류 '+ownerPage.ownerHeld+'건 (원본 정답 대조 아님)'+
+      ' · 연결 대조 '+ownerPage.linkChecked+'건, 보류 '+ownerPage.linkHeld+'건 · 출처 목록 대조 보류 '+ownerPage.indexHeld+'건':''));
+  }catch(e){if(lab===current)labStatus('불러오기 실패 · '+e.message);}
   finally{loading=false;$('labRead').disabled=false;$('labKind').disabled=false;}
 }
 $('labConnect').onclick=async()=>{

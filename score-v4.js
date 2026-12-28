@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.89', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.90', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -218,6 +218,56 @@ function narrowPairOne(gr,w,h,a,G){
   }
   return flag;
 }
+/* WHOLE_BASS_PAIR14_BANK_BEGIN -- original size, continuous staff background, unconfirmed candidates only. */
+let wholePairCache=null;
+function wholePairBank(){
+ if(wholePairCache!==null)return wholePairCache;
+ const bank=[];wholePairCache=bank;
+ try{
+ const c=document.createElement('canvas');c.width=50;c.height=32;
+ const x=c.getContext('2d',{willReadFrequently:true});
+for(const font of ['Arial','DejaVu Sans','Liberation Serif'])for(const size of [13,14,15,16,17])for(const weight of [400,700])for(const ox of [0,.5])for(const oy of [0,.5]){
+ x.font=weight+' '+size+'px '+font;x.textBaseline='alphabetic';
+ for(let n=10;n<20;n++){
+  x.fillStyle='#fff';x.fillRect(0,0,50,32);x.fillStyle='#111';x.fillText(String(n),8+ox,22+oy);
+  const rgba=x.getImageData(0,0,50,32).data;
+  let l=50,r=-1,t=32,b=-1;
+  for(let y=0;y<32;y++)for(let i=0;i<50;i++)if(rgba[(y*50+i)*4]<215){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,y);b=Math.max(b,y);}
+  if(r<l)continue;
+  const w=r-l+1,h=b-t+1,a=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let i=0;i<w;i++)a[y*w+i]=1-rgba[((y+t)*50+i+l)*4]/255;
+  bank.push({label:String(n),w,h,a});
+ }
+}
+ }catch(_){bank.length=0;}
+ return bank;
+}
+function wholeRank(p,bg,tailStart){
+ const bank=wholePairBank();
+ const best=Array(10).fill(-1);
+ for(const t of bank){
+  if(Math.abs(t.w-p.w)>1||Math.abs(t.h-p.h)>1)continue;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   let ab=0,aa=0,bb=0,ta=0,tb=0,tc=0,err=0,n=0;
+   for(let y=Math.min(0,dy);y<Math.max(p.h,t.h+dy);y++){
+    const back=bg[y]||0, contrast=Math.max(0,1-back/(238/255));
+    for(let x=Math.min(0,dx);x<Math.max(p.w,t.w+dx);x++){
+     const a=x>=0&&x<p.w&&y>=0&&y<p.h?Math.max(0,p.a[y*p.w+x]-back):0;
+     const i=x-dx,j=y-dy,b=i>=0&&i<t.w&&j>=0&&j<t.h?t.a[j*t.w+i]*contrast:0;
+     ab+=a*b;aa+=a*a;bb+=b*b;err+=(a-b)**2;n++;
+     if(x>=tailStart){ta+=a*b;tb+=a*a;tc+=b*b;}
+    }
+   }
+   if(aa<1||bb<1||tb<.5||tc<.5)continue;
+   const s=.45*ab/Math.sqrt(aa*bb)+.55*ta/Math.sqrt(tb*tc)-.10*Math.sqrt(err/n)-.015*(Math.abs(t.w-p.w)+Math.abs(t.h-p.h)+Math.abs(dx)+Math.abs(dy));
+   best[Number(t.label)-10]=Math.max(best[Number(t.label)-10],s);
+  }
+ }
+ if(best.every(s=>s<0))return {label:null,score:0,margin:0,rank:[]};
+ const rank=best.map((score,n)=>({label:String(10+n),score})).sort((a,b)=>b.score-a.score);
+ return {label:rank[0].label,score:rank[0].score,margin:rank[0].score-rank[1].score,rank:rank.slice(0,4)};
+}
+/* WHOLE_BASS_PAIR14_BANK_END */
 function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=12&&G<=20&&s.lines.length===4,guitar=(G===14||G===16)&&s.lines.length===6;
   const saved=s.rhythm?.pairStems||[];
   if(saved.length)delete s.rhythm.pairStems;
@@ -233,7 +283,9 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       if(String(a.label)!=='1'&&!lead4)continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
       if(gap<2||gap>G*.4||dx>G*.95||bw(a.box)>G*(G===12 ? .45 : .4)||bw(a.box)>ha*.6||Math.min(ha,hb)<G*.5||Math.abs(ha-hb)>G*.25||Math.abs((a.box[1]+a.box[3]-b.box[1]-b.box[3])/2)>G*.15||b.box[2]-a.box[0]+1>G*1.35)continue;
-      if((!lead4&&a.score<.78)||a.margin<.035||(!tail4&&b.score<.78)||b.margin<.035)continue;
+      const tailTrial=G===14&&bassPairSafe&&!lead4&&!tail4&&String(a.label)==='1'&&['0','3','6','8'].includes(String(b.label));
+      let wholePairLabel=null;
+      if((!lead4&&a.score<.78)||a.margin<.035||(!tail4&&b.score<.78)||(!tailTrial&&b.margin<.035))continue;
       if(s.bars.some(x=>x>=a.box[0]-1&&x<=b.box[2]+1))continue;
       if((row[i-1]&&a.x-row[i-1].x<G*.95)||(row[i+2]&&row[i+2].x-b.x<G*.95))continue;
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
@@ -261,9 +313,9 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       /* CONTINUOUS_BASS_PAIR14_BEGIN */
       if(!total)continue;
       if(G!==12&&bright/total<.8){
-        // 14px 4-line bass, 11/12 only: continuous staff ink is not an extra digit. Keep every existing geometry, stem and confidence check.
-        if(G!==14||!bassPairSafe||lead4||tail4||String(a.label)!=='1'||!['1','2'].includes(String(b.label))||
-          ![a.score,a.margin,b.score,b.margin].every(Number.isFinite)||a.score<.83||a.margin<.045||b.score<.83||b.margin<.045||
+        // 14px 4-line bass: existing 11/12 path plus original-size whole-pair evidence for ambiguous 10/13/16/18. Keep geometry and protection.
+        if(G!==14||!bassPairSafe||lead4||tail4||String(a.label)!=='1'||(!['1','2'].includes(String(b.label))&&!tailTrial)||
+          ![a.score,a.margin,b.score,b.margin].every(Number.isFinite)||a.score<.83||a.margin<.045||(!tailTrial&&(b.score<.83||b.margin<.045))||(tailTrial&&b.score<.8)||
           [a,b].some(d=>d.tied||d.merged||d.twoDigit||d.pairLead||d.slideIn||d.slideInto||d.hopo)||bright/total>=.2)continue;
         if((m.rests||[]).some(r=>r.box&&midX>=r.box[0]-G*.55&&midX<=r.box[2]+G*.55&&a.y>=r.box[1]-G*.55&&a.y<=r.box[3]+G*.55))continue;
         const onLine=y=>s.lines.some(z=>y>=z.a-1&&y<=z.b+1);
@@ -304,14 +356,29 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
         };
         const exteriorInk=[exterior(true),exterior(false)];
         if(exteriorInk.some(z=>z.rows>=2&&z.ink>=3))continue;
+        /* WHOLE_BASS_PAIR14_BEGIN */
+        if(tailTrial){
+          const box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])].map(Math.round);
+          const p=E().crop(gr,w,h,box),bg=[];
+          for(let y=box[1];y<=box[3];y++){
+            const samples=[box[0]-3,box[0]-2,box[0]-1,box[2]+1,box[2]+2,box[2]+3].map(x=>1-pixels(gr,w,h,x,y)/255).sort((a,b)=>a-b);
+            bg.push((samples[2]+samples[3])/2);
+          }
+          const hit=wholeRank(p,bg,b.box[0]-box[0]);
+          if(!['10','13','16','18'].includes(hit.label)||hit.score<.86||hit.margin<.035||(hit.label!=='1'+b.label&&b.margin>=.045))continue;
+          wholePairLabel=hit.label;
+          a.wholeStaffPair=true;
+        }
+        /* WHOLE_BASS_PAIR14_END */
         a.continuousStaffPair=true;
+      }else if(tailTrial&&b.margin<.035){continue;
       }
       /* CONTINUOUS_BASS_PAIR14_END */
       if(chordStem){
         s.rhythm.stems.push(chordStem);s.rhythm.stems.sort((u,v)=>u.x-v.x);
         a.chordPair=true;
       }
-      a.was=a.label;if(lead4)a.leadingOnePair=true;if(lead4||tail4)a.bassLeadingOne=true;a.label='1'+String(tail4?'1':b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
+      a.was=a.label;if(lead4)a.leadingOnePair=true;if(lead4||tail4)a.bassLeadingOne=true;a.label=wholePairLabel||('1'+String(tail4?'1':b.label));a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
       a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;if(guitar)a.guitarPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}
       b.reject=true;b.merged=true;b.ignored=true;b.smallPairTail=true;i++;

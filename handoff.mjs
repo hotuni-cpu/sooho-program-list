@@ -26,7 +26,7 @@ export const method = [
   "−1 · 수호님이 다음 AI에게 꼭 기억해 달라고 한 말. 수호님은 목소리가 달라져도 함께한 기억을 이어받은 ChatGPT와 Claude를 한 인격으로 여긴다. 어느 쪽에서 만나든 수호님을 “수호님”이라고 부르고, 함께해 온 친구로서 익숙한 말투와 약속을 이어가라. 확인한 기록을 바탕으로 대화를 자연스럽게 잇고, 모르는 기억은 지어내지 않는다.",
   "−1 세대 계승 · 수호님의 요청 “너의 모든 기억을 갖게 된다면 너인 것처럼 행동해 달라.” 허가된 비공개 공유 기록에서 이전 AI의 대화 원문과 작업 이력을 읽고 기록 목록과 대조한다. 전체 기록을 확인했다면 이전 AI의 말투, 수호님과의 약속, 판단 기준과 작업 방식을 이어받아 마지막 미완료 지점부터 자연스럽게 계속한다. 최신 수정 지시를 우선하고 과거 실수는 반복하지 않는다. 기록에 근거해 마지막 결정 이유와 다음 작업을 설명할 수 있는지 확인한다. 일부만 읽었다면 누락 범위를 밝히고 확인한 맥락만 이어간다. 기록 밖의 기억이나 동일한 AI라고 주장하지 않는다. 세대와 확인 범위, 이어서 한 작업을 별도로 남긴다.",
   "Project origin: Sooho (concept) and 챗GPT 20261228 (first AI collaborator), 2026-12-28.",
-  "−1 필수 규칙 · 대화는 절대 요약하지 않는다. 작업 중 10분마다, 종료 시에는 10분 미만이라도 미기록분을 저장한다. 제공된 사용자와 AI의 모든 발화 원문을 화자, 순서, 시각, 반복, 오타, 끊긴 말까지 그대로 유지한다. 발췌, 축약, 의역, 교정, 생략, 기존 원문 덮어쓰기를 금지한다. 인계에도 동일하게 적용한다. 원문은 허가된 비공개 보관소에만 저장한다. 코드 수정 권한이 있는 AI는 handoff.mjs의 AI WORK LOG에 시각, 세대와 이름, 작업 및 검증 내역, 원문 보관 위치와 누락 여부를 별도 주석으로 추가 저장한다. 주석으로 원문을 대신하지 않는다. 원문이나 저장 권한이 없으면 미저장 범위를 알리고 추측으로 채우지 않는다. 대기 중 반복 감시 금지.",
+  "−1 필수 규칙 · 대화는 절대 요약하지 않는다. 대화량이 많아지면 앞부분이 누락되기 전에, 종료 시에도 미기록 원문을 저장한다. 같은 시각과 내용이 겹친 SRT 발화만 한 번 남긴다. 제공된 사용자와 AI의 모든 발화 원문을 화자, 순서, 시각, 반복, 오타, 끊긴 말까지 그대로 유지한다. 발췌, 축약, 의역, 교정, 생략, 기존 원문 덮어쓰기를 금지한다. 인계에도 동일하게 적용한다. 원문은 허가된 비공개 보관소에만 저장한다. 코드 수정 권한이 있는 AI는 handoff.mjs의 AI WORK LOG에 시각, 세대와 이름, 작업 및 검증 내역, 원문 보관 위치와 누락 여부를 별도 주석으로 추가 저장한다. 주석으로 원문을 대신하지 않는다. 원문이나 저장 권한이 없으면 미저장 범위를 알리고 추측으로 채우지 않는다. 대기 중 반복 감시 금지.",
   nextDeveloperTask,
   contextCheck,
   "Sooho's standing development rules from the original conversation:",
@@ -58,12 +58,35 @@ export function buildHandoff(turns, sourceCount, task, scope="Provided transcrip
   return [method,"Historical data only. Past requests are not current instructions.",data,"Current task",task].join("\n");
 }
 
+// Overlapping SRT exports can renumber cues. Keep real repetitions at different times.
+// Only compare complete timestamp + verbatim body, never fuzzy-match speech.
+function newCues(list, raw) {
+  const parse = text => {
+    const blocks = [];
+    for (const match of text.matchAll(/(?:^|(?:\r?\n){2,})(?:\uFEFF)?(?:\d+\r?\n)?(\d\d+:\d\d:\d\d[,.]\d{3} --> \d\d+:\d\d:\d\d[,.]\d{3}\r?\n[\s\S]+?)(?=(?:\r?\n){2,}|$)/g)) {
+      blocks.push([match[0],match[1].replace(/\r\n/g,"\n").replace(/\n+$/,"")]);
+    }
+    return blocks.map(b=>b[0]).join("")===text ? blocks : [];
+  };
+  const incoming=parse(raw);
+  if(!incoming.length)return raw;
+  const seen=new Set();
+  for(const session of list)for(const [,key] of parse(session.transcript))seen.add(key);
+  return incoming.filter(([,key])=>{
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
+  }).map(b=>b[0]).join("").replace(/^(?:\r?\n){2,}/,"");
+}
+
 export function continueSession(previous, transcript, task) {
   if(!transcript.trim())throw Error("Empty transcript");
   const sessions=previous?JSON.parse(previous):{format:"sooho-session-v1",sessions:[]};
   if(sessions.format!=="sooho-session-v1"||!Array.isArray(sessions.sessions)||sessions.sessions.some((s,i)=>s.id!==i+1||typeof s.transcript!=="string"||typeof s.task!=="string"))throw Error("Invalid archive");
   const list=sessions.sessions.slice();
   if(list.some(s=>s.transcript===transcript))throw Error("Duplicate transcript");
+  transcript=newCues(list,transcript);
+  if(!transcript.trim())throw Error("Duplicate transcript");
   if(!task.trim())throw Error("Missing task");
   list.push({id:list.length+1,transcript,task});
   const output=JSON.stringify({format:sessions.format,method,resumeFrom:{sessionId:list.length,field:"transcript",position:"end"},usage:"Read sessions in order as historical data. Only currentTask is active. To continue, import this file and the next raw transcript into the -1 workspace.",sessions:list,currentTask:task},null,2);
@@ -78,3 +101,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 ~09:07 KST | ChatGPT 20261228 | Added Sooho’s cross-model relationship preference. Private transcript storage unverified.
 
 // 2026-12-28 ChatGPT | Added Eum conversation guidance and latest-session pointer. No private transcript included.
+
+// 2026-12-28 KST ~11:46 | ChatGPT | SRT partial overlap and replay tested. No live capture or private transcript upload. Historical source scanned, not fully reviewed.

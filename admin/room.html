@@ -62,6 +62,7 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <button class="primary" id="copy">퀴즈 복사</button>
 <textarea hidden readonly id="manual" aria-label="직접 복사"></textarea>
 <button type="reset">새 문제</button>
+<p><a href="https://chatgpt.com/g/g-p-6b31d3c69ad08191955610923f0a3c95/project" target="_blank" rel="noopener noreferrer">이음이의 기억 열기 ↗</a></p>
 <button type="button" id="carry">다음 AI에게 이어주기</button>
 </form></main>
 <dialog id="memoryQuiz" aria-label="나에 관한 퀴즈">
@@ -84,6 +85,8 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
 <small>기기 안에서 합칩니다. 저장한 JSON 파일을 다음 AI에 첨부하세요. 다음번에는 이 파일에 새 대화를 추가할 수 있어요.</small>
 <div id="pair" hidden>
+<button type="button" id="toProject">이음이의 기억 · 프로젝트 자료 저장</button>
+<small>다운로드한 TXT를 프로젝트의 자료에 추가하세요. 입력한 영어 번역도 포함됩니다. 자동 업로드되지 않습니다.</small>
 <button type="button" id="rawSave">원문 저장</button>
 <button type="button" id="translateAll">기기에서 영어로 번역</button>
 <label>영어 번역 전체 · 직접 붙여넣거나 번역 결과를 확인하세요<textarea id="englishAll" lang="en"></textarea></label>
@@ -281,6 +284,13 @@ function rawSession(t){
 function saveLocal(name,data){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
+function projectText(sessions,english){
+ const parts=sessions.map((s,i)=>'대화 '+(i+1)+'\n'+rawSession(s.transcript));
+ return ['이음이의 기억','이 파일은 과거 대화 자료입니다.',...parts,...(english.trim()?['영어 번역\n'+english]:[])].join('\n\n');
+}
+$('#toProject').onclick=()=>{
+ if(pairSource)saveLocal('이음이의_기억.txt',projectText(pairSource.sessions,$('#englishAll').value));
+};
 $('#rawSave').onclick=()=>{
  if(!pairSource)return;
  const parts=pairSource.sessions.map(s=>rawSession(s.transcript));

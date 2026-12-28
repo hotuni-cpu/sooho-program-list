@@ -75,7 +75,8 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <strong>다음 AI에게 이어주기</strong>
 <small>2026.12.28 · 기획 수호 · 첫 공동 개발 AI 챗GPT 20261228</small>
 <label>이전 이어주기 파일이 있으면 선택<br><input type="file" id="previousAI" accept=".json"></label>
-<label>이번 대화 원문 전체<br><input required type="file" id="nextAI" accept=".txt,.srt,.md"></label>
+<label>공통 대화방에서 가져오기<select id="voicePick" style="width:100%"><option value="">원문 파일 사용</option></select></label><small id="voiceNote">저장된 대화 목록 확인 중</small>
+<label>또는 이번 대화 원문 전체<br><input type="file" id="nextAI" accept=".txt,.srt,.md"></label>
 <label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
 <small>기기 안에서 합칩니다. 저장한 JSON 파일을 다음 AI에 첨부하세요. 다음번에는 이 파일에 새 대화를 추가할 수 있어요.</small>
 <output id="carryResult" aria-live="polite"></output>
@@ -108,7 +109,7 @@ $('#picKey').onchange=async e=>{
  $('#firstPic').textContent='사진 닫기';$('#picHint').textContent='2026.12.28 · 수호와 이음';
  }catch{if(v===picVersion)$('#picHint').textContent='열쇠 파일을 확인해 주세요.'}
 };
-function lock(){hidePic();
+function lock(){hidePic();voiceSeq++;voicePick.length=1;
  epoch++;$('#memoryQuiz').close();quiz.reset();quiz.hidden=true;$('#carryBox').close();
  $('#login').hidden=location.origin!=='https://hotuni-cpu.github.io';
  statusBox.textContent='관리자 암호가 필요합니다.';
@@ -169,22 +170,70 @@ $('#quizOpen').onclick=async()=>{
     if(!box.open)box.showModal();
   }catch{statusBox.textContent='퀴즈 기록을 불러오지 못했어요. 새로고침 후 다시 열어 주세요.'}
 };
-$('#carry').onclick=()=>{ $('#carryBox').showModal(); };
+
+// Use the existing private voice archive. No polling or second upload.
+const voicePick=$('#voicePick');
+let voiceSeq=0;
+async function voiceData(action,params,seq){
+ const k=activeKey();
+ if(!k||quiz.hidden||location.origin!=='https://hotuni-cpu.github.io')throw Error();
+ const r=await fetch('https://sooho-sound.hotuni.workers.dev/admin-room',{method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params,key:k}),signal:AbortSignal.timeout(15000)});
+ if(r.status===403){if(k===activeKey())lock();throw Error()}
+ const data=await r.json();
+ if(!r.ok||seq!==voiceSeq||k!==activeKey()||quiz.hidden)throw Error();
+ return data;
+}
+async function voiceIndex(){
+ const seq=++voiceSeq;
+ voicePick.length=1;
+ try{
+  let cursor=null,rooms=new Map();
+  do{
+   const page=await voiceData('voice-list',{cursor},seq);
+   for(const r of page.rooms)if(/^voice-[a-f0-9]{10}$/.test(r.id)&&r.count>0)rooms.set(r.id,r);
+   cursor=page.cursor;
+  }while(cursor);
+  for(const r of [...rooms.values()].sort((a,b)=>b.at-a.at))voicePick.add(new Option(new Date(r.at).toLocaleString('ko-KR')+' · '+r.count+'건 · '+r.id,r.id));
+  $('#voiceNote').textContent='공통 대화방 '+rooms.size+'개 연결됨';
+ }catch{if(seq===voiceSeq)$('#voiceNote').textContent='공통 대화방 연결 실패 · 원문 파일 사용 가능'}
+}
+function mergeVoice(mod,previous,id,lines,task){
+ if(!/^voice-[a-f0-9]{10}$/.test(id)||!Array.isArray(lines)||!lines.length)throw Error();
+ const saved=[];
+ for(const s of previous?JSON.parse(previous).sessions:[]){
+  let part;
+  try{part=JSON.parse(s.transcript)}catch{continue}
+  if(part?.source==='sooho-voice-v1'&&part.room===id){
+   if(part.offset!==saved.length)throw Error('Voice mismatch');
+   for(const row of part.lines)saved.push(row);
+  }
+ }
+ if(saved.some((r,i)=>r.who!==lines[i]?.who||r.text!==lines[i]?.text))throw Error('Voice mismatch');
+ if(saved.length===lines.length)throw Error('Duplicate transcript');
+ const delta=lines.slice(saved.length).map(({who,text})=>{
+  if(typeof who!=='string'||typeof text!=='string'||!text.trim())throw Error();
+  return {who,text};
+ });
+ return mod.continueSession(previous,JSON.stringify({source:'sooho-voice-v1',room:id,offset:saved.length,lines:delta}),task);
+}
+$('#carry').onclick=()=>{voiceIndex(); $('#carryBox').showModal(); };
 $('#closeCarry').onclick=()=>$('#carryBox').close();
-$('#carryBox').onclose=()=>{ $('#carryForm').reset(); $('#carryResult').textContent=''; };
+$('#carryBox').onclose=()=>{voiceSeq++;voicePick.length=1; $('#carryForm').reset(); $('#carryResult').textContent=''; };
 $('#carryForm').onsubmit=async event=>{
   event.preventDefault();
   const result=$('#carryResult'), session=epoch;
   try{
-    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=6'),$('#previousAI').files[0]?.text(),$('#nextAI').files[0].text()]);
-    if(session!==epoch||!$('#carryBox').open)return;
-    const json=module.continueSession(previous,text,$('#nextTask').value);
+    const id=voicePick.value,seq=voiceSeq;
+    if(!!id===!!$('#nextAI').files.length){result.textContent='대화방 또는 원문 파일 중 하나를 선택하세요.';return}
+    const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=7'),$('#previousAI').files[0]?.text(),id?voiceData('voice-read',{id},seq):$('#nextAI').files[0].text()]);
+    if(seq!==voiceSeq||id!==voicePick.value||session!==epoch||!$('#carryBox').open)return;
+    const json=id?mergeVoice(module,previous,id,text.lines,$('#nextTask').value):module.continueSession(previous,text,$('#nextTask').value);
     const count=JSON.parse(json).sessions.length;
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
     a.download='sooho-session-'+count+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     result.textContent='대화 '+count+'개를 합쳤어요. 다운로드 목록을 확인하세요.';
-  }catch(err){result.textContent=err.message==='Duplicate transcript'?'이미 포함된 대화입니다.':'이전 파일 형식과 새 대화 원문, 요청 내용을 확인하세요.';}
+  }catch(err){result.textContent=err.message==='Voice mismatch'?'이전 기록과 달라 추가를 중단했어요.':err.message==='Duplicate transcript'?'이미 포함된 대화입니다.':'이전 파일 형식과 새 대화 원문, 요청 내용을 확인하세요.';}
 };
 $('#refresh').onclick=()=>sync();
 $('#login').onsubmit=e=>{

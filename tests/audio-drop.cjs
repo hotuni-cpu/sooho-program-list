@@ -21,10 +21,12 @@ const assert=require('node:assert/strict');
   };
   simDrop(document.body,['a.wav','b.wav']);
   if(AUX.busy||S.score!==score)throw Error('mixed files');
+  S.isSample=false;
   simDrop(document.body,['a.wav']);
-  return AUX.busy&&score===S.score;
+  return !!document.querySelector('#viewAsk')&&score===S.score;
  });
  assert.ok(result);
+ await p.getByRole('button',{name:'현재 악보에 연결',exact:true}).click({timeout:3000});
  await p.waitForSelector('#auxDrop',{timeout:10000});
  assert.ok(await p.evaluate(()=>{
    const el=document.querySelector('#auxDrop'),aux=viewerTest.AUX;

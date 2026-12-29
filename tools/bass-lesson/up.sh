@@ -8,5 +8,5 @@ import sys,re,json
 n,D,h,z,d=sys.argv[1:]; m=re.search(r"INTRO\('((?:[^'\\]|\\.)*)','([^']*)'",open(f'{D}/ep/b{int(n):02d}.py',encoding='utf8').read())
 print(json.dumps(dict(hash=h,id='bass-'+n,title=m[1].replace('\\n',' '),desc=m[2],dur=round(float(d)),size=int(z)),ensure_ascii=False))
 P
-else curl -sS -m 300 -X PUT -H "Authorization: Bearer $(cat /tmp/bk$n)" -H 'Content-Type: video/mp4' -H 'Expect:' --data-binary @$f $U; echo; rm -f /tmp/bk$n
-  [ "$(curl -sS -m 300 "$U?c=$RANDOM" | sha256sum)" = "$(sha256sum < $f)" ] && echo "SAME $n" || echo "DIFFERENT $n"; fi
+else curl -sS -m 300 -X PUT -H "Authorization: Bearer $(cat /tmp/bk$n)" -H 'Content-Type: video/mp4' -H 'Expect:' --data-binary @$f $U; echo
+  [ "$(curl -sS -m 300 "$U?c=$RANDOM" | sha256sum)" = "$(sha256sum < $f)" ] && rm -f /tmp/bk$n && echo "SAME $n" || echo "DIFFERENT $n"; fi

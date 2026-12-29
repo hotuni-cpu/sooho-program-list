@@ -162,7 +162,9 @@
      저장소마다 전체(1번은 공유악보·학습 기록·엔진 파일까지)가 무료 10GB 를 넘기 전에 올리기를 멈춘다(수호와 약속, 2026-12-27). 1번에서 목록을 볼 수 없는 엔진 폴더는 잰 값(1.03GB)에 여유를 두어 더한다 */
   const FREE = 10e9, KEEP = 0.3e9, HIDDEN = 1.1e9, used = [null, null, null];
   async function space(n, fresh) {   // → { used, left, songs }
-    if (!used[n] || fresh || Date.now() - used[n].at > 6e5) { let z = n === 1 ? HIDDEN : 0; for (const d of n === 1 ? ['music-score', 'music-learn', 'music-notice', 'music-work'] : ['']) (await items(n, '', d && '/r2/' + d)).forEach(o => { z += o.size || 0; }); used[n] = { n: z, at: Date.now() }; }
+    if (!used[n] || fresh || Date.now() - used[n].at > 6e5) { let z = n === 1 ? HIDDEN : 0; for (const d of n === 1 ? ['music-score', 'music-learn', 'music-notice', 'music-work'] : ['']) (await items(n, '', d && '/r2/' + d)).forEach(o => { z += o.size || 0; });
+      if (n === 1) try { const r = await fetch(DOOR + 'v', { cache: 'no-store' }); if (r.ok) ((await r.json()).items || []).forEach(o => { if (o.s === 1) z += o.size || 0; }); } catch (e) { console.warn('영상 저장소 크기', e); }   // 둘째 영상 저장소(sooho-videos)가 같은 계정의 무료 공간을 나눠 쓴다(2026-12-29)
+      used[n] = { n: z, at: Date.now() }; }
     const left = Math.max(0, FREE - KEEP - used[n].n); return { used: used[n].n, left, songs: Math.floor(left / 20e6) };
   }
   async function room(n, size) { if (size > (await space(n)).left) throw Object.assign(new Error((two ? (n === 2 ? '개인곡 저장소' : '원래 저장소') + '의 무료 공간' : '무료 저장 공간') + ' 10GB가 거의 차서 올리지 않았어요. 이 기기에서는 그대로 쓸 수 있어요.'), { full: true }); }

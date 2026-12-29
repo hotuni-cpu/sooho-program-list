@@ -29,7 +29,6 @@ final class ReleaseAlert {
     static void clear(Context c){
         prefs(c).edit().remove("verified").remove("last").apply();
         c.getSystemService(NotificationManager.class).cancel(ID);
-        ReleaseDelivery.stop(c);
     }
     static String read(HttpURLConnection h) throws Exception {
         if(h.getResponseCode()!=200)throw new IOException();
@@ -97,6 +96,7 @@ final class ReleaseAlert {
                         if(seq!=generation||a.isDestroyed()||a.isFinishing())return;
                         checking=false;
                         if(verified==null)return;
+                        try{
                         checkedAt=System.currentTimeMillis();nextCheck=checkedAt+30000;
                         if(!verified){clear(a);return;}
                         SharedPreferences p=prefs(a);
@@ -106,6 +106,7 @@ final class ReleaseAlert {
                             a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},REQUEST);
                         }else if(active(a))ReleaseDelivery.start(a.getApplicationContext());
                         else if(!allowed(a)&&!p.getBoolean("asked",false))checkedAt=0;
+                        }catch(RuntimeException failure){android.util.Log.w("SoohoLaunch","notification unavailable",failure);}
                     });
                 });
             }catch(Exception ignored){}

@@ -164,6 +164,7 @@ public class MainActivity extends Activity {
         if (!BuildConfig.CLAUDE) {
             // Never open an installer, WebView or microphone on the launcher path.
             getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfff5f7fb));
+            installExitDetail();
             ensureYellowHome();
             gateDone = true;
             gateHold = false;
@@ -248,7 +249,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         if(req==ReleaseAlert.REQUEST){
-            if(ReleaseAlert.active(this)) ReleaseDelivery.start(getApplicationContext());
+            if(res.length>0 && res[0]==PackageManager.PERMISSION_GRANTED) ReleaseDelivery.start(getApplicationContext());
             return;
         }
         if (req == REQ_MIC2) {
@@ -542,8 +543,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         releaseScreen();
         yellowForeground = false;
-        yellowHandler.removeCallbacks(releaseWatch);
-        releaseAlert.inspect(this,web);
         // 다른 앱으로 잠깐 갈 때 WebView를 중지/파괴하거나 페이지를 다시 읽지 않는다.
         super.onPause();
         // Avoid initializing a broken WebView provider just to flush cookies when the native menu is open.
@@ -555,7 +554,7 @@ public class MainActivity extends Activity {
         super.onResume();
         yellowForeground = true;
         if (!BuildConfig.CLAUDE) {
-            yellowHandler.removeCallbacks(releaseWatch); yellowHandler.postDelayed(releaseWatch,3000);
+            if (yellowPageShown) inspectRelease(web);
             ensureYellowHome();
             // The menu has already been attached. Re-entering through the launcher must never wait on permission or install.
             if (yellowPageShown && web != null && !yellowMicStarted && !yellowMicAsked) prepareYellowMic();
@@ -796,6 +795,29 @@ public class MainActivity extends Activity {
         }
     }
     // 사용자가 요청할 때만 이 앱의 직전 종료 원인을 읽는다. 기기 밖으로 보내지 않는다.
+    // Keep one local diagnostic. Never store exception messages, song data or URLs.
+    private static boolean detailInstalled;
+    private void installExitDetail() {
+        if (detailInstalled) return;
+        Thread.UncaughtExceptionHandler previous=Thread.getDefaultUncaughtExceptionHandler();
+        if (previous==null) return;
+        android.content.SharedPreferences log=getSharedPreferences("yellowLastCrash",MODE_PRIVATE);
+        Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
+            try {
+                Throwable cause=error;
+                for(int i=0;i<5 && cause.getCause()!=null;i++) cause=cause.getCause();
+                String detail=cause.getClass().getSimpleName();
+                for(StackTraceElement frame:cause.getStackTrace()){
+                    if(frame.getClassName().startsWith("kr.sooho.app.")){
+                        detail+=" · "+frame.getClassName().substring("kr.sooho.app.".length())+"."+frame.getMethodName()+":"+frame.getLineNumber();
+                        break;
+                    }
+                }
+                log.edit().putLong("time",System.currentTimeMillis()).putString("detail",detail).commit();
+            } catch(Throwable ignored) {} finally { previous.uncaughtException(thread,error); }
+        });
+        detailInstalled=true;
+    }
     void yellowExitInfo() {
         if (Build.VERSION.SDK_INT < 30) return;
         new Thread(() -> {
@@ -814,6 +836,10 @@ public class MainActivity extends Activity {
                     default: label = "안드로이드 종료 코드 " + e.getReason();
                     }
                     reason = android.text.format.DateFormat.format("MM-dd HH:mm:ss", e.getTimestamp()) + " · " + label;
+                    android.content.SharedPreferences log=getSharedPreferences("yellowLastCrash",MODE_PRIVATE);
+                    if (e.getReason()==android.app.ApplicationExitInfo.REASON_CRASH &&
+                        Math.abs(e.getTimestamp()-log.getLong("time",0))<15000)
+                        reason+="\n"+log.getString("detail","");
                     break;
                 }
             } catch (RuntimeException ignored) {}
@@ -1014,13 +1040,11 @@ public class MainActivity extends Activity {
         } catch (java.io.IOException e) { return null; }
     }
     private final ReleaseAlert releaseAlert=new ReleaseAlert();
-    private final Runnable releaseWatch=new Runnable(){
-        @Override public void run(){
-            if(BuildConfig.CLAUDE || !yellowForeground || isDestroyed())return;
-            releaseAlert.inspect(MainActivity.this,web);
-            yellowHandler.postDelayed(this,10000);
-        }
-    };
+    private void inspectRelease(WebView view) {
+        if (view == null || view != web || !yellowForeground || !yellowPageShown) return;
+        try { releaseAlert.inspect(this,view); }
+        catch (RuntimeException e) { android.util.Log.w(LAUNCH_TAG,"release check unavailable",e); }
+    }
     void yellowReady(WebView v, String url) {
         if (v != web || yellowPageFailed || yellowFallbackStarted || !sameYellowDocument(url, yellowLoadingUrl)) return;
         // A DOM callback alone does not guarantee a rendered frame. Keep the Android list visible
@@ -1033,11 +1057,11 @@ public class MainActivity extends Activity {
                 v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
                 if (yellowRecoveryTried || yellowClearHistory) { v.clearHistory(); yellowRecoveryTried = false; yellowClearHistory = false; }
                 rememberYellowPage(url);
-                releaseAlert.inspect(MainActivity.this,v);
                 yellowPageShown = true; yellowNativeVisible = false;
                 // 첫 화면이 실제로 그려진 뒤에만 마이크 권한과 서비스를 준비한다.
                 v.post(() -> { if (v == web && yellowPageShown && yellowForeground) prepareYellowMic(); });
                 if (yellowNativeMenu != null) yellowNativeMenu.setVisibility(View.GONE);
+                v.post(() -> inspectRelease(v));
                 android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
             }
         });

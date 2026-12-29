@@ -292,5 +292,5 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   window.addEventListener('resize', function () { if (!ov.hidden) draw(); });
   /* 프로그램 리스트의 「튜너」로 들어오면(주소 끝 #tuner) 바로 튜너를 연다 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘」) */
   if (ONLY) { document.getElementById('tunerClose').textContent = '✕ 닫기';   /* 2026-12-15 05:52 수호: 「목록으로를 닫기로 바꿔줘」 */ start(); }
-  else if (/(^#|&)tuner\b/.test(location.hash)) setTimeout(function () { if (ov.hidden) start(); }, 400);
+  else if (/(^#|&)tuner\b/.test(location.hash)) { var openTuner = function () { if (ov.hidden) start(); }; if (document.readyState === 'complete') openTuner(); else window.addEventListener('load', openTuner, { once: true }); }
 })();

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 20:33">
+  <meta name="sooho-upgrade" content="2026-12-29 20:45">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2680,7 +2680,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="aihelp.js?v=dcb6809a776b"></script>
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=ebc8166afe30"></script>
-<script src="drum-score.js?v=16a0fc32d4eb"></script>
+<script src="drum-score.js?v=e98fd671b86b"></script>
 <script src="capture7-core.js?v=f7a33a91343c"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
@@ -4020,6 +4020,18 @@ const GPV_BOOST = (() => {
   }
   function syncPartOutput(){if(VParts.owner)VParts.sync();}
   window.addEventListener('sooho-score-ready',()=>{if(!S.playing)stpTick();});
+  /* 안내 글이 화면에 그려진 신호를 받고 무거운 일을 시작한다. 0.03초쯤이면 그려졌겠지 하고 어림잡지 않는다.
+     가려진 창은 그리지 않으므로 바로 잇고, 신호가 없으면 0.1초 뒤 빠져나온다. (2026-12-29 20:27 수호: 「이벤트 방식은 놔두고 아닌것은 모두 이벤트 방식으로」) */
+  const painted=()=>new Promise(done=>{
+    let sent=false;
+    const go=()=>{
+      if(sent)return;sent=true;clearTimeout(limit);document.removeEventListener('visibilitychange',go);
+      const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();done();};c.port2.postMessage(0);
+    };
+    const limit=setTimeout(go,100);
+    if(document.hidden)return go();
+    document.addEventListener('visibilitychange',go);requestAnimationFrame(go);
+  });
   function whenScoreReady(test,fn) {
     const ctl=new AbortController(), opts={signal:ctl.signal};
     const finish=ok=>{if(ctl.signal.aborted)return;ctl.abort();fn(ok)};
@@ -9185,8 +9197,8 @@ const GPV_BOOST = (() => {
       S.gpOriginal=src?{name:file.name,rec:src}:null;
       file.cover4=readLyricRecord(bytes,coverRecord);
       file.isCover=file.cover4?.v===1;
-      if(file.isCover&&file.cover4.waiting)setTimeout(checkLatePDF,250);
       loadScore(score, file.name, false, restoring);
+      if(file.isCover&&file.cover4.waiting)whenScoreReady(()=>S.score===score&&S.layoutReady,ok=>{if(ok)checkLatePDF();});
       return true;
     } catch (e) {
       if (S.mediaRev !== rev && S.readingScore) return;
@@ -10131,7 +10143,7 @@ const GPV_BOOST = (() => {
       if (!analyzer || tok !== FL.token) return;
       for (let n = 0; n < D.count; n++) {
         if (tok !== FL.token) return;
-        await new Promise(r => setTimeout(r, 60));
+        await new Promise(r => setTimeout(r, 60));   // 기다림이 아니라 쉬는 틈: 뒤에서 도는 일이 화면을 막지 않게
         const r = await rasterPage(n);
         if (tok !== FL.token) return;
         const out = analyzer(r, n);
@@ -12043,17 +12055,17 @@ const GPV_BOOST = (() => {
   }
   function resumeDocPosition(pos) {
     if (pos && pos.mode === 'doc' && (pos.page > 0 || pos.flPos > 0)) {
-      // PDF는 천천히 열리므로 다 열릴 때까지 기다렸다가 그 페이지로
-      const t0 = performance.now();
+      // PDF가 열린 신호(sooho-doc-open)를 받고 그 페이지로. 0.6초 뒤 한 번만 보면 큰 PDF는 아직 안 열려 첫 쪽에 머물렀다.
+      const file = S.curFiles?.[0];
       S.restoringDoc = true;
       const wait = () => {
-        if (performance.now() - t0 > 20000 || S.mode !== 'doc') { S.restoringDoc = false; return; }
-        if (!D.count || FL.analyzing) {S.restoringDoc=false;return;}
+        window.removeEventListener('sooho-doc-open', wait);
+        if (S.mode !== 'doc' || !D.count || S.curFiles?.[0] !== file) { S.restoringDoc = false; return; }
         if (pos.flPos > 0 && flReady()) flSeek(Math.min(pos.flPos, FL.order.length - 1));
         else showDoc(Math.min(pos.page, D.count - 1));
         S.restoringDoc = false;
       };
-      setTimeout(wait, 600);
+      if (S.mode === 'doc' && D.count) wait(); else window.addEventListener('sooho-doc-open', wait);
     }
 
   }
@@ -12188,6 +12200,7 @@ const GPV_BOOST = (() => {
     busy(null);
     showDoc(0, true);
     flStart(D.sig || '');
+    window.dispatchEvent(new Event('sooho-doc-open'));
   }
 
   async function openPdf(file) {
@@ -16421,7 +16434,7 @@ const GPV_BOOST = (() => {
     }catch(e){fillReset();throw e;}
   }
   const fillLockKey='gpv.fill.lock.v1',fillSeen=new WeakSet();
-  let fillTimer;
+  let fillWait=null;
   function fillKey(){
     const sc=fillActive()?fillView.score:S.score;
     return 'gpv.fill.song.v1:'+JSON.stringify([shSongs.parse(S.fileName||sc?.title).base,sc?.artist||'']);
@@ -16458,19 +16471,22 @@ const GPV_BOOST = (() => {
     try{fillPreview(mode==='add',i);}catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
   }
   function scheduleFillOption(){
-    clearTimeout(fillTimer);
+    fillWait?.abort();fillWait=null;
     const sc=S.score;
     if(!sc||fillActive()||S.isSample||S.mode==='doc')return;
     $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
     if(fillSeen.has(sc)||fillPref().mode==='original')return;
     const check=()=>{
-      if(sc!==S.score||fillSeen.has(sc))return;
-      if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.()){
-        return;
-      }
+      if(sc!==S.score||fillSeen.has(sc))return ctl.abort();
+      if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.())return;
+      ctl.abort();
       runFillOption();
     };
-    fillTimer=setTimeout(check,250);
+    // 음원 복원이나 재생이 끝난 신호마다 한 번 본다. 0.25초 뒤 한 번만 보면 음원이 늦게 붙은 곡은 필인이 적용되지 않았다.
+    const ctl=fillWait=new AbortController(),opts={signal:ctl.signal};
+    partChanges.addEventListener('change',check,opts);
+    window.addEventListener('sooho-stopped',check,opts);
+    painted().then(()=>{if(!ctl.signal.aborted)check();});
   }
   function chooseFill(action){
     if(!S.score||S.mode==='doc'||S.isSample)return toast('악보를 먼저 열어 주세요.');
@@ -20354,7 +20370,7 @@ const GPV_BOOST = (() => {
       try {
         if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=3', 'Downbeat');
         const a = await getMono(); if (!a || !a.mono) return null;
-        busy('마디 첫 박자를 찾는 중… (처음 한 번만, 곡 길이에 따라 수십 초)'); await new Promise(r => setTimeout(r, 30));
+        busy('마디 첫 박자를 찾는 중… (처음 한 번만, 곡 길이에 따라 수십 초)'); await painted();
         const r = await window.Downbeat.run(a.mono, a.sr, { maxSec: 1800 /* 2026-12-08 수호: 「시간은 늦어도 상관없어, 정확도가 더 중요해」 → 느린 기기도 끝까지 계산한다(전에는 2분 반을 넘길 것 같으면 그만둠) */, onProgress: p => { try { busy('마디 첫 박자를 찾는 중… ' + Math.round(p * 100) + '%'); } catch (e) { /* 무시 */ } } });
         const rd = v => Math.round(v * 1000) / 1000;
         o = { v: 1, beats: r.beats.map(rd), downs: r.downs.map(rd), ms: r.ms, at: Date.now() };
@@ -20840,14 +20856,14 @@ const GPV_BOOST = (() => {
       const ab = await file.arrayBuffer();
       let bytes = isVid ? null : new Uint8Array(ab.slice(0));   // 소리 파일은 원래 파일 그대로 재생에 씀
       busy(isVid ? '동영상에서 소리를 꺼내는 중… (길이에 따라 몇 초~수십 초)' : '소리를 분석하는 중… (곡 길이에 따라 몇 초~수십 초)');
-      await new Promise(r => setTimeout(r, 30));
+      await painted();
       let buf;
       try { buf = await auxDecodeAB(ab); }
       catch (e) { throw new Error(isVid ? '이 동영상에서 소리를 꺼내지 못했어요. mp4(H.264·AAC)나 webm 으로 받은 파일인지 확인해 주세요. (mkv·avi 는 브라우저가 못 읽는 경우가 많아요)' : '이 소리 파일을 읽지 못했어요. mp3·m4a·wav·ogg 파일인지 확인해 주세요.'); }
       if (stale()) return;
       const E = auxEnvelope(buf);
       if (isVid) { bytes = auxWav(buf); }
-      busy('악보와 소리를 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
+      busy('악보와 소리를 맞추는 중…'); await painted();
       if (stale()) return;
       if (S.score.__tfBase) auxTempoFit(S.score, null);   // 전에 맞춘 빠르기·구간 빠르기를 걷어 내고 악보 원래 빠르기로 잰다
       const drumIndex=auditDrumIndex(), drumT=drumIndex<0?null:auxScoreTimes(scanScore,drumIndex);
@@ -20883,7 +20899,7 @@ const GPV_BOOST = (() => {
       const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
       const lyA = lyAnchors(auxScoreTimes(S.score,S.trackIndex));   // 가사 낱말 시각이 있으면 늘 후보를 견줘 본다 (아이디어 1번)
       const vL0 = vlineFit(T);   // 줄 시각으로 맞출 수 있으면 늘 그것부터 (2026-12-08)
-      try { if (!T.drum && (!sync.grid || vL0 || vidCursorTimes.has(bytes)) && (vS || vL0 || vidCursorTimes.has(bytes) || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+      try { if (!T.drum && (!sync.grid || vL0 || vidCursorTimes.has(bytes)) && (vS || vL0 || vidCursorTimes.has(bytes) || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await painted(); const L = await recBuild(), c = L && L[0];
       if (stale()) return;
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
@@ -20903,7 +20919,7 @@ const GPV_BOOST = (() => {
       try { LAST.delKey('audfresh:' + songKey(S.fileName)); } catch (e) { /* 무시 */ }   // 새로 맞췄으면 「음원만 기억」은 지움
       if (AUX.freshSync) { S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; } else syncDoneGo();   // 저절로 다시 연결(곡 열기·새 악보)한 때는 재생 안 함 — 수호가 소리를 연결했을 때만 「완료됨」 + 처음부터 연주 (2026-12-02 「소리 연결됨 되면 바로 처음부터 음악을 연주해 줘」, 12-14 23:17)
       toastOff((videoSync ? '영상 마디 경계 '+sync.videoMarks+'곳'+(sync.drumMatch?.score>=.1?' · 드럼 타격 보정':'') : isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + (recAuto ? ' · 처음 맞춤이 확실하지 않아 더 확실한 「' + recAuto + '」 싱크로 맞췄어요. 들어 보고 틀리면 「다른 싱크 추천」을 눌러 주세요.' : AUX.sync.conf < 1.6 && !AUX.sync.grid ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
-      setTimeout(() => { if (stale()) return; auxPanel(true); stemLook(true); }, 600);
+      painted().then(() => { if (stale()) return; auxPanel(true); stemLook(true); });
     } catch (e) { if (stale()) return; console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; if (S.connecting === rev) S.connecting = 0; }
   }
@@ -21006,7 +21022,7 @@ const GPV_BOOST = (() => {
       try { const sv = o.view && o.view['gpv.staves']; if (sv && el.selProfile.value !== sv) { el.selProfile.value = sv; el.selProfile.dispatchEvent(new Event('change')); } } catch (e) { /* 무시 */ }
       // 공유한 사람의 소리는 적용하지 않는다. 곡별 믹서는 트랙을 만들 때 이미 복원했다.
     };
-    setTimeout(go, 700);
+    whenScoreReady(()=>S.score===score&&S.layoutReady,ok=>{if(ok)go();});   // 그려진 신호를 받고. 0.7초 안에 못 그리면 받은 보표 설정이 빠졌다
   }
   // 받은 곡은 옵션을 바꾸면 3초 안에 이 기기에 저장 (다음에 열면 그대로)
   function shoptTick() {
@@ -22364,8 +22380,10 @@ const GPV_BOOST = (() => {
   // 수정 완료 → 잠시 뒤(악보 정리가 끝난 뒤) 올리기. 그 사이에 다른 곡을 고르면 바로 지금 악보를 잡아 두고 올린다(songSelectionHold)
   function shDoneSoon() {
     // Publish completion only after the shared GP and its metadata have both been saved.
-    const go = () => { clearTimeout(t); if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true,{},true).catch(e => console.warn(e)); }, t = setTimeout(go, 800);
+    const name=S.fileName;let sent=false;
+    const go = () => { if(sent)return;sent=true; if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true,{},true).catch(e => console.warn(e)); };
     SHA.flush = go;
+    painted().then(()=>{if(!sent)whenScoreReady(()=>S.layoutReady,()=>{if(S.fileName===name)go();});});   // 악보 정리가 끝난 신호
   }
   async function shAutoUpdate(force, opt, complete=false) {
     opt = opt || {};
@@ -25627,7 +25645,7 @@ const GPV_BOOST = (() => {
          ③ 후보의 뒷부분을 앞부분 끝에 이어 붙이고 음원의 음 시작 자리로 마디마다 다시 잼 ④ Claude 가 후보마다 잰 숫자(마디 빠르기 고르기·튀는 마디·화음·끝)를 보고 고름 */
       const esH = entries(), eH = esH.length ? esH[Core.findEntry(esH, S.lastTick || 0)] : null, headBar = eH ? eH.index : 0;
       if (S.playing) togglePlay();
-      busy('다른 싱크를 찾는 중…'); await new Promise(r => setTimeout(r, 30));
+      busy('다른 싱크를 찾는 중…'); await painted();
       if (S.score.__tfBase) auxTempoFit(S.score, null);
       const T0 = auxScoreTimes(S.score), cur = recSig(AUX.sync, T0), HEAD = headBar > 0 ? syncHeadOf(AUX.sync, T0, headBar) : null;
       if (!recBadGet().some(q => recNear(cur, q))) { recBadAdd(cur);
@@ -25735,7 +25753,7 @@ const GPV_BOOST = (() => {
   }
   async function pinPicked(k, t) {
     if (AUX.busy || REC.busy) return; AUX.busy = true; REC.busy = true;
-    try { busy('찍은 자리에서 싱크를 찾는 중…'); await new Promise(r => setTimeout(r, 30));
+    try { busy('찍은 자리에서 싱크를 찾는 중…'); await painted();
       let D = null; try { D = await dbGet(dbMono); } catch (e) { D = null; }
       const js = []; if (D) { const dn = D.downs, tt = t - 0.2; let j = 0; for (let i = 0; i < dn.length; i++) if (dn[i] <= tt) j = i; [0, -1, 1, -2, 2].forEach(d => { if (j + d >= 0 && j + d < dn.length) js.push(j + d); }); }
       PIN.cur = { k, t, D, js, i: 0 };
@@ -26061,7 +26079,7 @@ const GPV_BOOST = (() => {
   async function auxFineRedo() { if(timingBlocked())return;
     if (!AUX.bytes || !S.score || !AUX.sync || AUX.busy || REC.busy) return; AUX.busy = true;
     try { if (S.playing) togglePlay(); if (PIN.on) pinStop(true);
-      busy('박자를 미세조정하는 중…'); await new Promise(r => setTimeout(r, 30));
+      busy('박자를 미세조정하는 중…'); await painted();
       if (S.score.__tfBase) auxTempoFit(S.score, null);
       const T = auxScoreTimes(S.score), n = T.barSec.length, P0 = []; for (let i = 0; i <= n; i++) P0.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000);
       syncUndoPush('박자 미세조정');
@@ -26224,7 +26242,7 @@ const GPV_BOOST = (() => {
   async function auxReanalyze(useStem, fresh) { if(timingBlocked())return;
     if (!AUX.bytes || AUX.busy || !S.score) return; syncUndoPush(fresh ? '처음부터 다시 연결' : '싱크 다시 맞추기'); AUX.busy = true;
     try { if (fresh && S.playing) togglePlay();
-      busy(fresh ? '소리를 처음부터 다시 연결하는 중… (곡 길이에 따라 몇 초~수십 초)' : '악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
+      busy(fresh ? '소리를 처음부터 다시 연결하는 중… (곡 길이에 따라 몇 초~수십 초)' : '악보와 소리를 다시 맞추는 중…'); await painted();
       if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 다시 잰다
       const T = auxScoreTimes(S.score), keepTf = !!(AUX.sync && AUX.sync.tempoFit);
       let which = '', sync = null, reviewSource = null;
@@ -26863,7 +26881,7 @@ const GPV_BOOST = (() => {
     const G = fitGreenGet(); if (!G || !G.green || !G.green.length) { toast('다시 맞출 초록(예상) 마디가 없어요.'); return; }
     if (S.playing) togglePlay();
     const M = await fitMono(); if (!M) { toast('먼저 「악기별로 나누기」를 해 주세요.'); return; }
-    toastOff('초록 마디 ' + G.green.length + '개를 다시 견주는 중…', 3000); await new Promise(r => setTimeout(r, 40));
+    toastOff('초록 마디 ' + G.green.length + '개를 다시 견주는 중…', 3000); await painted();
     G.chg = [];
     try { const F = await fitFeat(M.mono, M.sr), gs = new Set(G.green), grp = (NE.grpSeq = (NE.grpSeq || 0) + 1); let ch = 0, rest = 0; const log = [];
       FIT.auto = true;
@@ -26886,7 +26904,7 @@ const GPV_BOOST = (() => {
     if (!S.score || !AUX.sync) { say('먼저 소리를 연결하고 싱크를 맞춰 주세요.'); return; }
     const M0 = await fitMono(); if (!M0) { say('먼저 「악기별로 나누기」를 해 주세요. 나눈 악기 소리로 견줘요.'); return; }
     const mono = M0.mono, sr = M0.sr, which = M0.which;
-    say('원곡과 악보를 마디마다 견주는 중…'); await new Promise(r => setTimeout(r, 40));
+    say('원곡과 악보를 마디마다 견주는 중…'); await painted();
     try {
       const F = await fitFeat(mono, sr), { T, n, t0, Lb, D, kMin, m, AE, medE, empty, sim } = F;
       /* 길 찾기: 상태 = 악보 마디 0..n-1, 또는 n(닮은 마디 없음) */
@@ -27003,7 +27021,7 @@ const GPV_BOOST = (() => {
     const msg = document.getElementById('auxBadMsg'), clr = document.getElementById('auxBadClear'), say = t => { if (msg) { msg.hidden = false; msg.textContent = t; } };
     if (!S.score || !AUX.sync) { say('먼저 소리를 연결하고 싱크를 맞춰 주세요.'); return null; }
     const M0 = await fitMono(); if (!M0) { say('먼저 「악기별로 나누기」를 해 주세요. 나눈 악기 소리로 견줘요.'); return null; }
-    say('악보와 음원을 마디마다 견주는 중…'); await new Promise(r => setTimeout(r, 40));
+    say('악보와 음원을 마디마다 견주는 중…'); await painted();
     try {
       const F = await fitFeat(M0.mono, M0.sr, true), { n, kMin, m, AE, medE, empty, sim } = F, bad = [], sims = [];
       /* 기준: 보통은 55%. 실제 음원은 나눈 소리가 깨끗하지 않아 곡 전체의 닮음이 낮게 나올 수 있다 → 그럴 때는 이 곡의 가운데값보다 18%p 넘게 낮은 마디만(30% 아래로는 안 내림) */
@@ -28058,7 +28076,7 @@ const GPV_BOOST = (() => {
         lyAllBeats(bi).forEach(b => { const w = put.get(b) || '', g = meta.get(b); b.__ly = w ? [w] : null; /* 둘째 줄 이하도 지움 */ if (g) { b.__lyA = 'T'; b.__lyX = g.slot + (g.sent ? 100 : 0); } else { if (b.__lyA === 'T') b.__lyX = 0; b.__lyA = 'N'; } }); }, grp);
       if (ok) { nb++; NE.lyr.delete(bi); }
     });
-    try { if (window.__lyFontRefill) setTimeout(window.__lyFontRefill, 800); } catch (e) { /* 무시 */ }
+    try { if (window.__lyFontRefill) { if (nb) window.addEventListener('sooho-score-ready', () => window.__lyFontRefill?.(), { once: true }); else window.__lyFontRefill(); } } catch (e) { /* 무시 */ }
     if (nb && put.size) {
       S.score.__lySource = S.trackIndex;
       const oldClock = S.score.__wordClock;
@@ -28882,7 +28900,7 @@ const GPV_BOOST = (() => {
         toast('저장했어요. 지금 악보 그대로 공유 악보에 올려요.', 2500);
         p.hidden = true; if (AUX.pad) AUX.pad.hidden = true;
         /* 공유 악보에도 (내가 올린 곡이면) — 지금 악보 그대로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
-        setTimeout(() => { try { if (shAutoSoon() && !NE.on) shAutoUpdate(false); } catch (e) { /* 무시 */ } }, 800);
+        { const name = S.fileName; whenScoreReady(() => S.layoutReady, () => { try { if (S.fileName === name && shAutoSoon() && !NE.on) shAutoUpdate(false); } catch (e) { /* 무시 */ } }); }
       });
       /* 누를 때마다 지금 가사 칸 글을 저장하고 단추가 잠깐 반짝임 — 이미 완료인 때도 다시 저장 (12-15 00:53 수호: 「가사 싱크 완료된 상태에서 누르면 아무 변화가 없어, 잠시 반짝이게 해 줘 그리고 다시 저장해'」).
          저장 = 가사 칸 글(이 기기)·보컬 자막 완성본·기록(vox/sync_…, how 'done'). 악보에 붙은 가사 자리는 건드리지 않음 */
@@ -29557,7 +29575,7 @@ const GPV_BOOST = (() => {
     if (text.trim()) { try { voxUserSave(text); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(text, 'resync'); }
     sayG('가사를 마디에 붙이는 중'); LY_FRESH.measured = fresh; await lySyncApply(text.trim() ? text : ''); gaugeJobEnd(true);
     } finally { LY_FRESH.on = false; LY_FRESH.measured = false; gaugeJobEnd(false); try { busy(''); } catch (e) { /* 무시 */ } }
-    if (text.trim()) setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
+    if (text.trim()) shAutoSoon();
   }
   /* 새 악보로 처음부터 (12-14 00:53·01:25 수호: 「악보를 바꿨는데 그전 수정사항이 적용되면 어떡하니」「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」)
      고친 것(수정 기록·고치던 것·복구 기록 gpvne2.*)과 가사(가사 창 글·받아 적은 글·보컬 완성 자막·고친 줄)는 곡 이름 열쇠라 같은 이름으로 새 악보를 열면 그대로 입혀졌다.
@@ -29574,19 +29592,27 @@ const GPV_BOOST = (() => {
     try { if (keep.stem && STEM() && STEM().remove) await STEM().remove(keep.stem); } catch (e) { /* 무시 */ } try { stemClear(); } catch (e) { /* 무시 */ }
     return keep;
   }
-  function audioFreshAfter(name, old, keep, share) {
+  function audioFreshAfter(name, old, keep, share, job) {
     /* 악보 교체 → 공유 악보 (12-15 16:50 수호: 「새악보로 교체하면 일단 새악보를 자동으로 공유폴더에 올린다」「gp파일로 변환되면 바로 자동으로 올린다 그전악보는 완전삭제한다」「씽크도 새악보 올릴때는 자동으로 올려서」)
        ① 새 악보가 열리자마자 공유의 그 곡을 새 악보로 바꿔 올림(그전 악보·그전 원본은 새것으로 바뀜, 싱크는 비움) ② 이 기기에서 싱크를 다 맞추면 싱크까지 다시 올림. 내가 올린 곡(공유와 이어진 곡)만 */
     const up = async (o) => { try { if (S.fileName !== name || !shMineAll()[songKey(shGpName())]) return; if(SHA.busy)return; if (S.fileName !== name) return; await shAutoUpdate(true, o); } catch (e) { console.warn('악보 교체: 공유에 올리기', e); } };
-    let n = 0; const back = () => { if (S.fileName !== name) { if (SHA.swapping === name) SHA.swapping = ''; return; } if (S.score === old || !S.score) { if (SHA.swapping === name) SHA.swapping = ''; return; }
-      const first = (share ? new Promise(r => setTimeout(r, 800)).then(() => up({ swap: true, noSync: true })) : Promise.resolve()).then(() => { if (SHA.swapping === name) SHA.swapping = ''; });
-      setTimeout(async () => { try { if (S.fileName !== name) return;
+    const back = async () => { if (S.fileName !== name) { if (SHA.swapping === name) SHA.swapping = ''; return; } if (S.score === old || !S.score) { if (SHA.swapping === name) SHA.swapping = ''; return; }
+      const first = (share ? up({ swap: true, noSync: true }) : Promise.resolve()).then(() => { if (SHA.swapping === name) SHA.swapping = ''; });
+      if (S.restoringSound) await new Promise(r => window.addEventListener('sooho-restore-settled', r, { once: true }));
+      try { if (S.fileName !== name) return;
           if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; if(AUX.busy)return; if (AUX.name === keep.name && AUX.sync) { if (share) { await first; await up({}); } return; }   // 되살리기(audfresh)가 이미 새로 맞췄으면 다시 안 함
             AUX.freshSync = true;
             try { await auxAttach(new File([keep.bytes], keep.name, { type: keep.type })); } finally { AUX.freshSync = false; } }
           else if (!AUX.name) { /* 이 화면에 음원을 못 들고 있으면 auxRestore 가 audfresh 기록으로 맞춤 */ }
-          if (share) { await first; if(AUX.busy)return; if (AUX.name && AUX.sync) await up({}); } } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } }, 1200); };
-    setTimeout(back, 500);
+          if (share) { await first; if(AUX.busy)return; if (AUX.name && AUX.sync) await up({}); } } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } };
+    /* 새 악보가 그려진 신호를 받고 한 번. 변환은 몇 분 걸리는데 0.5초 뒤 한 번만 보면 그전 악보라 음원을 다시 맞추지 못했다.
+       변환이 실패하거나 취소되면(job 끝) 신호를 그만 받는다 */
+    const ctl = new AbortController(), opts = { signal: ctl.signal };
+    const end = () => { ctl.abort(); if (SHA.swapping === name) SHA.swapping = ''; };
+    const arrived = () => { if (S.fileName !== name) return end(); if (!S.score || S.score === old || !S.layoutReady) return; ctl.abort(); back(); };
+    window.addEventListener('sooho-score-ready', arrived, opts); window.addEventListener('sooho-score-failed', end, opts); window.addEventListener('pagehide', end, opts);
+    if (job) Promise.resolve(job).catch(() => {}).then(() => { if (!ctl.signal.aborted && S.score === old) end(); });
+    arrived();
   }
   function songForget(name, trackCounts) {
     const at = Date.now(), mv = k => { const v = localStorage.getItem(k); if (v == null) return; try { localStorage.setItem('gpv.swapbak.' + at + '.' + k, v); } catch (e) { /* 공간이 모자라면 옮기지 못해도 지움 */ } localStorage.removeItem(k); };
@@ -29708,7 +29734,7 @@ const GPV_BOOST = (() => {
       await lySyncApply(ta.value);
       try { localStorage.setItem(key, String(Date.now())); } catch (e) { /* 무시 */ }
       VOX.dirty = 1; VOX.t = 0;
-      setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);   // 바뀐 가사 자리를 공유 악보에도(내가 올린 곡이면)
+      shAutoSoon();   // 바뀐 가사 자리를 공유 악보에도(내가 올린 곡이면)
     } catch (e) { if (!(e && e.code === 'cancelled')) console.warn('가사 싱크 저절로 맞추기', e); }
     finally { LYA.busy = false; LYA.stop = 0; }
   }
@@ -30064,14 +30090,14 @@ const GPV_BOOST = (() => {
         const was = !!S.playing, st = { t: Date.now(), was, mode: S.mode, ne: !!NE.on, counting: !!MET.counting, pend: !!S.pendingSeek, ready: !!(S.api && S.api.isReadyForPlayback), aux: !!AUX.name,
           open: Array.from(document.querySelectorAll('.popover:not([hidden]),.drawer:not([hidden]),#auxPad:not([hidden])')).map(e => e.id || e.className).slice(0, 6) };
         let err = ''; try { togglePlay(); } catch (er) { err = String(er && er.message || er); console.warn(er); }
-        setTimeout(() => { const t2 = b.isConnected ? b : document.querySelector('#lyEdBar [data-ed="play"]'); if (t2) t2.textContent = p.__preparing?'⏳':(S.playing||p.__lineAudio) ? '⏸' : '▶'; }, 250);
+        p.__syncButton?.();   // 그 뒤 바뀌는 것은 sooho-play-state 신호가 맞춘다
         setTimeout(() => { st.after = !!S.playing; st.err = err; try { const L = JSON.parse(localStorage.getItem('gpv.lyPlayLog') || '[]'); L.push(st); localStorage.setItem('gpv.lyPlayLog', JSON.stringify(L.slice(-20))); } catch (e) { /* 무시 */ }
           try { if (window.AIHelp && AIHelp.record) AIHelp.record('ly-play', st); } catch (e) { /* 무시 */ } }, 1000);
       }, true);
       window.addEventListener('click', ev => { if (ev.target && ev.target.closest && ev.target.closest('#lyEdBar [data-ed="play"]')) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); } }, true);   // 눌림은 위에서 처리 — click 으로 한 번 더 바뀌지 않게
     }
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
-    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && btn.dataset.ed === 'find') { ev.preventDefault(); lyFindOpen(p, box, btn); return; } if (btn && btn.dataset.ed === 'play') { ev.preventDefault(); try { togglePlay(); } catch (er) { console.warn(er); } setTimeout(playSync, 250); return; }   /* 재생·멈춤 — 되돌리기 앞 (12-13 19:34 수호) */
+    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && btn.dataset.ed === 'find') { ev.preventDefault(); lyFindOpen(p, box, btn); return; } if (btn && btn.dataset.ed === 'play') { ev.preventDefault(); try { togglePlay(); } catch (er) { console.warn(er); } playSync(); return; }   /* 재생·멈춤 — 되돌리기 앞 (12-13 19:34 수호) */
       if (btn && (btn.dataset.ed === 'undo' || btn.dataset.ed === 'redo')) { ev.preventDefault(); if (p.__lyUndo) p.__lyUndo(btn.dataset.ed === 'undo' ? -1 : 1); return; } if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
       if (ed === 'tab') {   // 다음 칸으로 — 줄 끝이면 다음 줄 첫 칸 (2026-12-12 17:09 수호: 「젤 앞에 tab 버튼 넣어 줘」)
         const all = Array.from(box.querySelectorAll('input[data-k]')), cur = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'), i = all.indexOf(cur);
@@ -30169,7 +30195,7 @@ const GPV_BOOST = (() => {
               if(S.playWait)cancelPlayWait();
               p.__stopLine?.();
               if(tick==null)return toast(sec==null?'이 줄에 시작 시각이 없어요. 첫 단어 아래에 시각을 입력해 주세요.':'음원 연결과 가사 시작 시각을 확인해 주세요.');
-              S.pauseAt=0;cancelReturnToStart();seekTick(tick,true);setTimeout(playSync,250);
+              S.pauseAt=0;cancelReturnToStart();seekTick(tick,true);playSync();
             }catch(er){console.warn('줄 번호 재생',er);p.__stopLine?.();toast('줄 재생 실패 · '+er.message);}
           });
           ln.appendChild(no); }   // 줄 번호 (23:18 수호: 「줄 번호 좀 매겨 줘, 몇 번 줄이라 얘기하는데 찾기가 힘드네」)
@@ -33115,7 +33141,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -33153,8 +33179,9 @@ const GPV_BOOST = (() => {
         const mkB = (txt, sub, fn, off) => { const x = document.createElement('button'); x.type = 'button'; x.style.cssText = 'text-align:left;border:1px solid #c5d0de;border-radius:10px;background:' + (off ? '#f0f0f0;color:#888' : '#f4f7fb') + ';padding:9px 10px;font:700 14px system-ui,sans-serif;cursor:pointer'; x.innerHTML = algoEscape(txt) + '<br><span style="font-weight:500;font-size:12.5px;color:#4a5a70">' + algoEscape(sub) + '</span>'; x.disabled = !!off; x.addEventListener('click', fn); m.appendChild(x); return x; };
         mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 그전에 고친 것·가사는 쓰지 않고 원본만 보고 새로 만들어요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
           try { songForget(S.fileName, [S.score.tracks.length]); } catch (e) { S.lyCarry = null; }
-          { const nm0 = S.fileName, old0 = S.score; audioFreshPrep(nm0, [old0]).then(fr => audioFreshAfter(nm0, old0, fr, false)).catch(() => {}); }   // 음원은 그대로, 싱크는 처음부터 (12-14 01:36)   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
-          convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false, { fresh: true }); }, !src);   // 그림 읽기 기록(전에 고친 숫자·Claude 가 읽은 줄·곡 가사 기억)도 쓰지 않음 (12-14 01:33 「쓰지 마」)
+          const nm0 = S.fileName, old0 = S.score, prep0 = audioFreshPrep(nm0, [old0]);   // 음원은 그대로, 싱크는 처음부터 (12-14 01:36)   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
+          const job0 = convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false, { fresh: true });
+          prep0.then(fr => audioFreshAfter(nm0, old0, fr, false, job0)).catch(() => {}); }, !src);   // 그림 읽기 기록(전에 고친 숫자·Claude 가 읽은 줄·곡 가사 기억)도 쓰지 않음 (12-14 01:33 「쓰지 마」)
         if(!src)mkB('📎 원본 PDF·사진 연결','현재 악보는 그대로 두고 원본을 기억해요. 다음 GP 저장 때 파일 안에도 넣어요.',()=>{
           const fileName=S.fileName, score=S.score, pick=document.createElement('input');
           pick.type='file';pick.accept='.pdf,image/png,image/jpeg,image/webp';pick.multiple=true;
@@ -33216,7 +33243,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -34099,9 +34126,10 @@ const GPV_BOOST = (() => {
       if (!req) { fsFail(); return; }
       try {
         const r = req.call(root, { navigationUI: 'hide' });
-        if (r && r.catch) r.catch(() => fsFail());
+        // 브라우저가 답한 때 바로 본다. 요청은 됐는데 실제로 안 커지는 경우도 알린다
+        if (r && r.then) r.then(() => { if (S.immersive && !fsElement()) fsFail(); }, () => fsFail());
+        else document.addEventListener('webkitfullscreenerror', () => fsFail(), { once: true });
       } catch (e) { fsFail(); return; }
-      setTimeout(() => { if (S.immersive && !fsElement()) fsFail(); }, 700);   // 요청은 됐는데 실제로 안 커지는 경우도 알린다
     };
     const leave = () => {
       wantFs = false; if (S.fsHint) S.fsHint();
@@ -34362,14 +34390,17 @@ const GPV_BOOST = (() => {
         // 밑에 새 페이지를 그려 둔다 (이어 보기에서는 그 페이지 맨 위로 즉시 이동)
         userDocPage(to);
         if (D.scroll) scrollDocTo(to, true);
-        const t0 = performance.now();
-        await new Promise(res => {
+        // 새 쪽이 붙거나 그림이 다 온 신호를 받는다. 화면 한 장마다 되묻지 않는다. 0.7초는 빠져나오는 제한
+        await new Promise(done => {
+          const res = () => { seen.disconnect(); clearTimeout(limit); el.docview.removeEventListener('load', chk, true); done(); };
           const chk = () => {
             const pg = el.docview.querySelector(D.scroll ? '.docpage[data-page="' + to + '"]' : '.docpage');
             const m = pg && pg.querySelector('canvas, img');
             const ok = pg && Number(pg.dataset.page) === to && m && (m.tagName !== 'IMG' || m.complete);
-            if (ok || performance.now() - t0 > 700) res(); else requestAnimationFrame(chk);
+            if (ok) res();
           };
+          const seen = new MutationObserver(chk), limit = setTimeout(() => res(), 700);
+          seen.observe(el.docview, { childList: true, subtree: true }); el.docview.addEventListener('load', chk, true);
           chk();
         });
       });
@@ -35232,7 +35263,7 @@ const GPV_BOOST = (() => {
       file.cover4=next;S.gpOriginal={name:file.name,rec};reconvCheck(file.name);
       toast(arrived.map(f=>f.part).join(', ')+' PDF를 원본 악보에 보관했습니다.',5000);
     }catch(e){if(current())toast('4번에서 PDF를 확인하세요. '+e.message,5000);}
-    finally{latePDFBusy=false;if(latePDFAgain){latePDFAgain=false;setTimeout(checkLatePDF,100);}}
+    finally{latePDFBusy=false;if(latePDFAgain){latePDFAgain=false;queueMicrotask(checkLatePDF);}}
   }
   if(window.BroadcastChannel){
     const lateChannel=new BroadcastChannel('sooho-cover-files');
@@ -36448,7 +36479,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -36570,7 +36601,7 @@ const GPV_BOOST = (() => {
         await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; cp.on('exit', async () => { if (done) return; if (/stats_period/.test(errTxt)) { args.splice(1, 2); cp = dk.childProcess.spawn(REC.ff.exe, args); cp.stderr.on('data', onErr); } fin(); }); setTimeout(fin, 700); });
         cp.on('error', e => { console.warn('ffmpeg', e); toast('녹음 도구를 실행하지 못했어요: ' + ((e && e.message) || e), 6000); });
         REC.cp = cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
-        cp.on('exit', code => recFileDone(dk, dirRaw, name, startAt, code, 'ffmpeg'));
+        cp.on('exit', code => recFileDone(dk, dirRaw, name, startAt, code, 'ffmpeg').finally(recDone));
       }
       /* ---- 윈도 녹음 기능으로 녹음 (2026-12-09 수호: 「ffmpeg 말고 직접 마이크 허용 받는 법을 연구해 보자」 → 「1」)
          Claude 앱 창의 마이크는 계정에서 막혀 있어(마이크 기능 신청 불가), 윈도에 원래 있는 녹음 기능(winmm)을 부르는 작은 녹음기 rec-win.cs 를
@@ -36615,10 +36646,11 @@ const GPV_BOOST = (() => {
         const p0 = performance.now(); let startAt = null;
         W.onLine = l => { const m = /^S\t(\d+)\t(\d+)/.exec(l); if (!m) return; const v = (performance.now() - p0) / 1000 - (+m[1]) / 48000; if (startAt == null || v < startAt) startAt = v; REC.lvl = +m[2] / 32767; };
         REC.wp = null; REC.wpDev = ''; REC.cp = W.cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
-        W.onExit = code => recFileDone(dk, dirRaw, name, startAt, code, '윈도 녹음기');
+        W.onExit = code => recFileDone(dk, dirRaw, name, startAt, code, '윈도 녹음기').finally(recDone);
         await W.cp.stdin.write('g ' + full + '\n');
       }
       /* 녹음 파일이 닫힌 뒤: 파일 확인 + 「녹음 시각 → 악보 자리」 표 저장 (ffmpeg·윈도 녹음기 같이 씀) */
+      const recDone = () => window.dispatchEvent(new Event('sooho-record-done'));   // 녹음 파일이 닫히고 저장까지 끝난 신호
       async function recFileDone(dk, dirRaw, name, startAt, code, who) {
         REC.cp = null; const off = startAt == null ? 0.3 : startAt;
         let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
@@ -36771,7 +36803,7 @@ const GPV_BOOST = (() => {
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
-          mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm');
+          mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm').finally(recDone);
           mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = dl.delayTime.value; recUI();
           /* 녹음하는 동안 「녹음 시각 → 악보 자리(틱)」를 0.1초마다 적어 둔다 — 녹음을 들을 때 커서가 따라가게 (2026-12-09 수호: 「녹음 플레이하는 동안 커서가 같이 악보를 따라가 줘」) */
           REC.tl = []; REC.mic = []; REC.tlFile = S.fileName || ''; const p0 = performance.now();
@@ -36795,7 +36827,7 @@ const GPV_BOOST = (() => {
         if (!saved) { try { await LAST.putKey('rec:' + name, { name, at: Date.now(), blob }); const ix = (await LAST.getKey('recIdx')) || []; ix.unshift(name); await LAST.putKey('recIdx', ix.slice(0, 200)); saved = true; } catch (e) { toast('녹음을 저장하지 못했어요: ' + ((e && e.message) || e), 6000); return; } }
         try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: REC.lat || 0, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf(), trk: S.trackIndex, mic: (REC.mic || []).slice(), micMed: (() => { const a = (REC.mic || []).map(q => q[1]).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; })() }); } catch (e) { /* 무시 */ }
         REC.last = name;
-        setTimeout(async () => { try { const tl = await LAST.getKey('recTl:' + name); if (tl) await recAutoSync(name, blob, tl, false); } catch (e) { RLOG.add('autosync-err', String((e && e.message) || e)); } }, 300);   // 악보로 자동 맞추기
+        (async () => { try { const tl = await LAST.getKey('recTl:' + name); if (tl) await recAutoSync(name, blob, tl, false); } catch (e) { RLOG.add('autosync-err', String((e && e.message) || e)); } })();   // 악보로 자동 맞추기
       }
       /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
       async function recItems() {
@@ -37230,8 +37262,9 @@ const GPV_BOOST = (() => {
           if (REC.on) { const was = REC.last;
             try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
             try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
-            recStop(); busy('녹음을 마무리하는 중…');
-
+            /* 파일이 닫힌 신호를 받고 튼다. 멈추자마자 한 번만 보면 아직 저장 전이라 늘 「마무리하지 못했어요」가 나왔다. 10초는 빠져나오는 제한 */
+            const saved = new Promise(r => { const t = setTimeout(r, 10000); window.addEventListener('sooho-record-done', () => { clearTimeout(t); r(); }, { once: true }); });
+            recStop(); busy('녹음을 마무리하는 중…'); await saved;
             busy(''); const its = await recItems(), nw = its.find(x => x.name === REC.last); if (nw && REC.last !== was) { playItem(nw); return; }
             toast('녹음 파일을 마무리하지 못했어요. 목록에서 다시 눌러 주세요.', 4500); return; }
           const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
@@ -37336,7 +37369,7 @@ const GPV_BOOST = (() => {
             const fr = await audioFreshPrep(name, [S.score, ns]);   // 음원은 그대로, 싱크·싱크 완료·나눈 소리는 버리고 새로 맞춤 (12-14 01:36)
             const old = S.score, file=new File([bytes], name, { type: 'application/octet-stream' });
             const opening=openFiles([file]);
-            audioFreshAfter(name, old, fr, true);
+            audioFreshAfter(name, old, fr, true, opening);
             return await opening ? file : null;
           } catch (e) { SHA.swapping = ''; console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
 
@@ -37678,7 +37711,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -37690,7 +37723,7 @@ const GPV_BOOST = (() => {
         }
       }
       if (a === 'no') return false; if (a !== 'yes' && a !== 'duet') return true;
-      partStatus('파트별 악보를 만드는 중…',{phase:'pack'}); await new Promise(r => setTimeout(r, 30));
+      partStatus('파트별 악보를 만드는 중…',{phase:'pack'}); await painted();
       try {
         const load = b => AT.importer.ScoreLoader.loadScoreFromBytes(b, S.api.settings), exp = sc => new AT.exporter.Gp7Exporter().export(sc, S.api.settings);
         const renum = sc => { const mx = { b: 0, v: 0, t: 0, n: 0 }; sc.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); };
@@ -38714,7 +38747,7 @@ const GPV_BOOST = (() => {
         if(!current())return;
         const parts=results.filter(Boolean);
         step('모든 파트를 한 화면에 펼치는 중',0.95);
-        await new Promise(r=>setTimeout(r,20));   // 위 글이 화면에 나온 뒤에
+        await painted();   // 위 글이 화면에 나온 뒤에
         if(!current())return;
         S.partSheet=sharedSheet(owner,selection,parts,!failed);
         if (S.partSheet && parts.length && !failed) S.partSheet.selection=selection;
@@ -39754,7 +39787,7 @@ const GPV_BOOST = (() => {
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
             if(!live())return;
             let result,hidden=false;
             try{
@@ -39840,7 +39873,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -40276,7 +40309,7 @@ const GPV_BOOST = (() => {
     }
     WORK.boot.then(()=>S.resume4?.()).catch(e=>console.warn('이어하기',e));
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=bedafb48c101','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

@@ -74,7 +74,7 @@ sleep 2
 current_menu
 logs="$(adb logcat -d -s SoohoLaunch:I)"
 printf '%s\n' "$logs"
-grep -q 'native menu ready items=10' <<<"$logs"
+grep -Eq 'native menu ready items=[1-9][0-9]* ' <<<"$logs"
 grep -q 'legacy installer result=0 native home preserved' <<<"$logs"
 grep -q 'legacy installer result=-1 native home preserved' <<<"$logs"
 if grep -q 'created instance=' <<<"$logs"; then echo 'WebView created before native list selection'; exit 1; fi

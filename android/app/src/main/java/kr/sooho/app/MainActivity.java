@@ -558,6 +558,7 @@ public class MainActivity extends Activity {
             yellowHandler.removeCallbacks(releaseWatch); yellowHandler.postDelayed(releaseWatch,3000);
             ensureYellowHome();
             // The menu has already been attached. Re-entering through the launcher must never wait on permission or install.
+            if (yellowPageShown && web != null && !yellowMicStarted && !yellowMicAsked) prepareYellowMic();
             if (!yellowPageShown && yellowNativeMenu != null && yellowErrorView == null) revealYellowHome();
         }
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
@@ -794,6 +795,36 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "다운로드를 열지 못했어요. 기존 프로그램은 그대로 사용할 수 있어요.", Toast.LENGTH_LONG).show();
         }
     }
+    // 사용자가 요청할 때만 이 앱의 직전 종료 원인을 읽는다. 기기 밖으로 보내지 않는다.
+    void yellowExitInfo() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        new Thread(() -> {
+            String reason = "확인 가능한 기록이 없습니다.";
+            try {
+                android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+                for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 8)) {
+                    if (!getPackageName().equals(e.getProcessName())) continue;
+                    String label;
+                    switch (e.getReason()) {
+                    case android.app.ApplicationExitInfo.REASON_LOW_MEMORY: label = "기기 메모리 부족"; break;
+                    case android.app.ApplicationExitInfo.REASON_CRASH: label = "앱 오류"; break;
+                    case android.app.ApplicationExitInfo.REASON_CRASH_NATIVE: label = "기본 라이브러리 오류"; break;
+                    case android.app.ApplicationExitInfo.REASON_ANR: label = "앱 응답 없음"; break;
+                    case android.app.ApplicationExitInfo.REASON_USER_REQUESTED: label = "사용자 요청으로 종료"; break;
+                    default: label = "안드로이드 종료 코드 " + e.getReason();
+                    }
+                    reason = android.text.format.DateFormat.format("MM-dd HH:mm:ss", e.getTimestamp()) + " · " + label;
+                    break;
+                }
+            } catch (RuntimeException ignored) {}
+            final String message = reason;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !yellowForeground) return;
+                new android.app.AlertDialog.Builder(this).setTitle("노란 앱 직전 종료 기록")
+                    .setMessage(message).setPositiveButton("닫기", null).show();
+            });
+        }, "yellow-exit-info").start();
+    }
     void ensureYellowHome() {
         if (BuildConfig.CLAUDE || isFinishing() || isDestroyed()) return;
         ensureYellowRoot();
@@ -810,6 +841,11 @@ public class MainActivity extends Activity {
             title.setGravity(android.view.Gravity.CENTER); list.addView(title);
             yellowNativeVersion = yellowText("앱 " + appVersion(), 12, 0xff65748a, false);
             yellowNativeVersion.setGravity(android.view.Gravity.CENTER); yellowNativeVersion.setPadding(0, yellowDp(3), 0, yellowDp(6)); list.addView(yellowNativeVersion);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.widget.Button history = new android.widget.Button(this);
+                history.setText("직전 종료 기록"); history.setOnClickListener(v -> yellowExitInfo());
+                list.addView(history);
+            }
             yellowUpdateButton = new android.widget.Button(this);
             yellowUpdateButton.setText("새 버전 확인"); yellowUpdateButton.setAllCaps(false);
             yellowUpdateButton.setOnClickListener(v -> yellowUpdateClick()); list.addView(yellowUpdateButton);
@@ -869,7 +905,6 @@ public class MainActivity extends Activity {
         yellowRecoveryTried = false; yellowRendererRetried = false; yellowClearHistory = true;
         yellowInitialTarget = local ? localYellowUrl(target) : freshYellowUrl(target);
         if (yellowNativeVersion != null) yellowNativeVersion.setText("앱 " + appVersion() + " · 내부 화면 연결");
-        prepareYellowMic();
         try {
             if (web == null) setupYellow();
             else loadYellow(yellowInitialTarget);
@@ -1000,6 +1035,8 @@ public class MainActivity extends Activity {
                 rememberYellowPage(url);
                 releaseAlert.inspect(MainActivity.this,v);
                 yellowPageShown = true; yellowNativeVisible = false;
+                // 첫 화면이 실제로 그려진 뒤에만 마이크 권한과 서비스를 준비한다.
+                v.post(() -> { if (v == web && yellowPageShown && yellowForeground) prepareYellowMic(); });
                 if (yellowNativeMenu != null) yellowNativeMenu.setVisibility(View.GONE);
                 android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
             }

@@ -649,7 +649,7 @@ public class MainActivity extends Activity {
     }
     boolean filesAsking = false; long filesAskAt = 0;
     boolean filesAsk() {
-        if (true) return false;   /* 설정 화면을 띄우지 않는다 (2026-12-19 23:56 수호: 「자동으로 되야 한다고 다른사람이 그걸 할것 같애?」) — 앱이 서버에서 직접 받아 Download/sooho-program 에 넣는 길(MicService.wantRun)은 이 허락 없이 쓴다 */
+        if (true) return false;   // 설정 화면을 자동으로 띄우지 않는다.
         try {
             if (Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()) return false;
             android.content.SharedPreferences sp = getSharedPreferences("sooho", MODE_PRIVATE);

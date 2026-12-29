@@ -42,7 +42,18 @@ public class MicService extends Service {
     static final String ORIGIN = "https://hotuni-cpu.github.io";
     volatile ServerSocket server;
     volatile Socket client;
-    volatile long lastUse = System.currentTimeMillis();
+    private final android.os.Handler idleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable idleStop = () -> { if (client == null) stopNow(); };
+    private volatile boolean ended;
+    // A connection or use replaces the single idle deadline. No periodic socket wakeups.
+    private synchronized void idleDeadline() {
+        idleHandler.removeCallbacks(idleStop);
+        if (!ended && client == null) idleHandler.postDelayed(idleStop, 4L * 60 * 60 * 1000);
+    }
+    private synchronized void endDeadline() {
+        ended = true;
+        idleHandler.removeCallbacks(idleStop);
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -61,15 +72,13 @@ public class MicService extends Service {
             if (Build.VERSION.SDK_INT >= 30) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); else startForeground(2, n);
         } catch (Exception e) { AppLog.add(this, "일 못 띄움 " + e.getClass().getSimpleName() + " " + e.getMessage()); stopSelf(); return START_NOT_STICKY; }
         AppLog.add(this, "일 띄움 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + fsOk() + " 문=" + (server != null));
-        lastUse = System.currentTimeMillis();
+        ended = false; idleDeadline();
         if (server == null) { Thread t = new Thread(this::serve, "sooho-mic-server"); t.setDaemon(true); t.start(); }
-        if (!wantLoop) { wantLoop = true; Thread w = new Thread(this::wantRun, "sooho-want"); w.setDaemon(true); w.start(); }
-        if (!updLoop) { updLoop = true; Thread u = new Thread(() -> { while (server != null || updLoop) { try { Thread.sleep(10 * 60 * 1000L); } catch (Exception e) { break; } if (server == null) break; checkNow(); } }, "sooho-upd"); u.setDaemon(true); u.start(); }
         return START_NOT_STICKY;
     }
 
     void stopNow() {
-        AppLog.add(this, "일 끝냄"); wantLoop = false;
+        AppLog.add(this, "일 끝냄"); endDeadline();
         try { ServerSocket s = server; server = null; if (s != null) s.close(); } catch (Exception e) { /* 무시 */ }
         try { Socket c = client; client = null; if (c != null) c.close(); } catch (Exception e) { /* 무시 */ }
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
@@ -77,6 +86,7 @@ public class MicService extends Service {
     }
 
     @Override public void onDestroy() {
+        endDeadline();
         try { ServerSocket s = server; server = null; if (s != null) s.close(); } catch (Exception e) { /* 무시 */ }
         try { Socket c = client; client = null; if (c != null) c.close(); } catch (Exception e) { /* 무시 */ }
         super.onDestroy();
@@ -84,12 +94,11 @@ public class MicService extends Service {
 
     void serve() {
         ServerSocket ss;
-        try { ss = new ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")); ss.setSoTimeout(60000); } catch (Exception e) { AppLog.add(this, "문 못 엶 " + e.getClass().getSimpleName() + " " + e.getMessage()); return; }
+        try { ss = new ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")); } catch (Exception e) { AppLog.add(this, "문 못 엶 " + e.getClass().getSimpleName() + " " + e.getMessage()); return; }
         server = ss; AppLog.add(this, "문 엶");
         while (server == ss) {
             Socket s = null;
             try { s = ss.accept(); }
-            catch (java.net.SocketTimeoutException e) { if (client == null && System.currentTimeMillis() - lastUse > 4 * 60 * 60 * 1000L) { stopNow(); return; } continue; }
             catch (Exception e) { break; }
             final Socket fs = s;
             Thread t = new Thread(() -> handle(fs), "sooho-mic-client"); t.setDaemon(true); t.start();
@@ -179,7 +188,7 @@ public class MicService extends Service {
         torchConns++; torchLast = System.currentTimeMillis();
         try {
             while (!s.isClosed()) {
-                String m = readText(in); if (m == null) break; lastUse = torchLast = System.currentTimeMillis();
+                String m = readText(in); if (m == null) break; torchLast = System.currentTimeMillis(); idleDeadline();
                 if (m.equals("i")) { String inf = torchInfo(); byte[] r = (inf.equals("none") ? inf : inf + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT).getBytes("UTF-8"); frame(os, 1, r, r.length); }   // ok 단계수 앱판 안드로이드판
                 else if (m.startsWith("s ")) { String[] p = m.split(" "); try { torchSched(os, Long.parseLong(p[1]), Double.parseDouble(p[2]), p.length > 3 ? Integer.parseInt(p[3]) : 20); } catch (Exception e) { /* 무시 */ } }
                 else if (m.equals("c")) torchCancel();
@@ -194,81 +203,12 @@ public class MicService extends Service {
        크롬은 사람이 고르지 않은 폴더에 쓰지 못한다 → 같은 문(127.0.0.1:47615)의 /fs 로 붙으면 앱이 대신 읽고 쓴다. 이 폴더 밖은 건드리지 않고, 지우는 것은 빈 폴더뿐.
        받는 글(칸은 탭으로 나눔): i → "ok <허락 1|0> <앱판> <안드로이드판>" · stat 경로 → "ok <크기>"|"no" · read 경로 → 파일 내용(바이너리)|"no"
        · write 경로 (바로 다음 바이너리 한 덩이가 내용) → "ok" · mkdir 경로 · rename 옛 새 · rmdir 경로(비었을 때만) → "ok". 실패는 "err 이유" */
-    /* ===== 아무것도 누르지 않아도 Download/sooho-program 에 (2026-12-19 23:56 수호: 「자동으로 되야 한다고」) =====
-       크롬이 화면 → 앱 연결(/fs)을 허락 전에는 끊어서, 화면은 「받아 둘 파일 목록」만 공유 서버의 이 앱 칸에 올린다(viewer.html PCF.want).
-       앱은 15초마다 그 목록을 보고, 아직 없는 파일을 서버에서 직접 받아 폴더에 넣고 목록.json 에 적는다. 앱 번호(aid)는 화면을 열 때 주소 끝에 붙여 준다 */
-    static final String HOST = "https://sooho-sound.hotuni.workers.dev";
-    volatile boolean wantLoop = false;
-    final java.util.HashSet<String> wantBad = new java.util.HashSet<>();
     static String aid(android.content.Context c) {
         android.content.SharedPreferences sp = c.getSharedPreferences("sooho", MODE_PRIVATE);
         String a = sp.getString("aid", "");
         if (a.length() != 16) { byte[] b = new byte[8]; new java.security.SecureRandom().nextBytes(b); StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x)); a = s.toString(); sp.edit().putString("aid", a).apply(); }
         return a;
     }
-    static byte[] httpGet(String url, int max) throws Exception {
-        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-        c.setConnectTimeout(8000); c.setReadTimeout(20000); c.setInstanceFollowRedirects(true);
-        try { if (c.getResponseCode() != 200) return null;
-            try (InputStream in = c.getInputStream()) { java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { bo.write(b, 0, n); if (bo.size() > max) return null; } return bo.toByteArray(); }
-        } finally { c.disconnect(); }
-    }
-    static boolean httpToFile(String url, java.io.File f) throws Exception {
-        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-        c.setConnectTimeout(8000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
-        java.io.File dir = f.getParentFile(); if (dir != null) dir.mkdirs();
-        java.io.File tmp = new java.io.File(dir, f.getName() + ".part");
-        try { if (c.getResponseCode() != 200) return false;
-            long total = 0;
-            try (InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { fo.write(b, 0, n); total += n; if (total > 100L * 1024 * 1024) throw new java.io.IOException("너무 큼"); } }
-            if (total == 0) { tmp.delete(); return false; }
-            if (f.exists()) f.delete();
-            if (!tmp.renameTo(f)) { tmp.delete(); return false; }
-            return true;
-        } catch (Exception e) { tmp.delete(); throw e; }
-        finally { c.disconnect(); }
-    }
-    void wantRun() {
-        long lastAt = -1; int said = 0;
-        while (wantLoop) {
-            try {
-                byte[] h = MessageDigest.getInstance("SHA-256").digest(("want|" + aid(this)).getBytes("UTF-8"));
-                StringBuilder nm = new StringBuilder("fix-"); for (int i = 0; i < 12; i++) nm.append(String.format("%02x", h[i]));
-                byte[] body = httpGet(HOST + "/s/" + nm + ".json?t=" + System.currentTimeMillis(), 2 * 1024 * 1024);
-                if (body != null) {
-                    org.json.JSONObject j = new org.json.JSONObject(new String(body, "UTF-8")); long at = j.optLong("at", 0);
-                    org.json.JSONArray list = j.optJSONArray("list");
-                    if (list != null && at > getSharedPreferences("songs",0).getLong("cleared",0) && (at != lastAt || said < 2)) {
-                        fsMove();
-                        java.io.File root = fsRoot(); root.mkdirs(); java.io.File ixf = new java.io.File(root, "목록.json");
-                        org.json.JSONObject ix; try { byte[] ib = new byte[(int) ixf.length()]; try (java.io.FileInputStream fi = new java.io.FileInputStream(ixf)) { readFull(fi, ib, ib.length); } ix = new org.json.JSONObject(new String(ib, "UTF-8")); } catch (Exception e) { ix = new org.json.JSONObject(); ix.put("v", 1); }
-                        org.json.JSONObject files = ix.optJSONObject("files"); if (files == null) { files = new org.json.JSONObject(); ix.put("files", files); }
-                        int got = 0, fail = 0, have = 0; String err = "";
-                        for (int i = 0; i < list.length() && wantLoop; i++) {
-                            if (at <= getSharedPreferences("songs",0).getLong("cleared",0)) break;
-                            org.json.JSONObject o = list.optJSONObject(i); if (o == null) continue;
-                            String k = o.optString("k", ""), p = o.optString("p", ""), u = o.optString("u", "");
-                            if (k.isEmpty() || p.isEmpty() || !u.matches("[A-Za-z0-9._-]{5,80}") || wantBad.contains(u)) continue;
-                            java.io.File f; try { f = fsPath(p); } catch (Exception e) { continue; }
-                            org.json.JSONObject was = files.optJSONObject(k);
-                            if (was != null && p.equals(was.optString("p", "")) && f.isFile() && f.length() > 0) { have++; continue; }
-                            if (bandNow()) continue;   // 합주·녹음 중에는 받지 않는다
-                            try {
-                                if (httpToFile(HOST + "/s/" + u, f)) { org.json.JSONObject r = new org.json.JSONObject(); r.put("p", p); r.put("size", f.length()); r.put("at", System.currentTimeMillis()); files.put(k, r); got++;
-                                    History11.add(this,f.getName(),f.length(),null,"","file","",1);
-                                    byte[] out = ix.toString(1).getBytes("UTF-8"); try (java.io.FileOutputStream fo = new java.io.FileOutputStream(ixf)) { fo.write(out); } }
-                                else { wantBad.add(u); fail++; }
-                            } catch (Exception e) { fail++; err = e.getClass().getSimpleName() + " " + e.getMessage(); }
-                        }
-                        if (got > 0 || fail > 0 || said < 2) { said++; AppLog.add(this, "받을 목록 " + list.length() + " · 받음 " + got + " · 있음 " + have + " · 못 받음 " + fail + (err.isEmpty() ? "" : " " + err) + " · 폴더 " + root.getAbsolutePath()); }
-                        if (fail == 0) lastAt = at;
-                    }
-                }
-            } catch (Exception e) { /* 다음에 */ }
-            try { Thread.sleep(15000); } catch (Exception e) { break; }
-        }
-    }
-
     static final class Msg { int op; byte[] data; }
     static void readFull(InputStream in, byte[] b, int n) throws Exception { int got = 0; while (got < n) { int k = in.read(b, got, n - got); if (k < 0) throw new java.io.EOFException(); got += k; } }
     // 화면이 보낸 한 덩이(여러 조각으로 나뉘어 와도 이어 붙임, 100MB 까지). 끝이면 null
@@ -313,7 +253,7 @@ public class MicService extends Service {
     void fsConn(Socket s, InputStream in, OutputStream os) {
         try {
             while (!s.isClosed()) {
-                Msg m = readMsg(in, os); if (m == null) break; lastUse = System.currentTimeMillis();
+                Msg m = readMsg(in, os); if (m == null) break; idleDeadline();
                 if (m.op != 1) { fsSay(os, "err 순서"); continue; }
                 String[] p = new String(m.data, "UTF-8").split("\t", -1); String cmd = p[0];
                 try {
@@ -348,8 +288,6 @@ public class MicService extends Service {
         try { s.close(); } catch (Exception e) { /* 무시 */ }
     }
 
-    /* ===== 앱 새 판을 묻지 않고 바로 (2026-12-16 12:50 수호, Updater 머리말) — 10분마다와 크롬 화면이 열릴 때(/upd) ===== */
-    volatile boolean updLoop = false;
     /* 합주 중에는 받기·설치 절대 없음 (2026-12-16 13:00 수호 「합주 중에는 다운받는 것 로딩 업데이트 절대 없어」).
        화면은 합주 모드를 켜면 플래시 연결(/torch)을 열어 두고 끄면 닫는다 → 그 연결이 있거나, 끊긴 지 20분이 안 됐거나, 마이크를 쓰는 중이면 합주(연습) 중으로 본다 */
     static volatile int torchConns = 0; static volatile long torchLast = 0; static volatile boolean micOn = false;
@@ -391,7 +329,7 @@ public class MicService extends Service {
             if (req.startsWith("GET /fs")) { fsConn(s, in, os); return; }   // 곡 폴더 (마이크는 열지 않음)
             if (req.startsWith("GET /upd")) { byte[] m = "ok".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); checkNow(); return; }   // 크롬 화면이 열릴 때 새 판 보기   // 합주 플래시 (마이크는 열지 않음)
             // 한 번에 한 화면만: 먼저 붙어 있던 것은 끊는다
-            Socket old = client; client = s; lastUse = System.currentTimeMillis();
+            Socket old = client; client = s; idleDeadline();
             if (old != null && old != s) { try { old.close(); } catch (Exception e) { /* 무시 */ } }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { byte[] m = "perm".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); return; }
             AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -438,14 +376,13 @@ public class MicService extends Service {
                 bb.clear(); bb.putDouble(System.currentTimeMillis() + (capNs - nowNs) / 1e6);
                 for (int i = 0; i < k; i++) bb.putShort(pcm[i]);
                 frame(os, 2, bb.array(), 8 + k * 2);
-                lastUse = System.currentTimeMillis();
             }
         } catch (Exception e) { /* 끊김 */ }
         finally {
             if (r != null) { try { r.stop(); } catch (Exception e) { /* 무시 */ } try { r.release(); } catch (Exception e) { /* 무시 */ } }
             try { s.close(); } catch (Exception e) { /* 무시 */ }
             if (client == s) { client = null; micOn = false; }
-            lastUse = System.currentTimeMillis();
+            idleDeadline();
         }
     }
 }

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 19:30">
+  <meta name="sooho-upgrade" content="2026-12-29 20:12">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2670,13 +2670,13 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 })();
 </script>
 <script src="chatnote.js?v=5"></script>
-<script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="band-store.js?v=1"></script><script src="proof-learning.js?v=2ac0b4e5c0f4"></script>
+<script src="supabase-backup-config.js?v=3"></script><script src="server-failover.js?v=5"></script><script src="band-store.js?v=1"></script><script src="proof-learning.js?v=e033cc148abb"></script>
 <script src="r2db.js?v=4acbe00eb45b"></script><script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
 <script src="resume.js?v=64ba405f4818"></script>
-<script src="music-study.js?v=3"></script>
+<script src="music-study.js?v=0e055aadc5f7"></script>
 <script src="aihelp.js?v=dcb6809a776b"></script>
 <script src="score-v3.js?v=39919a7e7ad7"></script>
 <script src="astra-link.js?v=ebc8166afe30"></script>
@@ -12114,8 +12114,8 @@ const GPV_BOOST = (() => {
       if (ac && (first === 'pdf' || first === 'image') && files.some(f => f.name === ac)) {
         localStorage.removeItem('gpv.autoConvert');
         const src = files.filter(f => fileKind(f) === 'pdf' || fileKind(f) === 'image');
-        const go = (n) => { if (window.__gpvConvert) window.__gpvConvert(src, false); else if (n < 40) setTimeout(() => go(n + 1), 250); };
-        setTimeout(() => go(0), 600);
+        if (window.__gpvConvert) window.__gpvConvert(src, false);
+        else window.addEventListener('sooho-converter-ready',()=>{if(S.curFiles===files)window.__gpvConvert(src,false);},{once:true});
       } } catch (e) { /* 무시 */ }
     if (first === 'pdf' || (first === 'score' && !scores.length && pdfs.length)) {
       if (files.length > 1) toast('PDF는 한 번에 하나씩 열 수 있어요. "' + pdfs[0].name + '"을(를) 열었어요.');
@@ -21128,30 +21128,6 @@ const GPV_BOOST = (() => {
       const ask = sp => fetch('http://127.0.0.1:47615/lna', { mode: 'no-cors', cache: 'no-store', targetAddressSpace: sp });
       ask('loopback').catch(() => ask('local')).catch(() => {}).then(() => this.lna()).then(again, again);
     },
-    /* 아무것도 누르지 않아도 Download/sooho-program 에 (2026-12-19 23:55~23:56 수호: 「자동으로 되야 한다고 다른사람이 그걸 할것 같애?」).
-       크롬은 화면 → 앱 연결을 허락(로컬 네트워크 액세스) 전에는 끊는다(23:51 기록: local-network-access=prompt). 그래서 화면은 앱에 직접 말하지 않고,
-       「이 곡 파일을 받아 둬」라는 목록만 공유 서버의 이 앱 칸(fix-<sha256('want|'+앱 번호)>.json, app 'sooho-want')에 올린다. 앱(MicService.wantRun)이 그 목록을 보고 서버에서 직접 받아 폴더에 넣는다.
-       앱 번호는 앱이 화면을 열 때 주소 끝에 붙여 준다(&aid=). 서버에 있는 파일만(악보·음원·나눈 음원·원본). 화면이 폴더에서 읽는 것은 앱과 이어졌을 때만 — 아니면 브라우저 안의 것 */
-    want(key, folder, name, size) {
-      try {
-        let aid = ''; try { aid = sessionStorage.getItem('sooho.appId') || ''; } catch (e) { aid = ''; } if (!/^[0-9a-f]{16}$/.test(aid) || !SOUND_HOST) return;
-        const k0 = key.split('|')[0]; let u = '';
-        if (k0.startsWith('gp:')) u = k0.slice(3) + '.gp';
-        else if (k0.startsWith('src:')) { const m = /\.([a-z0-9]{1,5})$/i.exec(name); if (m) u = k0.slice(4) + '.' + m[1].toLowerCase(); }
-        else if (k0.startsWith('stem:')) u = k0.slice(5) + '.mp3';
-        else if (k0.startsWith('audio:')) u = (this.audioSrv || {})[k0.slice(6)] || '';
-        if (!/^[A-Za-z0-9._-]{5,80}$/.test(u)) return;
-        const p = (this.clean(folder) || '그 밖의 곡') + '/' + String(name).split('/').map(x => this.clean(x)).filter(Boolean).join('/');
-        let L = []; try { L = JSON.parse(localStorage.getItem('sooho.want') || '[]') || []; } catch (e) { L = []; }
-        if (L.some(x => x.k === key && x.p === p)) return;
-        L = L.filter(x => x.k.split('|')[0] !== k0); L.push({ k: key, p, u, size: size || 0 }); L = L.slice(-300);
-        try { localStorage.setItem('sooho.want', JSON.stringify(L)); } catch (e) { /* 무시 */ }
-        clearTimeout(this.wt); this.wt = setTimeout(async () => { try {
-          const nm = 'fix-' + (await shHash(new TextEncoder().encode('want|' + aid))).slice(0, 24) + '.json';
-          const r = await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-want', v: 1, at: Date.now(), list: L }) });
-          this.note('앱이 받을 목록 올림 ' + L.length + (r.ok ? '' : ' (서버 ' + r.status + ')')); } catch (e) { this.note('앱이 받을 목록 못 올림'); } }, 1500);
-      } catch (e) { /* 무시 */ }
-    },
     async appRoot() {
       const fs = this.appFs(); let r = '';
       try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); this.appFail = true; this.lna(); return null; }
@@ -21396,7 +21372,7 @@ const GPV_BOOST = (() => {
       if (!key || !bytes?.length || this.paused() || this.cleaning) return;
       const enqueue=() => this.q = this.q.then(async () => {
         if(this.paused() || this.cleaning)return;
-        const R = await this.root(); if (!R) { this.want(key, folder, name, bytes.length); return; } let ix = await this.index(R); const had = ix.files[key];
+        const R = await this.root(); if (!R) return; let ix = await this.index(R); const had = ix.files[key];
         const d = this.clean(folder) || '그 밖의 곡';
         if(key.startsWith('gp:') && Object.keys(ix.files).some(k=>k.split('|')[0]===key.split('|')[0] && +k.split('|')[1]>+key.split('|')[1]))return false;
         if (!replace && had?.size === bytes.length && await this.present(R,had)) {
@@ -23635,7 +23611,7 @@ const GPV_BOOST = (() => {
       }
       return {del:[...del].sort(sort),user:[...byKey.values()].sort((a,b)=>sort(a.k,b.k)),next};
     }
-    let timer, task, again=false, delay=4000, status='', dirty=false;
+    let task, again=false, queued=false, deferred=false, status='', dirty=false;
     const verified=new Map();
     function show(s) {
       status=s;
@@ -23664,9 +23640,9 @@ const GPV_BOOST = (() => {
       AUX.algoOrder=null; syncAlgoDraw(true);
       if (S.score) renderHeader();
     }
-    function wake(ms=250) {
-      clearTimeout(timer);
-      timer=setTimeout(pull,ms);
+    function wake() {
+      if(queued)return;
+      queued=true;queueMicrotask(()=>{queued=false;pull();});
     }
     // 로컬 원본이 전송 대기열이다. 다시 시작해도 서버 대조가 끝나지 않은 목록은 유지된다.
     function save(x) {
@@ -23681,8 +23657,9 @@ const GPV_BOOST = (() => {
       const H=window.AIHelp, initial=key();
       if (window.__soohoBusy?.() || navigator.onLine===false) {
         if (dirty || has(algoStore())) show('기기 보관 · 연결 후 다시 확인');
-        wake(15000);return;
+        deferred=true;return;
       }
+      deferred=false;
       const claude=shInClaude(), login=()=>show(has(algoStore())?'기기 보관 · 공유 관리자 로그인 필요':'');
       if ((!initial && !claude) || (claude && !H)) return login();
       if (H) await H.init();
@@ -23747,7 +23724,7 @@ const GPV_BOOST = (() => {
         const probe=await fetch(base+'/'+prefix+'private-check.json',{method:'GET',credentials:'omit',
           cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
         if (![401,403].includes(probe.status)) {
-          if (probe.status===404 || probe.ok) {show('기기 보관 · 서버 비공개 설정 확인 필요');wake(300000);return;}
+          if (probe.status===404 || probe.ok) {show('기기 보관 · 서버 비공개 설정 확인 필요');return;}
           throw Error('권한 확인 실패');
         }
         const ack=await (await request(base+'/'+name,raw)).json();
@@ -23756,15 +23733,13 @@ const GPV_BOOST = (() => {
       }
       guard();
       if (body(readLocal())!==raw) {again=true;return;}
-      dirty=false; delay=4000; show('뮤직런 저장 확인');
+      dirty=false; show('뮤직런 저장 확인');
     }
     function pull() {
       if (task) {again=true;return task;}
-      clearTimeout(timer);
       task=sync().catch(e=>{
         if (/R2 (401|403)$/.test(e.message)) {show('기기 보관 · 공유 관리자 로그인 필요');return;}
-        show('뮤직런 미확인 · 자동 재시도');
-        wake(delay); delay=Math.min(300000,delay*2);
+        show('뮤직런 미확인 · 기기 보관');
       }).finally(()=>{task=null;if (again) {again=false;wake();}});
       return task;
     }
@@ -23773,7 +23748,7 @@ const GPV_BOOST = (() => {
       if (['sooho.shKey','gpv.soundKey',ALGO_LIST].includes(e.key)) wake();
     });
     window.__gpvAlgoLogin=()=>wake();
-    wake(10000);
+    window.addEventListener('sooho-stopped',()=>{if(deferred)wake();});
     return {save,pull,status:()=>status};
   })();
   const algoStoreSet=algoSync.save, algoStorePull=algoSync.pull;
@@ -33220,6 +33195,7 @@ const GPV_BOOST = (() => {
         m.style.top = Math.max(6, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 6)) + 'px';
       }); }
     window.__gpvConvert = (files, save) => convertToGp(files, save);
+    window.dispatchEvent(new Event('sooho-converter-ready'));
     /* 📄 원본 열기 (2026-12-05 수호: 「gp파일 안에 pdf 정보도 있을 때 1번 프로그램 원본 파일 열기 버튼을 누르면 gp파일 이전으로 pdf파일로 돌아갈 수 있게」) */
     $('coverLibrary').onclick=()=>{
       let box=$('coverDownloads');

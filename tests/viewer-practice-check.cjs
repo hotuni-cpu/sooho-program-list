@@ -11,7 +11,7 @@ const vol=cut('  S.metVol = MET.vol; S.ciVol = MET.ciVol;','  // 이제 악기·
 const portrait=cut('  function ensPortraitStop()', '  function ensStop()');
 const count=cut('  function metCountIn()', '  /* ---------- 절대 시간 재생');
 const lamp=cut('  const pulse={epoch:', '  function beatOf(tick)');
-const original=Function('viewerRecognition',gp+';return {gpAddSrc,gpExtractSrc,gpOriginal,zipMake,zipList,zcrc}')({version:()=>1});
+const original=Function('window','partChanges','viewerRecognition',gp+';return {gpAddSrc,gpExtractSrc,gpOriginal,zipMake,zipList,zcrc}')({},new EventTarget(),{version:()=>1});
 async function pdf(){
   const {gpAddSrc,gpExtractSrc,gpOriginal,zipMake,zipList,zcrc}=original;
   const data=Buffer.from('<GPIF/>'), raw=zipMake([{nameB:Buffer.from('Content/score.gpif'),data,cs:data.length,us:data.length,crc:zcrc(data),method:0}]);
@@ -62,10 +62,13 @@ async function controls(){
   const es=[{start:0,end:3840,index:0},{start:3840,end:7680,index:1}];
   const S={score:{masterBars:[{},{}]},api:{isReadyForPlayback:true,play(){plays++;return true}},lastTick:0,leaveFullscreen(){exits++}};
   const MET={ciVol:1,ciNodes:[]},ENS={},CLK={},TORCH={native:true,ok:true,lead:60,ws:{readyState:1,send:s=>sent.push(s)}},sent=[];
-  const c={S,MET,ENS,CLK,TORCH,NE:{},BAND:{},el:{btnPlay:$('play'),posBar:{}},$,window:{},localStorage:{getItem:()=>null,setItem(){}},
-    startLoopIfArmed(){},metCtx:()=>({currentTime:0}),metClick(){clicks++},spd:()=>1,CI_K:.3,metMs:t=>t/2,
+  const c={S,MET,ENS,CLK,TORCH,NE:{},BAND:{},el:{btnPlay:$('play'),posBar:{}},$,window:new EventTarget(),AbortController,Event,queueMicrotask,
+    editHold:()=>false,cancelPlayWait(){},STP:{},firstHitReady:()=>true,sixReady:()=>true,
+    soundChanged:()=>queueMicrotask(()=>c.window.dispatchEvent(new Event('sooho-audio-ready'))),
+    listenForSound:(fn,signal)=>c.window.addEventListener('sooho-audio-ready',fn,{signal}),localStorage:{getItem:()=>null,setItem(){}},
+    startLoopIfArmed(){},metCtx:()=>({state:'running',currentTime:0}),metClick(){clicks++},spd:()=>1,CI_K:.3,metMs:t=>t/2,
     ready:()=>S.api.isReadyForPlayback,isMuted:()=>false,entries:()=>es,cancelReturnToStart(){},showPage(){},seekTick(t){S.lastTick=t},
-    tryPendingSeek(){schedule(()=>S.pendingSeek=null,80)},ciMuteAll:async()=>{},prepS:()=>({}),prepBusy:()=>false,ciDialog:()=>dialogs++,
+    tryPendingSeek(){schedule(()=>{S.pendingSeek=null;c.soundChanged()},80)},ciMuteAll:()=>new Promise(done=>schedule(done,130)),prepS:()=>({}),prepBusy:()=>false,ciDialog:()=>dialogs++,
     performance:{now:()=>now},setTimeout:schedule,clearTimeout:id=>timers.delete(id),matchMedia:()=>({matches:portraitOn}),
     Core:{findEntry:(_,t)=>t>=3840?1:0,TICKS_PER_QUARTER:960},TLOG:{sent:{strong:0,weak:0}},torchAdj:()=>0,ensFlash(){},
     ensSpeed:()=>1,clockMsToTick:(_,ms)=>ms*5,clockTickToMs:(_,t)=>t/5,silentClockMap:()=>({})};
@@ -74,8 +77,8 @@ async function controls(){
   assert.equal(dialogs,1);assert.equal(clicks,0);
   S.pendingSeek={tick:22};c.countClick();await advance(600);assert.equal(clicks,4);
   S.api.isReadyForPlayback=false;await advance(2200);assert.equal(plays,0);
-  S.api.isReadyForPlayback=true;await advance(150);assert.equal(plays,1);
-  c.countClick();await advance(340);assert.equal(clicks,8);await advance(2300);assert.equal(plays,2);
+  S.api.isReadyForPlayback=true;c.soundChanged();await advance(150);assert.equal(plays,1);
+  c.countClick();await advance(340);assert.equal(clicks,4);await advance(100);assert.equal(clicks,8);await advance(2300);assert.equal(plays,2);
   S.recArming=()=>true;c.countGo(null);c.ciCancel();assert(!S.recAfterArm);
   S.immersive=ENS.on=true;c.ensPortraitStop();await advance(1);assert.equal(exits,1);
   portraitOn=false;c.ensPortraitStop();await advance(1);assert.equal(exits,1);

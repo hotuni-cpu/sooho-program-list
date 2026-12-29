@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 22:18">
+  <meta name="sooho-upgrade" content="2026-12-29 22:25">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -14505,21 +14505,23 @@ const GPV_BOOST = (() => {
   let ciTap=null, ciJob=null;
   function ciCancel() {
     clearTimeout(ciTap); ciTap=null;
-    if(ciJob){clearTimeout(ciJob.timer);ciJob=null;}
+    if(ciJob){ciJob.controller.abort();ciJob=null;}
     if (S.recAfterArm?.countRequest) S.recAfterArm=null;
   }
   function ciJobFor(score) {
     ciCancel();
-    const job=ciJob={score,started:performance.now()};
-    job.run=(fn,ms=0)=>{
-      clearTimeout(job.timer);
-      job.timer=setTimeout(()=>{
-        if(ciJob!==job)return;
-        if(S.score!==score || S.mode==='doc'){ciCancel();return;}
-        fn();
-      },ms);
+    return ciJob={score,controller:new AbortController()};
+  }
+  function ciWatch(job,step){
+    const signal=job.controller.signal;
+    const check=()=>{
+      if(ciJob!==job||signal.aborted)return;
+      if(S.score!==job.score||S.mode==='doc'||NE.on){ciCancel();return;}
+      step();
     };
-    return job;
+    listenForSound(check,signal);
+    window.addEventListener('sooho-stopped',check,{signal});
+    check();
   }
   function countLog(x) { try { window.__soohoRecLog && window.__soohoRecLog('count', x); } catch (e) { /* 무시 */ } }
   function countOff() {
@@ -14558,7 +14560,7 @@ const GPV_BOOST = (() => {
     if (!S.ciMode) ciSet(true);
     if(!ENS.on && !isMuted()){
       job.muting=true;
-      Promise.resolve().then(()=>ciJob===job && ciMuteAll()).catch(()=>{}).finally(()=>{job.muting=false;});
+      Promise.resolve().then(()=>ciJob===job && ciMuteAll()).catch(()=>{}).finally(()=>{job.muting=false;if(ciJob===job)soundChanged();});
     }   // 음원 베이스·악기 소리 끄고 시작
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
     const was = S.playing;
@@ -14587,12 +14589,12 @@ const GPV_BOOST = (() => {
       }
       if (S.playing || !entries().length || S.readingScore ||
           (!clockOnly && (job.muting || prepBusy() || !ready() || S.pendingSeek))) {
-        ciCancel();toast('악보와 소리가 준비된 뒤 카운트를 다시 눌러 주세요.');return;
+        el.posBar.textContent='카운트 준비 중 · 재생 버튼으로 취소';return;
 
       }
-      ciJob=null;goCount();
+      ciCancel();goCount();
     };
-    if(was || job.muting)job.run(wait,was?100:20);else wait();
+    ciWatch(job,wait);
   }
   // 세는 사이 음원이 다시 로드되어도 카운트를 반복하지 않고 준비 직후 이어서 재생한다.
   // 카운트 직후에는 100ms 주기 갱신을 기다리지 않고 준비된 분리 음원을 깨운다.
@@ -14613,14 +14615,15 @@ const GPV_BOOST = (() => {
         try { armCountStems(); } catch (_) { STP.countStart=null; }
         try {if(S.api.play()!==false){ciCancel();return;}}catch(_){}
         STP.countStart=null;
+        ciCancel();el.btnPlay.classList.remove('is-playing');updateTransportText();toast('재생할 수 없습니다. 음원 연결을 확인해 주세요.');return;
       }
       if(S.pendingSeek && S.api?.isReadyForPlayback && job.seek!==S.pendingSeek) {
         job.seek=S.pendingSeek;job.seek.play=false;tryPendingSeek();
       }
 
-      ciCancel();el.btnPlay.classList.remove('is-playing');updateTransportText();toast('소리를 준비하지 못해 재생을 멈췄어요.');
+      el.posBar.textContent='첫 박 준비 중 · 재생 버튼으로 취소';
     };
-    play();
+    ciWatch(job,play);
   }
   // 다시 시작: tick 이 있으면 그 자리, 없으면 지금 마디에서 back 마디 앞 처음. 카운트 재생·합주면 세고 시작
   function replayFrom(tick, back) {
@@ -14831,7 +14834,7 @@ const GPV_BOOST = (() => {
   }
   let soundQueued=false;
   function soundChanged(){
-    if(soundQueued||(!S.playWait&&!MET.pendingAudio))return;
+    if(soundQueued||(!S.playWait&&!MET.pendingAudio&&!ciJob))return;
     soundQueued=true;
     queueMicrotask(()=>{soundQueued=false;window.dispatchEvent(new Event('sooho-audio-ready'));});
   }
@@ -14839,6 +14842,7 @@ const GPV_BOOST = (() => {
     const bound=new WeakSet();
     const failed=()=>{
       if(signal.aborted)return;
+      if(ciJob?.controller.signal===signal){ciCancel();el.btnPlay.classList.remove('is-playing');updateTransportText();}
       if(MET.pendingAudio?.signal===signal)metCancelCount();
       if(S.playWait?.controller.signal===signal)cancelPlayWait();
       toast('소리 준비가 중단됐습니다. 음원 연결을 확인해 주세요.');

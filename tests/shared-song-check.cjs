@@ -15,6 +15,7 @@ const logic=common+gp+section('  function auxKey(fileName','\n  ').trim()+'\n'+
 const records=new Map(), files=new Map(), writes=[];
 let bad=0, partial=false;
 const env={
+  partChanges:new EventTarget(),stemRefs:new WeakMap(),STEM:()=>null,SoohoBand:{name:id=>id,is:()=>false},
   PCF:{uploaded:async(id,d,gp)=>{assert.equal(records.get(id).at,d.at);assert.deepEqual(files.get(id+'.gp'),gp);}},
   window:{}, S:{fileName:'퇴사할게여_멜로디싱크(베이스).gp',score:{masterBars:[1,2],tracks:[{name:'베이스'}]},api:{}},
   AUX:{bytes:Uint8Array.of(2,7),name:'원곡(베이스).mp3',sync:{off:2}}, SOUND_MAX:1e6,SOUND_HOST:'https://mock.invalid',
@@ -87,7 +88,7 @@ async function test(){
   await api.sharedUpload0('secret','',null,'',{name:title,part:'보컬'});
   assert.equal(records.size,before+1);
   console.log('PASS uploads, two recordings, distinct parts, overwrite, legacy grouping, failure safety, folders');
-  const {zipMake,zcrc,gpExtractSrc}=Function(gp+';return {zipMake,zcrc,gpExtractSrc}')();
+  const {zipMake,zcrc,gpExtractSrc}=Function('window','partChanges',gp+';return {zipMake,zcrc,gpExtractSrc}')(env.window,env.partChanges);
   const d=Buffer.from('<GPIF/>'),raw=zipMake([{nameB:Buffer.from('Content/score.gpif'),method:0,cs:d.length,us:d.length,data:d,crc:zcrc(d)}]);
   env.S.gpOriginal={name:env.S.fileName,rec:{files:[{name:'테스트.pdf',type:'application/pdf',blob:new Blob(['%PDF-test'])}]}};
   const sharePart=()=>api.sharedUpload0('test-pdf','',null,'',{name:'원본 테스트',part:'보컬',split:{bytes:raw,index:0,score:env.S.score}});

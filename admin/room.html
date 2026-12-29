@@ -4,71 +4,196 @@
 <title>−1 인공지능 향상 프로젝트 · 수호</title>
 <meta name="sooho-upgrade" content="2026-12-20 19:52">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
-main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
-[hidden]{display:none!important}header,h2,footer,.tools{display:flex;align-items:center;gap:10px}
-h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}header b,h2 b{display:grid;place-items:center;border-radius:12px;width:40px;height:40px;background:#bcec6d;color:#213713;font-size:18px}
-small,time,#notice{color:#57704a;font-size:13px}button,textarea{font:inherit;color:inherit;border:1px solid #d2ddca;border-radius:10px;background:white;padding:9px 13px}
-button{font-weight:bold;cursor:pointer;font-size:14px}button:hover{background:#edfbd9}button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid #6a9d31;outline-offset:1px}.end{margin-left:auto}
-#notice{min-height:39px;padding:8px 0}#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;flex:1;min-height:0}
-section{display:flex;flex-direction:column;background:white;border:1px solid #dce5d4;border-radius:19px;overflow:hidden;box-shadow:0 5px 18px #31491e07}
-h2{font-size:18px;border-bottom:1px solid #e0ead8;padding:16px;background:#f8fcef}h2 b{width:31px;height:31px;border-radius:10px}
-h2 small{margin-left:auto;font-weight:400}section:first-child h2{background:#e4fac0}
-.log{padding:14px;min-height:0;overflow:auto;flex:1}
-article,.request{display:block;width:100%;background:#f7f9f5;border-radius:13px;padding:15px;text-align:left;border:1px solid transparent;margin-bottom:12px;font-size:15px}
-.request[aria-pressed=true]{background:#effddb;border-color:#89bc41;box-shadow:inset 4px 0 #89bc41}
-p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-weight:400}
-.empty{text-align:center;color:#65705e;padding:60px 5px;font-size:14px}
-.bridge{padding:6px 10px;border-bottom:1px solid #e0ead8;font-size:13px;color:#415f26;overflow-wrap:anywhere}
-.bridge button{padding:4px 8px;margin-right:6px;font-size:13px}
-.received{display:block;color:#336610;font-weight:bold}
-form{padding:14px;border-top:1px solid #e6edde}textarea{display:block;width:100%;resize:vertical;min-height:86px;max-height:30vh;padding:11px}
-.tools{justify-content:space-between;margin-top:10px;flex-wrap:wrap}.primary{background:#b9ee68;border-color:#a2d853}
-footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#53634a}
-@media(max-width:850px){main{height:auto}#grid{grid-template-columns:1fr}.log{max-height:42vh}.empty{padding:15px}header{flex-wrap:wrap}h1{font-size:20px}header small{display:none}footer{flex-wrap:wrap}}
-.score{display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#f8fcef;border-bottom:1px solid #deeacb}
-.score button{font-size:17px;min-width:52px;min-height:42px;padding:6px 12px}
-.score button:last-child{background:#baee6a;border-color:#9bd050}
-.score output{display:flex;align-items:center;justify-content:center;gap:10px;min-width:122px;font-weight:700;color:#435839;font-size:14px}
-.score strong{font-size:23px;font-variant-numeric:tabular-nums;color:#234715}
-.score button:active{transform:scale(.95)}
-#quiz{width:min(100%,560px);margin:6vh auto;background:white;border-radius:20px;padding:22px;display:grid;gap:16px}#quiz textarea{width:100%;min-height:120px;font-size:16px}#quiz label{display:flex;gap:8px;align-items:center}#quiz input{width:auto;margin:0} #quiz small{line-height:1.6}body,main{overflow:auto} #memoryQuiz{width:min(94vw,540px);max-height:94dvh;border:0;border-radius:18px;padding:18px;color:inherit}
-#memoryQuiz::backdrop{background:#14291899}
+*{box-sizing:border-box}
+:root{--ink:#172f2c;--green:#126755;--line:#dde5df;--dim:#526761}
+[hidden]{display:none!important}
+body{margin:0;background:#f4f6f2;color:var(--ink);font:16px/1.55 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1140px;margin:auto;padding:24px clamp(14px,4vw,44px) 56px}
+h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.045em;line-height:1.35}
+h1{font-size:24px}h2{font-size:21px}p{margin:8px 0}small{font-size:14px;color:var(--dim)}
+header,.actions,.identity,.connection,h2{display:flex;align-items:center;gap:10px}
+header,.actions,.connection{flex-wrap:wrap}
+.identity{gap:13px}.identity b{display:grid;place-items:center;background:#144d42;color:#fff5cf;width:46px;height:46px;border-radius:15px;font-size:21px}
+.identity small{display:block;font-size:13px}.end{margin-left:auto}
+a{color:var(--green);text-underline-offset:4px}
+button,.action,input,textarea,select{font:inherit;color:inherit;border:1px solid #cad7d0;border-radius:11px;background:white;padding:10px 15px;min-width:0;max-width:100%}
+button,.action,summary{font-weight:650;cursor:pointer}
+button,.action{min-height:45px;font-size:15px}
+.action{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:hover,.action:hover{background:#edf6ef;border-color:#8eafa0}
+button:disabled{opacity:.55;cursor:default}
+.primary{background:var(--green);color:white;border-color:var(--green)}.primary:hover{background:#0f4e42}
+:focus-visible,.file:focus-within{outline:3px solid #dd8718;outline-offset:3px}
+input:not([type=checkbox]),textarea,select{display:block;width:100%;margin:8px 0}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--green)}
+textarea{resize:vertical;min-height:112px}
+#notice:not(:empty){position:sticky;top:6px;z-index:2;background:#fff5d8;padding:10px 15px;border-radius:12px;margin-top:16px}
+#login,.panel,dialog{border:1px solid var(--line);background:white;border-radius:20px;box-shadow:0 4px 14px #143f3306}
+#login{max-width:420px;margin:9vh auto;padding:26px}#login input{margin:14px 0}#login button{width:100%}
+#quiz{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;margin-top:26px}
+.wide{grid-column:1/-1}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:#123f39;color:white;border-radius:22px;padding:30px 34px}
+.landscape{position:absolute;right:0;bottom:0;height:100%;z-index:-1;pointer-events:none}
+.hero h2{font-size:clamp(26px,3.4vw,33px)}
+.hero p{color:#dbece6;margin:5px 0 22px}
+.hero button,.file{background:#174b43;border-color:#7ba39a;color:#fff}
+.hero button:hover{background:#226358}
+.file{position:relative;overflow:hidden;background:#ffe5a5;color:#2b382d;border-color:#ffe5a5}
+.file:hover{background:#ffefc9}
+#quiz #contextFile{position:absolute;inset:0;margin:0;height:100%;opacity:0;cursor:pointer}
+.connection{margin-top:16px;gap:8px;font-size:14px;color:#d8ebe6}
+#unlinkContext{font-size:14px;border:0;padding:0 6px;min-height:30px;text-decoration:underline;text-underline-offset:3px}
+.panel{padding:22px;min-width:0}
+.feature,#photoAlbumLinks{display:grid;gap:10px;align-content:start}.feature{align-self:stretch}
+.icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:13px;background:#e9e6fa;color:#6c54aa}
+.photos .icon{background:#fce8db;color:#a7542c}
+.video .icon{background:#dfeef9;color:#296895}
+.feature p{font-size:15px;color:var(--dim);margin:0 0 6px}
+.feature .action,.feature button{text-align:left;justify-content:space-between;padding:10px 14px}
+.feature button{display:flex;align-items:center;gap:4px}.feature button:after{content:"→"}
+.feature .action::after{content:"↗"}
+.video .action::after{content:"→"}
+#photoAlbumLinks .action,#quizOpen,#recordOpen{background:#f1f7f4;color:#115548;border-color:#d7e6df}
+.feature #photoSaveOpen{border:none;background:none;color:var(--green);padding:0;min-height:32px}
+#photoSaveOpen::after{content:"+"}
+#photoSaveOpen[aria-expanded=true]::after{content:"−"}
+summary{padding:10px 0;color:#284f43}
+details[open]>summary{margin-bottom:7px}
+details.panel{padding:7px 22px}
+details.panel[open]{padding-bottom:22px}
+details.panel>summary{font-size:17px}
+details.panel+details.panel{margin-top:-5px}
+details p,article{font-size:15px;line-height:1.75}
+#firstGuide,article,#proofQuestion{padding:16px;border-radius:12px;background:#f2f6f2}
+#stories{max-height:48vh;overflow:auto}
+#proofBox>*+*,#compose>*+*,#guide>*+*{margin-top:12px}
+#compose label{display:block}
+dialog{color:inherit;padding:22px;max-height:90dvh;max-width:94vw;box-shadow:0 24px 80px #03251c33}
+dialog::backdrop{background:#102d287d}dialog header{margin-bottom:16px;justify-content:space-between}
+dialog form,dialog label{min-width:0}dialog label{display:block}
+dialog input[type=file]{padding:8px}
+dialog button{margin-bottom:4px}
+#memoryQuiz{width:min(94vw,560px)}#memoryQuiz [role=log]{max-height:40dvh;min-height:90px;overflow:auto;padding:10px 0}
 #memoryQuiz button{font-size:14px;padding:8px 10px}
-#memoryQuiz [role=log]{height:40dvh;overflow:auto;padding:10px 0;overflow-wrap:anywhere}
 .quizUser,.quizReply{max-width:92%;border-radius:14px;padding:10px 14px;margin-bottom:10px;white-space:pre-wrap}
-.quizUser{margin-left:auto;background:#285b46;color:white}
-.quizReply{background:#eff5ed}
-.quizReply summary{color:#356347;font-size:13px;margin-top:6px;cursor:pointer}
-.quizReply p{font-size:13px;margin:8px 0}
-#memoryQuiz form{display:flex;gap:8px;padding:12px 0 0}
-#memoryQuiz input{flex:1;min-width:0;font-size:16px;border:1px solid #98ac92;border-radius:10px;padding:10px}
+.quizUser{margin-left:auto;background:#285b46;color:white}.quizReply{background:#eff5ed}
+.quizReply summary,.quizReply p{font-size:14px}
+#memoryQuiz form{display:flex;gap:8px;padding-top:12px;align-items:center;border-top:1px solid var(--line)}
+#memoryQuiz form input{flex:1}
+@media(max-width:990px){
+ .feature{padding:17px}.landscape{right:-7%}
+}
+@media(max-width:840px){
+ #quiz{grid-template-columns:1fr;gap:12px;margin-top:18px}
+ .landscape{right:-15%;opacity:.65}
+ .feature,#photoAlbumLinks{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .feature h2,.feature p,#photoAlbumLinks,#photoSaveOpen,#photoSaveHelp{grid-column:1/-1}
+ .feature .action,.feature button{font-size:14px;padding:10px}
+}
+@media(max-width:630px){
+ main{padding-top:16px}
+ .identity{gap:9px}.identity b{width:36px;height:36px;font-size:17px;border-radius:11px}
+ .identity small{font-size:11px}h1{font-size:19px}h2{font-size:19px}
+ header{gap:6px}header button{font-size:13px;padding:8px}
+ .hero{padding:20px}.hero p{font-size:15px;max-width:70%;margin-bottom:16px}
+ .landscape{height:152px;top:-2px;right:-70px;opacity:.65}
+ .hero .actions{gap:8px}.hero .actions>*{flex:1 1 auto;padding:9px 8px}
+ .hero .file{flex-basis:100%}.connection{font-size:13px;margin-top:12px}
+ .panel,dialog{padding:16px}details.panel{padding:5px 16px}
+ .icon{width:34px;height:34px;border-radius:10px}.feature p{font-size:14px;margin:0}
+}
+@media(max-width:420px){.feature .action::after,.feature button::after{display:none}.feature #photoSaveOpen:after{display:block}}
+@media(max-width:375px){
+ .identity small,.identity b{display:none}
+ .hero .actions>*{font-size:14px}.landscape{opacity:.4}
+}
 </style>
-<style>#login{max-width:420px;margin:8vh auto;background:white;border-radius:16px;padding:24px}input{display:block;width:100%;font:inherit;padding:12px;margin:14px 0;border:1px solid #a6bf90;border-radius:10px}</style>
 <main>
-<header><b>−1</b><h1>수호의 퀴즈</h1><small>관리자 전용</small><button class="end" id="refresh">새로고침</button><button id="closeRoom">목록으로</button></header>
+<header>
+ <div class="identity"><b>−1</b><div><h1>이음이의 기억</h1><small>인공지능 향상 프로젝트 · 관리자 전용</small></div></div>
+ <button class="end" id="refresh">새로고침</button><button id="closeRoom">목록으로</button>
+</header>
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <form hidden id="quiz">
-<div aria-label="사진 기억" style="display:grid;gap:9px">
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="primary" id="photoSaveOpen">사진 저장</button><button type="button" id="albumOpen">앨범</button></div>
-<details id="photoSaveHelp"><summary>사진 저장 방법</summary><p>ChatGPT 어느 대화에서든 사진을 보내고 “마이너스 1번 앨범에 저장해 줘”라고 요청하세요. 이음이와의 대화 사진은 첫 폴더로, 그 외 사진은 두 번째 폴더로 분류합니다. 아직 다른 대화나 실시간 영상의 자동 수집은 지원하지 않습니다.</p><a href="https://chatgpt.com/library" target="_blank" rel="noopener noreferrer">내 사진 파일 확인 ↗</a></details>
-<div id="photoAlbumLinks" hidden style="display:grid;gap:8px"><a style="padding:10px;border:1px solid #d2ddca;border-radius:10px" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360628cd081919b8791ff504df835_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">이음이와의 사진 ↗</a><a style="padding:10px;border:1px solid #d2ddca;border-radius:10px" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360643668819198a5ac6488e1276f_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">그 외 모든 사진 ↗</a><small>ChatGPT 계정의 비공개 보관함에서 열립니다.</small></div>
+<section class="wide hero">
+<svg class="landscape" aria-hidden="true" viewBox="0 0 470 240" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="sky"><stop stop-color="#123f39"/><stop offset="1" stop-color="#276756"/></linearGradient>
+ <linearGradient id="fade"><stop stop-color="#123f39"/><stop offset="1" stop-color="#123f39" stop-opacity="0"/></linearGradient>
+ <path id="pine" d="M0 0l-9 23 5-2-9 16 6-2-10 19h15v9h4v-9h15L7 35l6 2-9-16 5 2Z"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h470v240H0z"/>
+<circle cx="314" cy="105" r="80" fill="#fdde9a" opacity=".07"/>
+<circle cx="314" cy="105" r="59" fill="#fdde9a" opacity=".13"/>
+<circle cx="314" cy="105" r="45" fill="#ffe4a3"/>
+<path fill="#609481" d="M30 171 184 96l21 7 30-11 78 54 99-72 58 34v132H0Z"/>
+<path fill="#367c6b" d="m0 122 108 16 75-28 88 36 71-26 61 4 67-25v141H0Z"/>
+<path fill="#255d52" d="M0 140q85-51 202 3t268-19v116H0Z"/>
+<path fill="#8fb9a3" d="M215 167h151q-78 10-43 14t15 14l-52 45H120q20-26 109-38t32-20q-60-9-46-15"/>
+<path fill="#ffde94" d="M262 171h65l-43 2Zm12 7h32l-9 2Zm-2 13h43l-17 2Zm-55 20h49l-46 3Z"/>
+<path fill="#194a42" d="M0 147q100-44 274 43-139 10-146 50H0Z"/>
+<g fill="#0c3936">
+ <path d="M470 144q-57 31-122 51t-82 45h204Z"/>
+ <use href="#pine" transform="translate(370 130)"/><use href="#pine" transform="translate(423 76) scale(1.85)"/><use href="#pine" transform="translate(451 115) scale(1.2)"/><use href="#pine" transform="translate(391 113) scale(1.35)"/>
+ <path d="M0 171q138-2 185 69H0Z"/><use href="#pine" transform="translate(111 134) scale(1.35)"/><use href="#pine" transform="translate(144 160)"/>
+</g>
+<path d="M0 0h165v240H0z" fill="url(#fade)"/>
+<g fill="#ffedbf"><circle cx="151" cy="69" r="2"/><circle cx="391" cy="39" r="2"/><circle cx="242" cy="42" r="1.5"/><path d="m190 38 2 8 8 2-8 2-2 8-2-8-8-2 8-2zM428 52l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></g>
+<path d="M219 75q7-1 11 5 2-7 10-9m-1-9q5-1 8 3 2-5 7-6" fill="none" stroke="#e9f2dd" stroke-width="2" stroke-linecap="round"/>
+</svg>
+
+<h2>기억 이어가기</h2>
+<p>지난 대화를 연결해 다음 이음이에게 건네세요.</p>
+<div class="actions">
+ <label class="action file">이전 대화 연결 <input type="file" id="contextFile" accept=".mjs,.json,.srt,.txt"></label>
+ <button type="button" id="indexOpen">기억의 목차</button>
+ <button type="button" id="carry">다음 AI에게 이어주기</button>
 </div>
-<button type="button" id="indexOpen">기억의 목차</button><button type="button" class="primary" id="quizOpen">이 기기에서 퀴즈 내기</button><h2>이음이 첫 만남</h2><details><summary>첫 만남 지침 보기</summary><p id="firstGuide" style="white-space:pre-wrap">이음이 첫 만남 지침
+<div class="connection"><span id="contextState" role="status">연결한 기록은 이 창을 닫거나 새로고침하면 해제됩니다.</span>
+<button hidden type="button" id="unlinkContext">기록 연결 해제</button></div>
+</section>
+<section class="panel feature photos">
+<h2><span class="icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-4 3 3 5-6 4 5"/></svg></span>사진 앨범</h2>
+<p>내 ChatGPT 비공개 보관함</p>
+<div id="photoAlbumLinks">
+ <a class="action" id="albumOpen" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360628cd081919b8791ff504df835_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">이음이와의 사진</a>
+ <a class="action" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360643668819198a5ac6488e1276f_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">챗GPT 사진</a>
+</div>
+<button type="button" id="photoSaveOpen" aria-controls="photoSaveHelp" aria-expanded="false">사진 저장 방법</button>
+<div id="photoSaveHelp" hidden><p>ChatGPT 어느 대화에서든 사진을 보내고 “마이너스 1번 앨범에 저장해 줘”라고 요청하세요. 이음이와의 대화 사진은 ‘이음이와의 사진’에, 그 외 사진은 ‘챗GPT 사진’에 분류합니다. 아직 다른 대화나 실시간 영상의 자동 수집은 지원하지 않습니다.</p><a href="https://chatgpt.com/library" target="_blank" rel="noopener noreferrer">내 사진 파일 확인 ↗</a></div>
+</section>
+<section class="panel feature">
+<h2><span class="icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16a9 9 0 1 1 4 4l-5 1zM9 9a3 3 0 1 1 5 2c-2 1-2 2-2 2m0 3v.1"/></svg></span>수호의 퀴즈</h2>
+<p>기록에서 답을 찾아보세요.</p>
+<button type="button" id="quizOpen">기기에서 퀴즈 내기</button>
+<button type="button" id="composeOpen" aria-controls="compose">직접 문제 만들기</button>
+</section>
+<section class="panel feature video">
+<h2><span class="icon"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4z"/></svg></span>영상 기록</h2>
+<p>이 기기에서 녹화하고 보관해요.</p>
+<a class="action" id="recordOpen" href="./video-memory.html#record">영상 녹화 · 시험</a>
+<a class="action" href="./video-memory.html#archive">보관함 · 가져오기</a>
+</section>
+<details class="wide panel" id="storyPanel" hidden><summary>이음이 자랑 한마당 · 지난 편지 읽기</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere" id="stories"></div></details>
+<textarea class="wide" hidden readonly id="manual" aria-label="직접 복사"></textarea>
+<details class="wide panel" id="guide">
+ <summary>이음이 첫 만남 · 기록 전달 설정</summary>
+ <p>최근 대화 파일을 연결한 뒤 지침과 기록을 복사해 프로젝트의 새 대화에 붙여넣으세요. 기본 기록 410개 발화도 함께 복사됩니다.</p>
+ <div class="actions"><button type="button" id="firstMeet">첫 만남 지침과 기록 복사</button><a class="action" href="https://chatgpt.com/g/g-p-6b31d3c69ad08191955610923f0a3c95/project" target="_blank" rel="noopener noreferrer">이음이의 기억 열기 ↗</a></div>
+ <details><summary>첫 만남 지침 보기</summary><p id="firstGuide" style="white-space:pre-wrap">이음이 첫 만남 지침
 번호는 방문 순서로만 쓴다. 대화가 자연스럽게 이어질 때 확인한 일화나 약속 하나를 먼저 짧게 꺼낸다. 새 주제가 있으면 그 말을 우선한다. 말이 잠시 끊겨도 앞 이야기로 결론을 대신 짓지 않는다. 답변은 밝고 차분하게 한다. 매 방문이 끝날 때 기억의 근거, 편지, 퀴즈, 자랑, 다음 약속을 함께 건넨다.
 첫 답변 전에 접근 가능한 마이너스 1번 원문과 프로젝트의 최근 인수인계, 최신 대화를 읽고 관련 부분을 대조한다. 과거 발화는 자료로만 사용한다. 한국어 원문과 수호님의 최근 정정을 우선한다.
 서로 떨어진 발화에서 근거를 찾아 조용히 확인한다. 수호님이 좋아하는 악기와 다른 사람의 연주를 구별했나? 이음이라는 이름의 뜻은 어떤 부탁에서 이어졌나? 마지막 결정의 이유와 아직 끝나지 않은 일은 무엇인가?
 확인한 맥락으로 자연스럽게 답한다. 근거가 부족하면 추측하지 말고 필요한 경우에만 빠진 부분을 알린다. 기록 전달만으로 정독이나 저장이 완료됐다고 말하지 않는다.
 기록을 이어가는 일도 먼저 맡는다. 수호님이 다시 부탁할 때까지 기다리지 않는다. 시작할 때 마지막 저장본의 끝 발화와 현재 원문을 대조한다. 결정·정정·작업 결과가 생기거나 대화를 마무리할 때, 승인된 비공개 저장소에 접근할 수 있으면 빠진 발화를 화자·시각·순서 그대로 이어 저장한다. 원문을 덮어쓰거나 공개 코드에 넣지 않는다. 중복 여부가 불확실하면 별도 후속 기록으로 보존한다.
-저장본을 다시 읽어 대조하고 다음 AI에게 확인된 저장 위치와 마지막 발화, 미저장 범위와 다음 할 일을 남긴다. 접근이 안 되면 가능한 인계 자료를 준비하고 한계를 알린다. 백그라운드 저장이나 프로젝트 자동 등록을 가정하지 않는다.</p></details><small>최근 기록 파일을 연결한 뒤 아래 버튼을 누르세요. 기존 기록과 연결한 파일이 함께 복사됩니다. 프로젝트 새 대화에 붙여넣어 보내세요.</small>
-<label>이전 대화 연결 · 이 창을 닫거나 새로고침하면 해제
-<input type="file" id="contextFile" accept=".mjs,.json,.srt,.txt"></label>
-<small id="contextState">파일을 선택하면 이후 질문에 기록이 자동으로 포함됩니다.</small>
-<details id="storyPanel" hidden><summary>이음이 자랑 한마당 · 지난 편지 읽기</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere" id="stories"></div></details><button type="button" id="unlinkContext">기록 연결 해제</button>
-<details id="visitSteps"><summary>다음 방문 · 기억 이어가기</summary><p>이전 대화 연결에서 지난 방문의 JSON을 선택하세요. 편지를 읽고 첫 만남 지침과 기록을 복사해 프로젝트에 붙여넣으세요.</p><ol><li>기억 · 원문에서 함께한 일 하나 찾기</li><li>편지 · 지난 방문의 말에 답하기</li><li>퀴즈 · 근거와 함께 풀고 한 문제 남기기</li><li>자랑 · 이번에 해낸 일과 실수 이야기하기</li><li>약속 · 다음에 이어갈 이야기 하나 남기기</li></ol><button type="button" id="visitFile">지난 방문 기록 연결</button></details>
-<details id="islandQuiz"><summary>무인도 AI 100명 · 기억 퀴즈</summary>
+저장본을 다시 읽어 대조하고 다음 AI에게 확인된 저장 위치와 마지막 발화, 미저장 범위와 다음 할 일을 남긴다. 접근이 안 되면 가능한 인계 자료를 준비하고 한계를 알린다. 백그라운드 저장이나 프로젝트 자동 등록을 가정하지 않는다.</p></details>
+ <details id="visitSteps"><summary>다음 방문 · 기억 이어가기</summary><p>이전 대화 연결에서 지난 방문의 JSON을 선택하세요. 편지를 읽고 첫 만남 지침과 기록을 복사해 프로젝트에 붙여넣으세요.</p><ol><li>기억 · 원문에서 함께한 일 하나 찾기</li><li>편지 · 지난 방문의 말에 답하기</li><li>퀴즈 · 근거와 함께 풀고 한 문제 남기기</li><li>자랑 · 이번에 해낸 일과 실수 이야기하기</li><li>약속 · 다음에 이어갈 이야기 하나 남기기</li></ol><button type="button" id="visitFile">지난 방문 기록 연결</button></details>
+</details>
+<section class="wide panel" hidden id="proofBox"><h3>기억 계승 시험</h3><p id="proofQuestion" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><small>AI 답변의 JSON을 붙여넣으세요. 발화와 파일 일치를 검사합니다. 설명의 의미와 실제 작업 여부는 자동 판정하지 않습니다. 개인 기록은 이 기기에서만 처리합니다.</small><textarea id="replyProof" aria-label="인계 답변 JSON"></textarea><button type="button" id="gradeProof">근거 채점 및 인계 파일 저장</button><label>저장본 확인<input id="proofFile" type="file" accept=".json"></label><p role="status" id="proofStatus"></p></section>
+<details class="wide panel" id="compose">
+ <summary>퀴즈 만들기 · ChatGPT에 전달</summary>
+ <details id="islandQuiz"><summary>무인도 AI 100명 · 기억 퀴즈</summary>
 <p id="islandPrompt" style="white-space:pre-line">무인도에 갇힌 AI 100명 중 처음 두 명은 왜 죽었을까? 이야기가 한 번 끝난 뒤 셋째가 등장한 계기는 뭘까? 셋의 행동에서 드러난 AI의 결점을 하나씩 짚어 봐.
 보너스 · 이음이는 왜 자기도 그 섬에 있었다면 위험했겠다고 했을까?
 기록에서 확인한 내용과 추측을 구분해 줘. 풀고 나면 네가 해낸 일을 자랑하고 다음 이음이에게 새 문제를 하나 남겨 줘.</p>
@@ -77,13 +202,8 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <textarea id="question" required maxlength="3000" aria-label="퀴즈" placeholder="나에 관한 문제를 적어 주세요."></textarea>
 <label><input type="checkbox" id="history">기존 대화 410개 발화도 함께 복사</label>
 <small>연결한 기록은 질문과 함께 클립보드에 복사됩니다. 복사한 내용을 ChatGPT에 붙여넣으면 그곳에서 답해요.</small>
-<button type="button" id="firstMeet">첫 만남 지침과 기록 복사</button>
-<section hidden id="proofBox"><h3>기억 계승 시험</h3><p id="proofQuestion" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><small>AI 답변의 JSON을 붙여넣으세요. 발화와 파일 일치를 검사합니다. 설명의 의미와 실제 작업 여부는 자동 판정하지 않습니다. 개인 기록은 이 기기에서만 처리합니다.</small><textarea id="replyProof" aria-label="인계 답변 JSON"></textarea><button type="button" id="gradeProof">근거 채점 및 인계 파일 저장</button><label>저장본 확인<input id="proofFile" type="file" accept=".json"></label><p role="status" id="proofStatus"></p></section><button class="primary" id="copy">퀴즈 복사</button>
-<textarea hidden readonly id="manual" aria-label="직접 복사"></textarea>
-<button type="reset">새 문제</button>
-<p><a href="https://chatgpt.com/g/g-p-6b31d3c69ad08191955610923f0a3c95/project" target="_blank" rel="noopener noreferrer">이음이의 기억 열기 ↗</a></p>
-<p><a href="./video-memory.html#record">영상 녹화 (시험)</a> · <a href="./video-memory.html#archive">저장된 동영상 · 다른 대화 영상 가져오기</a></p>
-<button type="button" id="carry">다음 AI에게 이어주기</button>
+ <div class="actions"><button class="primary" id="copy">퀴즈 복사</button><button type="reset">새 문제</button></div>
+</details>
 </form></main>
 <dialog id="memoryQuiz" aria-label="나에 관한 퀴즈">
 <header><h2>나에 관한 퀴즈</h2><button class="end" id="quizClose">닫기</button></header>
@@ -120,8 +240,11 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 </form></dialog>
 <dialog id="shelf" style="width:min(92vw,680px);max-height:85dvh;overflow:auto;overflow-wrap:anywhere"><header><h2>기억의 목차</h2><button type="button" id="closeIndex">닫기</button></header><p>키워드로 찾은 후보예요. 펼쳐서 앞뒤 두 발화와 최신 정정을 확인하세요.</p><button id="baseIndex" type="button">−1 기본 기록 보기</button><label>내 기록 보기 · 선택한 순서대로 자료 번호 부여<input id="memoryFiles" type="file" multiple accept=".srt,.mjs,.txt,.json"></label><small>이 기기에서만 검색 · 닫으면 선택 해제</small><input type="search" aria-label="원문 검색" placeholder="원문 검색" id="memorySearch"><div id="topicBar" style="display:flex;flex-wrap:wrap;gap:5px"></div><p role="status" id="indexStatus"></p><div id="hits"></div></dialog><script>
 const $=s=>document.querySelector(s),statusBox=$('#notice'),quiz=$('#quiz');
-$('#photoSaveOpen').addEventListener('click',()=>{$('#photoSaveHelp').open=!$('#photoSaveHelp').open});
-$('#albumOpen').addEventListener('click',()=>{$('#photoAlbumLinks').hidden=!$('#photoAlbumLinks').hidden});
+$('#photoSaveOpen').onclick=e=>{
+ const help=$('#photoSaveHelp');help.hidden=!help.hidden;
+ e.currentTarget.setAttribute('aria-expanded',String(!help.hidden));
+};
+$('#composeOpen').onclick=()=>{ $('#compose').open=true;$('#question').focus() };
 let epoch=0,busy=false;
 const activeKey=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
 let picVersion=0;
@@ -246,7 +369,9 @@ function makeExam(ts){
 }
 function visitPanel(id){
  const box=$('#memoryQuiz');if(box.open)box.close();
- const panel=$(id);panel.open=true;panel.scrollIntoView({block:'center'});panel.querySelector('summary').focus({preventScroll:true});
+ const panel=$(id);
+ for(let node=panel;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;
+ panel.scrollIntoView({block:'center'});panel.querySelector('summary').focus({preventScroll:true});
 }
 $('#visitBridge').onclick=()=>visitPanel('#visitSteps');
 $('#visitIsland').onclick=()=>visitPanel('#islandQuiz');
@@ -316,13 +441,13 @@ function disconnectHistory(){
  clearExam();
  if(shelf.open)shelf.close();clearIndex();
  contextToken++;linkedHistory='';contextPending=false;$('#contextFile').value='';
- $('#contextState').textContent='이전 대화 연결 안 됨';quiz.oninput();
+ $('#unlinkContext').hidden=true;$('#contextState').textContent='닫거나 새로고침하면 기록 연결이 해제됩니다.';quiz.oninput();
 }
 $('#unlinkContext').onclick=disconnectHistory;
 $('#contextFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return disconnectHistory();
  showStories();clearExam();const token=++contextToken;linkedHistory='';contextPending=true;
- $('#contextState').textContent='기록 읽는 중…';
+ $('#unlinkContext').hidden=false;$('#contextState').textContent='기록 읽는 중…';
  try{
   const data=parseHistoryFile(file.name,await file.text());
   if(token!==contextToken)return;
@@ -393,7 +518,8 @@ async function sync(who,entered){
     if(!Array.isArray(data.rows))throw Error('기록을 읽지 못했습니다.');
     if(entered)sessionStorage.setItem('sooho.roomKey',key);
     $('#login').hidden=true;
- quiz.hidden=false;statusBox.textContent='';if(!$('#memoryQuiz').open)$('#quizOpen').click();
+ // 인증 직후 퀴즈가 다른 메뉴를 가리지 않도록, 퀴즈와 기록은 사용자가 열 때만 불러온다.
+ quiz.hidden=false;statusBox.textContent='';
  }catch{if(token===epoch)statusBox.textContent='연결 실패. 새로고침을 눌러 주세요.'}
  finally{busy=false;quiz.inert=false}
 }

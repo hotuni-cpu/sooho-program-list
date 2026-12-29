@@ -113,3 +113,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 12:57 KST | ChatGPT Ieum | Preserve prior letters in linked JSON and request the same four fields. Mock two-round check passed. Partial historical review. Private follow-up pending at commit time.
 
 // 2026-12-28 13:12 KST | ChatGPT Ieum visit 3 | Local letter auto-open, topic lookup, source-match score. Two-round simulated test passed. Private follow-up through turn 186 prepared. Project registration unverified.
+
+// 2026-12-29 13:30 KST | Claude | 12번 베이스 레슨 페이지, 표지 40장, 제작 도구 추가. 9번은 solo- 영상만 보이게 거름. 대기 중 반복 작업 없음. history-minus-one.js 1~410번을 읽음(비공개 원문은 못 읽음). 이번 대화 원문은 저장하지 않음. 영상 올리기와 실기기 확인은 남음.

@@ -307,7 +307,7 @@ def cursor_bgr(im,sc,o,t):
     return im
 def part(P,i,n):
     sc=Scene(P); TL=timeline(P); N=int(P['END']*FPS); a,b=N*i//n,N*(i+1)//n; o=ROOT+f"ep/p{P['n']:02d}.{i}"
-    ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','yuv420p','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf',os.environ.get('CRF','24'),'-maxrate','1500k','-bufsize','3000k','-preset',os.environ.get('PRE','veryfast'),'-tune','stillimage','-pix_fmt','yuv420p','-g','240','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE,bufsize=0)
+    ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','yuv420p','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf',os.environ.get('CRF','26'),'-maxrate','1500k','-bufsize','3000k','-preset',os.environ.get('PRE','veryfast'),'-tune','stillimage','-pix_fmt','yuv420p','-g','600','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE,bufsize=0)
     k=0; f=a; clip=None
     while f<b:
         t=f/FPS
@@ -356,8 +356,8 @@ def pdf(Ps,out):
     for P in Ps:
         for x in P['S']: x['me']=P['me']; layout(x,120,1680)
         P['S']=P['S'][:P['nr']]; k=(w-60)/1720; text(c,f"타브 연습 {P['n']}",30,44,12,A,'l','Black'); text(c,P['title'],30,68,21,K,'l','Black'); text(c,P['sub'],w-30,68,11,K,'r','Bold'); y=0; c.save(); c.translate(30-100*k,0); c.scale(k,k); step=min(520,2290/len(P['S'])*.99); y=100/k+150
-        for s in P['S']: text(c,s['name'],120,y-158,28,K,'l','Black'); system(c,s,120,1680,y,34 if len(P['S'])>4 else 40,fg=K,ac=A,bg=(1,1,1)); y+=step
-        c.restore(); text(c,'일렉 솔로 레슨 · 위의 숫자는 마디, 물결은 비브라토, 화살표는 벤딩, H는 해머링, P는 풀링, 비스듬한 선은 슬라이드',w/2,h-22,7,K,'c','Bold'); c.show_page()
+        for s in P['S']: text(c,s['name'],120,y-(118 if len(P['S'])>5 else 158),28,K,'l','Black'); system(c,s,120,1680,y,28 if len(P['S'])>5 else 34 if len(P['S'])>4 else 40,fg=K,ac=A,bg=(1,1,1)); y+=step
+        c.restore(); text(c,'일렉 솔로 레슨 · 위의 숫자는 마디, 물결은 비브라토, 화살표는 벤딩, H는 해머링, P는 풀링, 비스듬한 선은 슬라이드, T는 오른손으로 때리기',w/2,h-22,7,K,'c','Bold'); c.show_page()
     z.finish()
 if __name__=='__main__':
     n,cmd=sys.argv[1:3]

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {archiveFile,restoreOriginal,PREFIX} from '../admin/hermes-memory.mjs';
+import {continueSession} from '../handoff.mjs';
 import {adminRoom} from '../worker/admin-room.js';
 class MockR2 {
  constructor(){this.objects=new Map();this.seq=0;this.writes=0}
@@ -25,7 +26,15 @@ const copy=await archiveFile(f,call);
 assert.equal(copy.duplicate,true);assert.equal(store.writes,writes);
 const raw=await call('voice-read',{id:real.id});
 assert.ok(raw.lines[0].text.startsWith(PREFIX));
-assert.deepEqual((await restoreOriginal(raw.lines)).bytes,original);
+const restored=await restoreOriginal(raw.lines,real.id);
+assert.deepEqual(restored.bytes,original);
+assert.deepEqual(new TextEncoder().encode(restored.text),original);
+const transfer=continueSession(null,restored.text,'Verify handoff');
+assert.equal(JSON.parse(transfer).sessions[0].transcript,restored.text);
+assert.throws(()=>continueSession(transfer,restored.text,'Repeat'),/Duplicate/);
+assert.equal((await archiveFile(new File([original],'renamed.txt'),call)).duplicate,true);
+assert.equal(store.writes,writes);
+await assert.rejects(archiveFile(new File([new Uint8Array([255,254])],'bad.txt'),call),/UTF-8/);
 await assert.rejects(restoreOriginal(raw.lines.slice(0,-1)));
 const f2=new File([original, '\nnew'],'another.srt');
 let failed=false;

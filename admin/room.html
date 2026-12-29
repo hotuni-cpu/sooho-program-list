@@ -107,6 +107,16 @@ dialog button{margin-bottom:4px}
  .identity small,.identity b{display:none}
  .hero .actions>*{font-size:14px}.landscape{opacity:.4}
 }
+#hermesBox{width:min(94vw,630px)}
+#hermesBox section{border-top:1px solid var(--line);margin-top:15px;padding-top:16px}
+#hermesBox small,#hermesBox label,#hermesBox .actions{display:block;margin-top:10px}
+#hermesBox .actions{display:flex;gap:8px}
+#hermesBox label{font-size:15px}
+#hermesBox textarea{min-height:85px}
+#hermesBox pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f2f6f2;border-radius:10px;padding:12px}
+#hmStatus:not(:empty){position:sticky;top:0;background:#fff3d4;padding:8px 12px;border-radius:10px}
+#hermesOpen{background:#f0f8ee;color:#164b3b}
+@media(max-width:630px){.hero #hermesOpen{flex-basis:100%}}
 </style>
 <main>
 <header>
@@ -149,6 +159,7 @@ dialog button{margin-bottom:4px}
  <label class="action file">이전 대화 연결 <input type="file" id="contextFile" accept=".mjs,.json,.srt,.txt"></label>
  <button type="button" id="indexOpen">기억의 목차</button>
  <button type="button" id="carry">다음 AI에게 이어주기</button>
+ <button type="button" id="hermesOpen" aria-haspopup="dialog">헤르메스 기억</button>
 </div>
 <div class="connection"><span id="contextState" role="status">연결한 기록은 이 창을 닫거나 새로고침하면 해제됩니다.</span>
 <button hidden type="button" id="unlinkContext">기록 연결 해제</button></div>
@@ -205,6 +216,35 @@ dialog button{margin-bottom:4px}
  <div class="actions"><button class="primary" id="copy">퀴즈 복사</button><button type="reset">새 문제</button></div>
 </details>
 </form></main>
+<dialog id="hermesBox" aria-labelledby="hmTitle">
+ <header><h2 id="hmTitle">헤르메스 기억</h2><button id="hmClose" type="button">닫기</button></header>
+ <p>저장할 ChatGPT 대화를 직접 선택하세요. 실시간 음성이나 다른 대화는 자동으로 수집하지 않아요.</p>
+ <section>
+  <h3>대화 원문 저장</h3>
+  <label>파일 선택 · UTF-8, 최대 1MB<input type="file" id="hmFile" accept=".txt,.md,.srt"></label>
+  <label>또는 원문 붙여넣기<textarea id="hmPaste" placeholder="화자와 시간을 포함해 원문 그대로 붙여넣으세요."></textarea></label>
+  <button class="primary" type="button" id="hmSave">비공개 R2에 저장</button>
+  <small>저장 후 원문이 일치하는지 확인합니다. 내용이 같은 파일은 한 번만 저장해요.</small>
+ </section>
+ <p role="status" id="hmStatus"></p>
+ <section>
+  <div class="actions"><h3>저장한 기억</h3><button id="hmRefresh" type="button" class="end">목록 갱신</button></div>
+  <select id="hmRooms" aria-label="저장한 대화 선택"></select>
+  <div class="actions">
+   <button class="primary" type="button" id="hmLink">이 창에 연결</button>
+   <button type="button" id="hmCarry">다음 AI에게 이어주기</button>
+   <button type="button" id="hmRestore">원문 받기</button>
+  </div>
+  <small>연결한 원문은 이 창에서 기억의 목차와 퀴즈에 사용합니다. 이어주기 파일은 새 대화에 직접 첨부하세요.</small>
+ </section>
+ <section>
+  <h3>선택한 대화에서 검색</h3>
+  <label><input type="search" id="hmQuery" maxlength="150" aria-label="헤르메스 검색어" placeholder="검색할 낱말이나 문장"></label>
+  <label><input type="checkbox" id="hmConsent"> 이번 검색을 위해 내 Render 헤르메스 서버에 관리자 인증키와 대화 번호, 검색어를 보내고 이 원문을 읽도록 허용합니다.</label>
+  <div class="actions"><button type="button" id="hmSearch">헤르메스 검색</button><button type="button" id="hmCopy" disabled>결과 복사</button></div>
+  <div id="hmHits"></div>
+ </section>
+</dialog>
 <dialog id="memoryQuiz" aria-label="나에 관한 퀴즈">
 <header><h2>나에 관한 퀴즈</h2><button class="end" id="quizClose">닫기</button></header>
 <button type="button" class="primary" id="visitBridge">다음 방문 · 기억 이어가기</button>
@@ -222,7 +262,7 @@ dialog button{margin-bottom:4px}
 <strong>다음 AI에게 이어주기</strong>
 <small>2026.12.28 · 기획 수호 · 첫 공동 개발 AI 챗GPT 20261228</small>
 <label>이전 이어주기 파일이 있으면 선택<br><input type="file" id="previousAI" accept=".json"></label>
-<label>공통 대화방에서 가져오기<select id="voicePick" style="width:100%"><option value="">원문 파일 사용</option></select></label><small id="voiceNote">저장된 대화 목록 확인 중</small>
+<label>저장한 대화 또는 헤르메스 원문 선택<select id="voicePick" style="width:100%"><option value="">원문 파일 사용</option></select></label><small id="voiceNote">저장된 대화 목록 확인 중</small>
 <label>또는 같은 대화의 응답별 원문 파일을 순서대로 선택 · 중복 자동 제외<br><input type="file" multiple id="nextAI" accept=".txt,.srt,.md"></label>
 <label>다음 AI에게 맡길 일<textarea id="nextTask" required></textarea></label>
 <small>기기 안에서 합칩니다. 저장한 JSON 파일을 다음 AI에 첨부하세요. 다음번에는 이 파일에 새 대화를 추가할 수 있어요.</small>
@@ -455,7 +495,30 @@ $('#contextFile').onchange=async e=>{
   $('#contextState').textContent=(/\.mjs$/i.test(file.name)?'원문과 영어 번역':'원문')+' 연결됨 · 질문마다 함께 복사됩니다.';
  }catch{if(token===contextToken)$('#contextState').textContent='읽기 실패 · 파일을 다시 선택하거나 연결을 해제하세요.'}
 };
-function lock(){disconnectHistory();hidePic();voiceSeq++;voicePick.length=1;
+// Keep the bridge dormant until requested. Closing or revoking access clears all private UI.
+let hermes=null;
+const memoryModule=()=>import('./hermes-memory.mjs?v=2');
+function connectMemory(original){
+ if((linkedHistory||contextPending)&&!confirm('현재 연결한 기록을 선택한 원문으로 바꿀까요?'))return false;
+ disconnectHistory();
+ linkedHistory=JSON.stringify({original:original.text});
+ $('#unlinkContext').hidden=false;
+ $('#contextState').textContent='헤르메스 기억 연결됨 · 퀴즈를 복사할 때 원문도 포함됩니다.';
+ return true;
+}
+$('#hermesOpen').onclick=async()=>{
+ const session=epoch,k=activeKey();
+ if(!k||quiz.hidden||busy)return;
+ try{
+  const mod=await memoryModule();
+  if(session!==epoch||k!==activeKey()||quiz.hidden||busy)return;
+  hermes??=mod.mountMemory($('#hermesBox'),activeKey,()=>!quiz.hidden&&!busy,{
+   link:connectMemory,carry:openCarry,lock
+  });
+  hermes.open();
+ }catch{statusBox.textContent='헤르메스 화면을 열지 못했어요. 다시 시도하세요.'}
+};
+function lock(){hermes?.close();disconnectHistory();hidePic();voiceSeq++;voicePick.length=1;
  epoch++;$('#memoryQuiz').close();quiz.reset();quiz.hidden=true;$('#carryBox').close();
  $('#login').hidden=location.origin!=='https://hotuni-cpu.github.io';
  statusBox.textContent='관리자 암호가 필요합니다.';
@@ -547,7 +610,7 @@ async function voiceData(action,params,seq){
  if(!r.ok||seq!==voiceSeq||k!==activeKey()||quiz.hidden)throw Error();
  return data;
 }
-async function voiceIndex(){
+async function voiceIndex(selected){
  const seq=++voiceSeq;
  voicePick.length=1;
  try{
@@ -557,8 +620,12 @@ async function voiceIndex(){
    for(const r of page.rooms)if(/^voice-[a-f0-9]{10}$/.test(r.id)&&r.count>0)rooms.set(r.id,r);
    cursor=page.cursor;
   }while(cursor);
-  for(const r of [...rooms.values()].sort((a,b)=>b.at-a.at))voicePick.add(new Option(new Date(r.at).toLocaleString('ko-KR')+' · '+r.count+'건 · '+r.id,r.id));
-  $('#voiceNote').textContent='공통 대화방 '+rooms.size+'개 연결됨';
+  for(const r of [...rooms.values()].sort((a,b)=>b.at-a.at)){
+   const kind=r.title?.startsWith('SOOHO-HERMES-RAW/1 ')?'헤르메스 원문':'공통 대화';
+   voicePick.add(new Option(kind+' · '+new Date(r.at).toLocaleString('ko-KR')+' · '+r.id,r.id));
+  }
+  if(selected)voicePick.value=selected;
+  $('#voiceNote').textContent=selected&&!voicePick.value?'선택한 기록이 없습니다. 다른 기록을 선택하세요.':'기록 '+rooms.size+'개 연결됨';
  }catch{if(seq===voiceSeq)$('#voiceNote').textContent='공통 대화방 연결 실패 · 원문 파일 사용 가능'}
 }
 // Combine overlapping response snapshots in memory only, in selection order.
@@ -645,7 +712,11 @@ $('#pairSave').onclick=()=>{
  $('#carryResult').textContent='원문과 영어 번역을 담은 코드 파일을 다운로드 목록에서 확인하세요.';
 };
 $('#carryForm').addEventListener('change',e=>{if(e.target.id!=='englishAll')clearPair()});
-$('#carry').onclick=()=>{voiceIndex(); $('#carryBox').showModal(); };
+function openCarry(selected=''){
+ $('#voiceNote').textContent='저장된 대화 목록 확인 중';
+ voiceIndex(selected);$('#carryBox').showModal();
+}
+$('#carry').onclick=()=>openCarry();
 $('#closeCarry').onclick=()=>$('#carryBox').close();
 $('#carryBox').onclose=()=>{clearPair();voiceSeq++;voicePick.length=1; $('#carryForm').reset(); $('#carryResult').textContent=''; };
 $('#carryForm').onsubmit=async event=>{
@@ -656,7 +727,15 @@ $('#carryForm').onsubmit=async event=>{
     if(!!id===!!$('#nextAI').files.length){result.textContent='대화방 또는 원문 파일 중 하나를 선택하세요.';return}
     const [module,previous,text]=await Promise.all([import('../handoff.mjs?v=7'),$('#previousAI').files[0]?.text(),id?voiceData('voice-read',{id},seq):Promise.all(Array.from($('#nextAI').files,f=>f.text()))]);
     if(seq!==voiceSeq||id!==voicePick.value||session!==epoch||!$('#carryBox').open)return;
-    const json=id?mergeVoice(module,previous,id,text.lines,$('#nextTask').value):mergeSnapshots(module,previous,text,$('#nextTask').value);
+    // A file is stored in byte chunks. Only the decoded, verified transcript belongs in a handoff.
+    const task=$('#nextTask').value;
+    let json;
+    if(id&&text.lines?.[0]?.text?.startsWith('SOOHO-HERMES-RAW/1 ')){
+      const {restoreOriginal}=await memoryModule();
+      const original=await restoreOriginal(text.lines,id);
+      if(seq!==voiceSeq||id!==voicePick.value||session!==epoch||!$('#carryBox').open)return;
+      json=mergeSnapshots(module,previous,[original.text],task);
+    }else json=id?mergeVoice(module,previous,id,text.lines,task):mergeSnapshots(module,previous,text,task);
     clearPair();pairSource=JSON.parse(json);$('#pair').hidden=false;
     const count=pairSource.sessions.length;
     const a=document.createElement('a');

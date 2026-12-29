@@ -228,7 +228,8 @@ async function directory(){
     const page=await api('voice-list',{cursor});
     all.push(...page.rooms);cursor=page.cursor;
   }while(cursor);
-  return all.filter(x=>valid.test(x.id)).sort((a,b)=>b.at-a.at);
+  // Imported originals share storage only. Never show encoded text or send it to a chat model.
+  return all.filter(x=>valid.test(x.id)&&!x.title?.startsWith('SOOHO-HERMES-RAW/1 ')).sort((a,b)=>b.at-a.at);
 }
 async function show(force=false){
   const seq=++epoch,id=list.value,room=rooms.find(r=>r.id===id);

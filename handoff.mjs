@@ -122,3 +122,4 @@ export function continueSession(previous, transcript, task) {
 
 // 2026-12-29 16:36 KST | ChatGPT Astra UI (visit unverified) | Responsive room, direct private album links, quiz on demand. Read history 1–410. Chromium mock auth, six widths, quiz, linked records and dialogs passed. Private transcript unavailable to UI task, no transcript saved here.
 // 2026-12-29 KST | Ieum | Photo lookup path guidance added to handoff method; separate private Library guide saved. No photo content or IDs added to repo; automatic project attachment and next-chat retrieval not verified. No transcript saved here.
+// 2026-12-29 16:58 KST | ChatGPT Astra integration (visit unverified) | Wired on-demand private R2 import, restore, opt-in Hermes recall and handoff. Synthetic Worker and Chromium tests passed. Live health and unauthenticated rejection checked. No real credentials or private transcripts used. Authenticated production round-trip and automatic capture unverified.

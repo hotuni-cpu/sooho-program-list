@@ -273,11 +273,10 @@ async function from11(link,abort){
     const job=await request('dl',{url:'https://youtu.be/'+id,kind:'video',quality:'1080'});
     const task=await job.json();
     if(!job.ok||!task.id)throw Error('11번 다운로드를 시작할 수 없습니다.');
-    for(;;){
-      await new Promise(r=>setTimeout(r,1200));
-      const poll=await request('status?id='+encodeURIComponent(task.id)),state=await poll.json();
+    {
+      const poll=await request('status?finish=1&id='+encodeURIComponent(task.id)),state=await poll.json();
       if(!poll.ok||state.state==='error')throw Error(state.error||'11번 다운로드 실패');
-      if(state.state==='done')break;
+      if(state.state!=='done')throw Error('PC 도우미 준비 후 다시 열어 주세요.');
     }
     res=await request('capture7',{video:id});
   }

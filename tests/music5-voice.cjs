@@ -2,7 +2,7 @@
  * PC 도우미와 변환 프로그램은 이 안에서 흉내 낸다. 진짜 저장소, 합주 신호, 내려받기에는 닿지 않는다. */
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert'), root = path.resolve(__dirname, '..'), shots = process.argv[2];
 const { chromium } = require('playwright'), PORT = 47833, ORIGIN = 'http://127.0.0.1:' + PORT;
-const html = fs.readFileSync(path.join(root, 'music5.html'), 'utf8').replace(/\}\)\(\);\n<\/script>\n<\/body>/, 'window.T = { V, P, E, LS, open, show, pos, reload, stemOf, useVoice };\n})();\n</script>\n</body>'); assert(html.includes('window.T = '));
+const html = fs.readFileSync(path.join(root, 'music5.html'), 'utf8').replaceAll('\r\n','\n').replace(/\}\)\(\);\n<\/script>\n<\/body>/, 'window.T = { V, P, E, LS, open, show, pos, reload, stemOf, useVoice };\n})();\n</script>\n</body>'); assert(html.includes('window.T = '));
 const TYPE = { '.js': 'text/javascript', '.json': 'application/json', '.mp3': 'audio/mpeg', '.html': 'text/html' };
 const server = require('node:http').createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, ORIGIN).pathname), f = path.join(root, u); if (u === '/music5.html') { r.setHeader('Content-Type', 'text/html; charset=utf-8'); return r.end(html); } if (!f.startsWith(root) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.statusCode = 404; return r.end(); } r.setHeader('Content-Type', TYPE[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); });
 // 도우미 흉내: 파일은 메모리에, curl 은 두 번에 나눠 받고, 변환은 24kHz 로 소리를 돌려준다

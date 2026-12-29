@@ -105,14 +105,13 @@ async function pair(title,files,gp){
   const list=[...files.map((f,i)=>[id+'__original'+(files.length>1?i+1:'')+'.'+ext(f),f,f.type]),[id+'__ai.gp',new Blob([gp]),'application/octet-stream']];
   for(const [name,blob,type] of list){
     const body=new Uint8Array(await blob.arrayBuffer());let why='';
-    for(let n=0;n<3;n++){
-      if(n)await new Promise(r=>setTimeout(r,4000*n));
+    {
       if(key()!==k)return {ok:false,why:'로그인이 바뀌었습니다'};
       try{
         const r=await fetch(HOST+'/r2/music-score/'+encodeURIComponent(name),{method:'PUT',headers:{Authorization:'Bearer '+k,'Content-Type':type||'application/octet-stream'},body});
-        if(r.ok){why='';break;}
+        if(!r.ok){
         why=r.status===403?'이 기기는 학습 보관함에 올릴 권한이 없습니다':'서버 응답 '+r.status;
-        if([400,403,413].includes(r.status))break;
+        }
       }catch(e){why='연결 실패';}
     }
     if(why)return {ok:false,why};

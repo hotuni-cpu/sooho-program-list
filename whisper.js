@@ -87,11 +87,7 @@
     if (!mcpNs) throw new Error('커넥터를 쓸 수 없어요');
     var args = { method: 'GET', path: '/m/' + name }; if (off != null) { args.offset = off; args.length = len; }
     var r = null;
-    for (var t = 0; t < 3; t++) {   // 잠깐 끊겨도 두 번 더
-      try { r = await mcpNs.callTool(MCP_NAME, 'request', args, { cache: false }); if (r && r.payload && typeof r.payload.status === 'number') break; }
-      catch (e) { if (t === 2 || (e && e.retryable === false)) throw e; }
-      await new Promise(function (res) { setTimeout(res, 1200 * (t + 1)); });
-    }
+    r = await mcpNs.callTool(MCP_NAME, 'request', args, { cache: false });
     var p = r && r.payload;
     if (!p || p.status !== 200) throw new Error('모델 창고에서 받지 못했어요 (' + (p ? p.status : '응답 없음') + ')');
     return p;

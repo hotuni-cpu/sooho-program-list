@@ -3,23 +3,17 @@
 'use strict';
 const N=588800, rate=44100, fade=N/10, step=N-fade;
 const order=['bass','drums','other','vocals','guitar','piano'];
-const pause=(ms,signal)=>new Promise((ok,no)=>{
-  const t=setTimeout(ok,ms);signal.addEventListener('abort',()=>{clearTimeout(t);no(signal.reason);},{once:true});
-});
 async function block(left,right,at,signal,waiting=()=>{}){
   const input=new Float32Array(N*2);
   input.set(left.subarray(at,at+N));input.set(right.subarray(at,at+N),N);
   let res;
-  for(;;){
+waiting('PC 분리 엔진 준비 및 처리 중');
     res=await fetch('http://127.0.0.1:47863/guitar-stems',{
       method:'POST',headers:{'Content-Type':'application/octet-stream','X-Sooho-Drum':'guitar-v2'},
       credentials:'omit',cache:'no-store',redirect:'error',body:input,
       signal:AbortSignal.any([signal,AbortSignal.timeout(600000)])
     });
-    if(res.status!==202)break;
-    waiting((await res.json()).wait);   // PC가 모델을 처음 받는 동안
-    await pause(2000,signal);
-  }
+if(res.status===202)throw Error('이전 PC 도우미가 엔진을 준비 중입니다. 준비 후 다시 눌러 주세요.');
   if(!res.ok)throw Error((await res.json().catch(()=>({}))).error||'새 PC 도우미를 실행해 주세요.');
   const data=new Float32Array(await res.arrayBuffer());
   if(data.length!==12*N||!data.every(Number.isFinite))throw Error('분리 결과를 확인하지 못했습니다.');

@@ -3,15 +3,17 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('ass
 const src=fs.readFileSync(process.argv[2]||path.join(__dirname,'../viewer.html'),'utf8');
 const cut=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);assert(i>0&&j>i,a);return src.slice(i,j);};
 function make(o={}){let now=0,id=0;const T=new Map(),clicks=[],plays=[];
- const media=()=>({paused:true,seeking:false,readyState:4,_t:0,get currentTime(){return this._t},set currentTime(v){this._t=v;if(o.seekMs){this.seeking=true;c.setTimeout(()=>this.seeking=false,o.seekMs);}},pause(){}});
+ const media=()=>({paused:true,seeking:false,readyState:4,_t:0,get currentTime(){return this._t},set currentTime(v){this._t=v;if(o.seekMs){this.seeking=true;c.setTimeout(()=>{this.seeking=false;c.notify()},o.seekMs);}else c.setTimeout(c.notify,0);},pause(){}});
  const ae=media(),el=media();ae._t=8;el._t=2;if(o.noAlign)el._t=8;
  const S={score:{masterBars:[{}]},sound:o.sound||'mix',lastTick:0,vol:{synth:1,audio:1}},MET={ciVol:1};
- const c={S,MET,AUX:o.stems?{stem:{key:'k'},mix:{}}:{},STP:{key:'k',get ready(){return now>=o.stems},mode:'link'},STEM:()=>({isPlainMix:()=>false,effGains:()=>({drums:1}),SOURCES:['drums']}),toast(){},ENS:{on:!!o.ens},CI_K:1,Core:{findEntry:()=>0,TICKS_PER_QUARTER:960},performance:{now:()=>now},setTimeout:(f,ms=0)=>{T.set(++id,{at:now+ms,f});return id;},clearTimeout:i=>T.delete(i),setInterval:()=>0,clearInterval(){},
-  metCtx:()=>({get currentTime(){return now/1000}}),entries:()=>[{start:0,end:3840,index:0}],spd:()=>1,metMs:t=>t/2,isMuted:()=>false,metClick:t=>clicks.push(Math.round(t*1000)),ciStartPlayback:()=>plays.push(now),prepBusy:()=>!!o.busy&&now<o.busy,
+ const bus=new EventTarget();
+ const c={S,MET,AbortController,VParts:{active:()=>false},firstHitReady:()=>true,sixReady:()=>true,hasSix:()=>true,
+ listenForSound(fn,signal){bus.addEventListener('ready',fn,{signal});},notify(){bus.dispatchEvent(new Event('ready'))},AUX:o.stems?{stem:{key:'k'},mix:{}}:{},STP:{key:'k',get ready(){return now>=o.stems},mode:'link'},STEM:()=>({isPlainMix:()=>false,effGains:()=>({drums:1}),SOURCES:['drums']}),toast(){},ENS:{on:!!o.ens},CI_K:1,Core:{findEntry:()=>0,TICKS_PER_QUARTER:960},performance:{now:()=>now},setTimeout:(f,ms=0)=>{T.set(++id,{at:now+ms,f});return id;},clearTimeout:i=>T.delete(i),setInterval:()=>0,clearInterval(){},
+  metCtx:()=>({state:"running",get currentTime(){return now/1000}}),entries:()=>[{start:0,end:3840,index:0}],spd:()=>1,metMs:t=>t/2,isMuted:()=>false,metClick:t=>clicks.push(Math.round(t*1000)),ciStartPlayback:()=>plays.push(now),prepBusy:()=>!!o.busy&&now<o.busy,
   el:{btnPlay:{classList:{add(){},remove(){}}},posBar:{}},updateTransportText(){},stpAe:()=>ae,GPV_BOOST:{level:'',outGain:()=>1},JANK:{mark(){}},Math,Number,isFinite,console,URL:{},Blob:function(){}};
  vm.createContext(c);vm.runInContext(cut('  const SYN = { el: null','  window.__gpvSynMute')+cut('  function metCancelCount()','  // 「처음 줄만」')+cut('  function metCountIn()','  /* ---------- 절대 시간 재생')+';globalThis.X={SYN,metCountIn,metCancelCount}',c);
- const {SYN}=c.X;if(!o.busy){SYN.el=el;SYN.url='u';}SYN.off=false;SYN.ae=ae;SYN.bind=()=>{};if(o.nx){SYN.nx={el:media()};c.setTimeout(()=>SYN.nx=null,o.nx);}
- if(o.busy)c.setTimeout(()=>{SYN.el=el;SYN.url='u';},o.busy);
+ const {SYN}=c.X;if(!o.busy){SYN.el=el;SYN.url='u';}SYN.off=false;SYN.ae=ae;SYN.bind=()=>{};if(o.nx){SYN.nx={el:media()};c.setTimeout(()=>{SYN.nx=null;c.notify()},o.nx);}
+ if(o.busy)c.setTimeout(()=>{SYN.el=el;SYN.url='u';c.notify()},o.busy);if(o.stems)c.setTimeout(c.notify,o.stems);
  return{c,clicks,plays,el,ae,MET,adv(ms){const end=now+ms;for(;;){const n=[...T].sort((a,b)=>a[1].at-b[1].at)[0];if(!n||n[1].at>end)break;now=n[1].at;T.delete(n[0]);n[1].f();}now=end;}};}
 const go=o=>{const m=make(o);assert(m.c.X.metCountIn());m.adv(15000);return m;};
 let m=go({noAlign:true});assert(m.clicks[0]<=110,'준비됐으면 바로');

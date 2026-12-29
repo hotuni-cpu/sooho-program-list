@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-29 12:06">
+<meta name="sooho-upgrade" content="2026-12-29 13:29">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -266,9 +266,9 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=d0dcd8ee78af"></script>
-<script src="score4.js?v=a5e2b480547f"></script>
-<script src="pchelper.js?v=c66934ad6dad"></script>
+<script src="score4-ai.js?v=bdfc2aacc464"></script>
+<script src="score4.js?v=ddd887d8db7c"></script>
+<script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
   "use strict";
@@ -315,7 +315,7 @@
   function goApp(u){ location.href = u; }
   async function helper(path, data){
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),10000);
+    const timeout=setTimeout(()=>controller.abort(),path.startsWith('/status?')?910000:10000);
     try{
       const response=await fetch("http://127.0.0.1:47322"+path,{
         method:data?"POST":"GET",cache:"no-store",signal:controller.signal,
@@ -712,7 +712,7 @@
       }
       {
         if(cancelled)return;
-        const state=await helper('/status?id='+encodeURIComponent(id));
+        const state=await helper('/status?finish=1&id='+encodeURIComponent(id));
         if(cancelled)return;
         if(state.state==='error')throw Error(state.error||'영상 다운로드 실패');
         if(state.state!=='done'){id=null;return show('run','다운로드 요청됨 · 완료 후 4번을 다시 열어 주세요.');}
@@ -800,7 +800,7 @@
       helper("/folder").then(d=>{if(d.path)$("folder").textContent="저장 위치 · "+d.path;}).catch(()=>{});
       show("run","이 PC에서 다운로드 중입니다.");
       {
-        const state=await helper("/status?id="+encodeURIComponent(job.id));
+        const state=await helper("/status?finish=1&id="+encodeURIComponent(job.id));
         if(state.state==="done"){
           Object.assign(entry,{state:"done",file:state.file});
           show("done","저장 완료 · "+(state.file||"저장 폴더를 확인하세요."));return;}

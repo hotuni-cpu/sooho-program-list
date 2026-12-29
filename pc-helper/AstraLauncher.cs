@@ -36,14 +36,12 @@ static class AstraLauncher {
                 info.RedirectStandardInput=true;
                 info.RedirectStandardOutput=true;
                 info.RedirectStandardError=true;
+                var name=@"Local\SoohoReady-"+Guid.NewGuid().ToString("N");
+                info.EnvironmentVariables["SOOHO_READY"]=name;
+                using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,name))
                 using(var child=Process.Start(info)){
-                    for(int i=0;i<32;i++){
-                        Thread.Sleep(300);
-                        if(Ready())return true;
-                        if(child.HasExited)break;
-                    }
+                    return ready.WaitOne(12000) && Ready();
                 }
-                return false;
             } finally {mutex.ReleaseMutex();}
         }
     }

@@ -42,7 +42,7 @@ async function send(file,{models,signal,say,receive,hint,registered}){
   update();
   const results=await Promise.allSettled(models.map(async ai=>{
     try{
-      const data=await request('result',key,{id,ai,revision:0},signal);
+      const data=await request('result',key,{id,ai,revision:0,finish:true},signal);
       if(data.wait)throw Error('작업 중 · 완료 후 4번을 다시 열어 결과를 확인하세요.');
       const parts=partsOf(data);
       const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);

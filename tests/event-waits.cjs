@@ -18,7 +18,7 @@ const fresh=between(viewer,'function audioFreshAfter(','\n  function songForget(
 assert.match(fresh,/addEventListener\('sooho-score-ready'/);
 assert.doesNotMatch(fresh,/setTimeout/);
 assert.equal(viewer.split('.finally(recDone)').length-1,3,'녹음 저장 끝 신호');
-assert.match(viewer,/busy\('녹음을 마무리하는 중…'\); await saved;/);
+assert.match(viewer,/busy\('녹음을 마무리하는 중…'\); await recClosed\(\);/);
 // 노란 앱: 음원 끝에서 0.02초마다 깨어나지 않는다.
 assert.doesNotMatch(read('android/app/src/main/java/kr/sooho/app/NativePlayer.java'),/Thread\.sleep/);
 for(const f of fs.readdirSync(path.join(__dirname,'..')).filter(f=>/^[\w-]+\.(js|html)$/.test(f)&&f!=='alphatab-sooho.js'))

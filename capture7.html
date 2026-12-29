@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-29 20:45">
+<meta name="sooho-upgrade" content="2026-12-29 23:23">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -3322,7 +3322,7 @@ function releaseVideo(captured){
 }
 function optsNow(){ var o = {stitchVersion:2,manualBars:!!S.manualBars}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
 function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }
-var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
+var saveT = null, saveBusy = false, saveAgain = false, restoring = true, saveWait = [];
 function saveLast(){ if(restoring || (S.reviewOnly && !S.systems.length)) return; S.reviewOnly = false; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
 async function doSave(){
   if(saveBusy){ saveAgain = true; return; }
@@ -3368,7 +3368,7 @@ async function doSave(){
     if(S.systems === savingSystems && S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
     return true;
   }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); return false; }
-  finally{ saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); } }
+  finally{ saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); } if(!saveBusy) saveWait.splice(0).forEach(f => f()); }
 }
 /* 예전 저장본은 캡처 당시 엔진을 거치지 않고 바로 목록과 PDF에 쓰였다.
    사용자가 끈 줄과 이어 붙인 흐름형은 건드리지 않는다. */
@@ -3669,6 +3669,7 @@ if(cover){
     if(cover.signal?.aborted || S.busy || (sending&&!duringApply) || urlJob || watchSession)return false;
     if(S.reviewOnly||(!S.systems.length&&!activeVideo&&!urlInput.value.trim()))return true;
     clearTimeout(saveT);
+    if(saveBusy)await new Promise(r=>{const t=setTimeout(r,15000);saveWait.push(()=>{clearTimeout(t);r();});});   // 하던 저장이 끝난 신호를 받고 닫는다(15초는 빠져나오는 제한). 2026-12-29 22:53 수호
     if(saveBusy){setSt('작업 저장 중입니다. 잠시 뒤 다시 닫아 주세요.',0);return false;}
     if(activeVideo?.saving)await activeVideo.saving;
     if(cover.signal?.aborted)return false;

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-29 12:42">
+<meta name="sooho-upgrade" content="2026-12-29 23:23">
 <title>수호의 드럼패드</title>
 <meta name="claude:search" content="태블릿에서 손가락으로 치는 미디 패드 악기. 드럼 10칸, 누르면 박자에 맞춰 도는 루프 64칸, 틀린 음이 없는 멜로디 64칸, 16박 비트 만들기, 내 소리 16칸이 있고 루프 녹음, 메트로놈, 블루투스 페달, 효과를 쓴다. 위에서 내려다본 실제 같은 빨간 드럼 세트와 색색 불빛 칸이 있는 런치패드, 드럼패드, 드럼 머신 모양.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -15,6 +15,7 @@ button{border:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #fff;outline-offset:1px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #app{height:100%;display:grid;gap:8px;padding:8px;grid:auto auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"top" "opt" "pads" "tr"}
+@keyframes hold{from{opacity:1}to{opacity:1}}#bm.hold,#bp.hold{animation:hold .11s linear .11s infinite!important}
 </style></head><body><div id="app">
 <style>
 #top{grid-area:top;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -272,9 +273,11 @@ let run=null,step=0,nextT=0,seqOn=false,metro=false,recOn=false,recFrom=0,recSki
 const lp=Array(8).fill(null),s16=()=>15/S.bpm,held=new Map();
 const need=()=>seqOn||metro||recOn||S.ev.length&&loopPlay||lp.some(Boolean)||S.roll&&held.size;
 let loopPlay=false;
-function start(){seqOn=metro=recOn=loopPlay=false;lp.fill(null);say('자동 반복 연주는 꺼져 있습니다.');}
-function halt(){clearInterval(run);run=null;document.querySelectorAll('.now').forEach(e=>e.classList.remove('now'));[...$('dots').children].forEach(e=>e.className='')}
-function tick(){if(!need()){halt();return}if(nextT<ac.currentTime-.3)nextT=ac.currentTime+.02;while(nextT<ac.currentTime+.13){play(step,nextT+(step%2?S.swing/100*s16()*.6:0));step++;nextT+=s16()}}
+/* 다음 박 0.12초 앞에 끝나는 소리 없는 마디의 「끝남」 신호로 그 박을 예약한다. 연주하는 동안만 이어진다. 시작을 막아 두어 비트·메트로놈·루프가 모두 안 나던 것을 되살림. (2026-12-29 22:53 수호: 「이벤트 형식으로 최대한 원래 기능을 되살린다」) */
+function wakeAt(t,f){const n=ac.createConstantSource(),g=ac.createGain();g.gain.value=0;n.connect(g);g.connect(ac.destination);n.onended=()=>{g.disconnect();f()};n.start();n.stop(Math.max(ac.currentTime+.005,t));return()=>{n.onended=null;try{n.stop()}catch(e){}g.disconnect()}}
+function start(){if(run)return;step=0;nextT=ac.currentTime+.05;run=true;tick()}
+function halt(){if(typeof run=='function')run();run=null;document.querySelectorAll('.now').forEach(e=>e.classList.remove('now'));[...$('dots').children].forEach(e=>e.className='')}
+function tick(){if(!need()){halt();return}if(nextT<ac.currentTime-.3)nextT=ac.currentTime+.02;while(nextT<ac.currentTime+.13){play(step,nextT+(step%2?S.swing/100*s16()*.6:0));step++;nextT+=s16()}if(run)run=wakeAt(nextT-.12,tick)}
 const chord=bar=>{const[r,iv]=MOOD[S.mood][1][bar%4];return{r:r+S.key,iv}};
 const hits=(o,i,t,bus,kit)=>{for(const v in o)if(o[v][i]=='x')drum(v,t,v=='h'?(i%4?.6:.85):.95,bus,kit)};
 const DRL=PERC.map(p=>Object.fromEntries(p.split(';').map(x=>x.split(':'))));
@@ -369,7 +372,8 @@ $('rec').onclick=()=>{if(recOn){recOn=false;S.ev.forEach(e=>delete e.skip);save(
 $('undo').onclick=()=>{if(S.mode=='seq'&&seqBak){S.seq=JSON.parse(seqBak);seqBak=null;render();save();return}if(!S.ev.length){say('되돌릴 녹음이 없습니다');return}const k=Math.max(...S.ev.map(e=>e.k));S.ev=S.ev.filter(e=>e.k<k);if(!S.ev.length)loopPlay=recOn=false;say('마지막에 겹친 것을 지웠습니다');btns();save()};
 $('stop').onclick=()=>{seqOn=metro=recOn=loopPlay=false;lp.fill(null);offAll();for(const h of live)h.cut();halt();lit();btns();opts();say('모두 멈췄습니다')};
 const bpm=v=>{S.bpm=Math.max(40,Math.min(220,Math.round(v)));$('bpm').textContent=S.bpm;fxSet();save()};
-for(const [i,d] of [['bm',-1],['bp',1]])$(i).onclick=()=>bpm(S.bpm+d);
+/* 누르고 있으면 계속 바뀐다: 누르는 동안만 도는 움직임의 신호로 센다 (2026-12-29 22:53 수호: 「이벤트 형식으로 최대한 원래 기능을 되살린다」) */
+for(const[i,d]of[['bm',-1],['bp',1]]){let n=0;const b=$(i),off=()=>b.classList.remove('hold');b.onpointerdown=()=>{n=0;b.classList.add('hold')};for(const x of['animationstart','animationiteration'])b.addEventListener(x,e=>{if(e.animationName=='hold')if(++n>3)bpm(S.bpm+d*(n>15?3:1))});for(const x of['pointerup','pointerleave','pointercancel'])b.addEventListener(x,off);b.onclick=()=>{if(!(n>3))bpm(S.bpm+d);n=0}}
 let taps=[];$('tap').onpointerdown=()=>{const t=performance.now();if(taps.length&&t-taps.at(-1)>2000)taps=[];taps.push(t);taps=taps.slice(-6);if(taps.length>1)bpm(60000*(taps.length-1)/(t-taps[0]));say(taps.length<2?'계속 두드리세요':S.bpm+' 빠르기')};
 
 /* ── 자판·페달 ── */

@@ -79,8 +79,10 @@ window.soohoNativeMic = function (N0) {
         ctx.audioWorklet.addModule(url).then(function () {
           var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE, slack: Math.round(rate * 0.08), sr: rate } });   /* 밀린 소리가 0.24초를 넘으면 0.16초로 잘라 늘 같은 늦음 (2026-12-10 03:27 수호: 「유선 이어폰이 뭔 783이야」 — 화면이 멈췄다 풀리면 쌓인 소리가 그대로 남아 마이크 늦음이 0.67~0.78초로 커지고 그때그때 달라졌다) */
 
-          window.__soohoMicLat = function(){return null;};
-          node.port.onmessage = function (e) { var d = e.data || {}; if (d.ct != null) return; window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; window.__soohoMicStats.trim = d.t || 0; if (d.l != null) window.__soohoMicStats.lvl = Math.round(d.l / rate * 1000); };
+          /* 마이크 늦음: 소리 판이 「이 시각에 녹음된 소리」를 알려 줄 때마다(약 0.1초) 두 시계를 견줘 가운데값을 쓴다. 되묻는 시계와 함께 지워져 늘 비어 있었다. (2026-12-29 22:53 수호: 「이벤트 형식으로 최대한 원래 기능을 되살린다」) */
+          var CQ = [], LQ = [], mid = function (q) { var a = q.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; };
+          window.__soohoMicLat = function () { return LQ.length ? mid(LQ) : null; };
+          node.port.onmessage = function (e) { var d = e.data || {}; if (d.ct != null) { CQ.push(performance.now() - ctx.currentTime * 1000); if (CQ.length > 60) CQ.shift(); if (CQ.length > 4) { var lat = d.ct * 1000 + mid(CQ) - d.cap; if (lat > 0 && lat < 3000) { LQ.push(lat); if (LQ.length > 30) LQ.shift(); window.__soohoMicStats.capLat = Math.round(lat); } } return; } window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; window.__soohoMicStats.trim = d.t || 0; if (d.l != null) window.__soohoMicStats.lvl = Math.round(d.l / rate * 1000); };
           window.__soohoMicStats.wk = 1;
           window.__soohoMicData = function (b64, capWall) { var f = decode(b64); if (capWall > 0) { window.__soohoMicStats.cap = 1; node.port.postMessage({ f: f, cap: capWall - performance.timeOrigin }, [f.buffer]); } else node.port.postMessage(f, [f.buffer]); };   // 새 앱: 녹음된 시각(벽시계) → 화면 시각
           finish(node, LAT + 128 / rate);

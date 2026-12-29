@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=1"></script>
 </head><body>
-<meta name="sooho-upgrade" content="2026-12-29 15:27">
+<meta name="sooho-upgrade" content="2026-12-29 23:23">
 <title>MP3 타브 변환기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1592,7 +1592,7 @@ details.more > div { display: grid; gap: 18px; }
   }
   function stopTab() {
     if (!P.playing && !P.nodes.length) return;
-    P.playing = false; clearInterval(P.timer); cancelAnimationFrame(P.raf);
+    P.playing = false; if (P.wake) P.wake(); P.wake = null; cancelAnimationFrame(P.raf);
     P.nodes.forEach(n => { try { n.stop(); } catch (e) {} });
     P.nodes = [];
     hideCursor();
@@ -1606,7 +1606,6 @@ details.more > div { display: grid; gap: 18px; }
     const mode = $('playWhat').value;
     const withSrc = mode !== 'tab' && !!state.srcBuffer;
     const withSynth = mode !== 'src' || !state.srcBuffer;
-    if(withSynth)return setStatus('악보 자동 연주가 꺼져 있습니다. 원음만 선택하세요.',true);
     const rate = withSrc ? 1 : +$('speed').value;
     const loopBars = +$('loop').value;
     const barU = tl.barStart[state.startBar] || 0;
@@ -1655,7 +1654,11 @@ details.more > div { display: grid; gap: 18px; }
         else if (c.currentTime > iterStart + span + 0.3) stopTab();
       }
     };
-    pump();
+    /* 다음 음표 0.25초 앞에 끝나는 소리 없는 마디의 「끝남」 신호로 이어 예약한다. 막혀 있던 악보 소리 재생을 되살림. (2026-12-29 22:53 수호: 「이벤트 형식으로 최대한 원래 기능을 되살린다」) */
+    const wakeAt = (at, f) => { const n = c.createConstantSource(), g = c.createGain(); g.gain.value = 0; n.connect(g); g.connect(c.destination); n.onended = () => { g.disconnect(); f(); }; n.start(); n.stop(Math.max(c.currentTime + 0.005, at)); return () => { n.onended = null; try { n.stop(); } catch (e) {} g.disconnect(); }; };
+    const next = () => { if (!P.playing) return; pump(); if (!P.playing) return;
+      P.wake = wakeAt(idx < items.length ? iterStart + rel(items[idx].u) - 0.25 : iterStart + span + (loopBars ? -0.25 : 0.35), next); };
+    next();
 
     P.posSec = () => {
       let e = c.currentTime - iterStart;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=1"></script>
 </head><body>
-<meta name="sooho-upgrade" content="2026-12-29 23:23">
+<meta name="sooho-upgrade" content="2026-12-30 01:33">
 <title>MP3 타브 변환기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1033,6 +1033,7 @@ details.more > div { display: grid; gap: 18px; }
     } else {
       st.classList.remove('err-text');
       st.textContent = info.message || '엔진을 준비하는 중이에요.';
+      if (!ENG.look) { ENG.look = true; engineLook(st, '준비됐는지 확인').then(() => { ENG.look = false; pollEngine(); }); }
     }
     if (info.status !== 'error') st.classList.remove('err-text');
     clearTimeout(ENG.timer);
@@ -1063,17 +1064,26 @@ details.more > div { display: grid; gap: 18px; }
     for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, mono[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
     return new Blob([buf], { type: 'audio/wav' });
   }
+  /* 엔진 창에서 하던 일이 끝났는지 볼 신호: 단추 누름 또는 이 창으로 돌아옴. 되묻기를 지운 뒤 채보 결과를 받을 길이 없었다.
+     (2026-12-30 00:16 수호: 「응답되기를 하지 않아서 되지 않는 기능이 있는지 샅샅이 뒤져봐」) */
+  function engineLook(at, label) {
+    return new Promise(res => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'engine-look'; b.textContent = label;
+      const go = () => { b.remove(); window.removeEventListener('focus', go); res(); };
+      b.addEventListener('click', go); window.addEventListener('focus', go); at.after(b);
+    });
+  }
   /** 엔진으로 채보: 결과가 오면 악기별 트랙으로 바꿔 넣는다 */
   async function engineRun(mono, name, onProg) {
     const { job } = await engineFetch('api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: encodeWav16(mono, M.SAMPLE_RATE) });
     ENG.job = job;
-    {
+    for (;;) {
       const j = await engineFetch('api/job/' + job);
       onProg(j.progress || 0, j.phase || '준비하는 중');
       if (j.status === 'done') return applyEngineResult(j.result, name);
       if (j.status === 'error') throw new Error(j.error || '채보하지 못했어요.');
       if (j.status === 'cancelled') throw new Error('채보를 멈췄어요.');
-      throw new Error('채보 요청됨 · 자동 결과 확인은 꺼져 있습니다.');
+      await engineLook($('engineStatus'), '결과 확인');   // 되묻지 않고, 「결과 확인」을 누르거나 이 창으로 돌아온 신호에 다시 본다
     }
   }
   function applyEngineResult(res, name) {

@@ -1,6 +1,6 @@
 // 되묻기를 지우면서 함께 끊겼던 기능이 신호만으로 계속 도는지 본다.
 // (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」)
-// node tests/revived-features.cjs [metro|rec|prac|small]   소리 장치(AudioWorklet) 때문에 진짜 http 서버로 띄우고, 바깥 서버는 모두 막는다.
+// node tests/revived-features.cjs [metro|rec|prac|small|later|again|engine]   소리 장치(AudioWorklet) 때문에 진짜 http 서버로 띄우고, 바깥 서버는 모두 막는다.
 const assert=require('node:assert/strict');const H={};
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');const fs=require('fs'),path=require('path'),http=require('http');
 const R=path.join(__dirname,'..')+'/',AT=(process.env.ALPHATAB_DIR||'/tmp/at/package/dist')+'/';
@@ -31,6 +31,16 @@ const prac=async()=>{const S=__E('S'),o={};localStorage.setItem('gpv.myInst','�
 const hold=async()=>{const o={};await mk(4);const d=document.createElement('div');d.innerHTML='<input type=range min=0 max=100 value=50 id=zz>';document.body.appendChild(d);d.style.cssText='position:fixed;top:0;left:0;z-index:99999';let ch=0;zz.addEventListener('change',()=>ch++);await until(()=>d.querySelector('.pm-plus'));const b=d.querySelector('.pm-plus');b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));o.a=zz.value;await W(1100);o.b=zz.value;b.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));await W(300);o.c=zz.value;o.ch=ch;d.remove();return o};
 const free=async()=>{const S=__E('S'),wf=__E('whenFree'),r=[];S.playing=true;wf(()=>!S.playing,()=>true).then(v=>r.push(v));await W(200);const before=r.length;S.playing=false;window.dispatchEvent(new Event('sooho-play-state'));await W(50);return{before,r}};
 const band=async()=>{await until(()=>__E('ENS').on,8000);return __E('ENS').on};
+// 바쁠 때 부른 일을 버리지 않고 멈춘 뒤에 하는지 (2026-12-30 00:16 수호: 「응답되기를 하지 않아서 되지 않는 기능이 있는지 샅샅이 뒤져봐」)
+const later=async()=>{const S=__E('S'),A=__E('AUX'),o={},stop=()=>{S.playing=false;window.dispatchEvent(new Event('sooho-stopped'));};await mk(4);
+ let n=0,d=0,x=0,l=0;S.playing=true;__E('afterPlay')(()=>{n++},20);__E('waitDeviceIdle')().then(()=>d=1,()=>d=-1);await W(200);o.busy=[n,d];stop();await W(100);o.idle=[n,d];
+ const b0=A.bytes;A.bytes=null;__E('whenFree')(()=>!!A.bytes&&!A.busy,()=>true).then(()=>x=1);await W(50);A.bytes=new Uint8Array(3);await W(50);o.audio=x;A.bytes=b0;
+ S.readingScore=true;__E('lyricTask')('x',async()=>{l=1});await W(60);const l0=l;S.readingScore=false;await W(60);o.lyric=[l0,l];return o;};
+const again=async()=>{const S=__E('S'),U=__E('SUG'),L=__E('LIVE'),F=__E('FL'),o={},ev=t=>window.dispatchEvent(new Event(t));await mk(12,240);
+ await __E('flFlash')();o.flash=[F.flashShow];await W(1400);o.flash.push(F.flashShow);
+ let r=0;const f0=__E('sugModelSet'),g0=__E('sugMark');window.__f0=f0;window.__g0=g0;window.__r=()=>r++;__E('sugModelSet=function(v){if(!v)window.__r()}');__E('sugMark=function(){}');U.pvOn=true;S.playing=true;ev('sooho-play-state');await W(50);S.playing=false;ev('sooho-stopped');await W(100);o.sug=r;U.pvOn=false;__E('sugModelSet=window.__f0');__E('sugMark=window.__g0');
+ const au=new Audio(URL.createObjectURL(wav(20)));au.loop=true;await au.play();__E('liveStart')(au,()=>0,()=>0);L.ran=true;ev('sooho-stopped');await W(50);o.live=[au.paused,L.on];
+ window.__out=[];__E('bandOut=function(m){window.__out.push(m)}');const E=__E('ENS'),B=__E('BAND');E.on=true;E.ch=1;__E('countGo')(0);await until(()=>__E('CLK').silent,9000);B.lead='g1';B.follow='';__E('bandBeat')();await until(()=>__out.some(m=>m.t==='sync'),12000);o.sync=__out.find(m=>m.t==='sync');__E('ensStop')();return o;};
 (async()=>{
  const only=process.argv[2],go=k=>!only||only===k;
  const page=async f=>{const {p,errs,close}=await H.open();
@@ -48,5 +58,16 @@ const band=async()=>{await until(()=>__E('ENS').on,8000);return __E('ENS').on};
  if(go('prac'))jobs.push(page(async step=>{await step('악보',()=>mk(4));const r=await step('연습',prac,60000);assert.ok(r.seen>=0&&r.end>=0&&r.fin,JSON.stringify(r));assert.ok(r.bars.length>=1,'마디 점수 없음');console.log('PASS 연습 채점');}));
  if(go('small'))jobs.push(page(async (step,p)=>{const h=await step('누르고 있기',hold);assert.ok(+h.b-+h.a>4&&h.b===h.c&&h.ch===1,JSON.stringify(h));assert.deepEqual(await step('빈 신호',free),{before:0,r:[true]});
   await p.evaluate(()=>localStorage.setItem('sooho.ensOn','1'));await p.reload();await p.waitForFunction(()=>window.__E&&__E('S').layoutReady,null,{timeout:30000});await p.evaluate(()=>{window.W=ms=>new Promise(r=>setTimeout(r,ms));window.until=async(f,ms)=>{const t=performance.now();while(performance.now()-t<ms){if(f())return 1;await W(50)}return -1}});assert.equal(await step('합주 기억',band),true);console.log('PASS 누르고 있기·빈 신호·합주 기억');}));
+ if(go('later'))jobs.push(page(async step=>{const r=await step('나중에',later);assert.deepEqual(r,{busy:[0,0],idle:[1,1],audio:1,lyric:[0,1]});console.log('PASS 멈춘 뒤에 이어 하기');}));
+ if(go('again'))jobs.push(page(async step=>{const r=await step('그 밖',again);assert.deepEqual(r.flash,[true,false]);assert.equal(r.sug,1);assert.deepEqual(r.live,[true,false]);assert.ok(r.sync&&r.sync.gid==='g1'&&r.sync.qms>0&&r.sync.bar>1,'합주 맞춤 신호 '+JSON.stringify(r.sync));console.log('PASS 깜빡임·추천 되돌리기·음악 멈춤·합주 맞춤');}));
+ if(go('engine'))jobs.push((async()=>{const {c,O,close}=await H.open();try{let job=0,eng=0;const q=await c.newPage();
+  await q.route('**/api/**',r=>{const u=r.request().url();const j=x=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(x)});
+   if(u.endsWith('api/engine'))return j(++eng<2?{engine:'mp3tab',status:'loading'}:{engine:'mp3tab',status:'ready',size:'small',model:'m',license:'x'});
+   if(u.endsWith('api/transcribe'))return j({job:'j1'});
+   return j(++job<3?{status:'run',progress:.2,phase:'듣는 중'}:{status:'done',result:{notes:Array.from({length:16},(_,i)=>({start:i*.5,end:i*.5+.4,pitch:52+i%5,program:27,instrument:'electric_guitar',velocity:90})),beats:[],downbeats:[]}});});
+  await q.goto(O+'mp3tab.html');await q.click('.engine-look');await q.waitForSelector('.engine-ok');assert.equal(eng,2);
+  await q.evaluate(()=>{const n=22050*8,v=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>[...t].forEach((x,i)=>v.setUint8(o+i,x.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.sin(i/8)*9000,true);const d=new DataTransfer();d.items.add(new File([v.buffer],'a.wav',{type:'audio/wav'}));const f=document.querySelector('input[type=file][accept*=audio]')||document.querySelector('input[type=file]');f.files=d.files;f.dispatchEvent(new Event('change',{bubbles:true}));});
+  for(let i=0;i<2;i++){await q.click('.engine-look');}
+  await q.waitForFunction(()=>/분석 완료/.test(document.querySelector('#dropSub').textContent),null,{timeout:20000});assert.equal(job,3);assert.equal(await q.locator('.engine-look').count(),0);console.log('PASS 채보 결과 받기');}finally{await close();}})());
  for(const x of await Promise.allSettled(jobs))if(x.status==='rejected'){console.log('FAIL',String(x.reason?.message||x.reason).slice(0,600));process.exitCode=1;}
 })();

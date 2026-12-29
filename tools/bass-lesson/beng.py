@@ -398,6 +398,6 @@ if __name__=='__main__':
     elif cmd=='poster': setup(); cv2.imwrite(sys.argv[3],cv2.resize(frame(2.2)[:,:,:3],(640,360),interpolation=cv2.INTER_AREA),[1,86])
     elif cmd=='part':
         setup(); i,k=int(sys.argv[3]),int(sys.argv[4]); N=int(END*FPS); a,b=N*i//k,N*(i+1)//k; o=ROOT+f'ep/{name}.{i}'
-        ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','yuv420p','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf','23' if END<1950 else '26','-maxrate','1500k','-bufsize','6000k','-preset','veryfast','-tune','animation','-pix_fmt','yuv420p','-g','150','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE)
+        ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','yuv420p','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf','25' if END<1950 else '26','-maxrate','1500k','-bufsize','6000k','-preset','veryfast','-tune','animation','-pix_fmt','yuv420p','-g','150','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE)
         for f in range(a,b): ff.stdin.write(cv2.cvtColor(frame(f/FPS),cv2.COLOR_BGRA2YUV_I420).data)
         ff.stdin.close(); assert ff.wait()==0; os.rename(o+'.tmp.mp4',o+'.mp4')

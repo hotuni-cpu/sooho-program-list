@@ -64,12 +64,12 @@
   })().finally(() => { checking = null; })); }
   async function get(p, from, total, say) {
     const F = PC.desk.fs, part = file(p.name + '.part'), size = async f => { try { return (await F.stat(f)).size; } catch (e) { return 0; } }; if (await size(file(p.name)) === p.size) return;
-    if (await size(part) > p.size) await F.rm(part, { force: true }); let on = true, code = 0, out = '';
-    const watch = (async () => { while (on) { say((from + await size(part)) / total); await wait(1000); } })();
-    try { if (await size(part) < p.size) ({ code, out } = await run(SYS + 'curl.exe', ['-L', '--fail', '--silent', '--show-error', '--retry', '3', '-C', '-', '-o', part, p.url])); } finally { on = false; } await watch;
+    if (await size(part) > p.size) await F.rm(part, { force: true }); let code = 0, out = '';
+    say((from + await size(part)) / total);
+    if (await size(part) < p.size) ({ code, out } = await run(SYS + 'curl.exe', ['-L', '--fail', '--silent', '--show-error', '-C', '-', '-o', part, p.url]));
     if (PC.stop) throw new Error('멈췄어요. 다시 누르면 이어서 받아요.'); if (code || await size(part) !== p.size) throw new Error('파일을 다 받지 못했어요. 다시 누르면 이어서 받아요. ' + out.trim().slice(-120));
     const h = await run(SYS + 'certutil.exe', ['-hashfile', part, 'SHA256']); if (!h.out.replace(/\s/g, '').toLowerCase().includes(p.sha)) { await F.rm(part, { force: true }); throw new Error('받은 파일이 온전하지 않아 지웠어요. 다시 눌러 주세요.'); }
-    const m = await PC.desk.childProcess.exec('move /Y "' + part + '" "' + file(p.name) + '"'); if (m.code) throw new Error('받은 파일을 제자리에 두지 못했어요.');
+    const m = await PC.desk.childProcess.exec('move /Y "' + part + '" "' + file(p.name) + '"'); if (m.code) throw new Error('받은 파일을 제자리에 두지 못했어요.'); say((from+p.size)/total);
   }
   async function install(say) {
     await check(); if (PC.state !== 'none') return; PC.state = 'load'; PC.stop = false; const F = PC.desk.fs, total = PACK.size + MODEL.size;

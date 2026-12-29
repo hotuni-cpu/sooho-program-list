@@ -50,7 +50,8 @@ export class AstraQueue{
   }
   async alarm(){
     this.clean(Date.now());
-    if(this.query('SELECT 1 FROM jobs LIMIT 1').length)await this.ctx.storage.setAlarm(Date.now()+60000);
+    const next=this.query('SELECT MIN(created) AS oldest FROM jobs')[0]?.oldest;
+    if(next!=null)await this.ctx.storage.setAlarm(next+TTL+1);
   }
   async fetch(req){
     const op=new URL(req.url).pathname.slice(1),owner=req.headers.get('X-Owner');
@@ -89,7 +90,7 @@ export class AstraQueue{
       this.query("INSERT INTO jobs VALUES(?,?,'queued',NULL,NULL)",owner,now);
       for(let i=0;i<data.length;i+=524288)this.query('INSERT INTO chunks VALUES(?,?,?)',owner,i,data.slice(i,i+524288).buffer);
     });
-    if(!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(now+60000);
+    if(!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(now+TTL+1);
     return reply({state:'queued'},202);
   }
 }

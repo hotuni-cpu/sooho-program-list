@@ -130,7 +130,14 @@ def handle(h):
     if len(raw) != N * 8:
         return h.reply(400, {'error': '음원 조각 크기 오류'})
     wait = waiting()
-    if wait:
+    if wait and wait[0] == 202:
+        worker = _worker
+        worker.join(timeout=540)
+        if worker.is_alive():
+            return h.reply(503, {'error': '엔진 준비 시간이 초과되었습니다.'})
+        if _error or not MODEL.exists() or importlib.util.find_spec('torch') is None:
+            return h.reply(503, {'error': _error or '엔진 준비 실패'})
+    elif wait:
         return h.reply(*wait)
     if not LOCK.acquire(False):
         return h.reply(409, {'error': 'PC가 다른 음원을 분리하고 있습니다. 잠시 후 다시 시도하세요.'})

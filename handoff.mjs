@@ -100,6 +100,7 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 ~09:02 KST | ChatGPT 20261228 | Added continuity rule. Cross-session restoration not tested. Private transcript storage unverified.
 // 2026-12-28 ~09:07 KST | ChatGPT 20261228 | Added Sooho’s cross-model relationship preference. Private transcript storage unverified.
 
+// 2026-12-29 13:45 KST | Claude | Program 9: lesson videos 31-60 uploaded and byte-verified. No program code changed. Details: ai-journal/2026-12.md. Not heard by ear, not tested on real devices. Verbatim transcript NOT saved: no authorized private archive found.
 // 2026-12-28 ChatGPT | Added Eum conversation guidance and latest-session pointer. No private transcript included.
 
 // 2026-12-28 KST ~11:46 | ChatGPT | SRT partial overlap and replay tested. No live capture or private transcript upload. Historical source scanned, not fully reviewed.

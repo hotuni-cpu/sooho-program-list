@@ -1227,6 +1227,17 @@ if __name__=='__main__':
         server=ThreadingHTTPServer((HOST,PORT),Handler)
     except OSError:
         sys.exit('도우미가 이미 켜져 있습니다. 켜져 있는 창을 닫고 다시 실행하세요.')
+    event_name=os.environ.pop('SOOHO_READY','')
+    if os.name=='nt' and re.fullmatch(r'Local\\SoohoReady-[a-f0-9]{32}',event_name):
+        import ctypes
+        kernel=ctypes.WinDLL('kernel32')
+        kernel.OpenEventW.restype=ctypes.c_void_p
+        handle=kernel.OpenEventW(2,False,ctypes.c_wchar_p(event_name))
+        if handle:
+            kernel.SetEvent(ctypes.c_void_p(handle))
+            kernel.CloseHandle(ctypes.c_void_p(handle))
     import score4
     score4.recover(score4.BASE,run_score4)
-    server.serve_forever()
+    # Block in the OS until a local request arrives, without periodic wakeups.
+    while True:
+        server.handle_request()

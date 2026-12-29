@@ -417,7 +417,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
       },receive:(parts,meta)=>store(file,parts,signal,meta)});
     ui.row.remove();
   }catch(e){
-    report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);
+    report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);if(!signal.aborted)say(e.message);
     ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
   }finally{if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();}
 }

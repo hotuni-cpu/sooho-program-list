@@ -9,6 +9,12 @@ const assert=require('node:assert/strict');
    await p.addInitScript(()=>{
     const interval=window.setInterval;
     window.hits={};
+    for(const name of ['setTimeout','requestAnimationFrame']){
+      const original=window[name];
+      window[name]=(fn,...args)=>fn?.name!=='voxTick'?original(fn,...args):original((...values)=>{
+        hits.voxTick=(hits.voxTick||0)+1;return fn(...values);
+      },...args);
+    }
     window.setInterval=(fn,ms,...args)=>{
      const key=ms+' '+new Error().stack.split('\n')[2].slice(-62);
      return interval((...a)=>{hits[key]=(hits[key]||0)+1;return fn(...a)},ms,...args);

@@ -259,10 +259,15 @@ def start(stream,size,models,ext,base,execute,filename='video',originals=None,hi
         if temp: temp.cleanup()
         raise
 
-def result(key,ai,revision=0):
+def result(key,ai,revision=0,finish=False):
     with LOCK:
         task=JOBS.get(key,(None,{}))[1].get(ai)
     check(task is not None,'작업을 찾지 못했습니다. PC 보관 폴더를 확인하세요.')
+    if finish:
+        try:
+            task.result(timeout=3600)
+        except TimeoutError:
+            raise ValueError('한 시간 경과 · PC 보관함에서 진행 상황을 확인하세요.')
     pending=not task.done()
     if pending and len(task.delivery.sent)<=revision:
         return dict(wait=True,queued=True) if not task.running() else dict(wait=True)
@@ -295,7 +300,7 @@ def handle(h,execute,base):
                 check(len(folders)==1,'이전 작업의 보관 폴더를 찾을 수 없습니다.')
                 data=dict(restore_delivery(folders[0]).snapshot(),pending=False)
             else:
-                data=result(body['id'],body['ai'],int(body.get('revision',0)))
+                data=result(body['id'],body['ai'],int(body.get('revision',0)),body.get('finish') is True)
         else:
             return h.reply(400,{})
         return h.reply(200,data)

@@ -314,7 +314,9 @@ def main():
     say('수호 PC 도우미 ' + VERSION + ' 켜짐 (127.0.0.1:' + str(PORT) + ') — 이 창을 닫으면 꺼져요.')
     if not quiet:
         webbrowser.open(VIEWER + '#pchelper=' + TOKEN)   # 뷰어에 열쇠를 넘겨줌(한 번)
-    srv.serve_forever()
+    # Block in the OS until a local request arrives, without periodic wakeups.
+    while True:
+        srv.handle_request()
 
 
 if __name__ == '__main__':

@@ -1363,11 +1363,15 @@ async function verify(source){
     const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
     return Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
   }
-  const pause=ms=>new Promise(resolve=>{
-    const done=()=>{clearTimeout(timer);ctl.signal.removeEventListener('abort',done);resolve();};
-    timer=setTimeout(done,ms);ctl.signal.addEventListener('abort',done,{once:true});
-    if(ctl.signal.aborted)done();
-  });
+const retryOnClick=()=>new Promise(resolve=>{
+  if(ctl.signal.aborted)return resolve();
+  const button=document.createElement('button');
+  button.type='button';button.textContent='여기부터 다시 시도';
+  const done=()=>{button.remove();ctl.signal.removeEventListener('abort',done);resolve()};
+  button.addEventListener('click',done,{once:true});
+  ctl.signal.addEventListener('abort',done,{once:true});
+  d.prepend(button);button.scrollIntoView({block:'nearest'});
+});
   const d=document.createElement('dialog'),ctl=new AbortController();
   // 원본에 찍힌 마디 번호. 읽지 못했으면 앞의 번호에서 센다.
   const numbers=[];
@@ -1884,10 +1888,9 @@ async function verify(source){
         if(!alive())return null;
         if(e.http===403||transient(e)||e.http===503){
           panel.wait(false);
-          const sec=Math.min(60,3*2**Math.min(5,n));
-          status(barList(ids)+' · '+(e.http===409?'도우미 사용 중':'도우미 연결 대기')+' · '+sec+'초 뒤 여기부터 다시','wait');
+status(barList(ids)+' · '+(e.http===409?'도우미 사용 중':'도우미 연결 확인'),'wait');
           if(e.http===403&&n>2)throw e;
-          await pause(sec*1000);
+await retryOnClick();
           if(!alive())return null;
           try{const next=await transport({},null,ctl.signal);if(next.session&&next.guitarWhole===link.version)link.session=next.session;}catch(_){}
           continue;
@@ -2238,11 +2241,9 @@ async function verify(source){
           if(!attempt)await checkpoint();
           if(!alive())throw e;
           panel.wait(false);
-          const delay=Math.min(60,3*2**Math.min(5,attempt));
           const problem=busy?'도우미 사용 중':renew?'도우미 재연결':offline?'PC 응답 지연':format?'판정 형식 오류':'아스트라 응답 오류';
           const range=activeIds.length&&activeIds.length<=12?activeIds.map(i=>i+1).join(', ')+'마디':stage;
-          status(problem+' · '+range+' · 최종 '+passed.size+'/'+count+' 유지 · '+delay+'초 후 자동 재시도 '+(attempt+1)+'회','wait');
-          await pause(deadline?Math.max(0,Math.min(delay*1000,deadline-Date.now())):delay*1000);
+status(problem+' · '+range+' · 최종 '+passed.size+'/'+count+' 유지','wait');await retryOnClick();
           if(!alive())throw e;
           if(attempt>=1&&body.whole==='check'&&body.perBar&&body.images.length>1&&
              (format||e.http===503||e.invalid)&&body.images.length===activeIds.length){
@@ -2332,10 +2333,8 @@ async function verify(source){
       round++;
       await checkpoint();
       if(!alive())return;
-      const delay=hasMore?0:3;
       phase='미통과 마디 자동 재교정';
-      status(label+' · 초안 유지 · '+(hasMore?'다음 구간 진행':delay+'초 후 다른 판독 방식으로 재시도')+' · 중지 가능');
-      await pause(delay*1000);
+status(label+' · 초안 유지 · '+(hasMore?'다음 구간 진행':'다른 판독 방식 선택 대기'));if(!hasMore)await retryOnClick();
     }
     const attempts=new Map();
     const engineBars=load(source.bytes).tracks[0].staves[0],strings=engineBars.stringTuning?.tunings?.length||6;
@@ -2406,10 +2405,7 @@ async function verify(source){
           }
           stalled=passed.size>lastProgress?0:stalled+1;
           lastProgress=passed.size;
-          const delay=stalled?Math.min(300,10*2**Math.min(stalled-1,5)):0;
-          if(delay){
-            status('미해결 '+unresolved.length+'마디 · 초안 유지 · '+delay+'초 뒤 다른 배율로 자동 대조 · 중지 가능','wait');
-            await pause(delay*1000);
+if(stalled){status('미해결 '+unresolved.length+'마디 · 초안 유지 · 다른 배율로 대조 가능','wait');await retryOnClick();
             if(!alive())return;
           }
           cycles++;round++;attempts.clear();triedAudit.clear();
@@ -2447,8 +2443,7 @@ async function verify(source){
               return;
             }
             fix={...fix,tries:{},independent:null};
-            status('박자·기호 미해결 '+pendingIds.length+'마디 · 3초 후 재판독','wait');
-            await pause(3000);
+status('박자·기호 미해결 '+pendingIds.length+'마디 · 원본 확대 판독','wait');
             if(alive())await nextMethod('원본 확대 판독',true);
             return;
           }
@@ -2832,7 +2827,6 @@ async function verify(source){
             if(!alive())return;
             if(retry||!/마디별 오류 표시 확인 실패|전체 검수 마디 누락|곡 전체 (응답 형식 오류|최종 확인 누락)/.test(e.message))throw e;
             status(e.message+' · GP 초안 유지 · 마디별 판정 방식으로 최종 대조 재시도','wait');
-            await pause(1500);
           }
         }
         }
@@ -2917,7 +2911,7 @@ async function verify(source){
           start.disabled=false;start.hidden=false;return;
         }
         if(!info.guitarFeedback){
-          status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await pause(30000);continue;
+          status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await retryOnClick();continue;
         }
         const version=info.guitarContextEngine||info.guitarEngine;
         contextReady=!!info.guitarContextEngine;
@@ -2931,7 +2925,7 @@ async function verify(source){
         const held=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i)&&(matches.size+passed.size===count||!matches.has(i)));
         if(held.length && held.every(i=>reads.get(i)>=methods.length)){
           status(held.map(i=>i+1).join(', ')+'마디 판독 근거 부족 · '+(contextReady?'확대 대조까지 마쳤습니다.':'PC 도우미 업데이트가 필요합니다.')+' 통과 기록 유지 · AI 호출 중단','wait');
-          await pause(60000);continue;
+await retryOnClick();continue;
         }
       }
       while(alive()){
@@ -2970,8 +2964,8 @@ async function verify(source){
               stuck=at===stuckAt?stuck+1:0;stuckAt=at;
               const blockedBy=/6\.3|모델|구독|크레딧|버전|로그인|권한|용량|한도|좌표|원본|도우미가 필요|마디 수/.test(e.message);
               if(['smart','step','once'].includes(mode)&&(transient(e)||(!blockedBy&&stuck<5))){
-                status((transient(e)?'도우미 연결 문제':'오류 · '+String(e.message).slice(0,90))+' · 10초 후 저장한 곳부터 다시 시도'+(stuck?' ('+stuck+'번째)':''),'wait');
-                await pause(10000);
+                status((transient(e)?'도우미 연결 문제':'오류 · '+String(e.message).slice(0,90))+' · 저장한 곳부터 다시 시도 가능'+(stuck?' ('+stuck+'번째)':''),'wait');
+await retryOnClick();
                 if(alive())break;
                 return;
               }
@@ -3200,7 +3194,7 @@ async function verify(source){
         }
         status(guitar&&matches.size+passed.size===count&&!finalPass?'1차 확인 완료 · 최종 대조 준비 중':
           (reason||'다른 판독법 준비 중')+' · 미통과 마디 재판독');
-        await pause(guitar && round>5?5000:2000);
+if(guitar && round>5 && !finalPass)await retryOnClick();
       }
       if(alive() && guitar)continue;
       if(d.open)d.close('stop');
@@ -3212,12 +3206,10 @@ async function verify(source){
       }
       if(!alive()){if(d.open)d.close('stop');return;}
       if(guitar&&e.http===409){
-        status('PC 도우미가 이전 요청을 처리 중입니다. 3초 후 자동으로 다시 연결합니다.','wait');
-        await pause(3000);continue;
+status('PC 도우미가 이전 요청을 처리 중입니다.','wait');await retryOnClick();continue;
       }
       if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
-        status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message),'wait');
-        await pause(30000);continue;
+status(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message,'wait');await retryOnClick();continue;
       }
       status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message),'error');start.disabled=false;start.hidden=false;return;
     }

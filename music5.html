@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-29 12:42">
+<meta name="sooho-upgrade" content="2026-12-29 13:29">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -235,7 +235,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <script src="downbeat.js?v=5m1"></script>
 <script src="music5-cloud.js?v=13"></script>
 <script src="songname.js?v=2"></script>
-<script src="music5-voice.js?v=373745721687"></script>
+<script src="music5-voice.js?v=92afa710f323"></script>
 <script>
 (async () => {
 'use strict';
@@ -356,10 +356,10 @@ function renderLib() {
 }
 const afterBtn = () => { const n = LS.get('after', 'next') === 'next'; return el('button', { cls: 'cta dark', 'aria-pressed': n, title: '한 곡이 끝났을 때', on: () => { LS.set('after', n ? 'stop' : 'next'); renderLib(); } }, n ? '이어서 재생' : '한 곡만'); };
 // 직접 만든 세트리스트는 PC와 휴대폰에서 같이 보인다. 사람마다 따로 둔다
-let setT = 0, setRun = false; async function keepLists() { await E.saveLists(V.lists); clearTimeout(setT); setT = setTimeout(syncLists, 1200); }
+let setDirty = false, setRun = false; async function keepLists() { await E.saveLists(V.lists); syncLists(); }
 async function syncLists() {
-  if (setRun) { clearTimeout(setT); setT = setTimeout(syncLists, 1200); return; } setRun = true; const pick = L => JSON.stringify(L.map(l => [l.id, l.name, l.keys]));
-  try { const was = pick(V.lists), r = await C.sets(V.lists); if (pick(V.lists) !== was) { clearTimeout(setT); setT = setTimeout(syncLists, 1200); } else { if (pick(r.lists) !== was) { V.lists = r.lists; await E.saveLists(V.lists); if (V.list && V.list !== 'trash' && !inVoice() && !curList()) V.list = ''; renderSide(); renderLib(); } await r.done(); } } catch (e) { console.warn('세트리스트 맞추기', e); } setRun = false;
+  if (setRun) { setDirty=true; return; } setRun = true; const pick = L => JSON.stringify(L.map(l => [l.id, l.name, l.keys]));
+  try { const was = pick(V.lists), r = await C.sets(V.lists); if (pick(V.lists) !== was) { setDirty=true; } else { if (pick(r.lists) !== was) { V.lists = r.lists; await E.saveLists(V.lists); if (V.list && V.list !== 'trash' && !inVoice() && !curList()) V.list = ''; renderSide(); renderLib(); } await r.done(); } } catch (e) { console.warn('세트리스트 맞추기', e); } setRun = false;if(setDirty){setDirty=false;syncLists();}
 }
 async function syncNames() { if (ME) return; const L = () => Object.entries(nick).map(([id, name]) => ({ id, name, keys: [] })), was = JSON.stringify(nick); try { const r = await C.sets(L(), true); if (JSON.stringify(nick) !== was) return syncNames(); const now = Object.fromEntries(r.lists.map(l => [l.id, l.name])); if (JSON.stringify(now) !== was) { nick = now; LS.set('names', nick); renderTabs(); renderLib(); if (P.meta) paintHead(); } await r.done(); } catch (e) { console.warn('제목 맞추기', e); } }
 // 유튜브 제목의 군더더기([MV], (Lyrics), [가사_Lyrics] …)를 뺀 것. 고칠 때 미리 채워 보여 주기만 하고, 저절로 바꾸지는 않는다
@@ -483,7 +483,7 @@ async function byZip(m, f) {
 function ask(title, text, choices) { return new Promise(ok => { const d = $('dlg'); let v = 'later'; fill(d, el('h2', {}, title), el('p', { cls: 'soft' }, text), choices.map(([k, t], i) => el('button', { cls: 'cta' + (i ? ' dark' : ''), style: 'width:100%;justify-content:center;margin-top:8px', on: () => { v = k; d.close(); } }, t))); d.addEventListener('close', () => ok(v), { once: true }); d.showModal(); }); }
 async function byHelper(m, f) {
   try {
-    if (!window.SoohoStemCompare) await load('guitar-compare.js?v=6701071a0147'); const a = await E.decode(f); V.abort = new AbortController();
+    if (!window.SoohoStemCompare) await load('guitar-compare.js?v=d1cec062cb4b'); const a = await E.decode(f); V.abort = new AbortController();
     const s = await SoohoStemCompare.split(a, V.abort.signal, (i, n) => busy(m.key, '나누기', i / n)); await E.save({ key: m.key, name: m.name, size: m.size, dur: a.dur, backend: 'bs-roformer-sw' }, s); return true;
   } catch (e) { if (V.stop) throw e; console.warn('PC 도우미', e); if (e instanceof TypeError) return null; if (/기타 신호가 너무 작아/.test(e.message)) return false; toast(e.message, 5000); return null; } finally { V.abort = null; }
 }
@@ -492,7 +492,7 @@ let extra = Promise.resolve();
 function more5(k) { extra = extra.then(async () => {
   await upload(k, true); const m = await E.get(k); if (!m || !isReady(m)) return; if (m.m5 && !m.m5.tab) await makeTab(k); if (m.lyrics && m.lyrics.lines && m.lyrics.lines.length) return;
   // 휴대폰에서는 받아 적기 엔진(약 600MB)을 말없이 받지 않는다
-  if (phone.matches) { if (!window.WhisperEngine) await load('whisper.js?v=9'); const s = await WhisperEngine.status(); if (!s.cached) return; }
+  if (phone.matches) { if (!window.WhisperEngine) await load('whisper.js?v=bc1025c46fb9'); const s = await WhisperEngine.status(); if (!s.cached) return; }
   await hear(k, langOf(m)); }).catch(e => { console.warn(e); toast('가사나 악보를 만들지 못했어요. 곡 화면에서 다시 할 수 있어요.'); }).then(() => busy(k)); return extra; }
 const langOf = m => { const t = titleOf(m) + singer(m); return /[가-힣]/.test(t) ? 'ko' : /[ぁ-んァ-ン]/.test(t) ? 'ja' : /[A-Za-z]/.test(t) ? 'en' : 'ko'; };
 /* 악보: 기타·베이스·보컬 소리에서 음을 읽어(2번과 같은 엔진, Spotify Basic Pitch) 16분음표 칸에 놓는다. [칸, 음높이, 길이] */
@@ -756,7 +756,7 @@ let hearing = null;
 async function hear(k, lang, say) {
   if (hearing) await hearing.catch(() => {}); say = say || (t => { const m = /(\d+)%$/.exec(t); busy(k, t.replace(/ \d+%$/, ''), m ? m[1] / 100 : null); });
   return (hearing = (async () => {
-    if (!window.WhisperEngine) await load('whisper.js?v=9'); const a = await E.stemMono(k, 'vocals'); if (!a) throw new Error('보컬 소리가 없어요'); const dur = a.length / SR; say('가사 엔진 준비');
+    if (!window.WhisperEngine) await load('whisper.js?v=bc1025c46fb9'); const a = await E.stemMono(k, 'vocals'); if (!a) throw new Error('보컬 소리가 없어요'); const dur = a.length / SR; say('가사 엔진 준비');
     const r = await WhisperEngine.transcribe(a, SR, { lang, onStatus: (t, f) => say('가사 엔진 준비' + (f ? ' ' + Math.round(f * 100) + '%' : '')), onProgress: p => say('가사 받아 적기 ' + Math.round(p.f * 100) + '%') });
     const loud = (x, y) => { let s = 0, n = 0; for (let i = Math.floor(x * SR); i < Math.min(a.length, y * SR); i += 8) { s += a[i] * a[i]; n++; } return n ? s / n : 0; }, all = loud(0, dur), lines = [], times = [], ws = []; let prev = '', same = 0;
     // 노래가 없는 곳에서 엔진이 지어내는 글 버리기 (1번 뷰어와 같은 기준)

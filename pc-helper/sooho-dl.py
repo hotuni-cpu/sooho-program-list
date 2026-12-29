@@ -30,6 +30,7 @@ VERSION = "2026-12-23"
 
 
 JOBS = {}
+FINISH = {}
 # Opaque job ids only. Do not accept paths or search the download history.
 SCORE4_FILES = {}
 LOCK = threading.Lock()
@@ -341,8 +342,13 @@ class Handler(BaseHTTPRequestHandler):
         if parts.path == "/status":
             job_id = parse_qs(parts.query).get("id", [""])[0]
             with LOCK:
+                done = FINISH.get(job_id)
+            if done and parse_qs(parts.query).get('finish') == ['1']:
+                done.wait(900)
+            with LOCK:
                 job = JOBS.get(job_id)
-            return self._json(200 if job else 404, job or {"state": "error", "error": "없는 작업"})
+                snapshot = dict(job) if job else None
+            return self._json(200 if snapshot else 404, snapshot or {"state": "error", "error": "없는 작업"})
         if parts.path == "/folder":
             return self._json(200, {"path": str(SAVE_DIR)})
         if parts.path == "/open":
@@ -483,7 +489,18 @@ class Handler(BaseHTTPRequestHandler):
                 JOBS[job_id] = {"state": "running", "started": time.time()}
             reuse = (self.headers.get("Origin")=="https://hotuni-cpu.github.io" and
                      self.headers.get("Host")=="127.0.0.1:47322" and self.headers.get_content_type()=="application/json")
-            threading.Thread(target=run_job, args=(job_id, url, kind, quality, data.get("source")==4, player, reuse), daemon=True).start()
+            with LOCK:
+                done = FINISH[job_id] = threading.Event()
+            def run_and_notify():
+                try:
+                    run_job(job_id, url, kind, quality, data.get("source")==4, player, reuse)
+                finally:
+                    with LOCK:
+                        if JOBS[job_id]['state']=='running':
+                            JOBS[job_id].update(state='error',error='다운로드 중단')
+                        FINISH.pop(job_id, None)
+                    done.set()
+            threading.Thread(target=run_and_notify,daemon=True).start()
             return self._json(200, {"id": job_id})
 
         self._json(404, {"error": "not found"})
@@ -504,4 +521,6 @@ if __name__ == "__main__":
     print("yt-dlp:", find_exe("yt-dlp") or "(아직 못 찾음 — 설치 필요)")
     print("ffmpeg:", find_exe("ffmpeg") or "(아직 못 찾음 — 설치 필요)")
     print("끄려면 이 창을 닫으세요.")
-    server.serve_forever()
+    # Block in the OS until a local request arrives, without periodic wakeups.
+    while True:
+        server.handle_request()

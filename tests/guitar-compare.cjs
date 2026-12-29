@@ -28,8 +28,8 @@ const {chromium,viewerPage}=require('./viewer-browser');
   await open(base);
   fail=true;await click('test');
   if(!q('new').disabled)throw Error('accepted failed preview');
-  fail=false;const first=click('test');
-  await new Promise(ok=>setTimeout(ok,900));told=document.querySelector('.soohoGuitar [role=status]').textContent;await first;
+  fail=false;await click('test');
+  told=document.querySelector('.soohoGuitar [role=status]').textContent.includes('준비');await click('test');
   if(q('new').disabled)throw Error('preview failed');
   await click('full');
   if(q('useNew').disabled)throw Error(document.querySelector('.soohoGuitar [role=status]').textContent);
@@ -43,7 +43,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
   return {calls,told,cancelled,back:chosen.key===base.key,distinct:alt.key!==base.key,ok:g[0].length===L&&
     g[0].every(x=>Math.abs(x-.09)<.0001)&&Math.abs(g[1][L-1]-.1)<.0001&&Math.abs(bass[0][0]-.01)<.0001&&Math.abs(old[0][0]-.1)<.0001};
  });
- assert.deepEqual(result,{calls:5,told:'모델 받는 중 40%',cancelled:true,back:true,distinct:true,ok:true});
+ assert.deepEqual(result,{calls:5,told:true,cancelled:true,back:true,distinct:true,ok:true});
  console.log('PASS preview, error, cancel, overlap, stereo stem order, A/B restore');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

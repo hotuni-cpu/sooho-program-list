@@ -21,7 +21,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  await f.locator('#fold4').click();
  assert(await f.locator('#history4').isVisible());
  await f.locator('#fold4').click();
- const calls=[];let second=false,release=false;
+ const calls=[];let second=false,release;const finished=new Promise(resolve=>release=resolve);
  await p.route('http://127.0.0.1:47863/score4-*',async route=>{
    const req=route.request(),op=req.url().split('score4-').pop();
    if(req.method()==='OPTIONS')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}});
@@ -30,7 +30,8 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
      assert.equal(req.postDataBuffer().toString(),'original video');
      assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later':'original'));
    }
-   const json=op==='open'?{key:'key'}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!release?(second?{wait:true}:{error:'오프라인'}):
+   if(second&&op==='result'&&req.postDataJSON().ai==='claude'){assert(req.postDataJSON().finish);await finished;}
+   const json=op==='open'?{key:'key'}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
      {folder:'AI',parts:parts.map((part,i)=>({part,gp:gps[i],pdf:Buffer.from('%PDF-test').toString('base64')}))};
    await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
  });
@@ -97,7 +98,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  assert.match(await later.locator('#arrival4').textContent(),/아스트라/);
  assert(downloads.includes('/score4-source'));
  await later.locator('#return4').click();
- release=true;
+ release();
  await p.locator('#openScore4').filter({hasText:'새 악보 도착'}).waitFor();
  await p.locator('#openScore4').click();
  assert.match(await later.locator('#arrival4').textContent(),/클로드/);

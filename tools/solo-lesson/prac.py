@@ -7,9 +7,15 @@ cv2.setNumThreads(1); eng.draw_setup(); rr,text,rgbW,INK,LIME,HOT=eng.rr,eng.tex
 ORD=['첫','둘','셋','넷','다섯','여섯']; near=lambda a,b:abs(a-b)<.02
 def load(n):
     g=dict(vars(eng)); exec(compile(open(ROOT+f'ep/p{n}.py',encoding='utf8').read(),n,'exec'),g); P=g['P']; P['n']=int(n); P['me']=MET.get(P['style'],4); P.setdefault('tone','lead'); P.setdefault('fx',None); S=[]
-    for c,b,name,ex,tip in P['ph']: S.append(dict(ch=c.split(),bars=[events(bar(x)) for x in b.split(';')],name=name,ex=ex,tip=tip))
-    P['S']=S; k=1
+    for c,b,name,ex,tip,*hd in P['ph']:
+        s=dict(ch=c.split(),bars=[],demo={},name=name,ex=ex,tip=tip,hard=hd[0] if hd else None); S.append(s)
+        for j,x in enumerate(b.split(';')):
+            if x[0]=='?': s['demo'][j]=events(bar(x[1:])); s['bars'].append([dict(t=0,d=P['me'],n=[],free=1)])
+            else: s['bars'].append(events(bar(x)))
+    P['S']=S; k=1; P['nr']=len(S)
     for s in S: s['no']=k; k+=len(s['bars'])
+    for i,s in enumerate(S[:P['nr']]):
+        if s['hard']: j=s['hard'][0]-1; s['hx']=len(S); S.append(dict(ch=[s['ch'][j]],bars=[events(bar(P['ph'][i][1].split(';')[j]))],demo={},name=s['name'],ex='',tip=s['tip'],hard=None,no=s['no']+j))
     return P
 def events(b):
     o=[];t=0;cur=[]
@@ -21,10 +27,19 @@ def events(b):
     return o
 # ---------- 악보 그리기 (영상과 PDF 가 같이 쓴다) ----------
 def layout(s,x0,w,first=True):
-    lx=x0+64; ws=[[max(.55,e['d']**.62) for e in b] for b in s['bars']]; tot=sum(map(sum,ws)); pad=30; k=(x0+w-lx-16-2*pad*len(ws))/tot; s['bx']=[]; x=lx; s['map']=[]
+    """길이에 따라 벌리되, 이웃한 숫자가 붙지 않을 만큼은 꼭 띄운다. 그래도 모자라면 숫자를 줄인다(fs)"""
+    lx=x0+64; pad=30; av=x0+w-lx-16-2*pad*len(s['bars']); W0=[]; M0=[]; tw=lambda e:23.0*max([len(str(z['f'])) for z in e['n']],default=1)
+    for b in s['bars']:
+        for i,e in enumerate(b): W0.append(max(.55,e['d']**.62)); M0.append(tw(e)/2+(tw(b[i+1])/2+9 if i+1<len(b) else 6)+(12 if i+1<len(b) and any(z['sl'] for z in b[i+1]['n']) else 0))
+    f=min(1,av/sum(M0)); s['fs']=f; M0=[m*f for m in M0]; fix=set()
+    while 1:
+        r=av-sum(M0[i] for i in fix); tot=sum(W0[i] for i in range(len(W0)) if i not in fix); k=r/tot if tot else 0; n={i for i in range(len(W0)) if i not in fix and W0[i]*k<M0[i]-1e-6}
+        if not n: break
+        fix|=n
+    Q=[M0[i] if i in fix else W0[i]*k for i in range(len(W0))]; s['bx']=[]; x=lx; s['map']=[]; q=0
     for i,b in enumerate(s['bars']):
         s['bx'].append(x); x+=pad
-        for e,q in zip(b,ws[i]): e['x']=x+14; s['map'].append((i*s['me']+e['t'],e['x'])); x+=q*k
+        for e in b: e['x']=x+14; s['map'].append((i*s['me']+e['t'],e['x'])); x+=Q[q]; q+=1
         x+=pad
     s['bx'].append(x); s['map'].append((len(s['bars'])*s['me'],x-4)); return s
 def rest(c,x,y,d,col,sp):
@@ -50,6 +65,8 @@ def system(c,s,x0,w,top,sp,fg=rgbW,ac=LIME,bg=INK,prev=None,labels=True):
         if labels: text(c,s['ch'][i],s['bx'][i]+(30 if i else 26),top-106*k,38*k,ac,'l','Black'); text(c,str(s['no']+i),(s['bx'][i] if i else x0)+4,top-(26 if i else 14)*k,17*k,fg,'l','Bold',.6)
         for j,e in enumerate(b):
             x=e['x']; nx=b[j+1]['x'] if j+1<len(b) else s['bx'][i+1]-6
+            if e.get('free'):
+                a,z=s['bx'][i]+(14 if i else 16),s['bx'][i+1]-14; c.set_source_rgba(*(HOT if fg==rgbW else (.75,.35,.05)),.16 if fg==rgbW else .1); rr(c,a,top-8*k,z-a,5*sp+16*k,16*k); c.fill(); c.set_source_rgba(*(HOT if fg==rgbW else (.75,.35,.05)),.95); c.set_line_width(3); c.set_dash([12,9]); rr(c,a,top-8*k,z-a,5*sp+16*k,16*k); c.stroke(); c.set_dash([]); text(c,'내가 짓는 마디',(a+z)/2,(top+bot)/2+13*k,36*k,HOT if fg==rgbW else (.65,.3,0),'c','Black'); continue
             if not e['n']:
                 m=(top+bot)/2
                 if e['d']>=me-.02: rest(c,(s['bx'][i]+s['bx'][i+1])/2,m,4,fg,sp)
@@ -58,7 +75,7 @@ def system(c,s,x0,w,top,sp,fg=rgbW,ac=LIME,bg=INK,prev=None,labels=True):
                 else: rest(c,x,m,e['d'] if not near(e['d'],.667) else 1,fg,sp)
                 continue
             for z in e['n']:
-                y=Y(z['s']); t=str(z['f']); eng.font(c,40*k); tw=c.text_extents(t)[4]; c.set_source_rgba(*bg,1); c.rectangle(x-tw/2-3,y-17*k,tw+6,34*k); c.fill(); text(c,t,x,y+14.5*k,40*k,fg,'c','Black'); z['xy']=(x,y); r=x+tw/2+3; tipx=min(nx-10,r+34*k); c.set_line_width(3.2); c.set_source_rgba(*HOT if fg==rgbW else (.75,.2,.05),1); ty=hi-14*k; rel=lambda a:None
+                y=Y(z['s']); t=str(z['f']); F=40*k*s['fs']; eng.font(c,F); tw=c.text_extents(t)[4]; c.set_source_rgba(*bg,1); c.rectangle(x-tw/2-3,y-17*k,tw+6,34*k); c.fill(); text(c,t,x,y+14.5*k*s['fs'],F,fg,'c','Black'); z['xy']=(x,y); r=x+tw/2+3; tipx=min(nx-10,r+34*k); c.set_line_width(3.2); c.set_source_rgba(*HOT if fg==rgbW else (.75,.2,.05),1); ty=hi-14*k; rel=lambda a:None
                 if z['bend'] or z['rel'] or z['rep']:
                     c.new_path(); c.move_to(r,y-4); c.curve_to(tipx,y-4,tipx,y-8,tipx,ty+8); c.stroke(); arrow(c,tipx,ty,1); q=tipx
                     for u in range(1 if z['rel'] else 2 if z['rep'] else 0): 
@@ -70,14 +87,18 @@ def system(c,s,x0,w,top,sp,fg=rgbW,ac=LIME,bg=INK,prev=None,labels=True):
                     c.new_path(); c.move_to(x,y-20*k); c.line_to(x,ty+8); c.stroke(); arrow(c,x,ty,1); d=min(nx-8,x+46*k); c.new_path(); c.move_to(x,ty+2); c.curve_to(d,ty+2,d,ty+8,d,y-14); c.stroke(); arrow(c,d,y-6,0); text(c,'미리 온음' if z['pre']==2 else '미리 반음',x,ty-8*k,20*k,fg,'c','Black')
                 if z['sl']:
                     pv=next((v for v in (b[j-1]['n'] if j else []) if v['s']==z['s']),None); a=pv['xy'][0]+18*k if pv and 'xy' in pv else x-tw/2-30*k; c.new_path(); c.move_to(a,y+9*k); c.line_to(x-tw/2-4,y-9*k); c.stroke()
-                if z['ham']:
+                if z.get('tap'): text(c,'T',x,hi+4*k,24*k,HOT if fg==rgbW else (.75,.2,.05),'c','Black')
+                if z.get('pm'):
+                    c.set_source_rgba(*ac,1); c.rectangle(x-13*k,hi-2*k,26*k,4*k); c.fill(); p=b[j-1]['n'] if j else []
+                    if not (p and p[-1].get('pm')): text(c,'막기',x,hi-12*k,19*k,ac,'c','Black')
+                if z['ham'] and not z.get('tap'):
                     pv=next((v for v in (b[j-1]['n'] if j else (s['bars'][i-1][-1]['n'] if i else [])) if v['s']==z['s']),None)
                     if pv and 'xy' in pv: a=pv['xy'][0]; c.new_path(); c.move_to(a,y-20*k); c.curve_to(a+(x-a)*.25,y-36*k,a+(x-a)*.75,y-36*k,x,y-20*k); c.stroke(); text(c,'H' if z['f']>pv['f'] else 'P',(a+x)/2,y-36*k,19*k,fg,'c','Black')
             z=e['n'][-1]
             if z['vib']: c.set_source_rgba(*ac,1); a=(tipx+12 if z['bend'] else x-4); wave(c,a,max(a+38*k,nx-14),hi-14*k if z['bend'] else hi,{'V':9,'q':4}.get(z['vib'],6)*k)
         beams(c,b,bot+16*k,k,fg)
 def beams(c,b,y,k,fg):
-    h=44*k; bm=lambda d:0 if d>.76 else 1 if d>.3 else 2; tri=lambda d:near(d,.333) or near(d,.667); G={}
+    h=44*k; bm=lambda d:0 if d>.76 else 1 if d>.3 else 2; tri=lambda d:near(d,.333) or near(d,.667) or six(d); six=lambda d:abs(d-.1667)<.01; G={}
     c.set_source_rgba(*fg,.9)
     for e in b:
         if not e['n']:
@@ -94,7 +115,7 @@ def beams(c,b,y,k,fg):
                 yy=y+h-l*10*k; nb=q[i+1] if i+1<len(q) and bm(q[i+1]['d'])>l and near(e['t']+e['d'],q[i+1]['t']) else None; pb=i and bm(q[i-1]['d'])>l and near(q[i-1]['t']+q[i-1]['d'],e['t'])
                 if nb: c.rectangle(e['x']-1.5,yy-6*k,nb['x']-e['x']+3,6*k); c.fill()
                 elif not pb: c.rectangle(e['x']-1.5 if not i or len(q)==1 else e['x']-13*k,yy-6*k,14*k,6*k); c.fill()
-        if any(tri(e['d']) for e in g): text(c,'3',(g[0]['x']+g[-1]['x'])/2,y+h+22*k,20*k,fg,'c','Black',.9)
+        if any(tri(e['d']) for e in g): text(c,'6' if six(g[0]['d']) else '3',(g[0]['x']+g[-1]['x'])/2,y+h+22*k,20*k,fg,'c','Black',.9)
 def xat(s,b):
     m=s['map']; i=0
     while i+1<len(m) and m[i+1][0]<=b+1e-6: i+=1
@@ -106,10 +127,11 @@ def plan(P,quick=False):
     n=P['n']; S=P['S']; I=[]; bpm=P['bpm']; slow=max(.6*bpm,40)/bpm; mid=(1+slow)/2
     T=lambda pg,txt:[I.append(dict(k='talk',pg=pg,txt=x.strip())) for x in txt.split('|')]
     def pl(sy,r,lead,lab,reps,w): I.append(dict(k='play',sy=sy,r=r,lead=lead,lab=lab,reps=reps,w=w))
-    al=list(range(len(S))); [I.append(dict(k='open',txt=x.strip(),ttl=i==0)) for i,x in enumerate(P['hello'].split('|'))]
+    S=S[:P['nr']]; al=list(range(len(S))); [I.append(dict(k='open',txt=x.strip(),ttl=i==0)) for i,x in enumerate(P['hello'].split('|'))]
     T(al,V3(n,'먼저 처음부터 끝까지 들어 보겠습니다. 타브를 눈으로만 따라오세요.','전체를 한 번 듣고 시작하겠습니다. 손은 쉬고, 눈으로 따라오세요.','어떤 곡인지 먼저 들어 보세요. 움직이는 선을 눈으로 따라가시면 됩니다.')); pl(al,1,1,'듣기',1,0)
     for i,s in enumerate(S):
         T([i],f'{ORD[i]}째 줄입니다.'); T([i],s['ex']); T([i],V3(n+i,'제 빠르기로 한 번 들려드리겠습니다.','먼저 한 번 들어 보세요.','이 줄만 들어 보겠습니다.')); pl([i],1,1,'듣기',1,0)
+        if s['hard']: T([s['hx']],s['hard'][1]); pl([s['hx']],slow,1,'이 마디만 천천히',4,1.5); T([s['hx']],V3(n+i,'같은 마디를 조금 빠르게 되풀이합니다.','빠르기를 조금 올려서, 이 마디만 돌리겠습니다.','한 걸음 빠르게, 같은 마디입니다.')); pl([s['hx']],mid,1,'이 마디만 조금 빠르게',4,1.5)
         T([i],V3(n+i,'이제 천천히, 같이 치겠습니다. 네 박을 세고 들어갑니다.' if P['me']==4 else '이제 천천히, 같이 치겠습니다. 세 박을 세고 들어갑니다.','아주 천천히 시작하겠습니다. 저와 같이 치시면 됩니다.','느린 빠르기로 같이 가겠습니다. 숫자를 미리 보면서 치세요.')); pl([i],slow,1,'천천히 같이',2,3)
         T([i],V3(n+i,'같은 빠르기로, 혼자 쳐 보세요. 반주만 나옵니다.','이번에는 제가 빠지겠습니다. 천천히 혼자 쳐 보세요.','제 소리 없이 한 번 해 보겠습니다. 빠르기는 그대로입니다.')); pl([i],slow,0,'천천히 혼자',1,1)
         T([i],V3(n+i,'조금 빠르게 가겠습니다.','빠르기를 조금 올리겠습니다.','이제 한 걸음 빨라집니다.')); pl([i],mid,1,'조금 빠르게',2,2)
@@ -128,7 +150,7 @@ def plan(P,quick=False):
             else: x,sr=eng.voice(eng.spoken(q['txt'])); on=np.flatnonzero(np.abs(x)>.012); q['a']=x[max(0,on[0]-900):on[-1]+2500]; q['d']=len(q['a'])/SR
     def dur(q):
         if q['k']!='play': return q['d']+.45+(.5 if q['k']=='open' else 0)
-        bars=sum(len(S[i]['bars']) for i in q['sy'])+1; return q['reps']*bars*P['me']*60/(bpm*q['r'])+1.1
+        bars=sum(len(P['S'][i]['bars']) for i in q['sy'])+1; return q['reps']*bars*P['me']*60/(bpm*q['r'])+1.1
     goal=1235
     while sum(map(dur,I))+2.5<goal:
         c=[q for q in I if q['k']=='play' and q['w'] and dur(q)*(1+1/q['reps'])<150]; q=max(c,key=lambda q:q['w']/q['reps']/(1+.15*q['reps'])); 
@@ -175,9 +197,9 @@ def block(P,q,ref,blk):
     if q['lead']:
         ev=[]
         for b,(s,j) in enumerate(bars):
-            for e in s['bars'][j]:
-                for z in e['n']: ev.append(('over' if z['alt'] else P['tone'],z['m'],(b+1)*me*bt+e['t']*bt,e['d']*bt*.97,min(127,int(90*z['loud'])),z))
-        out.append(mix(ev,('L',tuple(q['sy']),q['r'])))
+            for e in s['bars'][j]+(s['demo'].get(j,[]) if q['lab']=='듣기' else []):
+                for z in e['n']: ev.append(('over' if z['alt'] else P['tone'],z['m'],(b+1)*me*bt+e['t']*bt,.02 if z.get('pm') else e['d']*bt*.97,min(127,int(90*z['loud'])),z))
+        out.append(mix(ev,('L',tuple(q['sy']),q['r'],q['lab']=='듣기')))
     return out,L
 def audio(P):
     import soundfile as sf
@@ -232,7 +254,7 @@ class Scene:
         top,sp=next((t,p) for i,t,p in s.geo(q['sy'],cur) if i==cur)
         for i,e in act:
             for n in e['n']:
-                y=top+(n['s']-1)*sp; eng.dot(c,e['x'],y,sp*.62,HOT,1); text(c,str(n['f']),e['x'],y+14.5*sp/40,40*sp/40,INK,'c','Black')
+                y=top+(n['s']-1)*sp; g=s.S[i]['fs']; eng.dot(c,e['x'],y,sp*.62*max(.8,g),HOT,1); text(c,str(n['f']),e['x'],y+14.5*sp/40*g,sp*g,INK,'c','Black')
                 if len(q['sy'])==1: x0,y0,w0,h0=60,596,1800,344; lx=x0+78; fw=(x0+w0-22-lx)/(s.hi-s.lo+1); q2=(h0-82)/5; bx=lx+(n['f']-s.lo+.5)*fw; by=y0+34+(n['s']-1)*q2; eng.dot(c,bx,by,30,HOT,1); text(c,ko(n['m']),bx,by+11,30 if len(ko(n['m']))<2 else 22,INK,'c','Black')
         if beat<0: eng.dot(c,W/2,top+2.5*sp,88,INK,.9); text(c,str(beat+me+1),W/2,top+2.5*sp+48,132,HOT,'c','Black')
         if len(q['sy'])==1: s.cap(c,s.S[q['sy'][0]]['tip'],1012,LIME)
@@ -309,8 +331,12 @@ def part(P,i,n):
         f=e
     ff.stdin.close(); assert ff.wait()==0; os.rename(o+'.tmp.mp4',o+'.mp4')
 def check(P):
-    bad=[]; ok=(.25,.333,.5,.667,.75,1,1.5,2,3,4)
+    bad=[]; ok=(.1667,.25,.333,.5,.667,.75,1,1.5,2,3,4)
     for s in P['S']:
+        s['me']=P['me']; layout(s,120,1680); s['bars']=[s['demo'].get(j,b) for j,b in enumerate(s['bars'])]
+        for a,z in zip(s['map'],s['map'][1:]):
+            if z[1]-a[1]<20: bad.append((s['name'],'좁음',round(z[1]-a[1])))
+        if s['fs']<.72: bad.append((s['name'],'숫자 크기',round(s['fs'],2)))
         if len(s['ch'])!=len(s['bars']): bad.append(('코드 수',s['name']))
         for i,b in enumerate(s['bars']):
             t=sum(e['d'] for e in b); c=s['ch'][min(i,len(s['ch'])-1)]; w=f"{s['name']} {i+1}마디"
@@ -319,19 +345,23 @@ def check(P):
                 if not any(near(e['d'],o) for o in ok) and e['n']: bad.append((w,'길이',e['d']))
                 q={k%12 for k in CH[c]}
                 for z in e['n']:
+                    if z['f']==0 and (z['vib'] or z['bend']): bad.append((w,'개방현'))
+                    if z['ham']:
+                        k=b.index(e); p=b[k-1]['n'] if k else []
+                        if not z.get('tap') and not any(v['s']==z['s'] and v['f']!=z['f'] for v in p): bad.append((w,'잇기',z['s'],z['f']))
                     if e['d']>1.4 and (z['m']+z['bend'])%12 not in q: bad.append((w,c,'밖',ko(z['m']+z['bend']),e['d']))
     return bad
 def pdf(Ps,out):
     w,h=595,842; z=cairo.PDFSurface(out,w,h); c=cairo.Context(z); K=(0,0,0); A=(.25,.42,.0)
     for P in Ps:
         for x in P['S']: x['me']=P['me']; layout(x,120,1680)
-        k=(w-60)/1720; text(c,f"타브 연습 {P['n']}",30,44,12,A,'l','Black'); text(c,P['title'],30,68,21,K,'l','Black'); text(c,P['sub'],w-30,68,11,K,'r','Bold'); y=0; c.save(); c.translate(30-100*k,0); c.scale(k,k); step=min(520,2290/len(P['S'])*.99); y=100/k+150
+        P['S']=P['S'][:P['nr']]; k=(w-60)/1720; text(c,f"타브 연습 {P['n']}",30,44,12,A,'l','Black'); text(c,P['title'],30,68,21,K,'l','Black'); text(c,P['sub'],w-30,68,11,K,'r','Bold'); y=0; c.save(); c.translate(30-100*k,0); c.scale(k,k); step=min(520,2290/len(P['S'])*.99); y=100/k+150
         for s in P['S']: text(c,s['name'],120,y-158,28,K,'l','Black'); system(c,s,120,1680,y,34 if len(P['S'])>4 else 40,fg=K,ac=A,bg=(1,1,1)); y+=step
         c.restore(); text(c,'일렉 솔로 레슨 · 위의 숫자는 마디, 물결은 비브라토, 화살표는 벤딩, H는 해머링, P는 풀링, 비스듬한 선은 슬라이드',w/2,h-22,7,K,'c','Bold'); c.show_page()
     z.finish()
 if __name__=='__main__':
     n,cmd=sys.argv[1:3]
-    if cmd=='pdf': pdf([load(f'{i:02d}') for i in range(1,31) if os.path.exists(ROOT+f'ep/p{i:02d}.py')],n); sys.exit()
+    if cmd=='pdf': pdf([load(f'{i:02d}') for i in range(int(sys.argv[3]),int(sys.argv[4])+1) if os.path.exists(ROOT+f'ep/p{i:02d}.py')],n); sys.exit()
     P=load(n)
     if cmd=='check': plan(P,True); print(n,P['title'],round(P['END']/60,1),'분',*check(P)); sys.exit()
     plan(P,bool(os.environ.get('QUICK')))

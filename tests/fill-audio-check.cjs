@@ -49,7 +49,31 @@ const {chromium,viewerPage}=require('./viewer-browser');
       for(let j=44;j<bytes.length;j+=step)if(Math.abs(view.getInt16(j,true))>1200){first=(j-44)/step/hz;break}
       check(first>0&&Math.abs(first*speed-d)<.04,'early audio '+JSON.stringify({tempo,offset,speed,first,d}));
       check(S.origAudio===bytes,'player uses another file');
+      const {repairCountClock,stpMap,drumMixTiming}=viewerTest;
+      check(stpMap(.1)[0]<0,'stems played in count');
+      const stale={...AUX.sync,partClocks:{0:{name:v.tracks[0].name,pts:[-2*d,-d,0,d,2*d]}}};
+      let note=-1;
+      const probe={addNote:(_,tick)=>{note=tick}};
+      drumMixTiming(probe,v,stale);probe.addNote(0,3840,960,40,100,0);
+      check(note===3840,'early bass part clock '+note);
       fillReset();
+      const prev={...sync,pts:pts.slice()};
+      repairCountClock(v,prev);
+      check(prev.pts.length===5&&Math.abs(prev.pts[0]+d-offset)<.002&&prev.pts[1]===offset,'missing count correction '+JSON.stringify(prev));
+      const once=JSON.stringify(prev);
+      repairCountClock(v,prev);
+      check(once===JSON.stringify(prev),'double count');
+      const full={...sync,pts:[...pts,offset+4*d]};
+      const locked={...full,ok:true},manual={...full,nudge:.08};
+      for(const untouched of [locked,manual]){
+        const saved=JSON.stringify(untouched);repairCountClock(v,untouched);
+        check(JSON.stringify(untouched)===saved,'manual or confirmed clock overwritten');
+      }
+      repairCountClock(v,full);
+      check(Math.abs(full.pts[0]+d-offset)<.002&&Math.abs(full.pts[1]-offset)<.002,'full clock not shifted');
+      const originalClock=JSON.stringify(sync);repairCountClock(sc,sync);
+      check(JSON.stringify(sync)===originalClock,'normal song changed');
+
       check(S.score===sc&&AUX.sync===sync&&S.origAudio===wav&&sc.backingTrack.rawAudioFile===wav&&JSON.stringify(sc.exportFlatSyncPoints())===original,'restore');
       results.push({speed,tempo,offset,pass,down,firstMs:Math.round(first*speed*1000)});
      }

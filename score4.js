@@ -137,15 +137,16 @@ function journal(){
     stages,incomplete:stages.length>0});
 }
 const autoToggle=$('autoEnable4'),autoList=$('autoList4');
-let draining=false,timer=0;
+let draining=false,queuedGP=false;
 if(bridge?.autoState){
   $('auto4').hidden=false;
   autoToggle.checked=restored?.automatic!==false;
-  autoToggle.onchange=()=>{journal();if(autoToggle.checked)scheduleGP(0);};
+  autoToggle.onchange=()=>{journal();if(autoToggle.checked)scheduleGP();};
 }
-function scheduleGP(ms=450){
-  if(timer||draining||!pendingGP.length||!autoToggle.checked||bridge.signal.aborted)return;
-  timer=setTimeout(()=>{timer=0;void drainGP();},ms);
+function scheduleGP(){
+  if(queuedGP||applying||draining||!pendingGP.length||!autoToggle.checked||bridge.signal.aborted)return;
+  queuedGP=true;
+  queueMicrotask(()=>{queuedGP=false;void drainGP();});
 }
 function offerGP(items){
   if(!bridge?.autoState||!autoToggle.checked)return;
@@ -216,7 +217,7 @@ async function apply(items,automatic=false){
     if(!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge?.close();
     else await draw();
     return true;
-  }finally{applying=false;journal();}
+  }finally{applying=false;journal();scheduleGP();}
 }
 async function downloadParts(items){
   const files=items.flatMap(i=>[i.pdf,i.gp]).filter(Boolean);
@@ -472,7 +473,7 @@ async function reuseVideo(video,signal){
   }
   promoted='';
 }
-window.Score4={reuseVideo,wake:()=>scheduleGP(0),
+window.Score4={reuseVideo,wake:()=>scheduleGP(),
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
     pendingGP.length=0;reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();

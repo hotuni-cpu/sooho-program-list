@@ -76,7 +76,7 @@ android.sourceSets.main.assets.srcDir(webAssets)
 def prepareSoohoWeb = tasks.register('prepareSoohoWeb', Sync) {
     from(rootProject.projectDir.parentFile) {
         include 'index.html', 'viewer.html', 'mp3tab.html', 'stems.html', 'capture7.html',
-            'tuner.html', 'download11.html',
+            'tuner.html', 'download11.html', 'score4.html',
             '*.js', '*.css', 'app-icon-192.png'
     }
     into(webAssets.map { it.dir('sooho-web') })
@@ -85,7 +85,7 @@ def prepareSoohoWeb = tasks.register('prepareSoohoWeb', Sync) {
         if (viewer.contains('layoutlog') || viewer.contains('47615/upd') || !viewer.contains('SoohoLocal/1')) {
             throw new GradleException('Embedded viewer must use the on-demand bridge without automatic layout uploads')
         }
-        ['index.html', 'noprog.js', 'pchelper.js', 'viewer.html', 'capture7.html'].each { name ->
+        ['index.html', 'noprog.js', 'pchelper.js', 'viewer.html', 'capture7.html', 'score4.html', 'score4.js'].each { name ->
             if (!webAssets.get().file('sooho-web/' + name).asFile.isFile()) {
                 throw new GradleException('Missing embedded web source: ' + name)
             }

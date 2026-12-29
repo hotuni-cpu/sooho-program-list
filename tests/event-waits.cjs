@@ -1,7 +1,7 @@
 // 몇 초마다 되묻는 방식과 어림잡아 기다리는 방식이 다시 들어오지 않게 지킨다.
 // (2026-12-29 20:30 수호: 「몇초마다 응답대기 하는 방식이 싫어」)
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8').replace(/\r\n/g,'\n');
 const between=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i+a.length);assert.ok(i>=0&&j>i,'구간 없음: '+a);return s.slice(i,j);};
 const viewer=read('viewer.html'),drum=read('drum-score.js');
 // 드럼 AI 정밀 제작: 시간을 세어 되풀이하지 않는다. 오류는 「다시 시도」 단추로 넘긴다.

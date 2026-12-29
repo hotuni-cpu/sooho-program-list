@@ -1058,7 +1058,9 @@ public class MainActivity extends Activity {
             if (!marked) return null;
         } else {
             // The bundle is used for static dependencies, not for API calls, remote version checks or HTML fetches.
-            if (!yellowLocalMode || file.endsWith(".html")) return null;
+            // Only the viewer's embedded score panel may use bundled HTML here.
+            boolean scorePanel = file.equals("score4.html") && "1".equals(u.getQueryParameter("viewer"));
+            if (!yellowLocalMode || (file.endsWith(".html") && !scorePanel)) return null;
         }
         String mime = file.endsWith(".html") ? "text/html" : file.endsWith(".js") ? "application/javascript"
             : file.endsWith(".css") ? "text/css" : "image/png";

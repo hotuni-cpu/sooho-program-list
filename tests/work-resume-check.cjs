@@ -60,12 +60,20 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
    assert.equal(doc.done,0);
    const other={...doc,at:Date.now()+10000};
    await send(b,other);
+   assert.equal(await b.locator('#viewAsk:visible').count(),0);
+   await b.evaluate(d=>{
+     const {CLOUD,WORK}=T;
+     CLOUD.ready=Promise.resolve(true);CLOUD.uid=WORK.owner='test';
+     WORK.db=CLOUD.db={};WORK.ref={get:async()=>({exists:true,data:()=>d})};
+   },other);
+   await b.click('#btnOpen');
+   await b.click('#libResumeVisit');
    await b.getByRole('button',{name:'현재 악보 유지',exact:true}).click();
    await send(b,other);
    assert.equal(await b.evaluate(()=>T.S.fileName),'거제(베이스).gp');
    assert.equal(await b.locator('#viewAsk:visible').count(),0);
    assert.equal(reads.length,0);
-   console.log('PASS metadata-only handoff and declined version suppression');
+   console.log('PASS metadata-only handoff and explicit File > Resume without unsolicited prompts');
    const common=await browser.newPage({serviceWorkers:'block'});
    await common.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
    await common.goto('https://test.invalid/common');

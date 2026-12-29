@@ -70,7 +70,7 @@ async function init(browser,who) {
  p.on('pageerror',e=>{errors.push(e.message);log(who,e.stack?.slice(0,330))});
  await p.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await wait(p,()=>window.inspectEnsemble?.S.api,null,30000);
- await click(p,'#btnShared');await p.locator('#shPw').fill('fixture');await p.locator('#shPw').press('Enter');
+ await click(p,'#btnOpen');await click(p,'#btnShared');await p.locator('#shPw').fill('fixture');await p.locator('#shPw').press('Enter');
  await p.locator('#sharedList .sh-open').filter({hasText:'연습실'}).click();
  const name=who==='AA'?'베이스':'드럼';
 

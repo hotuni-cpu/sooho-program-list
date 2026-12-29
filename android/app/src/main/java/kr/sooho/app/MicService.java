@@ -47,20 +47,45 @@ public class MicService extends Service {
     private volatile boolean ended;
     // A connection or use replaces the single idle deadline. No periodic socket wakeups.
     private synchronized void idleDeadline() {
+        if (!BuildConfig.CLAUDE) return;
         idleHandler.removeCallbacks(idleStop);
         if (!ended && client == null) idleHandler.postDelayed(idleStop, 4L * 60 * 60 * 1000);
     }
     private synchronized void endDeadline() {
         ended = true;
+        if (!BuildConfig.CLAUDE) return;
         idleHandler.removeCallbacks(idleStop);
     }
 
-    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public IBinder onBind(Intent i) { return BuildConfig.CLAUDE ? null : new LocalBinder(); }
+
+    interface Ready { void accept(String address); }
+    final class LocalBinder extends android.os.Binder {
+        void open(String kind, Ready ready, Runnable finished) {
+            new Thread(() -> {
+                try {
+                    String path = "/" + kind + "/" + java.util.UUID.randomUUID();
+                    Socket peer;
+                    try (ServerSocket one = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                        one.setSoTimeout(5000);
+                        ready.accept("ws://127.0.0.1:" + one.getLocalPort() + path);
+                        peer = one.accept();
+                    }
+                    try (Socket socket = peer) {
+                        socket.setSoTimeout(5000);
+                        handle(socket, path);
+                    }
+                } catch (Exception e) { AppLog.add(MicService.this, "local " + kind + " " + e.getClass().getSimpleName()); }
+                finally { finished.run(); }
+            }, "sooho-local-" + kind).start();
+        }
+    }
 
     @Override
     public int onStartCommand(Intent it, int flags, int startId) {
         if (it != null && "stop".equals(it.getAction())) { stopNow(); return START_NOT_STICKY; }
         if (it != null && "installed".equals(it.getAction())) { installed(it); return START_NOT_STICKY; }   // 새 판 설치 결과 (이미 떠 있을 때만 옴)
+        if (!BuildConfig.CLAUDE) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CH) == null) {
             NotificationChannel c = new NotificationChannel(CH, "마이크 대기", NotificationManager.IMPORTANCE_MIN); c.setShowBadge(false); nm.createNotificationChannel(c);
@@ -101,7 +126,7 @@ public class MicService extends Service {
             try { s = ss.accept(); }
             catch (Exception e) { break; }
             final Socket fs = s;
-            Thread t = new Thread(() -> handle(fs), "sooho-mic-client"); t.setDaemon(true); t.start();
+            Thread t = new Thread(() -> handle(fs, null), "sooho-mic-client"); t.setDaemon(true); t.start();
         }
     }
 
@@ -313,7 +338,7 @@ public class MicService extends Service {
         if (confirm != null) try { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(confirm); } catch (Exception e) { /* 뒤에서 못 띄우면 다음에 앱을 켤 때 */ }
     }
 
-    void handle(Socket s) {
+    void handle(Socket s, String path) {
         AudioRecord r = null;
         try {
             s.setTcpNoDelay(true);
@@ -321,13 +346,17 @@ public class MicService extends Service {
             StringBuilder sb = new StringBuilder(); int c, n = 0;
             while ((c = in.read()) >= 0 && n++ < 8192) { sb.append((char) c); int L = sb.length(); if (L >= 4 && sb.charAt(L - 4) == '\r' && sb.charAt(L - 3) == '\n' && sb.charAt(L - 2) == '\r' && sb.charAt(L - 1) == '\n') break; }
             String req = sb.toString(), key = header(req, "Sec-WebSocket-Key"), origin = header(req, "Origin");
-            { String line = req.split("\r\n")[0]; AppLog.add(this, "두드림 " + (line.length() > 40 ? line.substring(0, 40) : line) + " 에서=" + origin + (key.isEmpty() ? " (웹소켓 아님)" : "")); }
+            if (path != null) {
+                if (!req.startsWith("GET " + path + " HTTP/")) return;
+                s.setSoTimeout(0);
+            }
+            if (path == null) { String line = req.split("\r\n")[0]; AppLog.add(this, "두드림 " + (line.length() > 40 ? line.substring(0, 40) : line) + " 에서=" + origin + (key.isEmpty() ? " (웹소켓 아님)" : "")); }
             if (key.isEmpty() || !ORIGIN.equals(origin)) { os.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII")); os.flush(); s.close(); return; }
             String acc = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes("US-ASCII")), Base64.NO_WRAP);
             os.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + "\r\n\r\n").getBytes("US-ASCII")); os.flush();
             if (req.startsWith("GET /torch")) { torchConn(s, in, os); return; }
             if (req.startsWith("GET /fs")) { fsConn(s, in, os); return; }   // 곡 폴더 (마이크는 열지 않음)
-            if (req.startsWith("GET /upd")) { byte[] m = "ok".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); checkNow(); return; }   // 크롬 화면이 열릴 때 새 판 보기   // 합주 플래시 (마이크는 열지 않음)
+            if (path == null && BuildConfig.CLAUDE && req.startsWith("GET /upd")) { byte[] m = "ok".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); checkNow(); return; }   // 크롬 화면이 열릴 때 새 판 보기   // 합주 플래시 (마이크는 열지 않음)
             // 한 번에 한 화면만: 먼저 붙어 있던 것은 끊는다
             Socket old = client; client = s; idleDeadline();
             if (old != null && old != s) { try { old.close(); } catch (Exception e) { /* 무시 */ } }

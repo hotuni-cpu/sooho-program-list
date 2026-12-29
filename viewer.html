@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 20:12">
+  <meta name="sooho-upgrade" content="2026-12-29 20:28">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -4654,10 +4654,10 @@ const GPV_BOOST = (() => {
       let app = false; try { app = sessionStorage.getItem('sooho.appMic') === '1'; } catch (e) { app = false; }   // T70 크롬은 데스크톱 사이트라 UA 에 Android 가 없다
       if ((!app && !/Android/i.test(navigator.userAgent || '')) || typeof WebSocket !== 'function') { res(0); return; }
       let done = false, ws; const fin = v => { if (done) return; done = true; if (!v) { try { ws && ws.close(); } catch (e) { /* 무시 */ } } res(v); };
-      try { ws = new WebSocket(window.__gpvTorchWs || 'ws://127.0.0.1:47615/torch'); } catch (e) { fin(0); return; }
+      try { ws = new WebSocket(window.__gpvTorchWs || (navigator.userAgent.includes('SoohoLocal/1') ? window.prompt('sooho-local', 'torch') || 'invalid:' : 'ws://127.0.0.1:47615/torch')); } catch (e) { fin(0); return; }
       const t = setTimeout(() => fin(0), 1500);
       ws.onopen = () => { try { ws.send('i'); } catch (e) { fin(0); } };
-      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)(?: (\d+) (\d+))?/.exec(String(ev.data)); if (m) { TORCH.ws = ws; TORCH.appVer = m[2] ? +m[2] : 0; TORCH.sdk = m[3] ? +m[3] : 0; ws.onmessage = e2 => { const r = /^r (\d+) (\d+) (\d+) (\d+) (-?\d+)(?: (\S+))?/.exec(String(e2.data)); if (r) TLOG.add([+r[1], +r[2], +r[3], +r[4], +r[5], r[6] || '']); }; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; setTimeout(() => { if (ENS.on && !TORCH.native && !TORCH.tried) torchInit(); }, 500); } }; fin(Math.max(1, +m[1])); } else fin(0); };
+      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)(?: (\d+) (\d+))?/.exec(String(ev.data)); if (m) { TORCH.ws = ws; TORCH.appVer = m[2] ? +m[2] : 0; TORCH.sdk = m[3] ? +m[3] : 0; ws.onmessage = e2 => { const r = /^r (\d+) (\d+) (\d+) (\d+) (-?\d+)(?: (\S+))?/.exec(String(e2.data)); if (r) TLOG.add([+r[1], +r[2], +r[3], +r[4], +r[5], r[6] || '']); }; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false;  } }; fin(Math.max(1, +m[1])); } else fin(0); };
       ws.onerror = () => { clearTimeout(t); fin(0); };
     });
   }
@@ -21096,7 +21096,7 @@ const GPV_BOOST = (() => {
       const A = this.A || (this.A = { ws: null, q: Promise.resolve() });
       const open = () => new Promise((res, rej) => {
         if (A.ws && A.ws.readyState === 1) return res(A.ws);
-        let ws; try { ws = new WebSocket(window.__gpvAppFsWs || 'ws://127.0.0.1:47615/fs'); } catch (e) { return rej(e); }
+        let ws; try { ws = new WebSocket(window.__gpvAppFsWs || (navigator.userAgent.includes('SoohoLocal/1') ? window.prompt('sooho-local', 'fs') || 'invalid:' : 'ws://127.0.0.1:47615/fs')); } catch (e) { return rej(e); }
         ws.binaryType = 'arraybuffer'; const t = setTimeout(() => { try { ws.close(); } catch (e) { /* 무시 */ } rej(new Error('앱이 답하지 않음')); }, 4000);
         ws.onopen = () => { clearTimeout(t); A.ws = ws; res(ws); }; ws.onerror = () => { clearTimeout(t); rej(new Error('앱과 이어지지 않음')); };
         ws.onclose = () => { if (A.ws === ws) A.ws = null; };
@@ -21104,10 +21104,10 @@ const GPV_BOOST = (() => {
       const call = (cmd, body) => { const run = async () => {
           const ws = await open();
           return await new Promise((res, rej) => {
-            const done = () => { clearTimeout(t); ws.onmessage = null; ws.removeEventListener('close', lost); }, lost = () => { done(); rej(new Error('앱과 끊김')); };
+            const done = () => { clearTimeout(t); ws.onmessage = null; ws.removeEventListener('close', lost); if (A.ws === ws) A.ws = null; ws.close(); }, lost = () => { done(); rej(new Error('앱과 끊김')); };
             const t = setTimeout(() => { done(); try { ws.close(); } catch (e) { /* 무시 */ } rej(new Error('앱이 답하지 않음')); }, 60000);
             ws.addEventListener('close', lost); ws.onmessage = e => { done(); res(e.data); };
-            ws.send(cmd.join('\t')); if (body) ws.send(body);
+            try { ws.send(cmd.join('\t')); if (body) ws.send(body); } catch (e) { done(); rej(e); }
           }); };
         const p = A.q.then(run, run); A.q = p.catch(() => {}); return p; };
       const ok = async (cmd, body) => { const r = await call(cmd, body); if (typeof r !== 'string' || !/^ok\b/.test(r)) throw new Error(typeof r === 'string' ? r : '앱 답'); return r; };
@@ -21130,7 +21130,7 @@ const GPV_BOOST = (() => {
     },
     async appRoot() {
       const fs = this.appFs(); let r = '';
-      try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); this.appFail = true; this.lna(); return null; }
+      try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); this.appFail = !navigator.userAgent.includes('SoohoLocal/1'); if(this.appFail) this.lna(); return null; }
       this.appFail = false;
       const m = /^ok (\d) (\d+)/.exec(typeof r === 'string' ? r : ''); this.appFiles = !!m && /\bfiles\b/.test(r); if (!m) { this.note('앱: 곡 폴더를 모르는 판'); return null; }
       if (m[1] !== '1') { this.note('앱: 모든 파일 접근 허락 없음'); return null; }
@@ -40973,10 +40973,9 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   closeBtn.addEventListener('click', function () { show(false); });
 })();
 </script>
-<script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=7f1bb5cea10f"></script>
+<script src="tuner.js?v=ed4c199f5241"></script>
 <script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
 (function () {
   var order = window.__gpvPartOrder;

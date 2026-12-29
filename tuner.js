@@ -114,7 +114,7 @@ window.soohoAppMicTry = function () {
   var L = function (b) { try { window.__soohoRecLog && window.__soohoRecLog('appmic', b); } catch (e) { /* 무시 */ } };
   return new Promise(function (res) {
     var done = false, ws = null, fin = function (v) { if (done) return; done = true; res(v); };
-    try { ws = new WebSocket('ws://127.0.0.1:47615/mic'); } catch (e) { L('new-err ' + ((e && e.message) || e)); fin(null); return; }
+    try { ws = new WebSocket((navigator.userAgent.includes('SoohoLocal/1') ? window.prompt('sooho-local', 'mic') || 'invalid:' : 'ws://127.0.0.1:47615/mic')); } catch (e) { L('new-err ' + ((e && e.message) || e)); fin(null); return; }
     ws.binaryType = 'arraybuffer';
     /* 한 번 안 붙은 탭에서는 1.2초만 기다린다 (12-15 05:27 수호 T70: 「튜너가 안 돼」「아무것도 없어」 — 기록: 크롬이 아닌 브라우저에서 켤 때마다 4초씩 답 없이 기다림) */
     var bad = false; try { bad = sessionStorage.getItem('sooho.appMicBad') === '1'; } catch (e) { bad = false; }

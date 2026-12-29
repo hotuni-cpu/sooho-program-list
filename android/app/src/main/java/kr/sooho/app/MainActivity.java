@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private boolean yellowUpdateChecking;
     private int yellowAvailableVersion;
     private long yellowLastCheck;
-    private boolean yellowNativeVisible, yellowPageShown, yellowClearHistory, yellowMicAsked, yellowMicStarted;
+    private boolean yellowNativeVisible, yellowPageShown, yellowClearHistory;
     private String yellowInitialTarget;
     private long yellowVisualRequest;
     private static final String NATIVE_MENU_TAG = "sooho-native-menu";
@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
             gateHold = false;
             if (gi != null && ACT_INSTALLED.equals(gi.getAction())) handleInstalled(gi);
             // Only the user's update button can initiate a download.
-            yellowHandler.postDelayed(() -> checkYellowUpdate(false), 1500);
+            checkYellowUpdate(false);
             return;
         }
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -219,6 +219,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         yellowHandler.removeCallbacks(yellowTimeout);
+        if (pendingAudio != null) { pendingAudio.finish(); pendingAudio = null; }
         releaseScreen(); stopMic(); np.stop();
         try { playState(false); } catch (Exception e) { /* 무시 */ }
         if (webPerm != null) { webPerm.deny(); webPerm = null; }
@@ -254,10 +255,13 @@ public class MainActivity extends Activity {
         }
         if (req == REQ_MIC2) {
             if (!BuildConfig.CLAUDE) {
-                if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && !yellowMicStarted) {
-                    yellowMicStarted = true; startMicService();
+                LocalRequest request = pendingAudio;
+                pendingAudio = null;
+                if (request != null) {
+                    if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) request.connect();
+                    else request.finish();
                 }
-                ensureYellowHome(); return;
+                return;
             }
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService();
             openProgram(); return;
@@ -557,7 +561,6 @@ public class MainActivity extends Activity {
             if (yellowPageShown) inspectRelease(web);
             ensureYellowHome();
             // The menu has already been attached. Re-entering through the launcher must never wait on permission or install.
-            if (yellowPageShown && web != null && !yellowMicStarted && !yellowMicAsked) prepareYellowMic();
             if (!yellowPageShown && yellowNativeMenu != null && yellowErrorView == null) revealYellowHome();
         }
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
@@ -600,7 +603,7 @@ public class MainActivity extends Activity {
             gateHold = false;
             gateDone = true;
             // The installer can deliver success via a new intent to a previously empty Activity.
-            if (!BuildConfig.CLAUDE) { ensureYellowHome(); prepareYellowMic(); }
+            if (!BuildConfig.CLAUDE) { ensureYellowHome(); }
         } else {
             String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 기존 앱을 지우지 말고 관리자에게 문의하세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
@@ -701,14 +704,41 @@ public class MainActivity extends Activity {
     }
 
     int yellowDp(float dp) { return (int)(dp * getResources().getDisplayMetrics().density + .5f); }
-    void prepareYellowMic() {
-        if (isFinishing() || isDestroyed() || !yellowForeground) return;
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            if (!yellowMicStarted) { yellowMicStarted = true; startMicService(); }
-        } else if (!yellowMicAsked) {
-            yellowMicAsked = true;
-            try { requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2); }
-            catch (RuntimeException ignored) {}
+    private LocalRequest pendingAudio;
+    // One binding per requested operation. No listener at launch or on resume.
+    private final class LocalRequest implements android.content.ServiceConnection {
+        final WebView view;
+        final String kind;
+        android.webkit.JsPromptResult reply;
+        boolean bound, done;
+        LocalRequest(WebView v, String k, android.webkit.JsPromptResult r) {
+            view = v; kind = k; reply = r;
+        }
+        final Runnable failed = this::finish;
+        void connect() {
+            if (view != web || isDestroyed() || isFinishing()) { finish(); return; }
+            try {
+                bound = getApplicationContext().bindService(new Intent(MainActivity.this, MicService.class),
+                    this, android.content.Context.BIND_AUTO_CREATE);
+                if (bound) { yellowHandler.postDelayed(failed, 5000); return; }
+            } catch (RuntimeException ignored) {}
+            finish();
+        }
+        public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {
+            if (done || !(binder instanceof MicService.LocalBinder)) { finish(); return; }
+            ((MicService.LocalBinder)binder).open(kind, address -> yellowHandler.post(() -> {
+                if (done || view != web || isDestroyed() || isFinishing()) { finish(); return; }
+                yellowHandler.removeCallbacks(failed);
+                reply.confirm(address); reply = null;
+            }), () -> yellowHandler.post(this::finish));
+        }
+        public void onServiceDisconnected(android.content.ComponentName name) { finish(); }
+        void finish() {
+            if (done) return;
+            done = true;
+            yellowHandler.removeCallbacks(failed);
+            if (bound) getApplicationContext().unbindService(this);
+            if (reply != null) { reply.confirm(""); reply = null; }
         }
     }
     static String menuField(String row, String key) {
@@ -1058,8 +1088,6 @@ public class MainActivity extends Activity {
                 if (yellowRecoveryTried || yellowClearHistory) { v.clearHistory(); yellowRecoveryTried = false; yellowClearHistory = false; }
                 rememberYellowPage(url);
                 yellowPageShown = true; yellowNativeVisible = false;
-                // 첫 화면이 실제로 그려진 뒤에만 마이크 권한과 서비스를 준비한다.
-                v.post(() -> { if (v == web && yellowPageShown && yellowForeground) prepareYellowMic(); });
                 if (yellowNativeMenu != null) yellowNativeMenu.setVisibility(View.GONE);
                 v.post(() -> inspectRelease(v));
                 android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
@@ -1212,7 +1240,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // 기존 웹 악보/재생 엔진을 그대로 사용하고, 목록만 내장 화면임을 알 수 있게 한다.
-        s.setUserAgentString(s.getUserAgentString() + " SoohoRelease/1 SoohoHistory11/1 SoohoEmbedded/" + appVersion());
+        s.setUserAgentString(s.getUserAgentString() + " SoohoRelease/1 SoohoHistory11/1 SoohoLocal/1 SoohoEmbedded/" + appVersion());
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (RuntimeException ignored) {}
@@ -1322,6 +1350,20 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public boolean onJsPrompt(WebView v, String url, String message, String def, android.webkit.JsPromptResult result) {
+                if ("sooho-local".equals(message)) {
+                    if (v != web || url == null || v.getUrl() == null || !isProgramUrl(Uri.parse(url))
+                            || !isProgramUrl(Uri.parse(v.getUrl())) || def == null || !def.matches("fs|torch|mic")) {
+                        result.confirm(""); return true;
+                    }
+                    LocalRequest request = new LocalRequest(v, def, result);
+                    if ("mic".equals(def) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        if (pendingAudio != null || !yellowForeground) { request.finish(); return true; }
+                        pendingAudio = request;
+                        try { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC2); }
+                        catch (RuntimeException e) { pendingAudio = null; request.finish(); }
+                    } else request.connect();
+                    return true;
+                }
                 if("sooho-history11".equals(message) && downloadPage11(url) && downloadPage11(v.getUrl())) {
                     try {
                         if("history11".equals(def)){result.confirm(History11.read(MainActivity.this));return true;}

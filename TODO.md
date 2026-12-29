@@ -61,6 +61,12 @@
 - 실제 PC에서 원곡 재생, Guitar Pro 8, 설치형 HOMR, 기기 간 합주, 탭 공유 및 두 안드로이드 앱은 수호가 직접 확인한다. 실행 시험을 자동으로 시작하지 않는다.
 
 ### 다 한 것
+- **2026-12-29 12시 작업 · [Claude] 만든 것 없음 · 깃허브 main 새로고침 · 판 2026-12-29 11:53(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠. 물어볼 것은 전과 같음.
+  - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 다시 받아 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 learned.json·learned-fixes.json 은 그대로 둠.
+  - 올린 것(main·sooho-work): sooho-work 의 자습 결과만 파일째 옮김 — tabscan.js·aihelp.js(12-28 18시·12-29 0시·6시 자습: 베이스 같은 기둥 숫자 검수 표시·길이 제안 보류·이어 붙임 추적), 뮤직런 admin/gpt-review.html(12-28 낮 자습), study-reports.json, 자습 시험 5개, AGENTS.md 자습 3줄, 일지 4건. 판독기 판 번호가 바뀌어 viewer·capture7·13·14·index 를 stamp 로 맞춤(helplog.js 도 다시 만들어짐).
+  - 클로드 창(아티팩트)은 AGENTS.md 12-27 09:11 수호 최신 지시(「GitHub판만 수정·배포」)에 따라 올리지 않음.
+  - 확인: bench 바꾸기 전 main 과 결과 똑같음, gpbench 4(924/924) 통과, 뮤직런 시험 2개 통과. 문법 검사의 history-minus-one.js(−1 작업, import 문)와 stamp --check 의 stems.html(목록에 없음)은 main 에서 원래 실패하던 것이고 이번에 건드리지 않음.
+  - 그대로 둔 것: sooho-work 에만 있는 화면 고침 2개(12-27 커서 100ms 앞당김, 친구에게 보내기 QR) — main 에 넣을지 물어볼 것.
 - **2026-12-28 12시 작업 · [Claude] 만든 것 없음 · 깃허브 main 새로고침 · 판 2026-12-28 11:53(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠. 물어볼 것은 전과 같음.
   - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 다시 받아 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 learned.json·learned-fixes.json 은 그대로 둠.
   - 올린 것(main·sooho-work): sooho-work 의 자습 결과만 파일째 옮김 — 인식 엔진 score-v4.js 4.4.89→4.4.90(12-28 0시 자습: 14px 베이스 연속 오선 위 두 자리 10/13/16/18), 뮤직런 music-study.js·admin/gpt-review.html(12-27 낮 자습), study-reports.json(4건), 자습 시험 5개(music-study-owner-page-holdout·ui-holdout, bass-native-tail·bass-whole-pair·bass-zero-hole-holdout), AGENTS.md 자습 2줄, 일지 4건. 엔진이 바뀌어 viewer·capture7·13·14·index·tabscan 의 판독기 판 번호를 stamp 로 맞춤.

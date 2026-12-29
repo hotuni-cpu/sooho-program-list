@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-29 12:06">
+<meta name="sooho-upgrade" content="2026-12-29 12:42">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -235,7 +235,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <script src="downbeat.js?v=5m1"></script>
 <script src="music5-cloud.js?v=13"></script>
 <script src="songname.js?v=2"></script>
-<script src="music5-voice.js?v=657ae9b17f37"></script>
+<script src="music5-voice.js?v=373745721687"></script>
 <script>
 (async () => {
 'use strict';
@@ -524,15 +524,6 @@ function retime(d, bpm) {
 async function fromName(m) {
   if (m.lib || m.file5) return false; const t = N.mark(String(m.name || '').replace(/\.[^.]+$/, '')); if (!t || !t.title) return false; const p = { file5: { key: t.key, bpm: t.bpm, hz: t.hz } }, full = titleOf(m); if (keyFix(t.key)) Object.assign(p, { keyName: keyFix(t.key), kv: 2 }); if (N.mark(full)) Object.assign(p, { title: N.mark(full).title, title0: m.title0 || full });
   if (m.m5 && m.m5.beats) p.m5 = retime(m.m5, t.bpm); await patch(m.key, p); return true;
-}
-/* 조와 BPM 이 빈 곡(3번에서 나눈 노래 등)과 예전 방법으로 찾은 곡을, 듣거나 나누지 않는 동안 하나씩 채운다 */
-async function tidy() {
-  for (const { key } of V.songs.slice()) {
-    let m = await E.get(key); if (!m || !isReady(m) || m.trash || (m.m5 && m.m5.beats ? m.m5.v === 2 : m.kv === 2)) continue;
-    while (P.playing || V.run || V.busy.size) await new Promise(r => setTimeout(r, 4000)); m = await E.get(key); if (!m) continue;
-    try { if (m.m5 && m.m5.beats) await patch(key, tuneOf(Object.assign(m.m5, { v: 2, bpm: M.bpmOf(m.m5.beats) }), m)); else { await E.analyze(key); if (!(await E.get(key)).kv) continue; } if (P.key === key) { P.meta = await E.get(key); paintHead(); } if (V.view === 'lib') await reload(); } catch (e) { console.warn('조와 빠르기', e); }
-    await new Promise(r => setTimeout(r, 800));
-  }
 }
 async function read(k, again) {
   const m = await E.get(k); if (!m || !isReady(m) || (m.m5 && m.m5.ch && !again)) return;
@@ -971,7 +962,7 @@ addEventListener('popstate', async e => {
   } finally { moving = false; backOn(); } });
 
 /* ---------- 시작 ---------- */
-async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); nick = LS.get('names', {}); mixed(); paintCount(); await reload(); { let hit = 0; for (const m of V.songs) try { if (await fromName(m)) hit++; } catch (e) { console.warn('이름의 조와 빠르기', e); } if (hit) await reload(); } spot = (history.state && history.state.n) || 0; history.replaceState({ n: spot, s: snap() }, ''); moving = false; backOn(); farList().then(() => { syncLists(); syncNames(); return tidy(); }); queue(); }
+async function start() { $('gate').hidden = true; if (ME) document.body.classList.add('guest'); Object.entries(LS.get('at', {})).forEach(([i, n]) => { if (!C.where.has(i)) C.where.set(i, n); }); V.list = LS.get('list', ''); nick = LS.get('names', {}); mixed(); paintCount(); await reload(); { let hit = 0; for (const m of V.songs) try { if (await fromName(m)) hit++; } catch (e) { console.warn('이름의 조와 빠르기', e); } if (hit) await reload(); } spot = (history.state && history.state.n) || 0; history.replaceState({ n: spot, s: snap() }, ''); moving = false; backOn(); farList().then(() => { syncLists(); syncNames();  }); queue(); }
 /* 들어오기: 수호는 관리자 암호, 멤버는 자기 아이디와 비밀번호. 멤버로 들어온 기기는 다음부터 바로 열린다 */
 let making = 0; function face(owner) { $('gate').dataset.who = owner ? 'owner' : 'guest'; $('gIn').hidden = !owner; $('gUs').hidden = owner; $('gWho').hidden = false; $('gWho').textContent = owner ? '멤버로 들어가기' : '수호로 들어가기'; }
 /* 처음 온 사람: 입장 번호가 맞은 뒤에만 아이디를 만든다(수호 2026-12-27: 「입장 번호를 먼저 물어봐야지」). making 0 로그인, 1 입장 번호, 2 아이디 만들기 */

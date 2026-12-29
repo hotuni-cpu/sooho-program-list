@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-29 12:06">
+<meta name="sooho-upgrade" content="2026-12-29 12:42">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -322,7 +322,7 @@
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=df0f77ce4f3d"></script>
 <script src="tabdraw.js?v=275643c5d47f"></script>
-<script src="aihelp.js?v=4d1c8a9ce456"></script>
+<script src="aihelp.js?v=dcb6809a776b"></script>
 <script>
 (function(){
 'use strict';
@@ -2218,7 +2218,7 @@ var rebuildN = 0;
 var AT_CDN = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/';
 /* 2026-12-06 수호 「이음표랑 타브 괄호가 잘 인식이 안되네」: alphaTab 은 오선+타브 2단이면 타브 단의 붙임줄을 감추고, 붙임줄 뒤 음의 숫자는 마디 첫 박에만 (숫자) 로 쓴다.
    → 같은 판(1.8.4)을 두 군데 고친 alphatab-sooho.js 를 프로그램과 함께 두고 먼저 쓴다(타브에도 붙임줄, 이어진 음은 어디서든 (숫자)). 못 불러오면 예전처럼 CDN 판으로 그린다. */
-var AT_LOCAL = 'alphatab-sooho.js?v=1', AT_FONT = 'atfont/';
+var AT_LOCAL = 'alphatab-sooho.js?v=43c14fdf5233', AT_FONT = 'atfont/';
 function clearDrum(){
   $('drumOpen').hidden=true; $('drumOpen').onclick=null; $('drumStatus').textContent='';
 }
@@ -3670,8 +3670,6 @@ if(cover){
     if(cover.signal?.aborted || S.busy || (sending&&!duringApply) || urlJob || watchSession)return false;
     if(S.reviewOnly||(!S.systems.length&&!activeVideo&&!urlInput.value.trim()))return true;
     clearTimeout(saveT);
-    const limit=Date.now()+15000;
-    while(saveBusy&&Date.now()<limit)await new Promise(r=>setTimeout(r,100));
     if(saveBusy){setSt('작업 저장 중입니다. 잠시 뒤 다시 닫아 주세요.',0);return false;}
     if(activeVideo?.saving)await activeVideo.saving;
     if(cover.signal?.aborted)return false;

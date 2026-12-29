@@ -122,20 +122,13 @@ def process(ai,src,archive,execute,delivery):
         (work/'context.json').write_text(json.dumps(info,ensure_ascii=False),encoding='utf8')
         for name in delivery.sent:
             shutil.copyfile(safe_file(delivery.folder,name),work/name)
-        stop=threading.Event()
-        def watch():
-            while not stop.wait(1):
-                delivery.publish(work)
-        worker=threading.Thread(target=watch,daemon=True)
-        worker.start()
+        # Publish once on completion, including valid files after interruption.
         try:
             execute(ai,work,original)
         except Exception as e:
             delivery.error=str(e)[:180] if isinstance(e,ValueError) else 'AI 응답이 중단되었습니다.'
             if not any(work.glob('*.pdf')) and not any(work.glob('*.gp')): raise
         finally:
-            stop.set()
-            worker.join()
             delivery.publish(work)
         check(delivery.sent,delivery.error or '유효한 PDF 또는 GP가 도착하지 않았습니다.')
         return delivery

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 20:28">
+  <meta name="sooho-upgrade" content="2026-12-29 20:33">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -14686,7 +14686,7 @@ const GPV_BOOST = (() => {
   /* ---------- 메뉴 줄이 화면 밖으로 나가지 않게 (2026-12-12 수호: 「메뉴가 화면을 넘어갔네」 「화면에 맞게 넘어가지 않도록」 — 클로드 APK 앱) ----------
      핸드폰 앱 안 화면(WebView)에서는 위 메뉴·아래 재생 줄(1.5배 크게 한 칸)이 화면보다 넓게 잡혀, 줄을 바꾸지 않고 오른쪽 밖으로 나갔다(보통 크롬에서는 괜찮음).
      고치는 것은 맨 위 스크립트(--visCut: 핸드폰 화면 폭보다 넓은 만큼 프로그램 칸을 줄임). 여기 fitBars 는 시험용 도구로만 둔다.
-     그리고 이 기기의 화면 값(폭·확대 등)을 한 번 공유 서버 fix-<기기 지문>.json(app: 'sooho-layout', 목록에 안 나옴)에 남겨 개발 AI 가 까닭을 본다. 알림 없음 */
+     화면 정보는 로컬 진단 도구로만 확인한다. */
   function fitBars() {
     try {
       const h = document.documentElement, hr = h.getBoundingClientRect(), vr = hr.left + Math.min(hr.width, h.clientWidth || hr.width);
@@ -14711,18 +14711,6 @@ const GPV_BOOST = (() => {
       ua: navigator.userAgent.slice(0, 200), frame: window.top !== window, fit: window.__gpvFit || null, probe: (() => { try { const r = window.__gpvProbe.getBoundingClientRect(); return Math.round(r.width); } catch (e) { return null; } })() };
   }
   try { window.__gpvLayout = layoutInfo; window.__gpvFitBars = fitBars; } catch (e) { /* 무시 */ }
-  /* 핸드폰 싱크 기록 (2026-12-12 수호: 「그래도 핸드폰 싱크가 안 맞아」) — 핸드폰·태블릿에서 재생을 시작하고 6초 뒤 한 번, 소리가 어느 길로 나가는지·늦춤 값·재생기 자리를 공유 서버에 남긴다(개발 AI 가 봄) */
-
-  setTimeout(async () => {
-    try {
-      if (!SOUND_HOST) return; if (!/Android|iPhone|iPad/i.test(navigator.userAgent || '')) return;   // 핸드폰·태블릿만 (손가락 기기 판별이 앱 안에서 틀릴 수 있어 글자로)
-      const dev = fixDevId(); if (!dev) return;
-      const before = layoutInfo(); try { before.coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); before.bars = Array.from(document.querySelectorAll('.app > *')).map(e => { const r = e.getBoundingClientRect(); return (e.className || e.tagName).toString().slice(0, 20) + ':' + Math.round(r.left) + '/' + Math.round(r.width) + '/' + e.offsetWidth + '/' + e.scrollWidth; }); } catch (x) { /* 무시 */ }
-      const nm = 'fix-' + (await shHash(new TextEncoder().encode('layoutlog'))).slice(0, 24) + '.json';   // 이름 하나(기기마다 덮어씀) — 개발 AI 가 찾을 수 있게
-      const body = JSON.stringify({ app: 'sooho-layout', v: 1, dev, saved: new Date().toISOString(), page: location.hostname, before });
-      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
-    } catch (e) { /* 다음에 */ }
-  }, 5000);
   try {
     if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf('longtask') >= 0) {
       JANK.po = new PerformanceObserver(list => { if (!JANK.ses) return; for (const en of list.getEntries()) { JANK.ses.lts++; JANK.ses.ltMax = Math.max(JANK.ses.ltMax, Math.round(en.duration));

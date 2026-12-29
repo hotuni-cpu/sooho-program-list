@@ -81,6 +81,10 @@ def prepareSoohoWeb = tasks.register('prepareSoohoWeb', Sync) {
     }
     into(webAssets.map { it.dir('sooho-web') })
     doLast {
+        def viewer = webAssets.get().file('sooho-web/viewer.html').asFile.getText('UTF-8')
+        if (viewer.contains('layoutlog') || viewer.contains('47615/upd') || !viewer.contains('SoohoLocal/1')) {
+            throw new GradleException('Embedded viewer must use the on-demand bridge without automatic layout uploads')
+        }
         ['index.html', 'noprog.js', 'pchelper.js', 'viewer.html', 'capture7.html'].each { name ->
             if (!webAssets.get().file('sooho-web/' + name).asFile.isFile()) {
                 throw new GradleException('Missing embedded web source: ' + name)

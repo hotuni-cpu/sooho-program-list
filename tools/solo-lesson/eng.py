@@ -27,8 +27,8 @@ def voice(s):
     for sp,st in ((.98,12),(.95,14),(1.01,16),(.93,10)):
         x,r=tts.say(s,9,sp,st); q=difflib.SequenceMatcher(None,re.sub(r'\W','',tts.hear(x,r)),w).ratio()
         if top is None or q>top[0]: top=(q,sp,st)
-        if q>.95: break
-    best[s]=(top[1],top[2],round(top[0],3)); json.dump(best,open(VC,'w'),ensure_ascii=False); return tts.say(s,9,top[1],top[2])
+        if q>.92: break
+    best.update({k:v for k,v in (json.load(open(VC)) if os.path.exists(VC) else {}).items() if k not in best}); best[s]=(top[1],top[2],round(top[0],3)); open(VC+str(os.getpid()),'w').write(json.dumps(best,ensure_ascii=False)); os.replace(VC+str(os.getpid()),VC); return tts.say(s,9,top[1],top[2])
 def say(s,v=None,after=.36):
     x,r=voice(spoken(v or s)); on=np.flatnonzero(np.abs(x)>.012); x=x[max(0,on[0]-900):on[-1]+2500]
     V.append((St.t,x)); d=len(x)/r; CAP.append((St.t,St.t+d+.15,s)); t=St.t; St.t+=d+after; return t
@@ -37,7 +37,7 @@ def point(n,head,line,s,after=1.0,size=128):
     t=St.t; big(f'{n}. {head}\n{line}',t-.4,0,size); say(s,after=after); BIG[-1]=(t-.4,St.t-.1)+BIG[-1][2:]
 CH={'Am':[45,52,57,60],'F':[41,48,53,57],'C':[48,52,55,60],'G':[43,50,55,59],'Em':[40,47,52,55],'Dm':[50,53,57,62],'D':[50,54,57,62],'A7':[45,52,55,61],'D7':[50,54,57,60],'E7':[40,47,50,56],'G3':[43,50,55,59],'C3':[48,52,55,60],'D3':[50,54,57,62],'Bm':[47,54,59,62],'A':[45,52,57,61],'Dm7':[50,57,60,65],'G7':[43,53,59,62],'Cmaj7':[48,55,59,64],'Am7':[45,52,55,60],'F♯7':[42,52,58,61]}
 MUTE=set()
-BPM={'ballad':72,'blues':84,'waltz':84,'rock':92,'jazz':112,'bossa':120,'funk':96,'country':100}; MET={'waltz':3}
+BPM={'ballad':72,'blues':84,'waltz':84,'rock':92,'jazz':112,'bossa':120,'funk':96,'country':100,'six8':63,'reggae':76}; MET={'waltz':3}
 def back(t0,bt,style,chords,vol=1):
     mu=set(MUTE); P=lambda k,*a:None if k in mu else M.append((k,*a,None))
     D=lambda n,t,v:P('drum',n,t,.2,int(v*vol)); B=lambda n,t,d,v:P('bass',n,t,d,int(v*vol)); K=lambda n,t,d,v:P('comp',n,t,d,int(v*vol)); me=MET.get(style,4)
@@ -72,6 +72,16 @@ def back(t0,bt,style,chords,vol=1):
             B(r,t,bt*.8,72); B(r+7 if r<36 else r-5,t+2*bt,bt*.8,66); D(36,t,48); D(36,t+2*bt,44)
             for k in range(8): D(38,t+k*bt/2,34 if k%4==2 else 17)
             for k in (1,1.5,3,3.5): [K(m,t+k*bt+j*.007,bt*.42,48 if k%1==0 else 38) for j,m in enumerate(n[1:])]
+        elif style=='six8':
+            for k in range(4):
+                for q in range(3): K(n[[0,1,2,3,2,1][(k*3+q)%6]],t+(k+q/3)*bt,bt*1.1,50 if q==0 else 42); D(42,t+(k+q/3)*bt,40 if q==0 else 26)
+                D([36,38][k%2],t+k*bt,54 if k%2==0 else 46)
+            D(36,t+(1+2/3)*bt,40); B(r,t,bt*1.6,74); B(r+7 if r<34 else r-5,t+(1+2/3)*bt,bt*.3,54); B(r,t+2*bt,bt*1.8,66)
+        elif style=='reggae':
+            for k in range(8): D(42,t+k*bt/2,40 if k%2 else 28)
+            D(36,t+2*bt,66); D(37,t+2*bt,50)
+            for k in (.5,1.5,2.5,3.5): [K(m,t+k*bt+j*.004,bt*.16,54) for j,m in enumerate(n[1:])]
+            for k,m,d in ((0,r,.8),(1.5,r+7 if r<36 else r-5,.4),(2,r,.8),(3,r,.35),(3.5,r+7 if r<36 else r-5,.4)): B(m,t+k*bt,bt*d,78)
         elif style=='rock':
             for k in range(8): D(42,t+k*bt/2,44 if k%2==0 else 34); B(r,t+k*bt/2,bt*.45,68 if k%4==0 else 58)
             for k in (0,2.5): D(36,t+k*bt,64)
@@ -87,9 +97,9 @@ def bar(s,syl='',hot=()):
         p,q=w.split('/'); mm=re.match(r'([\d.]+)(.*)',q); b=float(mm[1]); f=mm[2]
         if p=='-': o.append(None if False else dict(b=b)); continue
         ps=p.split('+')
-        for q in ps[:-1]: a,z=map(int,q.split('.')); o.append(dict(b=b,adv=0,s=a,f=z,m=OPEN[a]+z,bend=0,rel=0,pre=0,sl=2 if '<' in f else 0,vib='v' in f,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f,syl=''))
+        for q in ps[:-1]: a,z=map(int,q.split('.')); o.append(dict(b=b,adv=0,s=a,f=z,m=OPEN[a]+z,bend=0,rel=0,pre=0,sl=2 if '<' in f else 0,vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f,syl=''))
         st,fr=map(int,ps[-1].split('.')); g=lambda k:(int(re.search(re.escape(k)+r'(\d+)',f)[1]) if re.search(re.escape(k)+r'(\d+)',f) else 0)
-        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib='v' in f,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
+        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
     return o
 def curve(n,u,d):
     """음이 시작하고 u초 뒤의 높이(반음)"""
@@ -98,7 +108,8 @@ def curve(n,u,d):
     if n['rel']: k=k+n['rel']*(ss(.06,.06+min(.26,d*.28))-ss(d*.52,d*.52+min(.26,d*.28)))
     if n['pre']: k=k+n['pre']*(1-ss(min(.3,d*.3),min(.3,d*.3)+min(.32,d*.35)))
     if n['sl']: k=k-n['sl']*(1-ss(.0,.13))
-    if n['vib']: a=.22 if not n['bend'] else .5; k=k+.38*np.clip((u-a)/.35,0,1)*np.sin(2*np.pi*5.3*(u-a))*(u>a)
+    if n['rep']: k=k+2*np.sin(np.pi*np.clip(u/d,0,1)*3)**2
+    if n['vib']: a=.22 if not n['bend'] else .5; w,hz={'V':(.8,3.8),'q':(.22,7.8)}.get(n['vib'],(.38,5.3)); k=k+w*np.clip((u-a)/.35,0,1)*np.sin(2*np.pi*hz*(u-a))*(u>a)
     return k
 def play(bars,style='ballad',chords=None,labels=None,title='',keep=1.0,view='phrase',marks=(),lo=3,hi=10,bpm=None,tone='lead',vol=1.0,nums=False,bv=1,lead=True,pre=.3,dyn=None,fx=None):
     if isinstance(bars[0],dict): bars=[bars]
@@ -110,10 +121,10 @@ def play(bars,style='ballad',chords=None,labels=None,title='',keep=1.0,view='phr
         for x in bb:
             if 'm' in x:
                 y=dict(x,t=t,d=x['b']*bt,i=i,fx=fx); out.append(y)
-                if lead: M.append(('over' if x['alt'] else tone,x['m'],t,x['b']*bt*.97,min(127,int(92*vol*(dyn[i] if dyn else 1))),y))
+                if lead: M.append(('over' if x['alt'] else tone,x['m'],t,x['b']*bt*.97,min(127,int(92*vol*x['loud']*(dyn[i] if dyn else 1))),y))
             t+=x.get('adv',x['b'])*bt
     if not marks and view!='phrase': marks=[(q[0],q[1],ko(OPEN[q[0]]+q[1]),'d') for q in dict.fromkeys((x['s'],x['f']) for x in out)]
-    PH.append(dict(t0=t0-pre,t1=t0+tot*bt+keep,beg=t0,bt=bt,me=L if one else me,n=n,notes=out,labels=labels or (['']*n),title=title,view=view,marks=list(marks),lo=lo,hi=hi,nums=nums)); St.t=t0+tot*bt+.3; return t0
+    PH.append(dict(ch=chords,t0=t0-pre,t1=t0+tot*bt+keep,beg=t0,bt=bt,me=L if one else me,n=n,notes=out,labels=labels or (['']*n),title=title,view=view,marks=list(marks),lo=lo,hi=hi,nums=nums)); St.t=t0+tot*bt+.3; return t0
 def board(t0,t1,marks,lo=3,hi=10,barre=None,title=''): BRD.append(dict(t0=t0,t1=t1,marks=list(marks),lo=lo,hi=hi,barre=barre,title=title))
 def strum(notes,d=2.2,vel=74,gapd=.035,tone='comp'):
     for j,m in enumerate(notes): M.append((tone,m,St.t+j*gapd,d,vel,None))
@@ -127,6 +138,17 @@ def recap(b,items,dark=.35):
     bg(b,dark); say('정리하겠습니다.',after=.25); q=[]
     for i,x in enumerate(items): q.append((now(),x)); say(x+'.',after=.7 if i==len(items)-1 else .36)
     lst(q,now(),'오늘의 이야기')
+def S(txt,b=None,dark=.42):
+    if b: bg(b,dark)
+    for x in txt.split('|'): say(x.strip())
+def pt(b,n,head,line,s,size=126,dark=.47): bg(b,dark); point(n,head,line,s,size=size)
+def pl(b,bars,chords,labels=None,keep=1.9,style='ballad',**k):
+    if b: bg(b,.42)
+    B=[bar(x) for x in bars.split(';')]; C=chords.split(); C=[None if c=='-' else c for c in C]; f=[x['f'] for q in B for x in q if 'm' in x] or [5,8]; lo,hi=min(f)-1,max(f)+1; lo=max(0,lo)
+    while hi-lo<7: lo,hi=max(0,lo-1),hi+1
+    L=labels.split('|') if labels is not None else [c or '' for c in C]; L=[x.strip() for x in L]+['']*(len(B)-len(L)); k={'view':'both','lo':lo,'hi':hi,'tone':'over','vol':.85,**k}
+    return play(B,style=style,chords=C,labels=L,keep=keep,**k)
+def end(b,txt,nxt,dark=.42): bg(b,dark); S(txt); say(nxt,after=.8)
 def finish(extra=1.6): global END; gap(extra); END=St.t
 def load(name):
     global END
@@ -147,7 +169,7 @@ def audio(name):
         return cache[q]
     ren=[]
     for k,m,t,d,v,n in M:
-        if n and any(n[z] for z in ('bend','rel','pre','sl','vib')):
+        if n and any(n[z] for z in ('bend','rel','pre','sl','vib','rep')):
             a=note(k,m,v,d*1.35+.5); u=np.arange(int((d+.18)*SR))/SR; pos=np.cumsum(2**(curve(n,u,d)/12)); pos=pos[pos<len(a)-2]; i=pos.astype(int); f=(pos-i)[:,None]; x=a[i]*(1-f)+a[i+1]*f; e=np.clip((d+.16-u[:len(x)])/.14,0,1)[:,None]; x=x*e
         else:
             x=note(k,m,v,d)
@@ -199,7 +221,7 @@ fade=lambda t,a,b,i=.3,o=.3:max(0,min(1,(t-a)/i,(b-t)/o))
 def drawphrase(c,p,t,R):
     if p['n']>4:
         g=max(0,min(p['n']-1,int((t-p['beg'])/(p['me']*p['bt']))))//4*4; q=dict(p,n=min(4,p['n']-g),labels=p['labels'][g:g+4],beg=p['beg']+g*p['me']*p['bt'],rng=p['notes'],notes=[dict(x,i=x['i']-g) for x in p['notes'] if g<=x['i']<g+4]); return drawphrase(c,q,t,R)
-    x0,y0,w0,h0=R; n=p['n']; a=fade(t,p['t0'],p['t1']); g=20 if n>4 else 24; w=(w0-(n-1)*g)/n; bt=p['bt']; L=p['me']*bt; ns=p['notes']; ms=[x['m']+max(x['bend'],x['rel'],x['pre']) for x in p.get('rng',ns)]+[x['m'] for x in p.get('rng',ns)] or [60]; lo,hi=min(ms),max(ms); 
+    x0,y0,w0,h0=R; n=p['n']; a=fade(t,p['t0'],p['t1']); g=20 if n>4 else 24; w=(w0-(n-1)*g)/n; bt=p['bt']; L=p['me']*bt; ns=p['notes']; ms=[x['m']+max(x['bend'],x['rel'],x['pre'],x['rep']) for x in p.get('rng',ns)]+[x['m'] for x in p.get('rng',ns)] or [60]; lo,hi=min(ms),max(ms); 
     if hi-lo<9: q=(9-(hi-lo))/2; lo-=q; hi+=q
     small=n>1; has=any(p['labels']); top=y0+(100 if has else 62)*(h0/440)+(30 if any(x['syl'] for x in ns) else 0); bot=y0+h0-(66 if p['nums'] else 52)*(h0/440)-10; hh=min(66 if n==1 else 52,h0*.15); Y=lambda m:bot-hh/2-(m-lo)/(hi-lo)*max(20,bot-top-hh)
     if p['title']: text(c,p['title'],W/2,y0-46,50,LIME,'c','Black',a)
@@ -213,10 +235,10 @@ def drawphrase(c,p,t,R):
         x=x0+i*(w+g); beg=p['beg']+i*L; on=beg<=t<beg+L; pad=min(24,w*.06); X=lambda s:x+pad+(s-beg)/L*(w-2*pad)
         for z in ns:
             if z['i']!=i or t<z['t']: continue
-            d=z['d']; e=min(t-z['t'],d); xa=X(z['t'])+3; xb=X(z['t']+d)-4; xe=xa+(xb-xa)*e/d; r=min(hh/2,(xb-xa)/2); c.set_source_rgba(*(HOT if z['hot'] else LIME),a*(1 if t<z['t']+d else .86)); mv=z['bend'] or z['rel'] or z['pre'] or z['sl'] or z['vib']
+            d=z['d']; e=min(t-z['t'],d); xa=X(z['t'])+3; xb=X(z['t']+d)-4; xe=xa+(xb-xa)*e/d; r=min(hh/2,(xb-xa)/2); c.set_source_rgba(*(HOT if z['hot'] else LIME),a*(1 if t<z['t']+d else .86)); mv=z['bend'] or z['rel'] or z['pre'] or z['sl'] or z['vib'] or z['rep']
             if not mv: rr(c,xa,Y(z['m'])-hh/2,max(xe-xa,2*r*.9),hh,r); c.fill()
             else:
-                u=np.linspace(0,max(e,.02),max(3,int(e/.02))); va=.5 if z['bend'] else .22; vz=.75*np.clip((u-va)/.35,0,1)*np.sin(2*np.pi*(2.6 if n<3 else 1.9)*(u-va))*(u>va) if z['vib'] else 0*u; ys=[Y(z['m']+q) for q in curve(dict(z,vib=0),u,d)+vz]; xs=xa+r+(xb-xa-2*r)*u/d; c.set_line_width(2*r*(.46 if z['vib'] else .8)); ys=[Y(z['m'])+(v-Y(z['m'])) for v in ys]; c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.new_path(); c.move_to(xs[0],ys[0]); [c.line_to(q,v) for q,v in zip(xs[1:],ys[1:])]; c.stroke()
+                u=np.linspace(0,max(e,.02),max(3,int(e/.02))); va=.5 if z['bend'] else .22; vz={'V':1.3,'q':.5}.get(z['vib'],.75)*np.clip((u-va)/.35,0,1)*np.sin(2*np.pi*(2.6 if n<3 else 1.9)*{'V':.75,'q':1.7}.get(z['vib'],1)*(u-va))*(u>va) if z['vib'] else 0*u; ys=[Y(z['m']+q) for q in curve(dict(z,vib=0),u,d)+vz]; xs=xa+r+(xb-xa-2*r)*u/d; c.set_line_width(2*r*(.46 if z['vib'] else .8)); ys=[Y(z['m'])+(v-Y(z['m'])) for v in ys]; c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.new_path(); c.move_to(xs[0],ys[0]); [c.line_to(q,v) for q,v in zip(xs[1:],ys[1:])]; c.stroke()
             if z['syl']:
                 fw=xb-xa
                 if fw>=64 and not mv:
@@ -234,7 +256,7 @@ def drawboard(c,R,lo,hi,marks,t,a,notes=(),barre=None,title=''):
     if lo<=12<=hi: [dot(c,X(12),Y(q),11,(.85,.81,.72),.4*a) for q in (2.5,4.5)]
     act=[z for z in notes if z['t']<=t<z['t']+z['d']]; bent={}
     for z in act:
-        k=float(curve(z,np.array([t-z['t']]),z['d'])[0]) if (z['bend'] or z['rel'] or z['pre'] or z['vib']) else 0; bent[z['s']]=(z['f'],k*sp*.36)
+        k=float(curve(z,np.array([t-z['t']]),z['d'])[0]) if (z['bend'] or z['rel'] or z['pre'] or z['vib'] or z['rep']) else 0; bent[z['s']]=(z['f'],k*sp*.36)
     for s in range(1,7):
         c.set_source_rgba(.9,.87,.8,a); c.set_line_width(2+s*.7); c.new_path(); c.move_to(lx,Y(s))
         if s in bent: c.line_to(X(bent[s][0]),Y(s)+bent[s][1])

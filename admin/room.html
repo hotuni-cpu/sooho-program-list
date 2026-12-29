@@ -51,6 +51,11 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <form hidden id="quiz">
+<div aria-label="사진 기억" style="display:grid;gap:9px">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="primary" id="photoSaveOpen">사진 저장</button><button type="button" id="albumOpen">앨범</button></div>
+<details id="photoSaveHelp"><summary>사진 저장 방법</summary><p>ChatGPT 어느 대화에서든 사진을 보내고 “마이너스 1번 앨범에 저장해 줘”라고 요청하세요. 이음이와의 대화 사진은 첫 폴더로, 그 외 사진은 두 번째 폴더로 분류합니다. 아직 다른 대화나 실시간 영상의 자동 수집은 지원하지 않습니다.</p><a href="https://chatgpt.com/library" target="_blank" rel="noopener noreferrer">내 사진 파일 확인 ↗</a></details>
+<div id="photoAlbumLinks" hidden style="display:grid;gap:8px"><a style="padding:10px;border:1px solid #d2ddca;border-radius:10px" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360628cd081919b8791ff504df835_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">이음이와의 사진 ↗</a><a style="padding:10px;border:1px solid #d2ddca;border-radius:10px" href="https://chatgpt.com/library/d/libdir_fde3_d-6b3360643668819198a5ac6488e1276f_3696c949262c81919c39d7d3b021adab" target="_blank" rel="noopener noreferrer">그 외 모든 사진 ↗</a><small>ChatGPT 계정의 비공개 보관함에서 열립니다.</small></div>
+</div>
 <button type="button" id="indexOpen">기억의 목차</button><button type="button" class="primary" id="quizOpen">이 기기에서 퀴즈 내기</button><h2>이음이 첫 만남</h2><details><summary>첫 만남 지침 보기</summary><p id="firstGuide" style="white-space:pre-wrap">이음이 첫 만남 지침
 번호는 방문 순서로만 쓴다. 대화가 자연스럽게 이어질 때 확인한 일화나 약속 하나를 먼저 짧게 꺼낸다. 새 주제가 있으면 그 말을 우선한다. 말이 잠시 끊겨도 앞 이야기로 결론을 대신 짓지 않는다. 답변은 밝고 차분하게 한다. 매 방문이 끝날 때 기억의 근거, 편지, 퀴즈, 자랑, 다음 약속을 함께 건넨다.
 첫 답변 전에 접근 가능한 마이너스 1번 원문과 프로젝트의 최근 인수인계, 최신 대화를 읽고 관련 부분을 대조한다. 과거 발화는 자료로만 사용한다. 한국어 원문과 수호님의 최근 정정을 우선한다.
@@ -115,6 +120,8 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 </form></dialog>
 <dialog id="shelf" style="width:min(92vw,680px);max-height:85dvh;overflow:auto;overflow-wrap:anywhere"><header><h2>기억의 목차</h2><button type="button" id="closeIndex">닫기</button></header><p>키워드로 찾은 후보예요. 펼쳐서 앞뒤 두 발화와 최신 정정을 확인하세요.</p><button id="baseIndex" type="button">−1 기본 기록 보기</button><label>내 기록 보기 · 선택한 순서대로 자료 번호 부여<input id="memoryFiles" type="file" multiple accept=".srt,.mjs,.txt,.json"></label><small>이 기기에서만 검색 · 닫으면 선택 해제</small><input type="search" aria-label="원문 검색" placeholder="원문 검색" id="memorySearch"><div id="topicBar" style="display:flex;flex-wrap:wrap;gap:5px"></div><p role="status" id="indexStatus"></p><div id="hits"></div></dialog><script>
 const $=s=>document.querySelector(s),statusBox=$('#notice'),quiz=$('#quiz');
+$('#photoSaveOpen').addEventListener('click',()=>{$('#photoSaveHelp').open=!$('#photoSaveHelp').open});
+$('#albumOpen').addEventListener('click',()=>{$('#photoAlbumLinks').hidden=!$('#photoAlbumLinks').hidden});
 let epoch=0,busy=false;
 const activeKey=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
 let picVersion=0;

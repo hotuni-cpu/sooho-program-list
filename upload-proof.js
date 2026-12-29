@@ -791,7 +791,6 @@ function partRun(part,mode,count,current,unit='마디'){
     alive:()=>d.open&&!ctl.signal.aborted&&(!current||current()),
     say:(text,state='running')=>panel.status(text,state,active.length?active[0]+1+(active.length>1?'~'+(active.at(-1)+1):'')+unit:'준비'),
     log:panel.log,waiting:panel.wait,
-    pause:ms=>new Promise(res=>{const end=()=>{clearTimeout(t);ctl.signal.removeEventListener('abort',end);res();},t=setTimeout(end,ms);ctl.signal.addEventListener('abort',end,{once:true});}),
     mark(ids,state){
       for(const i of ids){
         if(state==='read')read.add(i);

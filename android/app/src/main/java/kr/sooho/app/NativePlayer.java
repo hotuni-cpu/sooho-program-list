@@ -77,7 +77,7 @@ class NativePlayer {
         th = new Thread(() -> {
             final int blk = 256;
             while (run && tr == ft) {
-                int p = wpos; if (p >= frames) { try { Thread.sleep(20); } catch (InterruptedException e) { break; } continue; }
+                int p = wpos; if (p >= frames) break;   // 끝까지 다 썼으면 이 일꾼은 끝난다(남은 소리는 장치가 마저 낸다). 다시 재생하면 startAt 이 새로 만든다
                 int n = Math.min(blk, frames - p);
                 int w = ft.write(pcm, p * ch, n * ch, AudioTrack.WRITE_BLOCKING);
                 if (w < 0) break;

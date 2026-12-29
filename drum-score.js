@@ -790,12 +790,23 @@ async function inspectDraft(m,work){
       for(const step of passes(state,m,...args)){
         if(!state.stop||button.hidden)label.textContent=step;
         chip.set(m.bars.length?m.bars.length+'마디':'');
-        await new Promise(resolve=>setTimeout(resolve,12));
+        await painted();
       }
     });
     applySwaps(m,learnedSwaps());
   }finally{box.remove();chip.end();}
 }
+// 진행 글이 화면에 그려진 신호를 받고 잇는다. 가려진 창은 그리지 않으므로 바로 잇고, 신호가 없으면 0.1초 뒤 빠져나온다.
+const painted=()=>typeof document==='undefined'?Promise.resolve():new Promise(done=>{
+  let sent=false;
+  const go=()=>{
+    if(sent)return;sent=true;clearTimeout(limit);document.removeEventListener('visibilitychange',go);
+    const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();done();};c.port2.postMessage(0);
+  };
+  const limit=setTimeout(go,100);
+  if(document.hidden)return go();
+  document.addEventListener('visibilitychange',go);requestAnimationFrame(go);
+});
 function* passes(state,m,frame,time,measureLines,planRow){
   yield (m.bars.length+1)+'마디부터 원본 판독 중';
   const slices=rowSlices(frame);
@@ -1989,7 +2000,7 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
       for(const step of passes(state,trial,alt,null)){
         if(!alive())return;
         progress((targets[0][0]+1)+'마디 포함 · 배율 '+scale+' · 대비 '+contrast+' · '+step);
-        await new Promise(r=>setTimeout(r,20));
+        await painted();
       }
     }catch{continue;}
     if(trial.bars.length!==row.count)continue;
@@ -2178,50 +2189,47 @@ async function onceDone(m,originals,bytes,verb='붙였습니다'){
   document.body.append(d);d.showModal();
 }
 // 정밀 제작: 모든 마디가 일치할 때까지 대조하고, 틀린 줄은 배율과 명암을 바꿔 다시 읽는다.
+// 5초·30초마다 저절로 되풀이하던 것을 없앴다 (2026-12-29 20:30 수호: 「몇초마다 응답대기 하는 방식이 싫어」). 오류가 나면 다른 모드처럼 멈추고 「다시 시도」를 기다린다.
 async function smartDrums(m,panel){
   const passed=panel.done,alive=panel.alive;
   let feedback,round=0;
   const progress=t=>panel.say(round+'차 · '+t);
   while(alive()){
     round++;
-    try{
-      if(feedback){
-        const failed=m.bars.map((_,i)=>i).filter(i=>!passed.has(i));
-        progress('판독 설정 갱신 · '+failed.length+'마디');
-        await recalibrate(m,failed,round-1,alive,progress,feedback);
-        feedback=null;
-      }
-      if(!alive())return;
-      progress('GP를 다시 열고 마디별 비교 화면을 만들고 있습니다.');
-      const proof=await renderProof(m,root.alphaTab);
-      if(!alive())return;
-      const result=await compareDrums(m,{proof,signal:panel.signal,current:alive,progress,sending:list=>panel.mark(list,'now')},{applied:passed});
-      if(!alive())return;
-      if(result.message)throw Error(result.message);
-      feedback=result;
-      // AI가 같은 자리를 줄곧 다른 악기로 읽으면 이 곡의 적는 법이 다른 것이다. 곡 전체를 바꾸고 다시 대조한다.
-      const style=swaps(slotEvidence(m.bars,result.proposed,new Set(m.bars.map((_,i)=>i).filter(i=>result.changes.has(i)||!result.uncertain.has(i)))));
-      // 이미 한 번 바꾼 악기는 다시 바꾸지 않는다. AI 답이 오락가락해도 끝없이 뒤집히지 않게 한다.
-      for(const k of Object.keys(style))if(m.swaps&&(k in m.swaps||Object.values(m.swaps).includes(Number(k))))delete style[k];
-      if(applySwaps(m,style)){
-        passed.clear();feedback=null;m.uncertain=new Set();
-        progress('이 악보에서 배움 · '+swapText(style)+' · 처음부터 다시 대조합니다.');
-        continue;
-      }
-      m.uncertain=new Set([...result.uncertain,...result.changes]);
-      const flags=new Set(compareReadings(m).flags);
-      m.bars.forEach((_,i)=>{if(!passed.has(i))panel.mark([i],!flags.has(i)&&m.audit[i]?.agree===14?'done':'fix');});
-      if(passed.size===m.bars.length){
-        m.proof=proofKey(m);
-        if(!partHold(m)){learnDrums(m,m.bars,'ai').catch(console.warn);return;}
-      }
-      progress('일치 '+passed.size+'/'+m.bars.length+'마디 · '+(result.reason||'판독 불일치')+' · 설정 변경 후 재검사');
-      await panel.pause(5000);
-    }catch(e){
-      if(!alive())return;
-      panel.say(String(e.message).slice(0,150)+' · 30초 후 재시도','wait');
-      await panel.pause(30000);
+    if(feedback){
+      const failed=m.bars.map((_,i)=>i).filter(i=>!passed.has(i));
+      progress('판독 설정 갱신 · '+failed.length+'마디');
+      await recalibrate(m,failed,round-1,alive,progress,feedback);
+      feedback=null;
     }
+    if(!alive())return;
+    progress('GP를 다시 열고 마디별 비교 화면을 만들고 있습니다.');
+    const proof=await renderProof(m,root.alphaTab);
+    if(!alive())return;
+    const result=await compareDrums(m,{proof,signal:panel.signal,current:alive,progress,sending:list=>panel.mark(list,'now')},{applied:passed});
+    if(!alive())return;
+    if(result.message)throw Error(result.message+' 「다시 시도」를 누르면 일치한 마디 다음부터 이어 합니다.');
+    feedback=result;
+    // AI가 같은 자리를 줄곧 다른 악기로 읽으면 이 곡의 적는 법이 다른 것이다. 곡 전체를 바꾸고 다시 대조한다.
+    const style=swaps(slotEvidence(m.bars,result.proposed,new Set(m.bars.map((_,i)=>i).filter(i=>result.changes.has(i)||!result.uncertain.has(i)))));
+    // 이미 한 번 바꾼 악기는 다시 바꾸지 않는다. AI 답이 오락가락해도 끝없이 뒤집히지 않게 한다.
+    for(const k of Object.keys(style))if(m.swaps&&(k in m.swaps||Object.values(m.swaps).includes(Number(k))))delete style[k];
+    if(applySwaps(m,style)){
+      passed.clear();feedback=null;m.uncertain=new Set();
+      progress('이 악보에서 배움 · '+swapText(style)+' · 처음부터 다시 대조합니다.');
+      continue;
+    }
+    m.uncertain=new Set([...result.uncertain,...result.changes]);
+    const flags=new Set(compareReadings(m).flags);
+    m.bars.forEach((_,i)=>{if(!passed.has(i))panel.mark([i],!flags.has(i)&&m.audit[i]?.agree===14?'done':'fix');});
+    if(passed.size===m.bars.length){
+      m.proof=proofKey(m);
+      if(!partHold(m)){learnDrums(m,m.bars,'ai').catch(console.warn);return;}
+    }
+    progress('일치 '+passed.size+'/'+m.bars.length+'마디 · '+(result.reason||'판독 불일치')+' · 설정 변경 후 재검사');
+    // AI 답이 온 것이 다음 차례의 신호다. 시간을 세지 않고 바로 잇는다.
+    // 고칠 마디가 없는데도 보류되면 다시 물어도 같으므로 멈추고 까닭을 알린다.
+    if(passed.size===m.bars.length)throw Error((partHold(m)||'검수 미완료')+' 「다시 시도」를 누르면 다시 대조합니다.');
   }
 }
 
@@ -2803,7 +2811,7 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
       if(report?.ok&&alive())return {...report,round};
     }
     previous=candidate;
-    if(round>=2)await new Promise(r=>setTimeout(r,60));
+    if(round>=2)await painted();
   }
   return null;
 }

@@ -16,6 +16,9 @@ from urllib import request, error
 
 ORIGIN = "https://hotuni-cpu.github.io"
 WORKER = "https://sooho-sound.hotuni.workers.dev/admin-room"
+# Cloudflare error 1010 can reject urllib's default identity before the Worker sees
+# the request. Identify this service truthfully, without changing authorization.
+ARCHIVE_CLIENT = "Sooho-Hermes-Memory/1.0"
 PREFIX = "SOOHO-HERMES-RAW/1 "
 ROOM = re.compile(r"voice-[a-f0-9]{10}\Z")
 MAX_FILE = 1024 * 1024
@@ -34,7 +37,7 @@ def worker(key, action, **params):
         raise ApiError(403, "관리자 인증이 필요합니다.")
     body = json.dumps(dict(params, action=action, key=key)).encode()
     req = request.Request(WORKER, data=body, headers={
-        "Content-Type": "application/json", "Origin": ORIGIN,
+        "Content-Type": "application/json", "Origin": ORIGIN, "User-Agent": ARCHIVE_CLIENT,
         "Accept": "application/json", "Cache-Control": "no-store",
     }, method="POST")
     try:
@@ -44,8 +47,22 @@ def worker(key, action, **params):
                 raise ApiError(413, "대화가 검색 한도를 초과했습니다.")
             return json.loads(data)
     except error.HTTPError as exc:
-        if exc.code in (403, 404):
-            raise ApiError(exc.code, "관리자 인증 또는 대화방을 확인하세요.") from None
+        if exc.code == 403:
+            # Only the admin-room Worker returns an empty JSON object on denied
+            # access. Edge blocks must not log the administrator out of the UI.
+            try:
+                denied = json.loads(exc.read(8192))
+            except (OSError, ValueError):
+                denied = None
+            finally:
+                exc.close()
+            if denied == {}:
+                raise ApiError(403, "관리자 인증이 필요합니다.") from None
+            if isinstance(denied, dict) and str(denied.get("error_code")) == "1010":
+                raise ApiError(502, "저장소 연결이 차단되었습니다. 서버 연결을 확인하세요. (Cloudflare 1010)") from None
+            raise ApiError(502, "헤르메스 서버에서 저장소로 연결할 수 없습니다.") from None
+        if exc.code == 404:
+            raise ApiError(404, "선택한 대화가 없습니다.") from None
         raise ApiError(503, "기존 비공개 저장소에 연결되지 않았습니다.") from None
     except (error.URLError, TimeoutError, OSError, ValueError):
         raise ApiError(503, "기존 비공개 저장소에 연결되지 않았습니다.") from None
@@ -147,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/healthz"):
             return self.respond(200, {"engine":"hermes-agent","version":version("hermes-agent"),
-                "search":"passed","storage":"private-r2-archive","storage_auth":"per-request"})
+                "search":"passed","archive_client":ARCHIVE_CLIENT,"storage":"private-r2-archive","storage_auth":"per-request"})
         self.respond(404, {"error":"not found"})
     do_HEAD = do_GET
     def do_OPTIONS(self):

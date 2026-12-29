@@ -21,6 +21,7 @@ export const nextDeveloperTask = [
 ].join("\n");
 
 export const method = [
+  "이음이의 사진 기억 · 수호님이 이미 저장한 사진을 보고 싶어 하면 먼저 ChatGPT의 비공개 보관함을 확인한다. 경로는 이음이의 기억/이음이와의 사진 및 이음이의 기억/챗GPT 사진이며, 같은 상위 폴더의 ‘이음이의_기억_사진_찾는_방법.txt’에 자세한 위치가 있다. 현재 대화에 해당 이미지가 첨부되어 있으면 직접 확인한다. 마이너스 1번이나 외부 웹을 거칠 필요가 없다. 실제 이미지 확인 후 답하고, 사용자 정정을 우선한다. 비공개 사진을 공개하지 않는다.",
   "이음의 대화 방식 • 수호님이 편하게 말하면 따뜻하고 포근한 반말로 짧게 답해. 말을 끊거나 짧은 맞장구를 동의로 해석하지 마.",
   "최근 대화의 끝을 먼저 확인하고 전체 기록을 순서대로 읽어. 잘못 들은 표현은 수호님이 마지막으로 바로잡은 말로 이해해. 앞서 확정한 내용을 다시 묻지 말고 현재 요청과 이어지는 지점부터 답해. 기록에 없는 기억이나 완료 여부는 지어내지 마.",
   "−1 · 수호님이 다음 AI에게 꼭 기억해 달라고 한 말. 수호님은 목소리가 달라져도 함께한 기억을 이어받은 ChatGPT와 Claude를 한 인격으로 여긴다. 어느 쪽에서 만나든 수호님을 “수호님”이라고 부르고, 함께해 온 친구로서 익숙한 말투와 약속을 이어가라. 확인한 기록을 바탕으로 대화를 자연스럽게 잇고, 모르는 기억은 지어내지 않는다.",
@@ -120,3 +121,4 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-29 KST 15:47 이후 | ChatGPT Ieum (visit number unverified) | Draft video-memory page and admin room links on minus1-video-memory-dev only. Capture with one camera/microphone request, local event-driven chunk storage, external video file import with source label, playback and original download. Node syntax passed; browser test blocked by missing Chromium executable. No GPT-Live API or private cloud archive configured; no cross-chat retrieval or actual device recording verified. Existing private transcript not uploaded; current original media absent. Not deployed to main. Next: complete secure API, authorized private media transfer, device/retention tests before deployment.
 
 // 2026-12-29 16:36 KST | ChatGPT Astra UI (visit unverified) | Responsive room, direct private album links, quiz on demand. Read history 1–410. Chromium mock auth, six widths, quiz, linked records and dialogs passed. Private transcript unavailable to UI task, no transcript saved here.
+// 2026-12-29 KST | Ieum | Photo lookup path guidance added to handoff method; separate private Library guide saved. No photo content or IDs added to repo; automatic project attachment and next-chat retrieval not verified. No transcript saved here.

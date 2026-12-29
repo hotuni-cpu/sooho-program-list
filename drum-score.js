@@ -765,8 +765,7 @@ function toTray(d,name){
   const away=e=>{if(!d.classList.contains('tucked')&&!d.contains(e.target)&&!e.target.closest?.('dialog,#workTray'))t.tuck();};
   const esc=e=>{if(e.key==='Escape'&&!d.classList.contains('tucked')&&!document.querySelector('dialog:modal')){e.preventDefault();e.stopPropagation();t.tuck();}};
   document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',esc,true);
-  const look=setInterval(()=>{if(!d.isConnected||!d.open)end();else trayDraw();},1000);
-  const end=()=>{if(tray.list.includes(t)&&!d.classList.contains('tucked'))tray.seen=Date.now();clearInterval(look);document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',esc,true);tray.list=tray.list.filter(x=>x!==t);trayDraw();};
+  const end=()=>{if(tray.list.includes(t)&&!d.classList.contains('tucked'))tray.seen=Date.now();document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',esc,true);tray.list=tray.list.filter(x=>x!==t);trayDraw();};
   setTimeout(()=>d.addEventListener('close',end,{once:true}));t.end=end;
   if(d.contains(document.activeElement))document.activeElement.blur();
   tray.list.push(t);if(Date.now()-(tray.seen||0)<4000)t.show();   // 자세히 보던 중이면 다음 단계도 이어서 보여 준다

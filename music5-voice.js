@@ -124,11 +124,11 @@
   const clock = s => { s = Math.round(s); return s < 60 ? s + '초' : Math.floor(s / 60) + '분 ' + s % 60 + '초'; };
   async function make(T) {
     const m = T.songs().find(x => x.key === S.song), v = (await voices()).find(x => x.id === S.voice); if (!m || !v || S.job) return; silence(); await check(); if (PC.state !== 'ready') return draw();
-    const t0 = Date.now(), last = T.LS.get('voiceRate', 0); S.job = { t0, title: T.titleOf(m) }; S.msg = ''; draw(); const tick = setInterval(() => { const e = S.box && S.box.querySelector('.vs-say'); if (e) e.textContent = say(); }, 1000), say = S.say = () => '바꾸는 중 · ' + clock((Date.now() - t0) / 1000) + (last ? ' / 약 ' + clock(last * m.dur) : '');
+    const t0 = Date.now(), last = T.LS.get('voiceRate', 0); S.job = { t0, title: T.titleOf(m) }; S.msg = ''; draw(); const say = S.say = () => '바꾸는 중 · ' + clock((Date.now() - t0) / 1000) + (last ? ' / 약 ' + clock(last * m.dur) : '');
     try {
       const src = await T.E.stemMono(m.key, 'vocals'); if (!src || rms(src) === 0) throw new Error('이 노래에는 보컬이 없어요.'); const hz = songHz(m.key, src), shift = S.shift === 'auto' ? octave(hz, v.hz) : +S.shift, out = await convert(T.E, src, await voicePcm(T.E, v), shift);
       await put('takes', { id: 't' + uid(), key: m.key, song: T.titleOf(m), voice: v.name, shift, at: Date.now(), dur: m.dur, pcm: new Blob([toPcm(out)]) }); T.LS.set('voiceRate', (Date.now() - t0) / 1000 / m.dur); T.toast('「' + T.titleOf(m) + '」을 「' + v.name + '」 목소리로 바꿨어요.');
-    } catch (e) { if (!e.stop) { console.warn(e); S.msg = e.message; } } clearInterval(tick); S.job = null; draw();
+    } catch (e) { if (!e.stop) { console.warn(e); S.msg = e.message; } }  S.job = null; draw();
   }
   function songHz(key, src) { if (!S.hz.has(key)) S.hz.set(key, pitch(src)); return S.hz.get(key); }
   async function listen(T, t) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-27 06:26">
+<meta name="sooho-upgrade" content="2026-12-29 12:06">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -235,7 +235,7 @@ input[type=range]::-moz-range-thumb { width: 19px; height: 11px; border: 0; bord
 <script src="downbeat.js?v=5m1"></script>
 <script src="music5-cloud.js?v=13"></script>
 <script src="songname.js?v=2"></script>
-<script src="music5-voice.js?v=1"></script>
+<script src="music5-voice.js?v=657ae9b17f37"></script>
 <script>
 (async () => {
 'use strict';
@@ -483,7 +483,7 @@ async function byZip(m, f) {
 function ask(title, text, choices) { return new Promise(ok => { const d = $('dlg'); let v = 'later'; fill(d, el('h2', {}, title), el('p', { cls: 'soft' }, text), choices.map(([k, t], i) => el('button', { cls: 'cta' + (i ? ' dark' : ''), style: 'width:100%;justify-content:center;margin-top:8px', on: () => { v = k; d.close(); } }, t))); d.addEventListener('close', () => ok(v), { once: true }); d.showModal(); }); }
 async function byHelper(m, f) {
   try {
-    if (!window.SoohoStemCompare) await load('guitar-compare.js?v=2'); const a = await E.decode(f); V.abort = new AbortController();
+    if (!window.SoohoStemCompare) await load('guitar-compare.js?v=6701071a0147'); const a = await E.decode(f); V.abort = new AbortController();
     const s = await SoohoStemCompare.split(a, V.abort.signal, (i, n) => busy(m.key, '나누기', i / n)); await E.save({ key: m.key, name: m.name, size: m.size, dur: a.dur, backend: 'bs-roformer-sw' }, s); return true;
   } catch (e) { if (V.stop) throw e; console.warn('PC 도우미', e); if (e instanceof TypeError) return null; if (/기타 신호가 너무 작아/.test(e.message)) return false; toast(e.message, 5000); return null; } finally { V.abort = null; }
 }

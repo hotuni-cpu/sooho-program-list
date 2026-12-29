@@ -1314,10 +1314,6 @@ if __name__=='__main__':
         server=ThreadingHTTPServer((HOST,PORT),Handler)
     except OSError:
         sys.exit('도우미가 이미 켜져 있습니다. 켜져 있는 창을 닫고 다시 실행하세요.')
-    try:
-        threading.Thread(target=relay_loop,args=(relay_key(),),daemon=True).start()
-    except OSError:
-        print('밖에서 쓰기 준비 실패 · 이 PC에서는 그대로 쓸 수 있습니다.',flush=True)
     import score4
     score4.recover(score4.BASE,run_score4)
     server.serve_forever()

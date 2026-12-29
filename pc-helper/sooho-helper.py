@@ -81,9 +81,13 @@ class Proc:
         self.p = subprocess.Popen([exe] + [str(a) for a in args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, creationflags=NOWIN)
         self.out, self.err, self.code, self.lock = [], [], None, threading.Lock()
+        self.changed = threading.Condition(self.lock)
+        self.pumps = []
         self.at = time.time()
         for src, dst in ((self.p.stdout, self.out), (self.p.stderr, self.err)):
-            threading.Thread(target=self.pump, args=(src, dst), daemon=True).start()
+            pump = threading.Thread(target=self.pump, args=(src, dst), daemon=True)
+            self.pumps.append(pump)
+            pump.start()
         threading.Thread(target=self.wait, daemon=True).start()
 
     def pump(self, src, dst):
@@ -93,16 +97,24 @@ class Proc:
                 break
             with self.lock:
                 dst.append(b)
+                self.changed.notify_all()
 
     def wait(self):
-        self.code = self.p.wait()
+        code = self.p.wait()
+        for pump in self.pumps:
+            pump.join()
+        with self.changed:
+            self.code = code
+            self.changed.notify_all()
 
     def take(self):
-        with self.lock:
+        with self.changed:
+            # Only the active child process can wake its output reader.
+            self.changed.wait_for(lambda: self.out or self.err or self.code is not None)
             o, e = b''.join(self.out), b''.join(self.err)
             self.out.clear()
             self.err.clear()
-        return o, e
+            return o, e, self.code
 
 
 PROCS = {}
@@ -192,7 +204,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == '/hello':   # 켜져 있는지만 (열쇠 없이도) — 열쇠가 맞는지도 알려 줌
-            return self.send(200, {'ok': True, 'app': 'sooho-helper', 'ver': VERSION, 'paired': self.ok()})
+            return self.send(200, {'ok': True, 'app': 'sooho-helper', 'ver': VERSION, 'paired': self.ok(), 'outputEvents': True})
         if not self.ok():
             return self.send(403, {'error': '열쇠가 맞지 않아요'})
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -208,12 +220,8 @@ class H(BaseHTTPRequestHandler):
             P = PROCS.get(q.get('id'))
             if not P:
                 return self.send(404, {'error': '없는 프로그램'})
-            for _ in range(20):   # 0.5초까지 기다림 (자주 묻지 않게)
-                if P.out or P.err or P.code is not None:
-                    break
-                time.sleep(0.025)
-            o, e = P.take()
-            done = P.code is not None and not o and not e
+            o, e, code = P.take()
+            done = code is not None and not o and not e
             if done:
                 PROCS.pop(q.get('id'), None)
             return self.send(200, {'out': base64.b64encode(o).decode(), 'err': base64.b64encode(e).decode(), 'code': P.code if done else None})
@@ -249,7 +257,7 @@ class H(BaseHTTPRequestHandler):
                 P = Proc(a.get('exe'), a.get('args') or [])
                 pid = secrets.token_hex(8)
                 PROCS[pid] = P
-                return self.send(200, {'id': pid})
+                return self.send(200, {'id': pid, 'outputEvents': True})
             if u.path == '/stdin':
                 P = PROCS.get(a.get('id'))
                 if not P:

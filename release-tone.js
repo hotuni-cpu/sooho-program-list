@@ -58,37 +58,5 @@
     window.addEventListener(name, retry, true);
 })();
 (() => {
-  const key=()=>{try{return sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');}catch{return null;}};
-  const admin=()=>{try{return localStorage.getItem('gpv.role')==='admin'||window.soohoRoomAdmin===true;}catch{return false;}};
-  window.soohoReleaseAdmin=admin;
-  if(window.top!==window){
-    window.addEventListener('message',e=>{
-      if(admin()&&e.source===window.parent&&e.origin===location.origin&&e.data==='sooho-release')
-        window.dispatchEvent(new Event('sooho-release'));
-    });
-    return;
-  }
-  let socket,activeKey;
-  function connect(){
-    const token=admin()&&key();
-    if(socket&&activeKey!==token){socket.close();socket=null;}
-    if(!token||document.hidden||socket?.readyState<=1||!navigator.onLine)return;
-    try{
-      const ws=socket=new WebSocket('wss://sooho-sound.hotuni.workers.dev/release/ws');
-      activeKey=token;
-      ws.onopen=()=>{if(socket===ws&&key()===token&&admin())ws.send(token);else ws.close();};
-      ws.onmessage=e=>{
-        if(!admin()||key()!==token){ws.close();return;}
-        if(e.data==='ready'){window.dispatchEvent(new Event('sooho-release-ready'));return;}
-        if(e.data!=='released'||ws!==socket)return;
-        window.dispatchEvent(new Event('sooho-release'));
-        for(const f of document.querySelectorAll('iframe'))f.contentWindow?.postMessage('sooho-release',location.origin);
-      };
-    }catch{}
-  }
-  for(const event of ['storage','sooho-role','pageshow'])window.addEventListener(event,connect);
-  window.addEventListener('online',connect);
-  window.addEventListener('focus',connect);
-  document.addEventListener('visibilitychange',connect);
-  window.addEventListener('pagehide',()=>{socket?.close();socket=null;});
+  window.soohoReleaseAdmin=()=>{try{return localStorage.getItem('gpv.role')==='admin'||window.soohoRoomAdmin===true;}catch{return false;}};
 })();

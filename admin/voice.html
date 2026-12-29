@@ -192,7 +192,7 @@ async function pc(route,data){
   const token=localStorage.getItem('sooho.pcToken');
   if(!admin||key()!==admin||!token)throw Error('PC 도우미 연결이 필요합니다.');
   const r=await fetch('http://127.0.0.1:47321/'+route,{method:data?'POST':'GET',cache:'no-store',redirect:'error',
-    headers:{'X-Sooho-Token':token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(5000)});
+    headers:{'X-Sooho-Token':token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:route.startsWith('proc?')?undefined:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error('PC 도우미와 설치 경로를 확인하세요.');
   return r.json();
 }
@@ -655,7 +655,7 @@ function onEvent(s,[type,value]){
 }
 async function begin(mode,free=false,remote=null){
   if(active||!admin||(!remote&&$('#desk').hidden))return;
-  if(running&&!free){live.textContent='동기화 중입니다. 잠시 뒤 다시 눌러 주세요.';return}
+  if(running){live.textContent='동기화 중입니다. 잠시 뒤 다시 눌러 주세요.';return}
   const dialog=['text','mic'].includes(mode);
   const confirmed=!!remote||$('#allow').checked||(free&&mode==='mic');
   if(dialog&&!confirmed){live.textContent='구독 설정을 확인하고 아래 확인란을 선택하세요.';return}
@@ -664,15 +664,11 @@ async function begin(mode,free=false,remote=null){
   const s={mode,free,original,room:remote?original:'',count:rooms.find(r=>r.id===original)?.count||0,saving:Promise.resolve()};
   active=s;epoch++;state('wait','PC 음성 엔진 준비 중…');
   try{
-    if(running){
-      live.textContent='동기화 후 바로 듣기 시작합니다…';
-      while(running&&active===s&&!s.stopping)await new Promise(resolve=>setTimeout(resolve,60));
-      if(active!==s||s.stopping||!admin||document.hidden)return;
-    }
     if(!(await api('access')).admin||active!==s)return;
     const home=(await pc('home')).home,script='D:/AI/sooho-program-list/pc-helper/voice_bridge.py';
     if(!(await pc('fs',{op:'exists',path:script})).v)throw Error('이 PC에 음성 엔진이 필요합니다.');
     if(active!==s||s.stopping)return;
+    if(!(await pc('hello')).outputEvents)throw Error('PC 도우미 업데이트가 필요합니다.');
     const proc=await pc('spawn',{exe:home+'/AppData/Local/Programs/Python/Python312/python.exe',args:['-B','-u','-X','utf8',script]});
     if(!proc.id)throw Error('PC 연결 오류');
     s.id=proc.id;
@@ -680,7 +676,6 @@ async function begin(mode,free=false,remote=null){
     await send(s,'start',{mode,room:original,text:mode==='text'?(remote?.text||topic.value):'',confirmed,auto:free||$('#auto').checked,manual:!free&&!$('#auto').checked,
       handsfree:free,assist:dialog&&$('#assist').checked,partner:$('#partner').value,
       profiles:{claude:actor('claude'),gpt:actor('gpt')},projects:prefs.projects,...config(),...(remote?{volume:0}: {})});
-    s.timer=setInterval(()=>{if(active===s&&!s.stopping)command('ping')},4000);
     let buffer='';
     while(active===s){
       const part=await pc('proc?id='+encodeURIComponent(s.id));
@@ -694,7 +689,6 @@ async function begin(mode,free=false,remote=null){
   }catch(e){
     s.note=e.message;send(s,'stop').catch(()=>{});
   }finally{
-    clearInterval(s.timer);
     if(active===s){
       active=null;reserved=false;
       state('idle',s.stopping?'대화를 중지했습니다.':s.note||'음성 엔진 연결을 확인하세요.');
@@ -766,8 +760,7 @@ list.onchange=()=>{topic.value='';updateDesk();displayed='';live.textContent='�
 addEventListener('storage',()=>{if(key()!==admin)clearRoom()});
 addEventListener('pageshow',e=>{if(e.persisted)clearRoom()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();pollRelay()}});
-setInterval(()=>{if(!document.hidden||localStorage.getItem('sooho.pcToken'))refresh()},12000);
-setInterval(pollRelay,6000);
+window.addEventListener('focus',()=>{refresh();pollRelay()});
 init();
 </script>
 </html>

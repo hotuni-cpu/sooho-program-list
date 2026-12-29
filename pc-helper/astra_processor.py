@@ -61,10 +61,4 @@ if __name__ == '__main__':
     token, key = os.getenv('ASTRA_PROCESSOR_KEY',''), os.getenv('OPENAI_API_KEY','')
     if len(token)<40 or not key or token==key:
         raise SystemExit('Separate relay and API credentials are required.')
-    while True:
-        try:
-            if not once(token,key):
-                time.sleep(10)
-        except Exception:
-            print('Relay unavailable. Retrying.',flush=True)
-            time.sleep(20)
+    once(token,key)

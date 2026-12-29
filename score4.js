@@ -69,7 +69,7 @@ function target(){
   const el=$('target4');
   if(bridge){const parts=[...new Set([...selected].map(id=>String(id).split(':').pop()))];
     el.textContent='적용 대상 · '+(bridge.displayTitle?.()||bridge.target())+(parts.length?'　작업 파트 · '+parts.join(', '):'');return;}
-  for(const [id,v] of viewers)if(Date.now()-v.time>6500)viewers.delete(id);
+
   const signature=JSON.stringify([...viewers.values()].map(v=>[v.tab,v.token,v.title]));
   if(lastDisplay===signature)return;
   lastDisplay=signature;
@@ -85,13 +85,28 @@ function target(){
   select.onchange=()=>{chosenViewer=select.value;};
   el.append(select);
 }
+const targetChecks=new Map();
+function verifyTarget(before){
+  return new Promise((resolve,reject)=>{
+    const request=crypto.randomUUID();
+    const timeout=setTimeout(()=>finish(null),5000);
+    function finish(data){
+      clearTimeout(timeout);targetChecks.delete(request);
+      if(data?.token===before.token&&data.tab===before.tab&&data.title===before.title&&chosenViewer===before.tab)resolve();
+      else reject(Error('1번 악보가 바뀌었거나 응답이 없습니다. 적용 대상을 확인하세요.'));
+    }
+    targetChecks.set(request,finish);
+    channel.postMessage({kind:'query',request,tab:before.tab});
+  });
+}
 if(channel){
   channel.onmessage=({data})=>{
-    if(data?.kind==='target'){viewers.set(data.tab,{...data,time:Date.now()});target();}
+    if(data?.kind==='closed'){viewers.delete(data.tab);target();}
+    if(data?.kind==='target'){viewers.set(data.tab,data);target();targetChecks.get(data.request)?.(data);}
     if(data?.kind==='result')pendingApply.get(data.request)?.(data);
   };
   const query=()=>{channel.postMessage({kind:'query'});target();};
-  query();setInterval(query,2000);window.addEventListener('focus',query);
+  query();window.addEventListener('focus',query);
 }
 function applyRemote(v,ids,intro){
   return new Promise((resolve,reject)=>{
@@ -110,6 +125,7 @@ const restored=bridge?.resume;
 const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
 for(const id of restored?.requests||[])sessionRequests.add(id);
 function journal(){
+  bridge?.stateChanged?.();
   if(!bridge?.checkpoint)return;
   const stages=[];
   if(downloads.size)stages.push('영상 준비 '+downloads.size+'건');
@@ -163,9 +179,9 @@ async function drainGP(){
         if(ok){report('적용 완료');bridge.notify(item.part+' · '+item.label+' GP 적용 완료');}
         else report('보류 · 수동 적용 가능');
       }catch(e){report('보류 · '+e.message);}
-      await new Promise(resolve=>setTimeout(resolve,350));
+
     }
-  }finally{draining=false;journal();scheduleGP(500);}
+  }finally{draining=false;journal();}
 }
 async function apply(items,automatic=false){
   if(applying||!items.length)return;
@@ -173,6 +189,11 @@ async function apply(items,automatic=false){
   const ids=items.map(i=>i.id);
   applying=true;applyingParts=items.map(i=>i.part).join(', ');journal();
   try{
+    if(!bridge&&channel&&chosenViewer){
+      const before=viewers.get(chosenViewer);
+      if(!before)throw Error('1번에서 적용할 악보를 선택하세요.');
+      await verifyTarget(before);
+    }
     if(!bridge&&viewers.size){
       const v=viewers.get(chosenViewer);
       if(!v)throw Error('위에서 1번 악보를 선택하세요.');
@@ -451,7 +472,7 @@ async function reuseVideo(video,signal){
   }
   promoted='';
 }
-window.Score4={reuseVideo,
+window.Score4={reuseVideo,wake:()=>scheduleGP(0),
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
     pendingGP.length=0;reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
@@ -482,7 +503,7 @@ async function reconnect(){
       if(!sessionRequests.has(item.id)||restored?.requests?.includes(item.id))follow(item);
     }
   }catch(e){
-    if((e.offline||e.name==='TimeoutError')&&!stopped)setTimeout(reconnect,12000);
+    if(!stopped)say(e.message);
   }
 }
 async function resumePending(){

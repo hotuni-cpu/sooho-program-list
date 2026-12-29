@@ -362,7 +362,7 @@
         } finally { pushBusy = false; }
       };
       syncNow = function () { push(); };
-      setInterval(push, 60000);
+
       setTimeout(push, 1500);
       /* 숨은 탭·합주·재생 중 자동으로 계속 요청하지 않는다. 다시 열 때 한 번 확인. */
       document.addEventListener('visibilitychange', function () {

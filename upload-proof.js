@@ -311,7 +311,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
   q('.part').textContent=part+' · 총 '+count+'마디';
   q('.aiPick').value=SoohoAstra.pick();q('.aiPick').onchange=e=>SoohoAstra.pick(e.target.value);
   const cells=Array.from({length:count},(_,i)=>{const c=document.createElement('span');c.textContent=label(i);map.append(c);return c;});
-  let since=0,waiting=0,timer,last='',halted=0,chip=null;
+  let since=0,waiting=0,last='',halted=0,chip=null;
   // 진행바 오른쪽 단추에 쓸 짧은 글: 끝낸 비율, 아직 없으면 남은 시간
   const brief=()=>{const v=Math.floor(q('.plan progress').value/10);return v>0?v+'%':q('.overall span').textContent.replace('남은 약 ','').replace(/초$/,'초');};
   const duration=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -379,14 +379,13 @@ function guitarPanel(d,part,count,label=i=>i+1){
     });
     q('.stats').textContent=stats;
   }
-  d.addEventListener('close',()=>clearInterval(timer));
   return {stop,signal,log,paint,resume:q('input'),work:q('.work'),retry:q('.retry'),
     start(direct,mode){
       q('.choose').hidden=true;q('.work').hidden=false;stop.textContent='중지';
       if(!chip&&root.SoohoDrums?.toTray){chip=root.SoohoDrums.toTray(d,part);const b=q('.tuck');b.hidden=false;b.onclick=chip.tuck;}
       d.classList.toggle('byBar',['step','once'].includes(mode));
       q('.title').textContent=mode==='step'?'AI 단계 모드':mode==='once'?'AI 한 번에 모드':mode==='smart'?'정밀 제작':mode==='fast'?'빠른 제작':direct?'AI 직접 제작':'엔진 제작 + AI 교정';
-      if(!chip)stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
+      if(!chip)stop.focus();since=Date.now();halted=0;tick();
       log(q('.title').textContent+' 시작');
     },
     progress(p){
@@ -420,14 +419,14 @@ function guitarPanel(d,part,count,label=i=>i+1){
       if(state!=='running')waiting=0;
       // 멈춘 동안에는 경과 시간을 세지 않는다. 다시 시작하면 멈춘 시간만큼 빼고 이어 센다.
       const rest=['error','done','draft'].includes(state);
-      if(!rest&&halted){since+=Date.now()-halted;halted=0;timer=setInterval(tick,1000);}
+      if(!rest&&halted){since+=Date.now()-halted;halted=0;}
       if(!halted)tick();
       if(byBar&&rest)q('.overall span').textContent=state==='done'?'완성':'멈춤';
       if(plan&&rest){
         q('.overall span').textContent=state==='done'?'완성':state==='draft'?'초안 완성':'멈춤';
         if(state==='done'){q('.overall b').textContent='100%';q('.plan progress').value=1000;}
       }
-      if(rest&&!halted&&since){halted=Date.now();clearInterval(timer);}
+      if(rest&&!halted&&since){halted=Date.now();}
       if(state==='error')q('.clock').textContent='멈춤 · 아래 단추를 누르면 이어 합니다';
       log(text);
     }
@@ -605,7 +604,6 @@ async function pdfOnce(a,file,part,current,options={}){
     d.append(tuck);
   }else d.show();
   tick();
-  const timer=setInterval(tick,1000);
   const alive=()=>!ctl.signal.aborted&&current();
   try{
     const raw=new Uint8Array(await file.arrayBuffer());
@@ -700,7 +698,7 @@ async function pdfOnce(a,file,part,current,options={}){
   }catch(e){
     if(!alive())return;
     throw e;
-  }finally{clearInterval(timer);chip?.end();options.signal?.removeEventListener('abort',cancel);d.close();d.remove();}
+  }finally{chip?.end();options.signal?.removeEventListener('abort',cancel);d.close();d.remove();}
 }
 function choosePart(part,words={}){
   return new Promise(resolve=>{
@@ -811,8 +809,8 @@ function partRun(part,mode,count,current,unit='마디'){
       };
       panel.stop.onclick=()=>{ctl.abort();d.close('');};d.oncancel=e=>{e.preventDefault();panel.stop.click();};d.onkeydown=e=>e.stopPropagation();
       panel.retry.onclick=go;document.body.append(d);panel.start(true,mode);if(!d.open)d.showModal();d.classList.add('byBar');api.mark([],'now');
-      const watch=setInterval(()=>{if(current&&!current()&&d.open)panel.stop.click();},500);
-      return new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);ctl.abort();d.remove();resolve(d.returnValue==='ok');};go();});
+      const watch=()=>{if(current&&!current()&&d.open)panel.stop.click();};window.addEventListener('sooho-score-ready',watch);
+      return new Promise(resolve=>{d.onclose=()=>{window.removeEventListener('sooho-score-ready',watch);ctl.abort();d.remove();resolve(d.returnValue==='ok');};go();});
     }
   };
   return api;
@@ -1791,9 +1789,9 @@ async function verify(source){
     try{sessionStorage.setItem(reloadKey(pending.app),JSON.stringify({id:pending.id,at:Date.now()}));}catch(_){}
   }
   root.addEventListener('pagehide',markReload,{signal:ctl.signal});
-  const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
+  const watch=()=>{if(!current()&&d.open)stop.click();};window.addEventListener('sooho-score-ready',watch);
   let chosenDraft=null,pageNote=null,pageReply=null,pagesOK=false;
-  const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
+  const finish=new Promise(resolve=>{d.onclose=()=>{window.removeEventListener('sooho-score-ready',watch);clearTimeout(timer);ctl.abort();d.remove();
     const done=d.returnValue==='ok'&&current()&&passed.size===count;
     if(initialized&&(!direct||!guitar))proofSave();
      if(done&&pending&&!source.resuming)markFinished(pending,bytes).catch(console.warn).finally(()=>reviewHooks.get(pending.app)?.());

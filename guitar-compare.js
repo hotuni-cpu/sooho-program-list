@@ -85,8 +85,8 @@ async function open({engine:E,bytes,name,current,existing,select,position}){
     q('stop').disabled=(!job&&!playing)||saving;
     q('close').disabled=saving;
   }
-  function close(){if(saving||closed)return;closed=true;clearInterval(timer);job?.abort();stop();ctx?.close();d.close();d.remove();}
-  const timer=setInterval(()=>{if(!current())close();},500);
+  function close(){if(saving||closed)return;closed=true;window.removeEventListener('sooho-score-ready',validate);job?.abort();stop();ctx?.close();d.close();d.remove();}
+  const validate=()=>{if(!current())close();};window.addEventListener('sooho-score-ready',validate);
   d.oncancel=e=>{e.preventDefault();close();};d.onkeydown=e=>e.stopPropagation();
   q('close').onclick=close;q('stop').onclick=()=>{stop();job?.abort();sync();};
   q('sec').oninput=()=>{stop();sample=null;sync();};

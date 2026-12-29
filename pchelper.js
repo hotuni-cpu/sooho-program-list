@@ -36,16 +36,21 @@
   function spawn(exe, args) {
     var cp = Ev(), so = Ev(), se = Ev(), id = null, dead = false, q = [];
     cp.stdout = so; cp.stderr = se;
-    var ready = call('/spawn', { exe: exe, args: args || [] }).then(function (j) { id = j.id; poll(); return id; }, function (e) { dead = true; cp.emit('error', e); throw e; });
+    var ready = hello({cache:'no-store'}).then(function(info){
+      if(!info?.outputEvents)throw Error('PC 도우미 업데이트가 필요합니다.');
+      return call('/spawn',{exe:exe,args:args||[]});
+    }).then(function(j){
+      id=j.id;
+      readOutput(); return id; }, function (e) { dead = true; cp.emit('error', e); throw e; });
     cp.started = ready;
-    ready.catch(function () { /* error 로 알림 */ });
-    function poll() {
+    ready.catch(function (err) { if(!dead){dead=true;cp.emit('error',err);cp.emit('exit',-1);} });
+    function readOutput() {
       if (dead) return;
       call('/proc?id=' + encodeURIComponent(id)).then(function (j) {
         var o = ub64(j.out), e = ub64(j.err), td = new TextDecoder();
         if (o.length) so.emit('data', td.decode(o)); if (e.length) se.emit('data', td.decode(e));
         if (j.code != null) { dead = true; cp.emit('exit', j.code); return; }
-        setTimeout(poll, 30);
+        readOutput();
       }, function (e) { dead = true; cp.emit('error', e); cp.emit('exit', -1); });
     }
     cp.stdin = { write: function (d) { return ready.then(function () { return call('/stdin', { id: id, data: String(d) }); }); } };

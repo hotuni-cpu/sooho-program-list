@@ -1085,9 +1085,26 @@
          *  - 첫 기둥보다 왼쪽·줄 시작 근처 칸 = 박자표(4/4)나 TAB 글자를 숫자로 읽은 것 -> 버림 (위아래로 겹친 두 숫자는 박자표로 읽음)
          *  - 그 밖의 기둥 없는 한 글자 칸이 '1' 이거나 확실하지 않으면 = 쉼표나 마디선을 숫자로 읽은 것 -> 버림 (예전에는 4분쉼표로 바꿨지만, 쉼표는 그림에서 찾은 것만 — 2026-12-02 수호: 「추측으로 쉼표를 절대 넣지 않는다」) */
         const stemXs = rh.stems.map(t => t.x).sort((a, b) => a - b);
+        /* 온음표는 기둥이 없다. 마디 안에 또렷한 숫자 칸이 그것 하나뿐이고 기둥·쉼표도 없으면 음으로 남긴다
+           (2026-12-29 자습, gpbench 「온음표 섞임」: 아래에서 「쉼표·박자표를 잘못 읽은 것」으로 버려 마디가 통째로 사라지고 뒤 마디가 모두 한 칸씩 밀림).
+           세로줄을 1 로 읽은 것이 살아나지 않게 마디선에서 0.6칸 넘게 떨어진 것만, 첫 마디는 TAB·박자표 자리를 지난 것만 본다 */
+        const tabHd = s.header && s.header.tab && s.header.tab.box, firstRow = report.staves === 1, headX = tabHd ? tabHd[2] + G * (firstRow ? 2.5 : 1) : s.x0 + G * 6;
+        const digHs = digits.filter(d => d.box && E3 && E3.eligible && E3.eligible(d)).map(d => d.box[3] - d.box[1]).sort((a, b) => a - b), digMid = digHs.length ? digHs[digHs.length >> 1] : 0;
+        const wholeEdges = [s.x0, ...(s.bars || []), s.x1].sort((a, b) => a - b);
+        const loneWhole = c => {
+          const d = c.ds[0]; if (c.ds.length !== 1 || !d.box || c.x < headX) return false;
+          if (!(E3 && E3.eligible && E3.eligible(d)) && !(d.score >= .7 && d.margin >= .07)) return false;
+          /* 둘째 줄부터는 박자표가 없어 TAB 바로 뒤가 첫 음 자리다. 박자표 숫자(더 큼)가 섞이지 않게 키가 이 줄의 다른 숫자와 같은 것만 */
+          if (tabHd && c.x < tabHd[2] + G * 2.5 && !(digMid && Math.abs((d.box[3] - d.box[1]) - digMid) <= Math.max(1, digMid * .12))) return false;
+          let l = s.x0, r = s.x1; wholeEdges.forEach(x => { if (x <= c.x) l = x; }); r = wholeEdges.find(x => x > c.x) ?? s.x1;
+          if (r - l < G * 2.5 || d.box[0] - l < G * .6 || r - d.box[2] < G * .6) return false;
+          const inBar = x => x > Math.max(l, headX - G * .5) && x < r;
+          return !stemXs.some(inBar) && !rests.some(q => inBar((q.box[0] + q.box[2]) / 2)) && !cols.some(o => o !== c && inBar(o.x));
+        };
         if (stemXs.length >= 4) {
           for (let i = cols.length - 1; i >= 0; i--) {
             const c = cols[i];
+            if (loneWhole(c)) { report.wholeKept = (report.wholeKept || 0) + 1; continue; }
             if (stemXs.some(x => Math.abs(x - c.x) < G * .6)) {
               /* 기둥이 가까이 있어도, 그 기둥에 더 가까운 확신한 숫자 칸이 따로 있으면 그 기둥은 그 칸의 것이다.
                  남은 「확신 없는 글자 하나」는 음이 아니라 슬라이드·꾸밈 표시 (2026-12-01 실제 PDF 94마디: 5 와 7 사이의 슬라이드 표시가 4? 로 음이 됨) */

@@ -17,7 +17,7 @@ function melody(r,o){const strings=o.strings,bars=[],tex=[];let pos=2+Math.floor
       else{const n=r()<(o.chord||0)?2:1,used={},notes=[];for(let k=0;k<n;k++){let s;do{s=1+Math.floor(r()*strings);}while(used[s]);used[s]=1;let f=r()<.15?0:Math.max(0,Math.min(o.maxFret,pos+Math.floor(r()*5)-2));const dead=r()<(o.dead||0);notes.push({s,f,dead});}
         if(r()<.2)pos=Math.max(1,Math.min(o.maxFret-2,pos+Math.floor(r()*7)-3));beats.push({notes,d});const one=q=>(q.dead?'x':q.f)+'.'+q.s;t.push(notes.length>1?'('+notes.map(one).join(' ')+').'+d:one(notes[0])+'.'+d);}
       left-=u;}bars.push(beats);tex.push(t.join(' '));}
-  return {tex:'\\track "" \\staff{tabs} '+(strings===4?'\\tuning G2 D2 A1 E1 ':'')+tex.join(' | '),bars,strings};}
+  return {tex:'\\track "" \\staff{tabs} '+(strings===4?'\\tuning (G2 D2 A1 E1) ':'')+tex.join(' | '),bars,strings};}
 const KINDS=[
  {name:'베이스 4줄 (4·8분)',make:r=>melody(r,{strings:4,bars:8,durs:[4,8],rest:.12,maxFret:12}),scale:1.3},
  {name:'기타 6줄 (4·8분)',make:r=>melody(r,{strings:6,bars:8,durs:[4,8],rest:.1,maxFret:12}),scale:1.3},
@@ -25,6 +25,8 @@ const KINDS=[
  {name:'높은 프렛 (두 자리)',make:r=>melody(r,{strings:6,bars:8,durs:[4,8],rest:.08,maxFret:22}),scale:1.3,high:true},
  {name:'작은 악보',make:r=>melody(r,{strings:6,bars:8,durs:[4,8],rest:.1,maxFret:12}),scale:.85},
  {name:'뮤트 X 섞임',make:r=>melody(r,{strings:4,bars:8,durs:[4,8],rest:.1,maxFret:9,dead:.2}),scale:1.3},
+ // 기둥 없는 온음표 하나뿐인 마디가 통째로 사라지던 실수 (2026-12-29 자습). 2분음표는 이 그림에서 4분음표와 똑같이 그려져 정답을 가릴 수 없으므로 넣지 않는다
+ {name:'온음표 섞임',make:r=>melody(r,{strings:6,bars:8,durs:[1,4,8],rest:.05,maxFret:12}),scale:1.3},
 ];
 const PAGE=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff"><div id="at" style="width:1300px"></div><script src="/AT/alphaTab.js"></script><script>
 window.draw=(tex,scale)=>new Promise((res,rej)=>{const el=document.getElementById('at');el.innerHTML='';const api=new alphaTab.AlphaTabApi(el,{core:{useWorkers:false,fontDirectory:'/AT/font/',enableLazyLoading:false},display:{scale:scale,layoutMode:'Page',resources:{barNumberColor:'#000000'}},notation:{rhythmMode:'ShowWithBars',elements:{scoreTitle:false,scoreSubTitle:false,scoreArtist:false,scoreAlbum:false,scoreWords:false,scoreMusic:false,guitarTuning:false,trackNames:false,effectDynamics:false}},player:{enablePlayer:false}});

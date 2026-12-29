@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 16:10">
+  <meta name="sooho-upgrade" content="2026-12-29 17:26">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1329,7 +1329,6 @@ body { font-size: 13px; }
 .tools #btnView2 { width:8.5em; }
 .tools #btnMyInst { width:7.4em; }
 .tools #btnMyInst .btn-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.tools #btnReconv { order:1; }
 .tools #btnView2 { order:2; }
 .tools #btnHelp, .tools .ne-only { order:3; }
 
@@ -1543,10 +1542,6 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 이전 악보로 (12-15 20:51 수호: 「악보를 이전으로 돌리는 기능을 수정 메뉴안에 넣어줘」): 수정 모드일 때만 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌린다 -->
       <button class="btn score-only ne-only" id="btnNeBack" type="button" title="이전 악보로 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌리기">⏪ 이전 악보로</button>
       <button class="btn score-only ne-only" id="btnNeStep" type="button" title="순서대로 복구 — 마지막 고친 마디부터 한 마디씩 통째로 되돌리기">↶ 순서대로 복구</button>
-      <button class="btn score-only" id="btnReconv" type="button" hidden title="이 악보를 만든 원본(PDF·사진)을 다시 읽어 악보를 새로 만들어요">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
-        <span class="rc-text">악보 새로 변환</span>
-      </button>
       <style>#btnLyrics[aria-busy=true]::after,#openScore4[aria-busy=true]::after{content:'●';color:#1e853e;margin-left:5px;font-size:12px}</style>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
@@ -1700,6 +1695,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 악보 교체 (2026-12-14 00:08 수호: 「악보 조절 젤 위 목록에」 · 뜻 1·2) — 연결한 음원·싱크는 그대로 두고 악보 파일만 바꿔 끼움, 공유악보에 올린 곡이면 공유악보도 새 악보로 -->
       <button type="button" class="btn" id="btnScoreSwap" style="width:100%;justify-content:center;margin-bottom:8px">🔄 악보 교체 (음원·싱크는 그대로)</button>
       <input type="file" id="scoreSwapInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.pdf,application/pdf,image/*" multiple hidden>
+      <button class="btn score-only" id="btnReconv" style="width:100%;justify-content:center;margin-bottom:8px" type="button" hidden title="이 악보를 만든 원본(PDF·사진)을 다시 읽어 악보를 새로 만들어요">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+        <span class="rc-text">악보 새로 변환</span>
+      </button>
       <p class="section-label" style="font-size:14px">⚡ 바로 조정</p>
       <!-- 빠르기 옵션 (2026-12-07 수호: 「악보조절 옵션 맨 처음에 빠르기 옵션(악보대로, 음원대로) 넣어줘」) — 음원을 연결했을 때 누구의 빠르기로 재생할지 -->
       <p class="section-label">빠르기 (음원을 연결했을 때)</p>
@@ -33085,6 +33084,7 @@ const GPV_BOOST = (() => {
         if (document.getElementById('reconvMenu')) { menuClose(); return; }
         disarm(); const src = S.reconvSrc && S.reconvSrc.name === S.fileName ? S.reconvSrc : null;
         const m = document.createElement('div'); m.id = 'reconvMenu'; const r = b.getBoundingClientRect();
+        closePanels(); // 악보 조절 창이 변환 선택지의 첫 터치를 가로채지 않게 한다.
         m.style.cssText = 'position:fixed;z-index:64;left:' + Math.max(6, Math.min(r.left, innerWidth - 346)) + 'px;top:' + (r.bottom + 6) + 'px;width:min(340px,calc(100vw - 12px));background:#fff;border:2px solid #1e6fe0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px;display:flex;flex-direction:column;gap:8px;font:600 14px system-ui,sans-serif;color:#111';
         const mkB = (txt, sub, fn, off) => { const x = document.createElement('button'); x.type = 'button'; x.style.cssText = 'text-align:left;border:1px solid #c5d0de;border-radius:10px;background:' + (off ? '#f0f0f0;color:#888' : '#f4f7fb') + ';padding:9px 10px;font:700 14px system-ui,sans-serif;cursor:pointer'; x.innerHTML = algoEscape(txt) + '<br><span style="font-weight:500;font-size:12.5px;color:#4a5a70">' + algoEscape(sub) + '</span>'; x.disabled = !!off; x.addEventListener('click', fn); m.appendChild(x); return x; };
         mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 그전에 고친 것·가사는 쓰지 않고 원본만 보고 새로 만들어요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
@@ -33114,7 +33114,9 @@ const GPV_BOOST = (() => {
           yes.addEventListener('click', () => { menuClose(); auxFitApply(); }); no.addEventListener('click', menuClose); row.appendChild(yes); row.appendChild(no); m.appendChild(row);
         }, !AUX.name);
         { const G = fitGreenGet(); if (G && G.green && G.green.length) mkB('🔁 초록(예상) 마디 다시 맞추기 · ' + G.green.length + '개', (G.ver || 0) < FIT_VER ? '⭐ 이 악보를 만든 뒤 인식 방법이 좋아졌어요. 아직 고치지 않은 초록 마디만 다시 견줘 더 닮은 마디로 바꿔요.' : '아직 고치지 않은 초록 마디만 지금의 인식 방법으로 다시 견줘요. 사람이 고친 마디는 그대로 둬요.', () => { menuClose(); auxFitRedo(); }, false); }
+        m.style.cssText += ';box-sizing:border-box;max-height:calc(100dvh - 12px);overflow:auto;overflow-wrap:anywhere';
         document.body.appendChild(m);
+        m.style.top = Math.max(6, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 6)) + 'px';
       }); }
     window.__gpvConvert = (files, save) => convertToGp(files, save);
     /* 📄 원본 열기 (2026-12-05 수호: 「gp파일 안에 pdf 정보도 있을 때 1번 프로그램 원본 파일 열기 버튼을 누르면 gp파일 이전으로 pdf파일로 돌아갈 수 있게」) */

@@ -30524,14 +30524,7 @@
 			}
 			if (this._isStarted) return;
 			this._isStarted = true;
-			let failCounter = 0;
-			const failCounterId = window.setInterval(() => {
-				Logger.warning("Rendering", `Could not load font '${this._families[0]}' within ${(failCounter + 1) * 5} seconds`, null);
-				if (this._families.length > 1) {
-					this._families.shift();
-					failCounter = 0;
-				} else failCounter++;
-			}, 5e3);
+
 			Logger.debug("Font", `Start checking for font availablility: ${this._families.join(", ")}`);
 			const errorHandler = (e) => {
 				if (this._families.length > 1) {
@@ -30542,13 +30535,13 @@
 					}, 0);
 				} else {
 					Logger.error("Font", `[${this._originalFamilies.join(",")}] Loading Failed, rendering cannot start`, e);
-					window.clearInterval(failCounterId);
+
 				}
 			};
 			const successHandler = (font) => {
 				Logger.debug("Font", `[${font}] Font API signaled available`);
 				this.isFontLoaded = true;
-				window.clearInterval(failCounterId);
+
 				this.fontLoaded.trigger(this._families[0]);
 			};
 			const checkFont = async () => {
@@ -34626,7 +34619,7 @@
 	var AudioElementBackingTrackSynthOutput = class {
 		sampleRate = 44100;
 		audioElement;
-		_updateInterval = 0;
+
 		get backingTrackDuration() {
 			const duration = this.audioElement.duration ?? 0;
 			return Number.isFinite(duration) ? duration * 1e3 : 0;
@@ -34672,9 +34665,7 @@
 		}
 		play() {
 			this.audioElement.play();
-			this._updateInterval = window.setInterval(() => {
-				this._updatePosition();
-			}, 50);
+
 		}
 		destroy() {
 			const audioElement = this.audioElement;
@@ -34682,7 +34673,7 @@
 		}
 		pause() {
 			this.audioElement.pause();
-			window.clearInterval(this._updateInterval);
+
 		}
 		addSamples(_samples) {}
 		resetSamples() {}

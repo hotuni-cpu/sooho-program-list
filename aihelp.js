@@ -39,7 +39,7 @@
     if (token.length < 24 || token.length > 512) throw Error('검토 전용 키가 필요해요');
     const r = await fetch(GPT_HOST + '/status', {headers:{Authorization:'Bearer ' + token}, cache:'no-store', signal:AbortSignal.timeout(12000)});
     const v = await r.json(); if (!r.ok || !v.ok) throw Error(v.error || 'GPT 연결 실패');
-    gptKey = token; gptInfo = v; notify(); setTimeout(()=>resumeReviews().catch(()=>{}),2000); return v;
+    gptKey = token; gptInfo = v; notify(); return v;
   }
   function disconnectGpt() { gptKey = ''; gptInfo = null; gptLast = []; notify(); }
   async function gptAsk(prompt, img) {
@@ -219,7 +219,7 @@
       await importFile({text:async()=>JSON.stringify({records})},true);
       fresh.forEach(x=>seen.add(x.id));
       localStorage.setItem(cacheKey,JSON.stringify([...seen].slice(-500)));
-      if(fresh.length===16)setTimeout(()=>pullStudy().catch(()=>{}),15000);
+
     }
   }
   async function resumeReviews(){
@@ -235,7 +235,7 @@
       if(reviewed.has(r.id)||c.reviewQueued(r.id))continue;
       const o=await c.read('owner',r.id);
       await c.tryReview(r.id,o.data);
-      if(gptLive()&&gptInfo.used<gptInfo.limit&&c===study&&c.reviewQueued(r.id))setTimeout(()=>resumeReviews().catch(()=>{}),30000);
+
       break;
     }
   }
@@ -248,7 +248,7 @@
       S.owner = !!owner; S.id = id; if(S.owner)recoverOwnerEdits();
       if (S.sample && S.sample.limits) return S.sample.limits().then(l => { S.limits = l; }).catch(() => {});
     }).then(() => { hookLearn(); notify();
-      if(S.owner&&root.SoohoStudy&&!claudeLive())setTimeout(()=>pullStudy().catch(()=>{}),3500);
+
       return state(); }).catch(() => state());
     return S.ready;
   }
@@ -1167,7 +1167,7 @@
       const todo = list.slice().reverse().filter(x => x.engine !== ver || live).slice(0, opt.max || 3);
       for (const head of todo) {
         /* 재생하는 동안은 쉰다 (2026-12-09 수호: 「처음 플레이 하다가 몇 번 멈추는 일」 → 재생 중 다른 일 쉬기) — 악보를 다시 읽는 일은 무거워 핸드폰 재생을 멈칫하게 했다 */
-        for (let w = 0; w < 600 && typeof root.__soohoBusy === 'function' && root.__soohoBusy(); w++) await new Promise(res => setTimeout(res, 2000));
+
         if (gptLive() || (typeof root.__soohoBusy === 'function' && root.__soohoBusy())) break;
         const it = await aget('item:' + head.id); if (!it || !it.pages || !it.pages.length) continue;
         const needRead = it.engine !== ver, needAi = live && !(it.ai && it.ai.engine === ver);
@@ -1344,6 +1344,6 @@
   }
   root.AIHelp = { confirmStudy, connectGpt, disconnectGpt, undoGpt, noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, reset, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, reviewMeasures, reviewParts, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, ownerLearningSummary, onChange: f => S.listeners.push(f) };
   init();
-  // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
-  if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);
+
+
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-28 04:11">
+<meta name="sooho-upgrade" content="2026-12-29 12:42">
 <title>수호의 드럼패드</title>
 <meta name="claude:search" content="태블릿에서 손가락으로 치는 미디 패드 악기. 드럼 10칸, 누르면 박자에 맞춰 도는 루프 64칸, 틀린 음이 없는 멜로디 64칸, 16박 비트 만들기, 내 소리 16칸이 있고 루프 녹음, 메트로놈, 블루투스 페달, 효과를 쓴다. 위에서 내려다본 실제 같은 빨간 드럼 세트와 색색 불빛 칸이 있는 런치패드, 드럼패드, 드럼 머신 모양.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -272,7 +272,7 @@ let run=null,step=0,nextT=0,seqOn=false,metro=false,recOn=false,recFrom=0,recSki
 const lp=Array(8).fill(null),s16=()=>15/S.bpm,held=new Map();
 const need=()=>seqOn||metro||recOn||S.ev.length&&loopPlay||lp.some(Boolean)||S.roll&&held.size;
 let loopPlay=false;
-function start(){if(run)return;step=0;nextT=ac.currentTime+.05;run=setInterval(tick,25);tick()}
+function start(){seqOn=metro=recOn=loopPlay=false;lp.fill(null);say('자동 반복 연주는 꺼져 있습니다.');}
 function halt(){clearInterval(run);run=null;document.querySelectorAll('.now').forEach(e=>e.classList.remove('now'));[...$('dots').children].forEach(e=>e.className='')}
 function tick(){if(!need()){halt();return}if(nextT<ac.currentTime-.3)nextT=ac.currentTime+.02;while(nextT<ac.currentTime+.13){play(step,nextT+(step%2?S.swing/100*s16()*.6:0));step++;nextT+=s16()}}
 const chord=bar=>{const[r,iv]=MOOD[S.mood][1][bar%4];return{r:r+S.key,iv}};
@@ -369,7 +369,7 @@ $('rec').onclick=()=>{if(recOn){recOn=false;S.ev.forEach(e=>delete e.skip);save(
 $('undo').onclick=()=>{if(S.mode=='seq'&&seqBak){S.seq=JSON.parse(seqBak);seqBak=null;render();save();return}if(!S.ev.length){say('되돌릴 녹음이 없습니다');return}const k=Math.max(...S.ev.map(e=>e.k));S.ev=S.ev.filter(e=>e.k<k);if(!S.ev.length)loopPlay=recOn=false;say('마지막에 겹친 것을 지웠습니다');btns();save()};
 $('stop').onclick=()=>{seqOn=metro=recOn=loopPlay=false;lp.fill(null);offAll();for(const h of live)h.cut();halt();lit();btns();opts();say('모두 멈췄습니다')};
 const bpm=v=>{S.bpm=Math.max(40,Math.min(220,Math.round(v)));$('bpm').textContent=S.bpm;fxSet();save()};
-for(const[i,d]of[['bm',-1],['bp',1]]){let t,n;const b=$(i),off=()=>clearInterval(t);b.onpointerdown=()=>{n=0;off();t=setInterval(()=>{if(++n>3)bpm(S.bpm+d*(n>15?3:1))},110)};for(const x of['pointerup','pointerleave','pointercancel'])b.addEventListener(x,off);b.onclick=()=>{if(!(n>3))bpm(S.bpm+d)}}
+for(const [i,d] of [['bm',-1],['bp',1]])$(i).onclick=()=>bpm(S.bpm+d);
 let taps=[];$('tap').onpointerdown=()=>{const t=performance.now();if(taps.length&&t-taps.at(-1)>2000)taps=[];taps.push(t);taps=taps.slice(-6);if(taps.length>1)bpm(60000*(taps.length-1)/(t-taps[0]));say(taps.length<2?'계속 두드리세요':S.bpm+' 빠르기')};
 
 /* ── 자판·페달 ── */

@@ -1028,6 +1028,12 @@
     const lastOn = {};   // 기타 줄(string)별 마지막 음 — 지워진 붙임줄 뒤 음의 프렛을 앞 음에서 가져온다(악보 줄이 바뀌어도 이어짐)
     models.forEach((m, mi) => {
       if (!m || !m.staves) return;
+      /* REVIEW_SHARED_BASS_STEM_PROTECT_BEGIN */
+      // markTied may recalculate ties. Remember protective input flags for review triage only.
+      const reviewFlags=['verified','ownerConfirmed','ai','gptAccepted','learned','taught','tied','ghost','paren'];
+      const reviewProtected=m.staves.some(s=>s.gap===14&&s.lines.length===4)?
+        new Set((m.digits||[]).filter(d=>reviewFlags.some(k=>d[k]))):null;
+      /* REVIEW_SHARED_BASS_STEM_PROTECT_END */
       // 붙임줄 뒤 숫자(다시 치지 않는 음) 표시
       try { if (root.ScoreV4 && root.ScoreV4.markTied) root.ScoreV4.markTied(m); } catch (e) { /* 무시 */ }
       if (!bpm && m.tempo && +m.tempo.value) bpm = +m.tempo.value;
@@ -1169,6 +1175,23 @@
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
           if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
+          /* REVIEW_SHARED_BASS_STEM_BEGIN
+             14px 4줄 베이스에서 한 실제 기둥에 숫자 두 칸이 같은 박으로 잡히는 경우
+             검수 근거만 남긴다. 프렛·길이·음수·기존 확정/학습 값은 변경하지 않는다. */
+          const d0 = c.ds[0];
+          const reviewStem = G===14 && lines.length===4 && notes.length===1 && c.ds.length===1 &&
+            /^\d$/.test(String(d0.label)) && !reviewProtected?.has(d0) && !reviewFlags.some(k=>d0[k]) &&
+            st && st.dir===-1 && !st.inner && !st.recovered && st.anchor!=null && st.near<=s.top && st.far<s.top-G*.7 ? st : null;
+          if(reviewStem)return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low }, reviewStem };
+          /* REVIEW_SHARED_BASS_STEM_END */
+          /* REVIEW_ADJACENT_UNTIMED_BASS_BEGIN
+             14px 4줄 베이스의 분리 숫자 중 한쪽만 기둥과 연결되는 사례(괄호 그림 포함).
+             동일 기둥 보류 판단에 필요한 표식만 남기고 기존 프렛·길이는 그대로 둔다. */
+          if(G===14 && lines.length===4 && !st && !timed && notes.length===1 && c.ds.length===1 &&
+            (/^\d$/.test(String(d0.label)) || (d0.label==='11' && d0.leadOne)) &&
+            !reviewProtected?.has(d0) && !reviewFlags.some(k=>d0[k]))
+            return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low }, reviewUntimedFragment:true };
+          /* REVIEW_ADJACENT_UNTIMED_BASS_END */
           return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low } };
         });
         /* 지워진 붙임줄 뒤 음(2026-12-01 수호: 「연음일 때 숫자를 지운 음을 프로그램이 인식을 못하네 … 그 음은 연음이다 라고 알려줘서 gp 로 바꿀 때 실수하지 않도록」).
@@ -1427,6 +1450,26 @@
       const at={page:b.mi,edge:b.edge,left:b.x0,top:b.sTop,gap:b.sG,raw,timed,n:b.evs.length};
       if(b.printed!=null)at.printed=b.printed;
       if(reasons.length)at.review={reasons,flexible,before:before.map(x=>x.units),after:beats.map(x=>x.units)};
+      /* REVIEW_SHARED_BASS_STEM_BAR_BEGIN
+         기존 검수 마디에만 기둥 충돌 이유와 박 번호를 보탠다.
+         기존 flexible(자동 길이 보정 허용 범위), 우선순위·호출 수는 늘리지 않는다.
+         12-29: 한쪽 기둥 미연결 후보도 같은 순회에서 확인하고 별도 근거를 표시한다. */
+      if(at.review && b.sG===14){
+        const staff=models[b.mi]?.staves?.find(s=>s.top===b.sTop), stems=staff?.rhythm?.stems||[], sharedStemPairs=[], adjacentUntimedStemPairs=[];
+        if(staff?.lines?.length===4)for(let i=0;i+1<b.evs.length;i++){
+          const a=b.evs[i],z=b.evs[i+1],dx=z.x-a.x;
+          if(a.notes.length!==1||z.notes.length!==1||a.notes[0].string!==z.notes[0].string||dx<b.sG*.55||dx>b.sG*.95)continue;
+          const shared=a.timed&&z.timed&&a.reviewStem&&z.reviewStem===a.reviewStem;
+          const untimed=a.reviewUntimedFragment?a:z.reviewUntimedFragment?z:null;
+          const st=shared?a.reviewStem:untimed===a?z.reviewStem:untimed===z?a.reviewStem:null;
+          if(!st||st.x<=a.x||st.x>=z.x||(!shared&&(!untimed||a.timed===z.timed||Math.abs(st.x-untimed.x)>b.sG*.7))||
+            stems.filter(t=>t.x>=a.x-b.sG*.12&&t.x<=z.x+b.sG*.12).length!==1)continue;
+          (shared?sharedStemPairs:adjacentUntimedStemPairs).push([i,i+1]);
+        }
+        if(sharedStemPairs.length){reasons.push('shared-rhythm-stem');at.review.sharedStemPairs=sharedStemPairs;}
+        if(adjacentUntimedStemPairs.length){reasons.push('adjacent-untimed-stem');at.review.adjacentUntimedStemPairs=adjacentUntimedStemPairs;}
+      }
+      /* REVIEW_SHARED_BASS_STEM_BAR_END */
       return {beats,at};
     });
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
@@ -4514,6 +4557,6 @@
     return box;
   }
 
-  root.TabScan = { rowNumber, numberRows, scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { rowNumber, numberRows, scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.136', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);
 

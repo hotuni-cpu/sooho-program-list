@@ -247,7 +247,7 @@ def play_static(p,page):
         rects.append((x,w,i))
         for z in p['ns']:
             if z['i']!=i: continue
-            xa,xb=X(z['p'])+3,X(z['q'])-3; c0=p['cs'][i].split(':'); ch=c0[min(len(c0)-1,int(z['p']*len(c0)/p['me']))]
+            xa,xb=X(z['p'])+3,X(z['q'])-3; xb=max(xb,xa+38) if 's' in (z.get('fx') or '') else xb; c0=p['cs'][i].split(':'); ch=c0[min(len(c0)-1,int(z['p']*len(c0)/p['me']))]
             if z.get('x'): yy=Y(lo)+0; text(c,'×',(xa+xb)/2,yy+16,44,WHITE,'c','Black',.8); boxes.append((z,xa,xb,yy,WHITE,'×')); continue
             yy=Y(z['m']); cl=col(z['m'],ch); c.set_source_rgba(*cl,.26); rr(c,xa,yy-hh/2,xb-xa,hh,hh/2); c.fill(); c.set_source_rgba(*cl,.75); c.set_line_width(2.5); rr(c,xa,yy-hh/2,xb-xa,hh,hh/2); c.stroke(); l=ko(z['m']); z['ch']=ch; fw=xb-xa; sz=min(36,fw/(len(l)*.95)); text(c,l,(xa+xb)/2,yy+sz*.36,sz,WHITE,'c','Black'); boxes.append((z,xa,xb,yy,cl,l))
     if p['rh']:

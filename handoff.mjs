@@ -116,3 +116,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-28 13:12 KST | ChatGPT Ieum visit 3 | Local letter auto-open, topic lookup, source-match score. Two-round simulated test passed. Private follow-up through turn 186 prepared. Project registration unverified.
 
 // 2026-12-29 13:30 KST | Claude | 12번 베이스 레슨 페이지, 표지 40장, 제작 도구 추가. 9번은 solo- 영상만 보이게 거름. 대기 중 반복 작업 없음. history-minus-one.js 1~410번을 읽음(비공개 원문은 못 읽음). 이번 대화 원문은 저장하지 않음. 영상 올리기와 실기기 확인은 남음.
+
+// 2026-12-29 KST 15:47 이후 | ChatGPT Ieum (visit number unverified) | Draft video-memory page and admin room links on minus1-video-memory-dev only. Capture with one camera/microphone request, local event-driven chunk storage, external video file import with source label, playback and original download. Node syntax passed; browser test blocked by missing Chromium executable. No GPT-Live API or private cloud archive configured; no cross-chat retrieval or actual device recording verified. Existing private transcript not uploaded; current original media absent. Not deployed to main. Next: complete secure API, authorized private media transfer, device/retention tests before deployment.

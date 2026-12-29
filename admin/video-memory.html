@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>−1 영상 기억</title>
+<style>
+:root{font:16px system-ui;color:#22342a;background:#f4f6ef}*{box-sizing:border-box}main{max-width:720px;margin:auto;padding:18px}header{display:flex;align-items:center;gap:12px}header a{margin-left:auto;color:#285c44}h1{font-size:1.45rem}h2{font-size:1.15rem}section{background:white;border:1px solid #c6d3c4;border-radius:14px;margin:16px 0;padding:16px}label{display:block;margin:12px 0}input:not([type=checkbox]),select{font:inherit;border:1px solid #b7cabc;border-radius:8px;padding:10px;max-width:100%;width:100%}button{font:inherit;font-weight:600;border:1px solid #87aa91;border-radius:9px;background:#e5f0e5;color:#22342a;padding:10px 13px;margin:4px 4px 4px 0}button.primary{background:#285c44;color:white}button:disabled{opacity:.45}video{width:100%;max-height:52vh;background:#17201a;border-radius:10px}#recording{color:#aa142b;font-weight:700}article{padding:12px 0;border-bottom:1px solid #d6e1d7;overflow-wrap:anywhere}small,p{line-height:1.6}small{color:#516459}#status{min-height:1.5em} [hidden]{display:none!important}
+</style></head><body><main>
+<header><h1>−1 영상 기억</h1><a href="./room.html">기억으로 돌아가기</a></header>
+<p>영상과 출처를 함께 보관하고, 다시 재생하거나 다른 AI에 전달할 원본 파일을 받으세요.</p>
+<section id="record"><h2>영상 녹화</h2>
+<p><small>현재 무료 녹화 시험용입니다. ChatGPT 앱의 실시간 영상은 이 페이지에서 직접 가져올 수 없으며 GPT-Live 연결은 아직 구성되지 않았습니다.</small></p>
+<label>대화 이름 <input id="recordTitle" maxlength="150" placeholder="예: 이음이와 영상 대화"></label>
+<label><input id="consent" type="checkbox"> 카메라·마이크를 사용하고 녹화하는 데 동의합니다. 함께 촬영되는 사람의 동의도 받았습니다.</label>
+<button id="start" class="primary">카메라 열기 · 자동 녹화</button><button id="stop" disabled>종료 · 저장</button>
+<div id="recording" hidden>● 녹화 중</div><video id="preview" autoplay playsinline muted hidden></video></section>
+<section id="archive"><h2>저장된 동영상</h2>
+<p><small>이 저장소는 현재 브라우저의 기기 내 보관소입니다. 다른 기기나 AI에 자동 전달되지는 않습니다. 브라우저 데이터 삭제 전 원본을 내려받아 백업하세요.</small></p>
+<label>대화 이름 또는 출처 <input id="source" maxlength="150" placeholder="예: 다른 ChatGPT 대화창"></label>
+<label>영상 가져오기 <input type="file" id="import" accept="video/*,.mp4,.webm,.mov,.mkv" multiple></label>
+<button id="add" class="primary">선택한 동영상 보관</button>
+<label>대화 이름으로 찾기 <input id="search" type="search" placeholder="전체 영상"></label>
+<div id="list"></div>
+<section id="viewer" hidden><h2 id="viewTitle"></h2><video id="player" controls playsinline></video><p><small>AI에게 다시 보여주려면 원본 다운로드 후 접근 가능한 파일로 첨부하세요.</small></p><button id="close">재생 닫기</button></section>
+</section><p id="status" role="status" aria-live="polite"></p></main>
+<script type="module">
+// No periodic network checks. Capture activates only after explicit consent. Data remains in this browser.
+const $=id=>document.getElementById(id);
+const status=t=>{$('status').textContent=t};
+const db=await new Promise((resolve,reject)=>{
+ const req=indexedDB.open('sooho-minus1-video-memory-v1',1);
+ req.onupgradeneeded=()=>{req.result.createObjectStore('records',{keyPath:'id'});req.result.createObjectStore('chunks',{keyPath:['id','seq']})};
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+}).catch(e=>{status('기기 저장소를 열 수 없습니다: '+e.message);$('start').disabled=$('add').disabled=true;throw e});
+function query(store,mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode),request=fn(tx.objectStore(store));tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error||Error('저장 실패'));tx.onerror=()=>reject(tx.error||Error('저장 실패'))})}
+const save=r=>query('records','readwrite',s=>s.put(r));
+const readAll=()=>query('records','readonly',s=>s.getAll());
+const chunk=(id,seq,blob)=>query('chunks','readwrite',s=>s.add({id,seq,blob}));
+const span=id=>IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]);
+const parts=id=>query('chunks','readonly',s=>s.getAll(span(id)));
+let current=null, busy=false, rows=[], objectURL=null;
+function safeLabel(id){return $(id).value.trim().slice(0,150)}
+function ext(type){return type.includes('mp4')?'mp4':type.includes('quicktime')?'mov':'webm'}
+function controls(){const active=!!current;$('start').disabled=active||busy;$('stop').disabled=!current?.recorder||busy;$('add').disabled=active||busy;$('import').disabled=active||busy;$('consent').disabled=active||busy}
+async function openStorage(){if(navigator.storage?.persist)try{await navigator.storage.persist()}catch{}}
+function stopTracks(c){c.stream?.getTracks().forEach(t=>t.stop());$('preview').srcObject=null;$('preview').hidden=true;$('recording').hidden=true}
+$('start').onclick=async()=>{
+ if(current||busy)return;
+ if(!$('consent').checked){status('녹화 동의를 먼저 확인해 주세요.');return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status('HTTPS 또는 지원 브라우저가 필요합니다.');return}
+ busy=true;controls();const c={stream:null,recorder:null,seq:0,bytes:0,pending:Promise.resolve(),error:null,rec:{id:crypto.randomUUID(),date:new Date().toISOString(),title:safeLabel('recordTitle')||'영상 녹화',source:'마이너스 1번 자체 녹화',state:'recording'}};
+ current=c;
+ try{
+   await openStorage();
+   c.stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24}},audio:{echoCancellation:true}});
+   if(document.visibilityState==='hidden')throw Error('다시 화면을 열고 녹화하세요.');
+   const mime=['video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+   c.recorder=new MediaRecorder(c.stream,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:1700000});
+   c.rec.type=c.recorder.mimeType||mime||'video/webm';c.rec.name=c.rec.id+'.'+ext(c.rec.type);
+   await save(c.rec); // establish recovery metadata before recording begins
+   c.recorder.ondataavailable=e=>{
+     if(!e.data.size)return;
+     const n=c.seq++;c.pending=c.pending.then(async()=>{await chunk(c.rec.id,n,e.data);c.bytes+=e.data.size}).catch(err=>{c.error=err;if(!busy)void finish('저장 실패로 종료')});
+   };
+   c.recorder.onerror=e=>{c.error=e.error||Error('녹화 오류');if(!busy)void finish('녹화 오류로 종료')};
+   c.stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(current===c&&!busy)void finish('카메라 또는 마이크 연결 종료')},{once:true}));
+   $('preview').srcObject=c.stream;$('preview').hidden=false;c.recorder.start(5000);$('recording').hidden=false;status('녹화 중 · 5초 단위로 기기 저장');
+ }catch(e){stopTracks(c);current=null;status('시작 실패: '+e.message)}
+ finally{busy=false;controls()}
+};
+async function finish(reason='녹화 종료'){
+ const c=current;if(!c||busy)return;busy=true;controls();
+ try{
+   if(c.recorder?.state!=='inactive'){await new Promise(resolve=>{c.recorder.addEventListener('stop',resolve,{once:true});c.recorder.stop()})}
+   stopTracks(c);await c.pending;
+   c.rec.state=c.error?'partial':'complete';c.rec.bytes=c.bytes;c.rec.ended=new Date().toISOString();await save(c.rec);
+   status(c.error?'일부 영상만 저장되었습니다: '+c.error.message:c.bytes?reason+' · 저장 완료':'녹화된 영상이 없습니다.');
+ }catch(e){stopTracks(c);status('저장 확인 실패: '+e.message)}
+ finally{current=null;busy=false;controls();await refresh().catch(e=>status('목록 오류: '+e.message))}
+}
+$('stop').onclick=()=>finish();
+window.addEventListener('pagehide',()=>{if(current){try{if(current.recorder?.state==='recording')current.recorder.stop()}finally{stopTracks(current)}}});
+window.addEventListener('beforeunload',e=>{if(current){e.preventDefault();e.returnValue=''}});
+$('add').onclick=async()=>{
+ if(busy||current)return;const files=[...$('import').files];if(!files.length){status('동영상 파일을 선택해 주세요.');return}
+ busy=true;controls();let ok=0;
+ try{await openStorage();for(const f of files){
+   if(!f.size||!(/^video\//.test(f.type)||/\.(mp4|webm|mov|mkv)$/i.test(f.name)))throw Error('지원 영상 파일만 선택해 주세요: '+f.name);
+   const id=crypto.randomUUID(),r={id,date:new Date().toISOString(),title:f.name,source:safeLabel('source')||'외부 대화/파일',type:f.type||'application/octet-stream',name:f.name,bytes:f.size,state:'complete'};
+   // Atomic import: metadata and original bytes commit together.
+   await new Promise((resolve,reject)=>{const tx=db.transaction(['records','chunks'],'readwrite');tx.objectStore('records').add(r);tx.objectStore('chunks').add({id,seq:0,blob:f});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('가져오기 실패'));tx.onerror=()=>reject(tx.error||Error('가져오기 실패'))});
+   ok++;
+ }$('import').value='';status(ok+'개 동영상 보관 완료.')}
+ catch(e){status(ok+'개 보관, 추가 실패: '+e.message)}
+ finally{busy=false;controls();await refresh().catch(e=>status(e.message))}
+};
+async function blobFor(r){const p=await parts(r.id);if(!p.length)throw Error('저장된 영상 데이터 없음');return new Blob(p.map(x=>x.blob),{type:r.type})}
+function closeViewer(){const v=$('player');v.pause();v.removeAttribute('src');v.load();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}$('viewer').hidden=true}
+$('close').onclick=closeViewer;
+$('player').onerror=()=>status('이 브라우저가 영상을 재생하지 못했습니다. 원본 다운로드를 사용하세요.');
+async function play(r){closeViewer();objectURL=URL.createObjectURL(await blobFor(r));$('viewTitle').textContent=r.title;$('player').src=objectURL;$('viewer').hidden=false;$('viewer').scrollIntoView({block:'nearest'});}
+async function download(r){const url=URL.createObjectURL(await blobFor(r)),a=document.createElement('a');a.href=url;a.download=r.name||r.id+'.'+ext(r.type);a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>Promise.resolve().then(fn).catch(e=>status(e.message));return b}
+function redraw(){const q=$('search').value.trim().toLowerCase();$('list').replaceChildren();for(const r of rows.filter(r=>(r.title+' '+r.source).toLowerCase().includes(q))){
+ const row=document.createElement('article'),title=document.createElement('strong'),meta=document.createElement('p');title.textContent=r.title;meta.textContent=r.source+' · '+new Date(r.date).toLocaleString('ko-KR')+(r.state==='complete'?'':' · 미완료/복구 가능 여부 미확인');row.append(title,meta,button('동영상 열기',()=>play(r)),button('AI 전달용 원본 다운로드',()=>download(r)));$('list').append(row);
+ }if(!$('list').children.length)$('list').textContent='저장된 동영상이 없습니다.'}
+async function refresh(){rows=(await readAll()).sort((a,b)=>b.date.localeCompare(a.date));redraw()}
+$('search').oninput=redraw;await refresh();
+</script></body></html>

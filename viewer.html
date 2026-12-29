@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 18:15">
+  <meta name="sooho-upgrade" content="2026-12-29 18:34">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -6685,7 +6685,9 @@ const GPV_BOOST = (() => {
       return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } }
   window.__gpvAllParts = (was, now, pressed) => viewNow(() => allPartsPick(was, now, pressed));
   function allPartsPick(was, now, pressed, review=false) { try { if (!S.score || S.mode === 'doc') return;
-      setTimeout(drumSyncPanel,0);
+    if(now!==ALLP || was!==ALLP || pressed || review) S.allPartsPage=false;
+    if(now===ALLP && !S.hz && hzWant()) hzApply();
+    setTimeout(drumSyncPanel,0);
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
       if(now!==ALLP) S.stopPartRead?.();
@@ -6866,6 +6868,7 @@ const GPV_BOOST = (() => {
     if(sounded)score.stylesheet.hideDynamics=true;
   }
   function loadScore(score, fileName, isSample, restoring = false) {
+    S.allPartsPage=false;
     CHS.memo.delete(score);
     hideUniformForte(score);
     if(score.artist && AT.model.ScoreStyle && AT.model.HeaderFooterStyle){
@@ -6944,7 +6947,7 @@ const GPV_BOOST = (() => {
       try {
         if (PART_ORDER.includes(prev)) localStorage.setItem('gpv.myInstPrev',prev);
         else localStorage.removeItem('gpv.myInstPrev');
-        if (typeof saved.hz === 'boolean') localStorage.setItem(saved.mode === ALLP ? 'gpv.hzAll' : 'gpv.hzOne',saved.hz ? '1' : '0');
+        if (saved.mode !== ALLP && typeof saved.hz === 'boolean') localStorage.setItem('gpv.hzOne',saved.hz ? '1' : '0');
       } catch (_) {}
     }
     if (chosenPart) {
@@ -13213,10 +13216,11 @@ const GPV_BOOST = (() => {
    * alphaTab은 줄(시스템)마다 따로 그림 조각을 만든다. 조각을 위에서부터 A4 높이에 차곡차곡 담고,
    * 넘치면 다음 종이로 옮긴다(조각을 아래로 밀어 종이 사이 틈을 만든다). 크기는 늘리거나 줄이지 않는다. */
   /* ---------- 모든 파트 = 가로로 한 줄 (12-16 09:33 수호) ---------- */
-  /* 켜고 끄기는 「악보한줄로」 단추 (09:41) — 모든 파트(gpv.hzAll, 처음 꺼짐)와 한 악기(gpv.hzOne, 처음 꺼짐)를 따로 기억 */
-  const hzAllParts = () => { try { return localStorage.getItem('gpv.myInst') === '모든 파트'; } catch (e) { return false; } };
-  const hzKey = () => hzAllParts() ? 'gpv.hzAll' : 'gpv.hzOne';
-  function hzOnFor() { try { const v = localStorage.getItem(hzKey()); return v === '1'; } catch (e) { return false; } }
+  // 모든 파트의 페이지 보기는 현재 악보에서 직접 선택한 동안만 유지한다.
+  function hzOnFor() {
+    if(allPartsOn()) return !S.allPartsPage;
+    try { return localStorage.getItem('gpv.hzOne') === '1'; } catch(e) { return false; }
+  }
   function hzWant() { return S.mode !== 'doc' && hzOnFor(); }
   let barLengthPct=100;
   try{barLengthPct=Math.max(65,Math.min(200,Number(localStorage.getItem('gpv.barLengthPct'))||100));}catch(_){}
@@ -13259,7 +13263,8 @@ const GPV_BOOST = (() => {
     }
     bigSync(); el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
-  { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
+  { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { if(allPartsOn()) S.allPartsPage=!S.allPartsPage;
+      else try { localStorage.setItem('gpv.hzOne', hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
       savePartView(); workTouch("view"); hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); viewNow(() => { try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } }); } }); } }
   /* 보기를 바꾸는 단추(악보한줄로·내 악기)를 직접 누른 것은 재생 중에도 바로 한 번 그린다. 저절로 들어온 그리기는 그대로 멈출 때까지 미룬다 */
   function viewNow(fn) { const prev = !!S.forceRender; S.forceRender = true; try { return fn(); } finally { S.forceRender = prev; } }

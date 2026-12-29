@@ -14,7 +14,7 @@
  * 공유악보 서버(sooho-sound)와 따로 도는 Worker 「sooho-guest」 다. 설정은 worker/wrangler-guest.toml */
 const PRE = 'guest/v1/', PARTS = ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano'];
 const NAME = /^m5__([0-9a-f]{16})__(?:(?:vocals|bass|drums|other|guitar|piano)\.mp3|meta\.json)$/, SONG = /^[0-9a-f]{16}$/, UID = /^[0-9a-f]{16}$/;
-export const LIMIT = { total: 9.5e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wrong: 100, wait: 10 * 60e3, stay: 90 * 864e5 };
+export const LIMIT = { total: 9.5e9, films: 7e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wrong: 100, wait: 10 * 60e3, stay: 90 * 864e5 };
 const enc = t => new TextEncoder().encode(t), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc(t))), rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -220,14 +220,27 @@ async function lists(env, me, sent, names) {   // names: 수호가 알아보기 
 }
 /* ---------- 9번 일렉 솔로 영상 (2026-12-28 수호: 「처음부터 자리를 잘 잡아야 돼」) ----------
    영상은 개인곡 저장소(two)의 video/ 에, 차례표는 guest/v1/videos 에 둔다. 저장소 전체가 LIMIT.total 을 넘기 전에 올리기를 막는다.
+   two 가 차면 둘째 영상 저장소(VIDEOS, R2 sooho-videos)에 이어서 둔다(2026-12-29 수호: 「저장소 더 만들자」). 이 버킷은 공유 자료(MODELS)와 같은 계정이라 무료 10GB 를 나눠 쓴다
+   → 둘을 더해 LIMIT.total 전에 멈춘다. 이것을 빼면 요금이 생긴다. 차례표의 s:1 이 둘째 저장소에 있다는 표시이고, 5번이 남은 공간을 셀 때도 쓴다.
    올리는 표 guest/v1/video-pass {hash, until, id, title, desc, dur, size} 는 Cloudflare 계정에 들어갈 수 있는 사람만 적을 수 있고, 한 번 쓰면 지운다 */
 const VIDEO = /^([a-z0-9][a-z0-9-]{0,40})\.mp4$/;
+async function r2Size(b) { let n = 0, cursor; do { const r = await b.list({ cursor }); for (const o of r.objects) n += o.size; cursor = r.truncated ? r.cursor : null; } while (cursor); return n; }
+async function filmRoom(env, name) {   // 둘째 영상 저장소에 더 넣을 수 있는 크기(같은 이름은 바꿔 넣는 것이므로 빼고 센다)
+  if (!env.VIDEOS) return 0; const [films, rest, old] = await Promise.all([r2Size(env.VIDEOS), r2Size(env.MODELS), env.VIDEOS.head(name)]), mine = films - (old ? old.size : 0);
+  return Math.max(0, Math.min(LIMIT.films - mine, LIMIT.total - mine - rest));
+}
+async function film2(env, m, name, range) {   // 둘째 영상 저장소에서 읽기. 없으면 null
+  if (!env.VIDEOS) return null; const o = await env.VIDEOS.head(name); if (!o) return null;
+  const h = { 'content-length': String(o.size), etag: o.httpEtag }, x = range && /^bytes=(\d*)-(\d*)$/.exec(range); if (!x || !(x[1] || x[2])) return new Response(m === 'HEAD' ? null : (await env.VIDEOS.get(name)).body, { headers: h });
+  const a = x[1] ? +x[1] : Math.max(0, o.size - +x[2]), z = x[1] && x[2] ? Math.min(+x[2], o.size - 1) : o.size - 1; if (a > z) return new Response(null, { status: 416 });
+  return new Response(m === 'HEAD' ? null : (await env.VIDEOS.get(name, { range: { offset: a, length: z - a + 1 } })).body, { status: 206, headers: Object.assign(h, { 'content-length': String(z - a + 1), 'content-range': `bytes ${a}-${z}/${o.size}` }) });
+}
 async function videoRoute(env, request, name, CORS, json) {
   const m = request.method, two = (await stores(env)).two;
   if (!name && m === 'GET') { const v = (await read(env, 'videos')) || { items: [] }; return json({ ready: !!two, items: v.items }); }
   const f = VIDEO.exec(name || ''); if (!f) throw new No(404, '없어요'); if (!two) throw new No(503, '영상 저장소가 아직 연결되지 않았어요');
   if (m === 'GET' || m === 'HEAD') {
-    const range = request.headers.get('range'), r = await s3(two, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null);
+    const range = request.headers.get('range'); let r = await s3(two, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null); if (r.status === 404) r = (await film2(env, m, 'video/' + name, range)) || r;
     if (r.status === 416) return new Response(null, { status: 416, headers: Object.assign({}, CORS) }); if (!r.ok) throw new No(r.status === 404 ? 404 : 502, r.status === 404 ? '없어요' : '영상을 받지 못했어요 (' + r.status + ')');
     const h = Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }, CORS); for (const k of ['content-length', 'content-range', 'etag']) { const v = r.headers.get(k); if (v) h[k] = v; }
     return new Response(m === 'HEAD' ? null : r.body, { status: r.status, headers: h });
@@ -235,11 +248,14 @@ async function videoRoute(env, request, name, CORS, json) {
   if (m !== 'PUT') throw new No(405, '할 수 없는 일이에요');
   const p = await read(env, 'video-pass'), key = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!p || !(p.until > Date.now()) || p.id !== f[1] || key.length < 32 || !same(p.hash, await sha(key))) throw new No(403, '올릴 수 없어요');
   const len = +(request.headers.get('content-length') || NaN); if (!(len > 0) || len !== p.size) throw new No(400, '크기가 달라요');
-  const used = (await s3List(two, '')).reduce((a, o) => a + (o.name === 'video/' + name ? 0 : o.size), 0); if (used + len > LIMIT.total) throw new No(507, '저장소가 거의 차서 올리지 않았어요');
-  const r = await s3(two, 'PUT', 'video/' + name, {}, request.body, 'video/mp4', len); if (!r.ok) throw new No(502, '저장하지 못했어요 (' + r.status + ')');
-  const c = await s3(two, 'HEAD', 'video/' + name); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요');
-  await edit(env, 'videos', { items: [] }, v => { const x = { id: p.id, title: String(p.title).slice(0, 80), desc: String(p.desc || '').slice(0, 200), dur: +p.dur || 0, size: len, at: Date.now() }, i = v.items.findIndex(o => o.id === p.id); if (i < 0) v.items.push(x); else v.items[i] = x; });
-  await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, used: used + len, left: LIMIT.total - used - len });
+  const used = (await s3List(two, '')).reduce((a, o) => a + (o.name === 'video/' + name ? 0 : o.size), 0), full = 'video/' + name, extra = await filmRoom(env, full), s = used + len > LIMIT.total ? 1 : 0; if (s && len > extra) throw new No(507, '저장소가 거의 차서 올리지 않았어요');
+  if (s) { const o = await env.VIDEOS.put(full, request.body, { httpMetadata: { contentType: 'video/mp4' } }); if (!o || o.size !== len) throw new No(502, '저장한 크기가 달라요'); await s3(two, 'DELETE', full); }   // 읽을 때 two 를 먼저 보므로 옛 판을 남기지 않는다
+  else {
+    const r = await s3(two, 'PUT', full, {}, request.body, 'video/mp4', len); if (!r.ok) throw new No(502, '저장하지 못했어요 (' + r.status + ')');
+    const c = await s3(two, 'HEAD', full); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요'); if (env.VIDEOS) await env.VIDEOS.delete(full);
+  }
+  await edit(env, 'videos', { items: [] }, v => { const x = { id: p.id, title: String(p.title).slice(0, 80), desc: String(p.desc || '').slice(0, 200), dur: +p.dur || 0, size: len, at: Date.now(), ...(s ? { s } : {}) }, i = v.items.findIndex(o => o.id === p.id); if (i < 0) v.items.push(x); else v.items[i] = x; });
+  await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, s, used: used + (s ? 0 : len), left: Math.max(0, LIMIT.total - used - (s ? 0 : len)) + Math.max(0, extra - (s ? len : 0)) });
 }
 export async function guestRoute(request, env) {
   const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });

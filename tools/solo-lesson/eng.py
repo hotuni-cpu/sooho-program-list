@@ -11,7 +11,9 @@ def now(): return St.t
 def bg(n,dark=.42,off=0): BG.append((St.t,n,dark,off))
 SUB=[(r'Am7','에이 마이너 세븐'),(r'Am','에이 마이너'),(r'Em','이 마이너'),(r'Dm','디 마이너'),(r'A7','에이 세븐'),(r'D7','디 세븐'),(r'E7','이 세븐'),(r'\bA\b(?=[ ,.가-힣]|$)','에이'),(r'\bF\b','에프'),(r'\bC\b','씨'),(r'\bG\b','지'),(r'\bD\b','디'),(r'\bE\b','이'),
  (r'14플랫','열네 번째 플랫'),(r'15플랫','열다섯 번째 플랫'),(r'17플랫','열일곱 번째 플랫'),(r'5플랫','다섯 번째 플랫'),(r'6플랫','여섯 번째 플랫'),(r'7플랫','일곱 번째 플랫'),(r'8플랫','여덟 번째 플랫'),(r'9플랫','아홉 번째 플랫'),(r'10플랫','열 번째 플랫'),(r'3플랫','세 번째 플랫'),(r'4플랫','네 번째 플랫'),(r'12플랫','열두 번째 플랫'),(r'1번 줄','일번 줄'),(r'2번 줄','이번 줄'),(r'3번 줄','삼번 줄'),(r'4번 줄','사번 줄'),(r'6번 줄','육번 줄')]
+NF={1:'첫 번째',2:'두 번째',11:'열한 번째',13:'열세 번째',16:'열여섯 번째',18:'열여덟 번째',19:'열아홉 번째',20:'스무 번째'}
 def spoken(s):
+    s=re.sub(r'(?<!\d)(1|2|11|13|16|18|19|20)플랫',lambda m:NF[int(m[1])]+' 플랫',s)
     X={'Dm7':'디 마이너 세븐','G7':'지 세븐','Cmaj7':'씨 메이저 세븐','Bm':'비 마이너','F♯7':'에프 샵 세븐'}; s=re.sub(r'(?<![A-Za-z])(Dm7|G7|Cmaj7|Bm|F♯7)(?![A-Za-z0-9])',lambda m:X[m[1]],s)
     s=re.sub(r'(?<![A-Za-z])(Am7|Am|Em|Dm|A7|D7|E7)(?![A-Za-z0-9])',lambda m:dict((a,b) for a,b in SUB[:7])[m[1]],s)
     s=re.sub(r'(?<![A-Za-z])([ACDEFG])(?![A-Za-z0-9])',lambda m:{'A':'에이','C':'씨','D':'디','E':'이','F':'에프','G':'지'}[m[1]],s)
@@ -35,7 +37,7 @@ def say(s,v=None,after=.36):
 def big(txt,t0,t1,size=150,pos='c'): BIG.append((t0,t1,txt,pos,size))
 def point(n,head,line,s,after=1.0,size=128):
     t=St.t; big(f'{n}. {head}\n{line}',t-.4,0,size); say(s,after=after); BIG[-1]=(t-.4,St.t-.1)+BIG[-1][2:]
-CH={'Am':[45,52,57,60],'F':[41,48,53,57],'C':[48,52,55,60],'G':[43,50,55,59],'Em':[40,47,52,55],'Dm':[50,53,57,62],'D':[50,54,57,62],'A7':[45,52,55,61],'D7':[50,54,57,60],'E7':[40,47,50,56],'G3':[43,50,55,59],'C3':[48,52,55,60],'D3':[50,54,57,62],'Bm':[47,54,59,62],'A':[45,52,57,61],'Dm7':[50,57,60,65],'G7':[43,53,59,62],'Cmaj7':[48,55,59,64],'Am7':[45,52,55,60],'F♯7':[42,52,58,61]}
+CH={'Am':[45,52,57,60],'F':[41,48,53,57],'C':[48,52,55,60],'G':[43,50,55,59],'Em':[40,47,52,55],'Dm':[50,53,57,62],'D':[50,54,57,62],'A7':[45,52,55,61],'D7':[50,54,57,60],'E7':[40,47,50,56],'G3':[43,50,55,59],'C3':[48,52,55,60],'D3':[50,54,57,62],'Bm':[47,54,59,62],'A':[45,52,57,61],'Dm7':[50,57,60,65],'G7':[43,53,59,62],'Cmaj7':[48,55,59,64],'Am7':[45,52,55,60],'F♯7':[42,52,58,61],'E':[40,47,52,56],'F♯m':[42,49,54,57],'B7':[47,51,57,59],'Fmaj7':[41,48,52,57],'Em7':[40,47,50,55]}
 MUTE=set()
 BPM={'ballad':72,'blues':84,'waltz':84,'rock':92,'jazz':112,'bossa':120,'funk':96,'country':100,'six8':63,'reggae':76}; MET={'waltz':3}
 def back(t0,bt,style,chords,vol=1):
@@ -97,9 +99,9 @@ def bar(s,syl='',hot=()):
         p,q=w.split('/'); mm=re.match(r'([\d.]+)(.*)',q); b=float(mm[1]); f=mm[2]
         if p=='-': o.append(None if False else dict(b=b)); continue
         ps=p.split('+')
-        for q in ps[:-1]: a,z=map(int,q.split('.')); o.append(dict(b=b,adv=0,s=a,f=z,m=OPEN[a]+z,bend=0,rel=0,pre=0,sl=2 if '<' in f else 0,vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f,syl=''))
+        for q in ps[:-1]: a,z=map(int,q.split('.')); o.append(dict(b=b,adv=0,s=a,f=z,m=OPEN[a]+z,bend=0,rel=0,pre=0,sl=2 if '<' in f else 0,vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,tap='T' in f,pm='m' in f,alt='@' in f,hot='*' in f or '@' in f,syl=''))
         st,fr=map(int,ps[-1].split('.')); g=lambda k:(int(re.search(re.escape(k)+r'(\d+)',f)[1]) if re.search(re.escape(k)+r'(\d+)',f) else 0)
-        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,alt='@' in f,hot='*' in f or '@' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
+        o.append(dict(b=b,s=st,f=fr,m=OPEN[st]+fr,bend=g('b'),rel=g('r'),pre=g('p'),sl=g('<'),vib=('V' if 'V' in f else 'q' if 'q' in f else 'v' if 'v' in f else ''),rep=2 if 'R' in f else 0,loud=1.3 if '!' in f else .5 if '_' in f else 1,ham='h' in f,tap='T' in f,pm='m' in f,alt='@' in f,hot='*' in f or '@' in f or j in hot,syl=syl[j] if j<len(syl) else '')); j+=1
     return o
 def curve(n,u,d):
     """음이 시작하고 u초 뒤의 높이(반음)"""

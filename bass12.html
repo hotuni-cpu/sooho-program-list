@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-29 13:25">
+<meta name="sooho-upgrade" content="2026-12-29 18:33">
 <meta name="theme-color" content="#0f1a16">
 <title>베이스 레슨</title>
-<!-- 12번 베이스 레슨 (2026-12-29 수호: 「9번 일렉 솔로 레슨을 참고해서 12번에」「같은 저장 공간을 쓰면 돼」): 보고 따라 치는 영상 40편, C키만. 1~10편 기초, 11~40편 반주.
+<!-- 12번 베이스 레슨 (2026-12-29 수호: 「9번 일렉 솔로 레슨을 참고해서 12번에」「같은 저장 공간을 쓰면 돼」): 보고 따라 치는 영상 80편, C키만. 열 편씩 여덟 고개(41편부터는 「80번까지 수준을 점점 올려가면서」).
      영상은 9번과 같은 자리(개인곡 저장소의 video/)에 bass-번호.mp4 로 있고 같은 길(/g/v)로 본다. 9번과 섞이지 않게 bass- 만 고른다.
      새 편을 올리면 차례표만 바뀌고 이 파일은 고치지 않아도 된다. 만드는 법: tools/bass-lesson/README.md -->
 <style>
@@ -36,7 +36,7 @@ h2{margin:4px 2px 10px;font-size:18px;font-weight:800;color:var(--lime)}
 <script>
 (function () {
   'use strict';
-  var HOST = 'https://sooho-guest.hotuni.workers.dev/g/v', film = document.getElementById('film'), list = document.getElementById('list'), items = [], now = -1, KEY = 'bass12.at';
+  var HOST = 'https://sooho-guest.hotuni.workers.dev/g/v', STAGE = ['도레미파솔라시도', '집주인과 친구', '식구와 리듬', '징검다리와 필인', '두 번째 집', '리듬의 나라', '길 고르기', '나만의 반주'], film = document.getElementById('film'), list = document.getElementById('list'), items = [], now = -1, KEY = 'bass12.at';
   var saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { saved = {}; }
   function no(x) { return +x.id.slice(5); }
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* 자리를 기억하지 못해도 영상은 나온다 */ } }
@@ -53,10 +53,10 @@ h2{margin:4px 2px 10px;font-size:18px;font-weight:800;color:var(--lime)}
   fetch(HOST, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
     items = (j.items || []).filter(function (x) { return /^bass-\d+$/.test(x.id); }).sort(function (a, b) { return no(a) - no(b); }); if (!items.length) { say('아직 올라온 영상이 없습니다.'); return; }
     list.textContent = ''; items.forEach(function (x, i) {
-      if (!i || no(x) > 10 && no(items[i - 1]) <= 10) { var h = document.createElement('h2'); h.textContent = no(x) > 10 ? 'C키 반주' : '기초'; list.appendChild(h); }
+      var st = Math.ceil(no(x) / 10); if (!i || st !== Math.ceil(no(items[i - 1]) / 10)) { var h = document.createElement('h2'); h.textContent = (st * 10 - 9) + '~' + st * 10 + '편 ' + (STAGE[st - 1] || ''); list.appendChild(h); }
       var b = document.createElement('button'), g = document.createElement('img'), t = document.createElement('b'), s = document.createElement('span'), m = Math.round(x.dur / 60);
       b.type = 'button'; g.alt = ''; g.loading = 'lazy'; g.src = 'bass12/' + x.id + '.jpg'; t.textContent = no(x) + '편. ' + x.title; s.textContent = (m ? m + '분' : '') + (x.desc ? ' · ' + x.desc : ''); b.append(g, t, s); b.onclick = function () { open(i, true); }; list.appendChild(b); });
-    var k = items.findIndex(function (x) { return x.id === saved.last; }); open(k < 0 ? 0 : k, false);
+    var k = items.findIndex(function (x) { return x.id === saved.last; }); open(k < 0 ? 0 : k, false); if (k > 0) list.querySelectorAll('button')[k].scrollIntoView({ block: 'center' });
   }).catch(function () { say('영상 목록을 받지 못했습니다. 인터넷을 확인하고 다시 열어 주세요.'); });
 })();
 </script>

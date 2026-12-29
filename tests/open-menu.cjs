@@ -6,7 +6,8 @@ const assert=require('node:assert/strict');
  const p=await viewerPage(b);
  p.setDefaultTimeout(4000);
  await p.click('#btnOpen');
- for(const id of ['openDevice','libResumeVisit','btnLib','btnDrive','btnShared','btnScan','btnAiGp']){
+ for(const id of ['openDevice','libResumeVisit','btnLib','btnDrive','btnShared','btnScan','btnAiGp','openScore4','coverLibrary']){
+ assert.equal(await p.locator('#'+id).count(),1);
  assert.ok(await p.isVisible('#fileMenu #'+id),id);
  }
  assert.equal(await p.locator('#btnDrumGp').count(),0);

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-29 15:45">
+  <meta name="sooho-upgrade" content="2026-12-29 16:02">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1548,8 +1548,6 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span class="rc-text">악보 새로 변환</span>
       </button>
       <style>#btnLyrics[aria-busy=true]::after,#openScore4[aria-busy=true]::after{content:'●';color:#1e853e;margin-left:5px;font-size:12px}</style>
-      <button class="btn" id="openScore4" type="button">4번 · AI 영상 악보</button>
-      <button class="btn" id="coverLibrary" type="button">AI 악보 받기</button>
       <button class="btn score-only" id="btnOrig" type="button" hidden title="이 기타프로 악보를 만들 때 쓴 원본 PDF·사진을 열어요. 「◀ 뒤로」로 다시 기타프로 악보로 돌아와요">📄 원본 PDF·사진 보기</button>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
@@ -2072,6 +2070,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <span class="btn-text">구글 드라이브</span>
     </button>
 <hr>
+      <button class="btn" id="openScore4" type="button">4번 · AI 영상 악보</button>
+      <button class="btn" id="coverLibrary" type="button">AI 악보 받기</button>
     <button class="btn" id="btnAiGp" type="button" title="AI로 만든 GP와 AI가 보낸 답 원본을 받아요">🤖 AI가 만든 GP 받기</button>
     <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 또는 코드 운지표와 스트로크 리듬이 있는 사진·PDF를 읽어, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진·PDF 인식<input type="file" id="scanInput" accept="image/*,.pdf,application/pdf" multiple hidden></label>
 </aside>
@@ -39149,7 +39149,7 @@ const GPV_BOOST = (() => {
           if(state.lyricsPending)todo.push(state.text?.trim()?'가사 싱크·악보 적용 확인':'보컬 받아쓰기·가사 준비 확인');
           const title=workLabel4(state).split('\n')[0];
           return title+'\n마지막 저장 · '+new Date(state.at).toLocaleString('ko-KR')+'\n남은 작업 · '+todo.join(' / ')+
-            '\n계속하려면 「이전 작업 이어하기」를 누르세요. 이미 끝났거나 필요 없으면 무시해도 됩니다.';
+            '\n계속하려면 「파일 열기 → 4번 · 이전 작업 이어하기」를 누르세요. 이미 끝났거나 필요 없으면 무시해도 됩니다.';
         }
         function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null){
           if(fillActive()){fillReset();toast('원본 보기로 돌아왔습니다. 다시 4번을 열어 주세요.');return;}
@@ -39182,7 +39182,7 @@ const GPV_BOOST = (() => {
           const fresh=()=>!score||S.isSample||!S.fileName;
           function close(){
             frame.contentDocument.querySelector('#audioStart4 audio')?.pause();
-            win.close();PART.cover=false;$('openScore4').focus();
+            win.close();PART.cover=false;$('btnOpen').focus();
             // Preserve the iframe, including downloads, workers, timers and pending GP selections.
             updateBackground();
           }
@@ -39474,7 +39474,7 @@ const GPV_BOOST = (() => {
           if(!state||active4||!state.id||(!state.newSong&&!state.target))return;
           const launch=$('openScore4');
           const b=document.createElement('button');b.type='button';b.className='btn';
-          b.textContent='이전 작업 이어하기';
+          b.id='resumeScore4';b.textContent='4번 · 이전 작업 이어하기';
           b.title=workLabel4(state)+' · '+new Date(state.at).toLocaleString('ko-KR');
           launch.after(b);
           b.onclick=async()=>{
@@ -39523,7 +39523,7 @@ const GPV_BOOST = (() => {
               if(sameAudio&&here===S.curFiles?.[0]){openScore4(null,'',false,null,state);if(active4){b.remove();return;}}
             }
             const detail=resumeDetails4(state);
-            b.title=detail;b.setAttribute('aria-label','이전 작업 이어하기 '+detail);
+            b.title=detail;b.setAttribute('aria-label','4번 · 이전 작업 이어하기 '+detail);
             const notice=JSON.stringify([state.id,state.target,state.stages,state.incomplete,state.lyricsPending,!!state.text]);
             try{
               if(localStorage.getItem('gpv.resumeNotice4')===notice)return;

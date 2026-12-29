@@ -3,6 +3,7 @@ set -euo pipefail
 APK="${1:?APK required}"
 OLD="${2:-}"
 # Stay offline: never contact the real score or ensemble server.
+adb wait-for-device
 adb root
 adb wait-for-device
 adb shell 'iptables -I OUTPUT 1 ! -o lo -j REJECT'

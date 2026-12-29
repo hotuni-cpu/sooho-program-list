@@ -116,10 +116,10 @@
   }
   async function record(T) {
     const { el, fill, $ } = T, d = $('dlg'); let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { return T.toast('마이크를 쓸 수 없어요. 주소창 옆에서 마이크를 허락해 주세요.', 6000); }
-    const rec = new MediaRecorder(st), parts = [], clock = el('b', { style: 'font-size:34px;display:block;text-align:center;margin:12px 0' }, '녹음 중 · 최대 60초'); let keep = false; rec.ondataavailable = e => parts.push(e.data);
+    const rec = new MediaRecorder(st), parts = [], clock = el('b', { style: 'font-size:34px;display:block;text-align:center;margin:12px 0' }, '0초'); let keep = false, sec = 0; rec.ondataavailable = e => { parts.push(e.data); if (rec.state === 'recording') clock.textContent = ++sec + '초'; };   // 녹음기가 1초마다 주는 조각 신호로 시간을 보여 준다
     const end = ok => { if (rec.state === 'inactive') return; keep = ok; rec.stop(); };
     rec.onstop = () => { clearTimeout(limit); st.getTracks().forEach(x => x.stop()); if (d.open) d.close(); if (keep) register(T, new Blob(parts, { type: rec.mimeType }), ''); };
-    fill(d, el('h2', {}, '녹음하는 중'), el('p', { cls: 'soft' }, '반주 없이 30초쯤 노래해 주세요. 낮은 음과 높은 음을 골고루 부르면 좋아요. 이어폰으로 들으면 반주가 섞이지 않아요.'), clock, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => end(false) }, '취소'), el('button', { cls: 'cta', on: () => end(true) }, '다 불렀어요'))); d.addEventListener('close', () => end(false), { once: true }); d.showModal(); rec.start(); const limit=setTimeout(()=>end(true),60000);
+    fill(d, el('h2', {}, '녹음하는 중'), el('p', { cls: 'soft' }, '반주 없이 30초쯤 노래해 주세요. 낮은 음과 높은 음을 골고루 부르면 좋아요. 이어폰으로 들으면 반주가 섞이지 않아요.'), clock, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => end(false) }, '취소'), el('button', { cls: 'cta', on: () => end(true) }, '다 불렀어요'))); d.addEventListener('close', () => end(false), { once: true }); d.showModal(); rec.start(1000); const limit=setTimeout(()=>end(true),60000);
   }
   const clock = s => { s = Math.round(s); return s < 60 ? s + '초' : Math.floor(s / 60) + '분 ' + s % 60 + '초'; };
   async function make(T) {

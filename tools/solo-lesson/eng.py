@@ -18,7 +18,7 @@ def spoken(s):
     s=re.sub(r'(?<![A-Za-z])(Am7|Am|Em|Dm|A7|D7|E7)(?![A-Za-z0-9])',lambda m:dict((a,b) for a,b in SUB[:7])[m[1]],s)
     s=re.sub(r'(?<![A-Za-z])([ACDEFG])(?![A-Za-z0-9])',lambda m:{'A':'에이','C':'씨','D':'디','E':'이','F':'에프','G':'지'}[m[1]],s)
     for a,b in SUB[13:]: s=s.replace(a,b)
-    return s
+    return re.sub(r'마이너(은|과|으로|을|이)(?![가-힣])',lambda m:'마이너'+{'은':'는','과':'와','으로':'로','을':'를','이':'가'}[m[1]],s)
 VC=ROOT+'cache/best.json'; best=json.load(open(VC)) if os.path.exists(VC) else {}
 def voice(s):
     """세 번까지 다르게 읽혀 보고, 받아 적은 글이 대본과 가장 가까운 것을 쓴다"""

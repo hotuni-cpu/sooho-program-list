@@ -17,5 +17,5 @@ const out=[];for(const at of [20,37]){AE.pause();await new Promise(r=>setTimeout
  const hit=c=>{const x=Float32Array.from(rec[c].flatMap(a=>[...a])),o=[];for(let i=0;i<x.length;i++)if(Math.abs(x[i])>.3){o.push(i/44.1);i+=9000;}return o;},A=hit(0),B=hit(1);
  out.push(B.map(b=>{const n=A.reduce((q,a)=>Math.abs(a-b)<Math.abs(q-b)?a:q,1e9);return Math.round((b-n)*10)/10;}).join(' '));}
  ctx.close();return out;}
-setInterval(()=>{if(!SYN.el)return;SYN.bind(false);SYN.sync(false);},200);`+'</script>');
+window.VParts={active:()=>false,arm(){},owner:null,sync(){},stop(){}};setInterval(()=>{if(!SYN.el)return;SYN.bind(false);SYN.sync(false);},200);`+'</script>');
 for(const r of [1.02,.816]){const rows=await p.evaluate(r=>run(r),r);console.log((r/1.02).toFixed(1)+'배(화면)',rows);for(const row of rows)assert(row&&row.split(' ').every(v=>Math.abs(v)<=(r===1.02?3:40)),'소리가 겹쳐 들림');}await br.close();console.log('PASS real offset');})().catch(e=>{console.error(e);process.exit(1);});

@@ -7,7 +7,7 @@ function make(o={}){let now=0,id=0;const T=new Map(),clicks=[],plays=[];
  const ae=media(),el=media();ae._t=8;el._t=2;if(o.noAlign)el._t=8;
  const S={score:{masterBars:[{}]},sound:o.sound||'mix',lastTick:0,vol:{synth:1,audio:1}},MET={ciVol:1};
  const bus=new EventTarget();
- const c={S,MET,AbortController,VParts:{active:()=>false},firstHitReady:()=>true,sixReady:()=>true,hasSix:()=>true,
+ const c={S,MET,window:new EventTarget(),Event,AbortController,VParts:{active:()=>false},firstHitReady:()=>true,sixReady:()=>true,hasSix:()=>true,
  listenForSound(fn,signal){bus.addEventListener('ready',fn,{signal});},notify(){bus.dispatchEvent(new Event('ready'))},AUX:o.stems?{stem:{key:'k'},mix:{}}:{},STP:{key:'k',get ready(){return now>=o.stems},mode:'link'},STEM:()=>({isPlainMix:()=>false,effGains:()=>({drums:1}),SOURCES:['drums']}),toast(){},ENS:{on:!!o.ens},CI_K:1,Core:{findEntry:()=>0,TICKS_PER_QUARTER:960},performance:{now:()=>now},setTimeout:(f,ms=0)=>{T.set(++id,{at:now+ms,f});return id;},clearTimeout:i=>T.delete(i),setInterval:()=>0,clearInterval(){},
   metCtx:()=>({state:"running",get currentTime(){return now/1000}}),entries:()=>[{start:0,end:3840,index:0}],spd:()=>1,metMs:t=>t/2,isMuted:()=>false,metClick:t=>clicks.push(Math.round(t*1000)),ciStartPlayback:()=>plays.push(now),prepBusy:()=>!!o.busy&&now<o.busy,
   el:{btnPlay:{classList:{add(){},remove(){}}},posBar:{}},updateTransportText(){},stpAe:()=>ae,GPV_BOOST:{level:'',outGain:()=>1},JANK:{mark(){}},Math,Number,isFinite,console,URL:{},Blob:function(){}};

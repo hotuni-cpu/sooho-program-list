@@ -1,6 +1,6 @@
 /* 시작은 무조건 마디 첫 박 (2026-12-25 23:06 수호). node tests/start-first-beat-check.cjs [viewer.html] */
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict');
-const src=fs.readFileSync(process.argv[2]||path.join(__dirname,'../viewer.html'),'utf8');
+const src=fs.readFileSync(process.argv[2]||path.join(__dirname,'../viewer.html'),'utf8').replace(/\r\n/g,'\n');
 const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i,a);return src.slice(i,j);};
 const code=take('  function resumeBarStart(hand)','  // ⏱ 카운트: 첫 마디로 가서')+take('  function togglePlay() {','  function selectBarStart(')+
   take('  function playFromBar(barIndex','\n  }\n')+'\n  }\n'+take('  function countGo(barIndex','  // 세는 사이 음원이 다시');
@@ -14,7 +14,7 @@ function make(o={}){
     editHold:()=>false,cancelPlayWait:no,waitForStart:()=>false,prepGate:()=>false,entries:()=>es,isMuted:()=>!!o.mute,ready:()=>true,mediaBlocked:()=>false,prepBusy:()=>false,
     startLoopIfArmed:no,metOwn:()=>true,ciWanted:()=>true,metCountIn:()=>{started.push(S.api.tickPosition);return true;},metCtx:no,cancelReturnToStart:no,showPage:no,toast:no,clearLoop:no,applyLoop:no,loopChipText:no,drawCursor:no,updatePlayhead:no,updateTransportText:no,tryPendingSeek:no,
     silentStart:t=>started.push(t),silentStop:no,ciCancel:no,ciSet:no,ciMuteAll:async()=>{},prepS:()=>({}),busy:no,ciStartPlayback:no,ensLead:no,metCancelCount:no,countLog:no,recArm:no,drumViewTick:t=>t,clamp:(x,a,b)=>Math.min(b,Math.max(a,x)),
-    ciJobFor:()=>({run:f=>setImmediate(f),started:now}),
+    ciJobFor:()=>({}),ciWatch:(job,fn)=>setImmediate(fn),
     Core:{findEntry:(e,t)=>{let k=0;e.forEach((x,i)=>{if(x.start<=t)k=i;});return k;},pickOccurrence:(e,b)=>e.findIndex(x=>x.index===b)},
     seekTick(t,play){S.seekT=now;S.lastTick=t;S.api.tickPosition=t;if(play&&!S.playing)S.api.play();}};
   vm.createContext(c);vm.runInContext(code+'\nObject.assign(globalThis,{togglePlay,playFromBar,countGo});',c);

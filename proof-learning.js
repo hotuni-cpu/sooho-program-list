@@ -28,7 +28,11 @@ function bar(i,before,after,ai,quality,focus,attempts,error,aiFocus='same'){
       .sort((a,b)=>a[0]-b[0]).map(([m,n])=>[m,...n.slice(0,3).map(bound)])};
 }
 let running=false,timer=0,again=false;
-function wake(ms=1000){if(timer)return;timer=setTimeout(()=>{timer=0;flush().catch(()=>wake(60000));},ms);}
+function wake(){
+  if(running){again=true;return;}
+  if(timer)return;
+  timer=setTimeout(()=>{timer=0;flush().catch(console.warn);},1000);
+}
 async function enqueue(record,k){
   if(!k||!root.crypto?.subtle)return false;
   const body=JSON.stringify(record),id=await hash(body),s=await scope(k);
@@ -46,19 +50,18 @@ async function flush(){
     if(!names.length)return;
     const headers={Authorization:'Bearer '+k};
     const cap=await fetch(HOST+'/proof-learning/capability',{headers,cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!cap.ok){if(cap.status!==403&&cap.status!==401)wake(60000);return;}
-    if((await cap.json()).schema!=='sooho-proof-learning-v1'){wake(60000);return;}
-    for(const name of names.slice(0,32)){
+    if(!cap.ok)return;
+    if((await cap.json()).schema!=='sooho-proof-learning-v1')return;
+    for(const name of names){
       if(key()!==k)return;
       const body=localStorage.getItem(name);if(body==null)continue;
       const res=await fetch(HOST+'/proof-learning/record',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(20000)});
-      if(!res.ok){wake(60000);return;}
+      if(!res.ok)return;
       const result=await res.json();
-      if(!result.ok||result.id!==name.slice(p.length)){wake(60000);return;}
+      if(!result.ok||result.id!==name.slice(p.length))return;
       if(localStorage.getItem(name)===body)localStorage.removeItem(name);
     }
-    if(names.length>32)wake(1500);
-  }catch(e){wake(60000);}
+  }catch(e){/* 미전송 기록은 다음 연결 또는 새 저장 때까지 기기에 둔다. */}
   finally{running=false;if(again){again=false;wake();}}
 }
 async function capture(mode,sourceKeys,bars){

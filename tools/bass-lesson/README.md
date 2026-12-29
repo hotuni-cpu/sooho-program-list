@@ -4,6 +4,8 @@
 - 9번과 다른 점: 9번은 듣기만 하는 발표, 12번은 천천히 → 빠르게 → 「제 소리를 줄이겠습니다」로 되풀이해서 같이 친다.
 - 화면 약속: 주황 = 집주인(근음), 연두 = 코드 식구, 파랑 = 지나가는 음, 하얀 동그라미 = 다음에 칠 자리, 작은 숫자 = 왼손가락. 손은 2~5플랫 네 칸에 둔다. 10편까지는 코드를 배우기 전이라 색을 나누지 않는다.
 
+- 한 편 20분 이상(2026-12-29 수호: 「시간은 최소 20분 이상」). 대본은 5~9분이고, 나머지는 practice.py 가 그 편의 따라 치기를 되풀이해 채운다. 새 설명을 늘리지 않고 천천히 → 맞혀 보기 → 지난 시간 복습 → 쉬기 → 소리 줄이기 → 이어 치기로 간다. FIN 앞에 저절로 들어간다.
+
 ## 만드는 법
 - 준비: ../solo-lesson 과 같다(/home/claude/vid 에 sherpa-onnx supertonic-3·sense-voice, eng.py·tts.py 연결). 소리: fb-finger, gu-steel, mk-clean, 09. 배경: photos.json 의 번호로 Mixkit(-1080.mp4)·Pexels 를 src/ 에 받는다.
 - 편마다 ep/bNN.py 대본만 쓴다. `python3 beng.py 1 check`(박자 합·코드 수 검사) → `audio` → `shot`(장면 모음) → `./render.sh 1` → `beng.py 1 poster ../../bass12/bass-1.jpg`

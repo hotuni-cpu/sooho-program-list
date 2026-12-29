@@ -157,6 +157,7 @@ def REC(photo,items):
     for x in items: it.append((T,x)); say(x+'.')
     gap(.4)
 def FIN(photo,txt,nxt): 
+    import practice; practice.run(globals())      # 20분을 채우는 함께 연습. 정리와 끝인사 사이
     bg(photo,.42); BIG(META['title']); S(txt); say(nxt,.8)
 def load(n):
     global END,NUM
@@ -336,6 +337,6 @@ if __name__=='__main__':
     elif cmd=='poster': setup(); cv2.imwrite(sys.argv[3],cv2.resize(frame(2.2)[:,:,:3],(640,360),interpolation=cv2.INTER_AREA),[1,86])
     elif cmd=='part':
         setup(); i,k=int(sys.argv[3]),int(sys.argv[4]); N=int(END*FPS); a,b=N*i//k,N*(i+1)//k; o=ROOT+f'ep/{name}.{i}'
-        ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','bgr0','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf','22','-maxrate','2200k','-bufsize','4400k','-preset','veryfast','-pix_fmt','yuv420p','-g','60','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE)
-        for f in range(a,b): ff.stdin.write(frame(f/FPS).tobytes())
+        ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','yuv420p','-s',f'{W}x{H}','-r','30','-i','-','-c:v','libx264','-crf','23','-maxrate','1500k','-bufsize','6000k','-preset','veryfast','-tune','animation','-pix_fmt','yuv420p','-g','150','-threads','1',o+'.tmp.mp4'],stdin=subprocess.PIPE)
+        for f in range(a,b): ff.stdin.write(cv2.cvtColor(frame(f/FPS),cv2.COLOR_BGRA2YUV_I420).data)
         ff.stdin.close(); assert ff.wait()==0; os.rename(o+'.tmp.mp4',o+'.mp4')

@@ -43,7 +43,7 @@
        if(!Array.isArray(r.items)||r.items.some(x=>!x||typeof x.id!=='string'||!/^[0-9a-f]{64}$/.test(x.id)))throw Error('목록 형식 대조 보류');
        out.push(...r.items);cursor=r.cursor;
        // A truncated or looping index cannot establish that a review is absent.
-       if(cursor!=null&&typeof cursor!=='string')throw Error('목록 끝 대조 보류');
+       if(cursor!==null&&(typeof cursor!=='string'||!cursor))throw Error('목록 끝 대조 보류');
        if(cursor&&(seenCursors.has(cursor)||out.length>=20000||seenCursors.size>=2000))throw Error('목록 끝 대조 보류');
        if(cursor)seenCursors.add(cursor);
      }while(cursor);
@@ -61,31 +61,38 @@
      const rows=owners.value,reviews=reviewIndex.status==='fulfilled'?reviewIndex.value:[],
        verdicts=verdictIndex.status==='fulfilled'?verdictIndex.value:[];
      const byParent=items=>{
-       const index=new Map();
-       for(const r of items)if(r.parent&&r.parentKind==='owner'){
-         const ids=index.get(r.parent)||[];
-         // R2 is content addressed, but a paged/retried index must not make the
-         // same evidence appear twice. Keep every distinct historical source.
-         if(!ids.includes(r.id))ids.push(r.id);
-         index.set(r.parent,ids);
+       const claims=new Map(),index=new Map(),conflicts=new Map();
+       for(const r of items){
+         const parent=r.parent??null,parentKind=r.parentKind??null;
+         let claim=claims.get(r.id);
+         if(!claim){claim={parent,parentKind,owners:new Set(),conflict:false};claims.set(r.id,claim);}
+         if(claim.parent!==parent||claim.parentKind!==parentKind)claim.conflict=true;
+         if(parentKind==='owner'&&typeof parent==='string'&&/^[0-9a-f]{64}$/.test(parent))claim.owners.add(parent);
        }
-       return index;
+       // Exact retry overlaps collapse; contradictory claims for one content
+       // ID cannot count as a linked source for any implicated owner.
+       for(const [id,claim] of claims)for(const parent of claim.owners){
+         const dst=claim.conflict?conflicts:index,ids=dst.get(parent)||[];
+         ids.push(id);dst.set(parent,ids);
+       }
+       return {index,conflicts};
      };
      const opinions=byParent(reviews),judgments=byParent(verdicts);
      // Paged results can overlap during retry; keep one row per owner ID.
      const distinct=new Map();for(const r of rows)if(!distinct.has(r.id))distinct.set(r.id,r);
      const rank=state=>state==='pending'?0:state==='unavailable'?1:2;
      return [...distinct.values()].map(r=>{
-       const reviewIds=opinions.get(r.id)||[],verdictIds=judgments.get(r.id)||[];
+       const reviewIds=opinions.index.get(r.id)||[],verdictIds=judgments.index.get(r.id)||[];
+       const reviewConflictIds=opinions.conflicts.get(r.id)||[],verdictConflictIds=judgments.conflicts.get(r.id)||[];
        const reviewId=reviewIds[0],verdictId=verdictIds[0];
        // Keep the four authorities separate. A linked AI opinion or study report
        // never upgrades an owner edit to verified ground truth.
-       const reviewState=reviewIndex.status!=='fulfilled'?'unavailable':reviewId?'linked':'pending',
-         verdictState=verdictIndex.status!=='fulfilled'?'unavailable':verdictId?'linked':'pending';
+       const reviewState=reviewIndex.status!=='fulfilled'||reviewConflictIds.length?'unavailable':reviewId?'linked':'pending',
+         verdictState=verdictIndex.status!=='fulfilled'||verdictConflictIds.length?'unavailable':verdictId?'linked':'pending';
        const sourceKinds=['owner-confirmed',
          reviewState==='linked'?'ai-review':reviewState==='unavailable'?'ai-review-unavailable':'ai-review-pending',
          verdictState==='linked'?'private-lab-verdict':verdictState==='unavailable'?'private-lab-unavailable':'private-lab-pending'];
-       return {...r,reviewId,verdictId,reviewIds,verdictIds,sourceKinds,reviewState,verdictState};
+       return {...r,reviewId,verdictId,reviewIds,verdictIds,reviewConflictIds,verdictConflictIds,sourceKinds,reviewState,verdictState};
      }).sort((a,b)=>rank(a.reviewState)-rank(b.reviewState)||rank(a.verdictState)-rank(b.verdictState));
    }
    async function read(kind,id){

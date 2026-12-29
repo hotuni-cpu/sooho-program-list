@@ -17,7 +17,7 @@
 <div class="field"><label for="correct">수호님이 결정한 값</label><input id="correct" placeholder="정확한 숫자·가사·기호 또는 편집 값" disabled></div><div class="field"><label for="classify">수정 성격</label><select id="classify" disabled><option value="objective">원본 판독 오류 — 객관적 정답</option><option value="preference">내 취향 — 의도한 편집·연주 방식</option><option value="uncertain">판단 보류 — 정답으로 사용하지 않음</option></select></div><div class="field"><label for="reason">판단 근거 (선택)</label><input id="reason" placeholder="예: 원본은 8분쉼표, 나는 이 운지를 선호" disabled></div><button id="save" class="primary" disabled>판단 저장</button><p class="muted">사람이 분류한 기록만 학습 후보로 내보냅니다. 자동으로 회원용 정답 사전을 바꾸지 않습니다.</p></section></div></main>
 <script src="../supabase-backup-config.js"></script>
 <script src="../server-failover.js"></script>
-<script src="../music-study.js?v=5"></script>
+<script src="../music-study.js?v=6"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), api='https://sooho-sound.hotuni.workers.dev/gpt';
@@ -199,16 +199,18 @@ async function describeOwner(current,row,item,active=()=>true){
   const verdictIds=row.verdictIds?.length?row.verdictIds:[row.verdictId].filter(Boolean);
   const links=[];let checked=0,held=0,indexHeld=0;
   for(const [kind,rawIds] of [['review',reviewIds],['verdict',verdictIds]]){
-    const ids=[...new Set(rawIds)];
-    if(!ids.length){
-      const unavailable=(kind==='review'?row.reviewState:row.verdictState)==='unavailable';
-      if(unavailable){
-        item.answer.info+=kind==='review'?' · 출처 AI 검수 목록 대조 보류 · 재조회 필요':' · 출처 비공개 연구실 목록 대조 보류 · 재조회 필요';
-        indexHeld++;
-      }else item.answer.info+=kind==='review'?' · 출처 AI 검수 대기':' · 출처 비공개 연구실 판단 대기';
-      continue;
-    }
+    const conflictIds=[...new Set((kind==='review'?row.reviewConflictIds:row.verdictConflictIds)||[])];
+    const conflicts=new Set(conflictIds),ids=[...new Set(rawIds)].filter(id=>!conflicts.has(id));
+    const unavailable=(kind==='review'?row.reviewState:row.verdictState)==='unavailable'||conflictIds.length>0;
     const label=kind==='review'?'출처 AI 검수':'출처 비공개 연구실';
+    if(unavailable){
+      item.answer.info+=' · '+label+' 목록 대조 보류 · 재조회 필요';
+      indexHeld++;
+    }else if(!ids.length)item.answer.info+=kind==='review'?' · 출처 AI 검수 대기':' · 출처 비공개 연구실 판단 대기';
+    for(const id of conflictIds){
+      if(!active())throw Error('계정 변경');
+      links.push({kind,id,checked:false,text:label+' · 목록 연결 충돌 · 재조회 필요'});held++;
+    }
     for(let i=0;i<ids.length;i++){
       if(!active())throw Error('계정 변경');
       const id=ids[i],nth=ids.length>1?' '+(i+1)+'/'+ids.length:'';

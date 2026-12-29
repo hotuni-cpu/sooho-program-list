@@ -23,7 +23,7 @@ m=go({nx:2000,noAlign:true});assert(m.clicks[0]>=2100&&m.clicks[0]<2250,'악기 
 m=go({busy:3000,noAlign:true});assert(m.clicks[0]>=3100&&m.clicks[0]<3300,'악기 소리 만드는 중 기다림 '+m.clicks[0]);
 m=go({nx:60000});assert.equal(m.clicks.length,0,'10초 뒤에도 준비 전에는 세지 않음');m.adv(50000);assert.equal(m.plays.length,1);
 m=go({stems:12500,noAlign:true});assert.equal(m.clicks[0],12600);assert.equal(m.plays.length,1);
-m=go({nx:100000});m.adv(90000);assert.equal(m.clicks.length,0);assert(!m.MET.counting);
+m=go({nx:100000});m.adv(75000);assert.equal(m.clicks.length,0);assert(m.MET.counting);m.adv(15000);assert.equal(m.plays.length,1);
 m=go({ens:true,nx:5000});assert(m.clicks[0]<=110,'합주는 기다리지 않음');m=go({sound:'audio',nx:5000});assert(m.clicks[0]<=110,'음원만 듣기는 기다리지 않음');
 m=make({nx:3000});m.c.X.metCountIn();m.adv(500);assert(m.c.X.metCancelCount());m.adv(9000);assert.equal(m.clicks.length+m.plays.length,0,'기다리다 취소');
 console.log('악기 기다렸다 카운트 통과');

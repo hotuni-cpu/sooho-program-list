@@ -819,6 +819,8 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .phone-mode .paper.hz-smooth #at .at-surface > div.hz-distant { opacity:0; will-change:auto; }
 .hz-vocal-wrap { position:absolute; inset:0; pointer-events:none; z-index:2; }
 .hz-vocal { position:sticky; top:0; bottom:0; z-index:2; pointer-events:none; overflow:hidden; background:#f2f3f1; }
+#paper.ne-drag-select{touch-action:none!important}
+#neTouchRange[aria-pressed=true]{background:#125ca5;color:white}
 .app.ne-on .hz-vocal { visibility:hidden; }
 .paper.hz .clip.turn { animation: none; }
 .gpv-playing .paper.hz-smooth .clip, .gpv-playing .paper.hz-smooth #ovl .curbar { will-change: transform; }
@@ -1539,6 +1541,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span id="btnEditText" style="display:inline-block;min-width:4.4em;text-align:center">수정</span>
       </button>
       <!-- 수정 완료 (12-14 05:31 수호: 「수정 그만은 수정을 다 한 거고 수정 완료는 수정이 잘돼서 올려도 된다는 말」) — 수정 모드일 때만 보임. 자리는 늘 잡아 두어 다른 단추가 밀리지 않게 -->
+      <button class="btn ne-only" type="button" id="neOpenPad">수정 메뉴</button>
+      <button class="btn ne-only" type="button" id="neTouchRange" aria-pressed="false">범위 선택</button>
       <button class="btn score-only primary" id="btnEditOk" type="button" style="visibility:hidden" title="수정 완료: 수정이 잘됐어요 — 수정 모드를 끝내고, 내가 올린 곡이면 공유 악보에도 올려요">✅ 수정 완료</button>
       <!-- 수정 복구 (2026-12-02 수호): 수정 모드일 때만 수정 단추 옆에 -->
       <button class="btn score-only ne-only" id="btnNeHist" type="button" title="수정 복구 — 고친 마디 목록에서 골라 되돌리기">🕘 수정 복구</button>
@@ -15705,7 +15709,13 @@ const GPV_BOOST = (() => {
     studySyncBase.delete(AUX.sync);
     studyConfirm('sync',compact(old),compact(rec.sync),null,'sync-ok');
   }
+  function neTouchSelect(on){
+    NE.touchRange=!!on;
+    el.paper.classList.toggle('ne-drag-select',!!on);
+    document.getElementById('neTouchRange').setAttribute('aria-pressed',String(!!on));
+  }
   function neMode(on) {
+    neTouchSelect(false);
     if(!on&&NE.on&&NEB.busy){NEB.cancel=!SHA.force;return;}
     const pauseEdit=!!(!on&&NE.on&&!SHA.force&&S.editSession);
     const resuming=!!(on&&!NE.on&&S.editSession?.paused);
@@ -16000,7 +16010,7 @@ const GPV_BOOST = (() => {
     if (NE.pad) return;
     const st = document.createElement('style');
     st.textContent = '#nePad{position:fixed;left:50%;transform:translateX(-50%);z-index:60;background:#fff;border:2px solid #1e6fe0;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:8px 10px;display:flex;flex-direction:column;gap:5px;width:min(560px,calc(100vw - 12px));box-sizing:border-box;touch-action:manipulation;user-select:none;-webkit-user-select:none;max-height:calc(100vh - 90px);overflow-y:auto}' +
-      '#nePad[hidden]{display:none}#nePad .ne-row{display:flex;gap:5px;justify-content:center;align-items:center;flex-wrap:nowrap}#nePad .ne-wrap{flex-wrap:wrap}' +
+      '#nePad[hidden]{display:none}#nePad{max-height:calc(100dvh - 82px);overscroll-behavior:contain;touch-action:pan-y} @media(max-width:600px){#nePad .ne-row{flex-wrap:wrap!important}#nePad .ne-row button{min-height:42px;white-space:normal}#nePad .ne-num button{flex:1 0 15%}#nePad .ne-row{flex-shrink:0}}#nePad .ne-row{display:flex;gap:5px;justify-content:center;align-items:center;flex-wrap:nowrap}#nePad .ne-wrap{flex-wrap:wrap}' +
       '#nePad button{min-width:42px;height:42px;border-radius:11px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 17px system-ui,sans-serif;cursor:pointer;padding:0 8px}' +
       '#nePad button:active{background:#dbe7fb}#nePad button.on{background:#e7f0ff;border-color:#1e6fe0;color:#1a56b8}#nePad .ne-num button{min-width:0;flex:1 1 0;padding:0}' +
       '#nePad .ne-val{min-width:56px;height:42px;border:2px solid #1e6fe0;border-radius:8px;display:flex;align-items:center;justify-content:center;font:800 22px system-ui,sans-serif;color:#111;background:#fff}' +
@@ -16071,7 +16081,8 @@ const GPV_BOOST = (() => {
       const scope=only?onlyName:range.tracks?range.tracks.length+'개 파트':'전체 파트';
       document.getElementById('neInfo').textContent='마디 수정 · '+scope+' · '+(range.lo+1)+(range.hi>range.lo?'~'+(range.hi+1):'')+'마디 선택';
       NE.pad.scrollTop=0;
-      NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true); return;
+      NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true);
+      if(!neCurBeat())return;
     }
     const pad = NE.pad, cur = NE.cur, bt = neSync(), n = NE.sel;
     if (!bt || S.mode === 'doc') { pad.hidden = true; cur.hidden = true; return; }
@@ -16080,7 +16091,7 @@ const GPV_BOOST = (() => {
     document.getElementById('neVal').textContent = txt || '–';   // 고른 값. ▶ 재생은 뺐다 (2026-12-24 05:51 수호: 「수정 모드에서는 재생이 안 되도록」)
     let info = '';
     try { const st = neStaff(); info = (a.bi + 1) + '마디 · ' + (st.tuning.length - a.str + 1) + '번 줄 · ' + (!n ? (bt.isRest ? '쉼표' : '빈 줄 — 숫자를 누르면 음이 들어가요') : tied ? '붙임줄 뒤 음(앞 음에 이어짐)' : v === 'x' ? '뮤트' : v + '프렛 · 실음 ' + nePitchName(n) + ' · 이동도 ' + neSolfaName(n)) + (NE.dirty ? ' · 저장 안 됨' : ''); } catch (e) { /* 무시 */ }
-    document.getElementById('neInfo').textContent = neMultiOn() ? neMultiInfo() : info;
+    if(!range)document.getElementById('neInfo').textContent = neMultiOn() ? neMultiInfo() : info;
     document.getElementById('neDur').textContent = (bt.dots ? '점' : '') + (NE_DNAME[bt.duration] || bt.duration) + (bt.isRest ? '쉼표' : '음표');
     document.getElementById('neDot').classList.toggle('on', bt.dots > 0);
     document.getElementById('neTie').classList.toggle('on', tied);
@@ -16095,6 +16106,7 @@ const GPV_BOOST = (() => {
     le.textContent = L.ok ? '이 마디 길이 ' + neBeats(L.have) + ' / ' + neBeats(L.want) + '박 · 맞아요' : '이 마디 길이 ' + neBeats(L.have) + ' / ' + neBeats(L.want) + '박 — ' + neBeats(Math.abs(d)) + '박 ' + (d > 0 ? '넘쳐요' : '모자라요');
 
     pad.hidden = false;
+    if(range){cur.hidden=true;nePadPlace(true);return;}
     const bx = n ? neBoxOf(n, NE.kind) : null;
     if (cur.parentNode !== el.at) el.at.appendChild(cur);
     if (bx && onScore) {
@@ -17191,7 +17203,7 @@ const GPV_BOOST = (() => {
             return keepCompletion(SY, sync, push ? -1 : focus.track);
           }
           if (own) return grow ? keepCompletion(SY, S.extendPartGrid(SY, n)) : SY;
-          if (kind === 'del' && bi === 0 && skip !== false) return neTrimIntro(SY, S.score, cnt);   // 맨 앞은 남은 첫 마디 자리부터 틀면 된다
+          if (kind === 'del' && bi === 0 && skip !== false) return keepCompletion(SY,neTrimIntro(SY, S.score, cnt));   // 맨 앞은 남은 첫 마디 자리부터 틀면 된다
           const T = auxScoreTimes(S.score), t = []; for (let i = 0; i <= n; i++) t.push(auxBarAt(SY, T, i)); const len = kind === 'ins' ? t[bi + 1] - t[bi] : t[be2 + 1] - t[bi];
           if(kind==='del' && skip===false){
             // 음원은 원래 순서대로 이어진다. 줄어든 악보 길이만큼 앞에서부터 사용한다.
@@ -17204,6 +17216,29 @@ const GPV_BOOST = (() => {
             delete kept.okSig;
             if(syncIsOk(SY))kept.okSig=syncSigOf(kept);
             return kept;
+          }
+          if(kind==='del' && skip){
+            if(!(len>0)||!Number.isFinite(len))throw Error('음원 구간 시각 오류');
+            const end=be2+1;
+            const pts=t.slice(0,bi+1).concat(t.slice(end+1).map(v=>v-len));
+            const next={...SY,pts,nudge:0,shifts:[],skips:skipAdd(SY,t[bi],end===n?null:t[end])};
+            delete next.bars;delete next.okSig;
+            for(const k of ['barBpm','grid','clear','beats']){
+              const rows=SY[k]; if(!Array.isArray(rows))continue;
+              if(rows.length!==n){delete next[k];continue;}
+              next[k]=rows.slice(0,bi).concat(rows.slice(end));
+            }
+            if(Array.isArray(next.beats))next.beats=next.beats.map((row,j)=>{
+              const src=j<bi?j:j+cnt;
+              const delta=pts[j]-(SY.pts?.[src]??t[src]);
+              return Array.isArray(row)?row.map(v=>v+delta):row;
+            });
+            const boundary=x=>x<=bi?x:Math.max(bi,x-cnt);
+            if(Array.isArray(SY.secs))next.secs=SY.secs.map(r=>({...r,a:boundary(r.a),b:boundary(r.b+1)-1})).filter(r=>r.a<=r.b);
+            if(Array.isArray(SY.gaps))next.gaps=SY.gaps.filter(g=>g[0]<bi||g[0]>=end).map(([j,...v])=>[boundary(j),...v]);
+            if(SY.skipHead)next.skipHead=boundary(SY.skipHead);
+            if(SY.headCut?.bar>=bi)delete next.headCut;
+            return keepCompletion(SY,next);
           }
           const pts = kind === 'ins' ? t.slice(0, bi + 1).concat(t.slice(bi).map(x => x + len)) : t.slice(0, bi + 1).concat(t.slice(be2 + 2).map(x => x - len));
           const sync = Object.assign({}, SY, { pts: pts.map(x => Math.round(x * 1000) / 1000), nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'rec', 'conf'].forEach(k => { delete sync[k]; });
@@ -31606,7 +31641,7 @@ const GPV_BOOST = (() => {
       if (e.button > 0 || e.isPrimary === false || S.mode === 'doc') return;
       if (PIN.on || PIN.hold) return;   // 수동 싱크 찍기에는 재생 동작을 붙이지 않는다.
       const mouse = e.pointerType === 'mouse';
-      const hz = S.hz && !(NE.on && mouse);
+      const hz = S.hz && !(NE.on && (mouse||NE.touchRange));
       if (!el.clip.contains(e.target) && !(hz && e.target === paper)) return;
       // 아래 스크롤 손잡이는 브라우저가 제어한다. 악보 끌기의 반대 방향 계산과 포인터 캡처를 적용하지 않는다.
       if (hz && mouse && e.target === paper) {
@@ -31633,7 +31668,7 @@ const GPV_BOOST = (() => {
         if (e.pointerType === 'touch') start.samples = [{ x: start.left, t: e.timeStamp }];
         // 원래 누른 요소를 유지해 가사를 눌렀을 때와 빈 곳을 눌렀을 때를 구별한다.
         try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
-      } else if (!mouse && !start.mixHit) {
+      } else if (!mouse && !start.mixHit && !NE.on) {
         const st0 = start;
         SEL.timer = setTimeout(() => {
           if (start === st0 && !st0.moved) beginSel(st0.x, st0.y, st0.id);
@@ -31647,7 +31682,7 @@ const GPV_BOOST = (() => {
       if (start.hz) { pan(e, dx, dy); return; }
       if (Math.hypot(dx, dy) > TAP_SLOP) clearTimeout(SEL.timer);
       /* 수정 모드 + 마우스: 끌면 네모 범위 고르기 (반복 구간·페이지 넘김 대신) */
-      if (NE.on && start.mouse && !SEL.active && S.mode !== 'doc') {
+      if (NE.on && (start.mouse||NE.touchRange) && !SEL.active && S.mode !== 'doc') {
         if (start.mq) { neMqMove(e.clientX, e.clientY); return; }
         if (Math.hypot(dx, dy) > 8) { start.moved = true; start.mq = true; try { el.clip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } neMqBegin(start.x, start.y); neMqMove(e.clientX, e.clientY); }
         return;
@@ -31679,7 +31714,7 @@ const GPV_BOOST = (() => {
     paper.addEventListener('pointerup', e => {
       if (!start || e.pointerId !== start.id) return;
       clearTimeout(SEL.timer);
-      if (start.mq) { start = null; neMqEnd(e.clientX, e.clientY); return; }
+      if (start.mq) { start = null; if(NE.touchRange)neTouchSelect(false); neMqEnd(e.clientX, e.clientY); return; }
       const dx = e.clientX - start.x, dy = e.clientY - start.y, y0 = start.y;
       const dt = performance.now() - start.t;
       if (start.hz) pan(e, dx, dy);   // 한 번에 멀리 움직여 move 없이 up만 들어오는 경우
@@ -37344,6 +37379,27 @@ const GPV_BOOST = (() => {
 
 
 
+    $('neTouchRange').addEventListener('click',()=>{
+      if(!NE.on)return;
+      neTouchSelect(!NE.touchRange);
+      if(NE.touchRange){if(NE.pad)NE.pad.hidden=true;toast('고칠 범위를 손가락으로 쓸어 선택하세요.');}
+      else if(NE.at)neShow();
+    });
+    $('neOpenPad').addEventListener('click',()=>{
+      if(!NE.on)return;
+      neTouchSelect(false);
+      if(!NE.at&&!NE.barRange){
+        const es=entries(),i=es[Core.findEntry(es,S.lastTick||0)]?.index??0;
+        const bt=neStaff()?.bars[i]?.voices[0]?.beats[0];
+        if(!bt)return toast('고칠 음표나 쉼표를 누르세요.');
+        neSelectAt(bt,1,neStaff().isPercussion?'score':'tab');
+      }
+      NE.padPos=null; neShow();
+      if(NE.pad&&!NE.pad.hidden){
+        NE.padPos={x:(innerWidth-NE.pad.offsetWidth)/2,y:(innerHeight-NE.pad.offsetHeight)/2};
+        NE.pad.scrollTop=0;nePadPlace(true);
+      }
+    });
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());

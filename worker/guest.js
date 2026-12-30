@@ -14,7 +14,7 @@
  * 공유악보 서버(sooho-sound)와 따로 도는 Worker 「sooho-guest」 다. 설정은 worker/wrangler-guest.toml */
 const PRE = 'guest/v1/', PARTS = ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano'];
 const NAME = /^m5__([0-9a-f]{16})__(?:(?:vocals|bass|drums|other|guitar|piano)\.mp3|meta\.json)$/, SONG = /^[0-9a-f]{16}$/, UID = /^[0-9a-f]{16}$/;
-export const LIMIT = { total: 9.5e9, films: 7e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wrong: 100, wait: 10 * 60e3, stay: 90 * 864e5 };
+export const LIMIT = { total: 9.5e9, cap: 500e6, file: 60e6, meta: 2e6, band: 4.7e9, score: 95 * 1024 * 1024, sent: 3e9, day: 50, ip: 20, members: 300, tries: 5, wrong: 100, wait: 10 * 60e3, stay: 90 * 864e5 };
 const enc = t => new TextEncoder().encode(t), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc(t))), rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -220,11 +220,10 @@ async function lists(env, me, sent, names) {   // names: 수호가 알아보기 
   return edit(env, key, { lists: [] }, v => { v.lists = merge(v.lists); return { lists: v.lists }; });
 }
 /* ---------- 레슨 영상 (2026-12-28 수호: 「처음부터 자리를 잘 잡아야 돼」) ----------
-   2026-12-30 수호: R2 무료 공간이 영상으로 찼다 → 기타(solo-)와 베이스(bass-)를 서로 다른 Backblaze 계정(films.solo · films.bass)의 video/ 에 둔다. 새 영상도 거기부터 넣고, 자리가 없거나 아직 연결하지 않았으면 아래의 R2 순서를 쓴다.
+   2026-12-30 수호: R2 무료 공간이 영상으로 찼다 → 기타(solo-)와 베이스(bass-)를 서로 다른 Backblaze 계정(films.solo · films.bass)의 video/ 에 둔다. 새 영상도 거기에만 넣는다. R2 에는 다시 올리지 않는다(같은 날 수호).
    읽는 순서는 films → two → VIDEOS. 옮기는 동안에도 끊기지 않는다. 옮기기(filmMove)는 video/ 의 solo-·bass- 번호만 다루고, 두 곳의 크기와 MD5 가 같을 때만 R2 것을 지운다: MP3·악보·JSON 은 이름부터 걸러져 지울 수 없다.
    차례표는 guest/v1/videos 에 둔다. 저장소마다 LIMIT.total 을 넘기 전에 올리기를 막는다.
-   two 가 차면 둘째 영상 저장소(VIDEOS, R2 sooho-videos)에 이어서 둔다(2026-12-29 수호: 「저장소 더 만들자」). 이 버킷은 공유 자료(MODELS)와 같은 계정이라 무료 10GB 를 나눠 쓴다
-   → 둘을 더해 LIMIT.total 전에 멈춘다. 이것을 빼면 요금이 생긴다. 차례표의 s:1 이 둘째 저장소에 있다는 표시이고, 5번이 남은 공간을 셀 때도 쓴다.
+   옮기기 전의 영상은 two 와 VIDEOS(sooho-videos)에 남아 있을 수 있어 읽기만 한다. 차례표의 s:1 은 VIDEOS 에 있다는 표시이고 5번이 남은 공간을 셀 때 쓴다.
    올리는 표 guest/v1/video-pass {hash, until, id, title, desc, dur, size} 는 Cloudflare 계정에 들어갈 수 있는 사람만 적을 수 있고, 한 번 쓰면 지운다 */
 const FILMS = ['solo', 'bass'], FILM = /^(solo|bass)-\d{1,3}$/, filmStore = (all, id) => { const f = FILM.exec(id); return (f && all.films && all.films[f[1]]) || null; }, md5 = r => (r.headers.get('etag') || '').replace(/^W\/|"/g, '');
 async function filmMove(env, request, all, json) {   // 하나씩만 한다: 목록 · 복사 · 지우기. 열쇠는 Cloudflare 에 적어 둔 guest/v1/film-move {hash, until}
@@ -244,11 +243,6 @@ async function filmMove(env, request, all, json) {   // 하나씩만 한다: 목
   throw new No(400, '모르는 요청이에요');
 }
 const VIDEO = /^([a-z0-9][a-z0-9-]{0,40})\.mp4$/;
-async function r2Size(b) { let n = 0, cursor; do { const r = await b.list({ cursor }); for (const o of r.objects) n += o.size; cursor = r.truncated ? r.cursor : null; } while (cursor); return n; }
-async function filmRoom(env, name) {   // 둘째 영상 저장소에 더 넣을 수 있는 크기(같은 이름은 바꿔 넣는 것이므로 빼고 센다)
-  if (!env.VIDEOS) return 0; const [films, rest, old] = await Promise.all([r2Size(env.VIDEOS), r2Size(env.MODELS), env.VIDEOS.head(name)]), mine = films - (old ? old.size : 0);
-  return Math.max(0, Math.min(LIMIT.films - mine, LIMIT.total - mine - rest));
-}
 async function film2(env, m, name, range) {   // 둘째 영상 저장소에서 읽기. 없으면 null
   if (!env.VIDEOS) return null; const o = await env.VIDEOS.head(name); if (!o) return null;
   const h = { 'content-length': String(o.size), etag: o.httpEtag }, x = range && /^bytes=(\d*)-(\d*)$/.exec(range); if (!x || !(x[1] || x[2])) return new Response(m === 'HEAD' ? null : (await env.VIDEOS.get(name)).body, { headers: h });
@@ -269,21 +263,13 @@ async function videoRoute(env, request, name, CORS, json) {
   if (m !== 'PUT') throw new No(405, '할 수 없는 일이에요');
   const p = await read(env, 'video-pass'), key = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!p || !(p.until > Date.now()) || p.id !== f[1] || key.length < 32 || !same(p.hash, await sha(key))) throw new No(403, '올릴 수 없어요');
   const len = +(request.headers.get('content-length') || NaN); if (!(len > 0) || len !== p.size) throw new No(400, '크기가 달라요');
-  const row = s => edit(env, 'videos', { items: [] }, v => { const x = { id: p.id, title: String(p.title).slice(0, 80), desc: String(p.desc || '').slice(0, 200), dur: +p.dur || 0, size: len, at: Date.now(), ...(s ? { s } : {}) }, i = v.items.findIndex(o => o.id === p.id); if (i < 0) v.items.push(x); else v.items[i] = x; });
-  if (film) {   // 레슨의 Backblaze 저장소부터. 여기서 읽으므로 R2 의 옛 판은 지운다
-    const n = 'video/' + name, u = (await s3List(film, '')).reduce((a, o) => a + (o.name === n ? 0 : o.size), 0);
-    if (u + len <= LIMIT.total) { const w = await s3(film, 'PUT', n, {}, request.body, 'video/mp4', len); if (!w.ok) throw new No(502, '저장하지 못했어요 (' + w.status + ')'); const c = await s3(film, 'HEAD', n); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요');
-      await s3Wipe(film, n, true); await s3(two, 'DELETE', n); if (env.VIDEOS) await env.VIDEOS.delete(n); await row(0); await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, film: true, used: u + len, left: LIMIT.total - u - len }); }
-  }
-  const used = (await s3List(two, '')).reduce((a, o) => a + (o.name === 'video/' + name ? 0 : o.size), 0), full = 'video/' + name, extra = await filmRoom(env, full), s = used + len > LIMIT.total ? 1 : 0; if (s && len > extra) throw new No(507, '저장소가 거의 차서 올리지 않았어요');
-  if (s) { const o = await env.VIDEOS.put(full, request.body, { httpMetadata: { contentType: 'video/mp4' } }); if (!o || o.size !== len) throw new No(502, '저장한 크기가 달라요'); await s3(two, 'DELETE', full); }   // 읽을 때 two 를 먼저 보므로 옛 판을 남기지 않는다
-  else {
-    const r = await s3(two, 'PUT', full, {}, request.body, 'video/mp4', len); if (!r.ok) throw new No(502, '저장하지 못했어요 (' + r.status + ')');
-    const c = await s3(two, 'HEAD', full); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요'); if (env.VIDEOS) await env.VIDEOS.delete(full);
-  }
-  if (film) await s3Wipe(film, full);   // 자리가 없어 R2 로 갔다. 먼저 읽는 곳에 옛 판을 남기지 않는다
-  await row(s);
-  await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, s, used: used + (s ? 0 : len), left: Math.max(0, LIMIT.total - used - (s ? 0 : len)) + Math.max(0, extra - (s ? len : 0)) });
+  /* 레슨 영상은 Backblaze 에만 올린다. 2026-12-30 수호: 「다시 r2에 올리는 일이 없어야해」 — 연결이 없거나 자리가 없으면 R2 로 돌리지 말고 멈춘다. 이 자리에 R2 로 넣는 길을 다시 만들지 않는다 */
+  if (!FILM.test(f[1])) throw new No(400, '레슨 영상 이름은 solo-번호 나 bass-번호 여야 해요'); if (!film) throw new No(503, '이 레슨의 Backblaze 저장소가 아직 연결되지 않아 올리지 않았어요');
+  const n = 'video/' + name, u = (await s3List(film, '')).reduce((a, o) => a + (o.name === n ? 0 : o.size), 0); if (u + len > LIMIT.total) throw new No(507, 'Backblaze 저장소가 거의 차서 올리지 않았어요');
+  const w = await s3(film, 'PUT', n, {}, request.body, 'video/mp4', len); if (!w.ok) throw new No(502, '저장하지 못했어요 (' + w.status + ')'); const c = await s3(film, 'HEAD', n); if (!c.ok || +c.headers.get('content-length') !== len) throw new No(502, '저장한 크기가 달라요');
+  await s3Wipe(film, n, true); await s3(two, 'DELETE', n); if (env.VIDEOS) await env.VIDEOS.delete(n);   // 같은 번호의 옛 판이 R2 에 남으면 나중에 옮길 때 새 판을 덮는다
+  await edit(env, 'videos', { items: [] }, v => { const x = { id: p.id, title: String(p.title).slice(0, 80), desc: String(p.desc || '').slice(0, 200), dur: +p.dur || 0, size: len, at: Date.now() }, i = v.items.findIndex(o => o.id === p.id); if (i < 0) v.items.push(x); else v.items[i] = x; });
+  await env.MODELS.delete(PRE + 'video-pass'); return json({ ok: true, used: u + len, left: LIMIT.total - u - len });
 }
 export async function guestRoute(request, env) {
   const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });

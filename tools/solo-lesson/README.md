@@ -9,7 +9,7 @@
 - pscript.py(대본) → paudio.py → pdraw.py 0 2 · 1 2 → ffmpeg concat. 영상은 Mixkit(Stock Video Free License), 사진은 Pexels. 원본은 저장소에 넣지 않고 번호로 다시 받는다.
 
 ## 영상 올리는 법 (2026-12-28 수호 허락: 새 편은 알아서 만들고 올린다)
-- 자리(2026-12-30 수호): 기타(solo-)와 베이스(bass-)는 서로 다른 Backblaze 계정의 video/. 5번 「멤버와 게스트 저장소」 창에서 연결한다. 연결하지 않았거나 9.5GB 가 차면 서버가 예전처럼 R2(개인곡 저장소 → sooho-videos)에 넣는다. 올리는 방법은 그대로다. R2 에서 옮기는 길은 POST /g/v/move(worker/guest.js filmMove). 한 편은 95MB 아래로(crf 24, preset medium 이면 6분에 40MB 안팎).
+- 자리(2026-12-30 수호): 기타(solo-)와 베이스(bass-)는 서로 다른 Backblaze 계정의 video/. 5번 「멤버와 게스트 저장소」 창에서 연결한다. **R2 에는 다시 올리지 않는다**(수호: 「다시 r2에 올리는 일이 없어야해」): 연결하지 않았거나 9.5GB 가 차면 서버가 올리기를 거절한다. 그때는 다른 곳에 넣지 말고 수호에게 알린다. 올리는 방법은 그대로다. 한 편은 95MB 아래로(crf 24, preset medium 이면 6분에 40MB 안팎).
 - 1) 무작위 열쇠를 만들고 그 SHA-256 을 Cloudflare API 로 sooho-models 의 guest/v1/video-pass 에 적는다: {hash, until(밀리초), id:'solo-2', title, desc, dur(초), size(바이트)}
 - 2) curl -X PUT -H "Authorization: Bearer 열쇠" -H 'Content-Type: video/mp4' --data-binary @파일 https://sooho-guest.hotuni.workers.dev/g/v/solo-2.mp4 → 답에 used·left(남은 공간)가 온다. 표는 한 번 쓰면 사라진다.
 - 3) 대표 그림 solo9/solo-2.jpg(640px)를 저장소에 넣는다. solo9.html 은 고치지 않는다.

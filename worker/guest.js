@@ -230,15 +230,17 @@ const FILMS = ['solo', 'bass'], FILM = /^(solo|bass)-\d{1,3}$/, filmStore = (all
 async function filmMove(env, request, all, json) {   // 하나씩만 한다: 목록 · 복사 · 지우기. 열쇠는 Cloudflare 에 적어 둔 guest/v1/film-move {hash, until}
   const p = await read(env, 'film-move'), key = (request.headers.get('Authorization') || '').replace(/^Bearer /, ''); if (!p || !(p.until > Date.now()) || key.length < 32 || !same(p.hash, await sha(key))) throw new No(403, '옮길 수 없어요');
   const o = await request.json().catch(() => ({})), two = all.two;
-  if (o.do === 'list') { const L = await s3List(two, ''), B = {}; for (const k of FILMS) B[k] = all.films && all.films[k] ? await s3List(all.films[k], '') : null; return json({ all: L.length, size: L.reduce((a, x) => a + x.size, 0), other: L.filter(x => !x.name.startsWith('video/')).reduce((a, x) => ({ n: a.n + 1, size: a.size + x.size }), { n: 0, size: 0 }), video: L.filter(x => x.name.startsWith('video/')), films: B }); }
+  if (o.do === 'list') { const L = await s3List(two, ''), B = {}; for (const k of FILMS) B[k] = all.films && all.films[k] ? await s3List(all.films[k], '') : null; return json({ all: L.length, size: L.reduce((a, x) => a + x.size, 0), other: L.filter(x => !x.name.startsWith('video/')).reduce((a, x) => ({ n: a.n + 1, size: a.size + x.size }), { n: 0, size: 0 }), video: L.filter(x => x.name.startsWith('video/')), second: env.VIDEOS ? (await env.VIDEOS.list({ prefix: 'video/' })).objects.map(x => ({ name: x.key, size: x.size })) : [], films: B }); }
   const c = filmStore(all, String(o.id || '')), name = 'video/' + o.id + '.mp4'; if (!c) throw new No(400, '옮길 영상이 아니에요');
-  const [a, b] = await Promise.all([s3(two, 'HEAD', name), s3(c, 'HEAD', name)]), len = +a.headers.get('content-length'), twin = b.ok && +b.headers.get('content-length') === len && md5(a) && md5(a) === md5(b); if (!a.ok) throw new No(404, 'R2에 없어요');
+  // 원본은 개인곡 저장소(two) 아니면 둘째 영상 저장소(VIDEOS, 2026-12-30 수호: 「sooho-videos 21편도 옮겨」)
+  const [h1, b] = await Promise.all([s3(two, 'HEAD', name), s3(c, 'HEAD', name)]), v = h1.status === 404 && env.VIDEOS ? await env.VIDEOS.head(name) : null; if (!h1.ok && !v) throw new No(h1.status === 404 ? 404 : 502, 'R2에 없어요');
+  const len = v ? v.size : +h1.headers.get('content-length'), mark = v ? v.httpEtag.replace(/"/g, '') : md5(h1), twin = b.ok && +b.headers.get('content-length') === len && mark && mark === md5(b);
   if (o.do === 'copy') {
-    if (twin) return json({ ok: true, had: true, size: len, md5: md5(a) }); const used = (await s3List(c, '')).reduce((z, x) => z + (x.name === name ? 0 : x.size), 0); if (used + len > LIMIT.total) throw new No(507, '무료 공간이 모자라요');
-    const g = await s3(two, 'GET', name); if (!g.ok) throw new No(502, '읽지 못했어요 (' + g.status + ')'); const w = await s3(c, 'PUT', name, {}, g.body, 'video/mp4', len); if (!w.ok) throw new No(502, '저장하지 못했어요 (' + w.status + ' ' + xml(await w.text().catch(() => ''), 'Code').slice(0, 40) + ')');
-    const h = await s3(c, 'HEAD', name); if (!h.ok || +h.headers.get('content-length') !== len || md5(h) !== md5(a)) throw new No(502, '옮긴 것이 원본과 달라요'); await s3Wipe(c, name, true); return json({ ok: true, size: len, md5: md5(a) });
+    if (twin) return json({ ok: true, had: true, size: len, md5: mark }); const used = (await s3List(c, '')).reduce((z, x) => z + (x.name === name ? 0 : x.size), 0); if (used + len > LIMIT.total) throw new No(507, '무료 공간이 모자라요');
+    const g = v ? await env.VIDEOS.get(name) : await s3(two, 'GET', name); if (!g || (!v && !g.ok)) throw new No(502, '읽지 못했어요'); const w = await s3(c, 'PUT', name, {}, g.body, 'video/mp4', len); if (!w.ok) throw new No(502, '저장하지 못했어요 (' + w.status + ' ' + xml(await w.text().catch(() => ''), 'Code').slice(0, 40) + ')');
+    const h = await s3(c, 'HEAD', name); if (!h.ok || +h.headers.get('content-length') !== len || md5(h) !== mark) throw new No(502, '옮긴 것이 원본과 달라요'); await s3Wipe(c, name, true); return json({ ok: true, size: len, md5: mark });
   }
-  if (o.do === 'delete') { if (!twin) throw new No(409, '백블레이즈의 것이 원본과 같지 않아 지우지 않았어요'); const d = await s3(two, 'DELETE', name); if (!d.ok) throw new No(502, '지우지 못했어요 (' + d.status + ')'); return json({ ok: true, size: len }); }
+  if (o.do === 'delete') { if (!twin) throw new No(409, '백블레이즈의 것이 원본과 같지 않아 지우지 않았어요'); if (v) { await env.VIDEOS.delete(name); await edit(env, 'videos', { items: [] }, t => { for (const x of t.items) if (x.id === o.id) delete x.s; }); } else { const d = await s3(two, 'DELETE', name); if (!d.ok) throw new No(502, '지우지 못했어요 (' + d.status + ')'); } return json({ ok: true, size: len }); }
   throw new No(400, '모르는 요청이에요');
 }
 const VIDEO = /^([a-z0-9][a-z0-9-]{0,40})\.mp4$/;

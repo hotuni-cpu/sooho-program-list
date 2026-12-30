@@ -20393,7 +20393,17 @@ const GPV_BOOST = (() => {
     auxTempoFit(score, sync);   // 빠르기를 먼저 (구간 빠르기를 넣으면 악보 시각이 바뀜)
     const T = auxScoreTimes(score), pts = [], src = AUX.mixBytes || AUX.bytes;
     // 「적용 안 함」 구간이 있으면 늘이고 줄인 음원과 그 자리로 (아직 없으면 만들기 시작하고 그동안은 원래대로)
-    const plan = src && (auxWarpNeeded(sync) || SPEED_CAL !== 1) ? auxWarpPlan(score, sync) : null, warped = !!(plan && WARP.bytes && WARP.sig === plan.sig && WARP.src === src);
+    const plan = src && (auxWarpNeeded(sync) || SPEED_CAL !== 1) ? auxWarpPlan(score, sync) : null; let warped = !!(plan && WARP.bytes && WARP.sig === plan.sig && WARP.src === src);
+    if (!plan?.fillPreview && lastFillCut && lastFillCut.src !== src) lastFillCut=null;
+    if (plan && !warped && plan.fillPreview && !fillView?.add) {
+      const bytes = reuseFillCut(plan,src);
+      if (bytes) {
+        if (plan.cal) FASTWAV.add(bytes);
+        lastFillCut = {src,sig:plan.sig,bytes};
+        Object.assign(WARP,{src,sig:plan.sig,bytes});
+        warped = true;
+      }
+    }
     if (plan && !warped) auxWarpBuild(plan, src);
     const useOutputClock=warped||!!plan?.fillPreview;
     const at = i => useOutputClock ? plan.outT[i] : auxBarAt(sync, T, i);
@@ -20978,6 +20988,27 @@ const GPV_BOOST = (() => {
     setTimeout(tick, ms || 0);
   }
   // 늘이고 줄인 음원: 이 기기 저장 → 공유 서버 → 새로 만들기 (새로 만들면 이 기기에 저장, 공유 곡이면 서버에도)
+  let lastFillCut = null;
+  function reuseFillCut(plan, src) {
+    if (!plan.fillPreview || fillView?.add || !fillView) return null;
+    const cache = lastFillCut;
+    if (cache?.src === src && cache.sig === plan.sig) return cache.bytes;
+    const base = WARP.bytes;
+    if (!plan.plain || plan.fillClicks || WARP.src !== src || !base || !FASTWAV.has(base) ||
+        WARP.sig !== JSON.stringify(['x'+SPEED_CAL,'plain']) || base.length < 44) return null;
+    const skips = plan.skips || [];
+    if (skips.length && (skips.length !== 1 || skips[0][0] !== 0)) return null;
+    const h = new DataView(base.buffer,base.byteOffset,44);
+    if (h.getUint32(0)!==0x52494646 || h.getUint32(36)!==0x64617461 || h.getUint32(40,true)!==base.length-44) return null;
+    const rate = h.getUint32(24,true)/SPEED_CAL, frame=h.getUint16(32,true);
+    const cut=Math.round((skips[0]?.[1] || 0)*rate)*frame, pad=Math.round((plan.pad||0)*rate)*frame;
+    if (!frame || !rate || cut < 0 || cut >= base.length-44 || pad < 0 || pad > base.length) return null;
+    if (!cut && !pad) return base;
+    const out=new Uint8Array(base.length-cut+pad), header=new DataView(out.buffer);
+    out.set(base.subarray(0,44)); out.set(base.subarray(44+cut),44+pad);
+    header.setUint32(4,out.length-8,true); header.setUint32(40,out.length-44,true);
+    return out;
+  }
   async function auxWarpGet(src, plan, onP) {
     if(plan.fillPreview){
       // 일반 배속 WAV는 다시 디코딩하거나 늘이지 않고 앞에 무음 한 마디만 붙인다.
@@ -21019,6 +21050,7 @@ const GPV_BOOST = (() => {
         if (WARP.busy !== key || preview&&S.score!==preview) return;
         if (plan.cal) FASTWAV.add(bytes);
         WARP.sig = plan.sig; WARP.src = src; WARP.bytes = bytes;
+        if (preview && !fillView?.add) lastFillCut = {src,sig:plan.sig,bytes};
         /* 재생(카운트) 중에 다 만들어지면 지금 바꿔 끼우지 않고 멈춘 뒤에 넣는다 (2026-12-12 수호: 「플레이 하다 멈추는 문제」).
            끊김 기록(Radiohead - Creep, 12-10·12-12)마다 「악보대로 음원 새로 만듦」 → 「악보 다시 그리기(음원)」(재생 중) → 바로 「재생 멈춤」이었다 —
            다시 그리기(renderScore)가 재생기를 새로 꾸리면서 재생을 끊는다. 그동안은 원래 음원·원래 자리로 그대로 이어 간다(커서·소리 맞음) */
@@ -37738,8 +37770,15 @@ const GPV_BOOST = (() => {
         toast('🎯 악보로 자동 싱크: 녹음 늦음 ' + Math.round(sBest * 1000) + 'ms 로 맞췄어요' + (sure ? '' : ' (자신 없음 — 들어 보고 당기기로 고쳐 주세요)'), 6000);
         return tl.auto;
       }
-      async function syncNudge(d) { const tl = REC.tlCur; if (!tl) return; delete tl.previewBase; tl.userAdjusted = true; if (tl.auto) delete tl.auto.preview; const tot = Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
-        try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch (e) { /* 무시 */ } try { await LAST.putKey('recTl:' + REC.tlName, tl); } catch (e) { /* 무시 */ } }
+      function syncNudge(d, defer = false) { const tl = REC.tlCur; if (!tl) return; delete tl.previewBase; tl.userAdjusted = true; if (tl.auto) delete tl.auto.preview; const tot = Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
+        const name = REC.tlName;
+        const save = async () => {
+          try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch {}
+          try { await LAST.putKey('recTl:' + name, tl); } catch {}
+        };
+        if (defer) return save;
+        return save();
+      }
       /* 녹음한 악기 기억 (2026-12-09 수호: 「녹음 재생할 때는 그 악기를 기억했다가 그 악기 분리 음원을 빼고 재생해 줘야 해」):
          녹음할 때 연 악보의 악기(베이스·기타·드럼…)를 적어 두고, 들을 때 음원의 그 악기 줄기를 끈다(내 연주가 그 자리를 채움). 다 들으면 원래대로 */
       function recStemOf() { let t = ''; try { t = stemForTrack(); if (t === 'other') { const tr = S.score.tracks[S.trackIndex], n = tr.staves[0].stringTuning.tunings.length; t = n >= 6 ? 'guitar' : rmTarget(); } } catch (e) { t = ''; } return t; }
@@ -37911,7 +37950,48 @@ const GPV_BOOST = (() => {
         recTryOffset(REC.tlCur); REC.forceSync = true; syncShow();
       });
       box.querySelector('.rl-auto').addEventListener('click', async e => { e.stopPropagation(); const tl = REC.tlCur, b = REC.curBlob; if (!tl || !b) return; try { await recAutoSync(REC.tlName, b, tl, true); } catch (x) { toast('자동 맞추기 실패: ' + ((x && x.message) || x), 4000); } });
-      box.querySelector('.rl-sm').addEventListener('click', () => syncNudge(0.005)); box.querySelector('.rl-sp').addEventListener('click', () => syncNudge(-0.005));   // 5ms 씩 (2026-12-09 수호: 「씽크를 5씩 해 줘」)   // 당기기 = 녹음 자리를 앞으로(더 뒤 부분을 지금 틂)
+      function bindSyncHold(btn, direction) {
+        let timer, pointer = null, started, target, pending;
+        const stop = e => {
+          if (pointer === null || (e?.pointerId != null && e.pointerId !== pointer)) return;
+          pointer = null;
+          clearTimeout(timer);
+          window.removeEventListener('pointerup', stop, true);
+          window.removeEventListener('pointercancel', stop, true);
+          window.removeEventListener('blur', stop);
+          document.removeEventListener('visibilitychange', stop);
+          if (pending) { pending(); pending = null; }
+        };
+        const step = (first = false) => {
+          if (pointer === null || btn.disabled || !btn.getClientRects().length || REC.tlCur !== target) return stop();
+          const elapsed = performance.now() - started;
+          pending = syncNudge(direction * (elapsed < 850 ? .005 : elapsed < 1700 ? .025 : .05), true);
+          if (btn.disabled) return stop();
+          timer = setTimeout(step, first ? 320 : 60);
+        };
+        btn.style.touchAction = 'none';
+        btn.style.userSelect = 'none';
+        btn.style.webkitTouchCallout = 'none';
+        btn.addEventListener('contextmenu', e => e.preventDefault());
+        btn.addEventListener('pointerdown', e => {
+          if (!e.isPrimary || e.button !== 0 || pointer !== null || btn.disabled || !REC.tlCur) return;
+          e.stopPropagation();
+          pointer = e.pointerId; target = REC.tlCur; started = performance.now();
+          try { btn.setPointerCapture(pointer); } catch {}
+          window.addEventListener('pointerup', stop, true);
+          window.addEventListener('pointercancel', stop, true);
+          window.addEventListener('blur', stop);
+          document.addEventListener('visibilitychange', stop);
+          step(true);
+        });
+        btn.addEventListener('lostpointercapture', stop);
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (!e.detail || !window.PointerEvent) syncNudge(direction * .005);
+        });
+      }
+      bindSyncHold(box.querySelector('.rl-sm'), 1);
+      bindSyncHold(box.querySelector('.rl-sp'), -1);
       /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; const vi0 = box.querySelector('.rl-vi'); if (vi0) { vi0.value = Math.round((vols.in == null ? 1 : vols.in) * 100); box.querySelector('.rl-viv').textContent = vi0.value + '%'; } };
       box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(1, vols.in)); } catch (e) { /* 무시 */ } });

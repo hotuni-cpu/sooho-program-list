@@ -15993,6 +15993,17 @@ const GPV_BOOST = (() => {
     const ns = NE.multi ? NE.multi.size : 0, bs = neMultiBeatsAll(), bis = bs.map(b => b.voice.bar.index), lo = Math.min(...bis) + 1, hi = Math.max(...bis) + 1;
     return (ns ? '음 ' + ns + '개' : '박 ' + bs.length + '개') + ' 고름 · ' + (lo === hi ? lo + '마디' : lo + '~' + hi + '마디') + ' — ▲▼·줄↑·줄↓·짧게·길게가 모두에 적용돼요';
   }
+  function* neVisibleMeasures(lo,hi) {
+    for(const sy of S.systems || []) {
+      for(const b of sy.barBounds || []) {
+        if(b.index<lo || b.index>hi) continue;
+        for(const row of sy.staffs || []) {
+          if(row.lyricsOnly) continue;
+          yield {bi:b.index,x:b.x,y:sy.y+row.y,w:b.w,h:row.h,track:renderedTrack.get(row)};
+        }
+      }
+    }
+  }
   function neMultiDraw() {
     let box = document.getElementById('neMulti');
     if (!(neMultiOn() || (NE.on && NE.barRange)) || S.mode === 'doc') { if (box) box.textContent = ''; return; }
@@ -16001,7 +16012,8 @@ const GPV_BOOST = (() => {
     box.textContent = '';
     if (NE.barRange) {
       const {lo, hi, track} = NE.barRange;
-      for (const b of NE.barsB) {
+      const visible = track == null ? Array.from(neVisibleMeasures(lo,hi)) : [];
+      for (const b of visible.length ? visible : NE.barsB) {
         if (b.bi < lo || b.bi > hi || track != null && b.staff?.track !== S.score.tracks[track]) continue;
         const mark = document.createElement('i');
         mark.dataset.bar = b.bi;
@@ -16027,8 +16039,14 @@ const GPV_BOOST = (() => {
     // 여러 악기를 가로지른 네모는 음표 대신 보표의 마디 중심으로 판정한다.
     // 쉼표나 빈 마디도 포함하며 경계선을 살짝 넘은 다음 마디는 제외한다.
     const hits = NE.barsB.filter(b => b.staff && inR(sc.r.left+(b.x+b.w/2)*sc.k, sc.r.top+(b.y+neDy(b)+b.h/2)*sc.k));
-    if (new Set(hits.map(b=>b.staff.track)).size > 1) {
-      const ids = [...new Set(hits.map(b=>b.bi))].sort((a,b)=>a-b);
+    const parts=new Set(), selected=new Set();
+    for(const b of neVisibleMeasures(-Infinity,Infinity)) {
+      if(!inR(sc.r.left+(b.x+b.w/2)*sc.k,sc.r.top+(b.y+b.h/2)*sc.k)) continue;
+      if(b.track) parts.add(b.track);
+      selected.add(b.bi);
+    }
+    if (parts.size>1 || new Set(hits.map(b=>b.staff.track)).size > 1) {
+      const ids = (parts.size>1 ? [...selected] : [...new Set(hits.map(b=>b.bi))]).sort((a,b)=>a-b);
       const lo=ids[0], hi=ids[ids.length-1];
       neMultiClear();
       if (hi-lo+1 !== ids.length) { neSelect(null); toast('연속된 마디만 선택해 주세요.'); return; }

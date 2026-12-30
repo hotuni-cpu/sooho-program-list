@@ -12,5 +12,6 @@
 - 준비: ../solo-lesson 과 같다(/home/claude/vid 에 sherpa-onnx supertonic-3·sense-voice, eng.py·tts.py 연결). 소리: fb-finger, gu-steel, mk-clean, 09. 배경: photos.json 의 번호로 Mixkit(-1080.mp4)·Pexels 를 src/ 에 받는다.
 - 편마다 ep/bNN.py 대본만 쓴다. `python3 beng.py 1 check`(박자 합·코드 수 검사) → `audio` → `shot`(장면 모음) → `./render.sh 1` → `beng.py 1 poster ../../bass12/bass-1.jpg`
 - 음 적기: 대문자 = 한 박, 소문자 = 반 박, `/2` = 두 박. `G,` 낮은 솔, `C'` 높은 도, `Ao` 누르지 않은 줄, `R` 쉼, `X` 유령 음, `.` 한 박의 반의반(16분), `~` 앞 음을 이어서(당김음), `C^` 두 번째 집의 도. P(blank=True) 는 코드만 보이고, once=True 는 「함께 연습」에서 되풀이하지 않는다. 뒤에 `h` 해머링 `<` 슬라이드 `s` 짧게 `!` 세게. 마디는 `|`, 한 마디 두 코드는 `C:G`.
+- 자리(2026-12-30 수호): 베이스 전용 Backblaze 계정에만 올린다. R2 에는 다시 올리지 않는다. 서버가 거절하면(연결 없음·가득 참) 수호에게 알린다.
 - 올리기: `./up.sh key 1` 의 값에 until 을 더해 guest/v1/video-pass 에 적고 `./up.sh put 1`. 표 자리는 하나뿐이라, 9번을 올리는 다른 작업이 쓰는 중인지 먼저 읽어 본다.
 - 차례표(/g/v)는 9번과 같이 쓴다. solo9.html 은 solo-, bass12.html 은 bass- 만 보여 준다. 이 거르개를 빼면 두 레슨이 섞인다.

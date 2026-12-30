@@ -8,7 +8,7 @@ globalThis.fetch = async (url, o) => { const u = new URL(url), k = decodeURIComp
   if (u.searchParams.has('versions')) return new Response('');
   if (u.searchParams.has('list-type')) return new Response([...b2].map(([n, v]) => `<Contents><Key>${n}</Key><Size>${v.length}</Size><LastModified>x</LastModified></Contents>`).join('') + (big ? `<Contents><Key>m5__x</Key><Size>${big}</Size></Contents>` : ''));
   if (o.method === 'PUT') { b2.set(k, Buffer.from(await new Response(o.body).arrayBuffer())); return new Response(''); }
-  if (o.method === 'DELETE') { b2.delete(k); return new Response(null, { status: 204 }); }
+  if (o.method === 'DELETE') { if (u.pathname.startsWith('/films-1/')) b2.delete(k); return new Response(null, { status: 204 }); }
   const v = b2.get(k); if (!v) return new Response('', { status: 404 }); if (o.method === 'HEAD') return new Response(null, { headers: { 'content-length': String(v.length) } });
   const m = /bytes=(\d*)-(\d*)/.exec(o.headers.Range || ''); if (m) { const a = +m[1], z = m[2] ? +m[2] : v.length - 1; return new Response(v.subarray(a, z + 1), { status: 206, headers: { 'content-range': `bytes ${a}-${z}/${v.length}`, 'content-length': String(z + 1 - a) } }); }
   return new Response(v, { headers: { 'content-length': String(v.length) } }); };

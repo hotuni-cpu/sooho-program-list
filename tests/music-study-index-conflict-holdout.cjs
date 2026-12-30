@@ -8,7 +8,7 @@ const bodies=new Map(),add=(kind,data,t=1798500000000)=>{const o={v:1,kind,t,dat
 const [A,B,C,D,E,F]=['bar','lyrics','sync','timing','barLyrics','bar'].map((type,i)=>add('owner',{type,song:'fixture-'+i,after:i,confirmed:true},1798500000000+i));
 const row=(id,day)=>({id,at:'2026-12-'+day+'T00:00:00Z'});
 const link=(id,parent,parentKind='owner')=>({...row(id,26),parent,parentKind});
-const child=(kind,parent,n)=>add(kind,{parent,parentKind:'owner',reason:'fixture-'+n,decision:'uncertain',category:'uncertain'});
+const child=(kind,parent,n)=>add(kind,{...(kind==='verdict'?{kind:'owner-verdict'}:{}),parent,parentKind:'owner',reason:'fixture-'+n,decision:'uncertain',category:'uncertain'});
 const R=child('review',B,1),X=child('review',A,2),Y=child('review',C,3),Z=child('verdict',D,4),V=child('verdict',D,5),W=child('review',E,6);
 const owners=[A,B,C,D,E,F].map((id,i)=>row(id,28-i));
 const pages={
@@ -31,7 +31,7 @@ const ctx={crypto:webcrypto,TextEncoder,URL,AbortSignal,navigator:{onLine:true},
 ctx.globalThis=ctx;vm.createContext(ctx);vm.runInContext(js,ctx);
 const app={txt:v=>v==null?'':typeof v==='object'?JSON.stringify(v):String(v),recordIdOk:v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)};
 vm.createContext(app);
-vm.runInContext(html.slice(html.indexOf('function showRemote('),html.indexOf('function validSourceBody(')),app);
+vm.runInContext(html.slice(html.indexOf('function showRemote('),html.indexOf('async function loadSourcePage(')),app);
 const client=ctx.SoohoStudy.client({key:()=> 'offline-fixture-only',owner:()=>true}),checks=[];
 const check=(name,ok)=>checks.push({name,ok:!!ok});
 const qrow=(q,id)=>q.find(x=>x.id===id);

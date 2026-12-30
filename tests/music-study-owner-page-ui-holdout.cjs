@@ -12,7 +12,7 @@ for(let i=0;i<8;i++){
 }
 rows.unshift({id:missing,at:'2026-12-22'});rows.push({id:invalid,at:'2026-12-01'});
 const review=add('review',{parentKind:'owner',parent:expected[1],decision:'uncertain',reason:'independent AI',evidenceStatus:'missing-original'},7);
-const verdict=add('verdict',{parentKind:'owner',parent:expected[2],category:'preference',confirmed:true,reason:'independent judgment'},8);
+const verdict=add('verdict',{kind:'owner-verdict',parentKind:'owner',parent:expected[2],category:'preference',confirmed:true,reason:'independent judgment'},8);
 const storage=new Map();
 let reviewDown=false;
 const clientCtx=vm.createContext({crypto:webcrypto,TextEncoder,AbortSignal,URL,navigator:{onLine:true},clearTimeout(){},setTimeout(){return 1},addEventListener(){},

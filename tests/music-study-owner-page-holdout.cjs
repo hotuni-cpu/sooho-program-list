@@ -6,7 +6,7 @@ const clientSource=read(baseline?'music-study.before.js':'music-study.js'),html=
 const hash=o=>createHash('sha256').update(JSON.stringify(o)).digest('hex'),key='synthetic-test-admin';
 const owner=(type,confirmed=true)=>({v:1,kind:'owner',t:1798300000000,data:{type,song:'fixture-'+type,before:'old',after:'new',confirmed}});
 const A='1'.repeat(64),B=hash(owner('lyrics')),C='3'.repeat(64),D=hash(owner('sync')),E=hash(owner('bar',false)),F=hash(owner('barLyrics'));
-const V={v:1,kind:'verdict',t:1798300000001,data:{parentKind:'owner',parent:D,category:'preference',confirmed:true,reason:'synthetic preference'}},VId=hash(V);
+const V={v:1,kind:'verdict',t:1798300000001,data:{kind:'owner-verdict',parentKind:'owner',parent:D,category:'preference',confirmed:true,reason:'synthetic preference'}},VId=hash(V);
 const R={v:1,kind:'review',t:1798300000002,data:{parentKind:'owner',parent:B,decision:'uncertain',evidenceStatus:'missing-original',reason:'synthetic AI opinion'}},RId=hash(R);
 const row=(id,day)=>({id,at:'2026-12-'+day+'T00:00:00Z'});
 const ownerRows=[row(A,27),row(B,26),row(C,25),row(D,24),row(E,23),row(F,22)];

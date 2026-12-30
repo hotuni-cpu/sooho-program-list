@@ -189,8 +189,8 @@ function opinionText(d){
   return [d.model||d.method,label,proposal,evidence,txt(d.reason)].filter(Boolean).join(' · ');
 }
 function verdictText(d){
-  const label=d.category==='preference'&&d.confirmed?'개인 취향 확정':
-    d.category==='objective'&&d.confirmed?'판단 보류 · 이전 객관 오류 분류 · 원본 대조 필요':'판단 보류';
+  const label=d.category==='preference'&&d.confirmed===true?'개인 취향 확정':
+    d.category==='objective'&&d.confirmed===true?'판단 보류 · 이전 객관 오류 분류 · 원본 대조 필요':'판단 보류';
   return label+' · '+txt(d.reason);
 }
 async function describeOwner(current,row,item,active=()=>true){
@@ -215,8 +215,12 @@ async function describeOwner(current,row,item,active=()=>true){
       if(!active())throw Error('계정 변경');
       const id=ids[i],nth=ids.length>1?' '+(i+1)+'/'+ids.length:'';
       try{
-        const {data:d}=await current.read(kind,id);
+        const o=await current.read(kind,id);
         if(!active())throw Error('계정 변경');
+        // The hash verifies the bytes, not the record schema or its authority.
+        // Use the same body validation as the standalone source history.
+        if(!validSourceBody(kind,o))throw Error('본문 형식 대조 실패');
+        const d=o.data;
         if(d.parent!==row.id||d.parentKind!=='owner')throw Error('연결 대조 실패');
         links.push({kind,id,checked:true,text:label+nth+(kind==='review'?' · 수정 전후만 검토 · '+opinionText(d):' · '+verdictText(d))});checked++;
       }catch(_){
@@ -278,10 +282,14 @@ function validSourceBody(section,o){
     return present.some(k=>Array.isArray(d[k])&&d[k].length>0)&&
       present.every(k=>Array.isArray(d[k])&&d[k].slice(0,100).every(object));
   }
-  if(section==='review')return recordIdOk(d.parent)&&['owner','candidate'].includes(d.parentKind)&&['agree','disagree','uncertain'].includes(d.decision);
+  if(section==='review')return recordIdOk(d.parent)&&['owner','candidate'].includes(d.parentKind)&&
+    ['agree','disagree','uncertain'].includes(d.decision)&&
+    (d.opinion==null||['agree','disagree','uncertain'].includes(d.opinion));
   // Untyped old verdicts are retained for the existing source-link check;
   // they cannot be promoted to objective truth solely by this schema check.
-  if(section==='verdict')return d.kind==='owner-verdict'&&['objective','preference','uncertain'].includes(d.category);
+  if(section==='verdict')return d.kind==='owner-verdict'&&['objective','preference','uncertain'].includes(d.category)&&
+    (d.confirmed==null||typeof d.confirmed==='boolean')&&
+    (d.parentKind==null?(!d.parent||recordIdOk(d.parent)):['owner','candidate'].includes(d.parentKind)&&recordIdOk(d.parent));
   return section==='study'&&typeof d.id==='string'&&/^[-a-z0-9.]{4,90}$/.test(d.id)&&
     [d.engine,d.issue,d.finding,d.evidence,d.next].every(v=>typeof v==='string'&&v.length>0&&v.length<3000)&&
     d.origin==='chatgpt-study'&&d.groundTruth===false;

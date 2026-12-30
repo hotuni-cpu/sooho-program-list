@@ -28,13 +28,13 @@ vm.runInContext(pick('function showRemote(','async function loadRemote()')+'\n'+
  checks.push(rows.length===3,rows[0]?.id===A,rows.find(x=>x.id===A)?.reviewState==='pending',rows.find(x=>x.id===B)?.reviewIds.length===3);
  const row=rows.find(x=>x.id===B),make=(song,before)=>({kind:'owner',t:1,data:{type:'bar',song,before,after:'fixture',confirmed:true}}),item=root.showRemote(make('fixture-B','old'),B);
  const data={
-  [S]:{parent:B,parentKind:'owner',opinion:'disagree',proposal:'fixture',reason:'x'.repeat(700)},
+  [S]:{parent:B,parentKind:'owner',decision:'uncertain',opinion:'disagree',proposal:'fixture',reason:'x'.repeat(700)},
   [T]:null, // read exception (e.g. missing or failed hash)
   [U]:{parent:B,parentKind:'owner',decision:'uncertain',reason:'y'.repeat(700)},
-  [V]:{parent:A,parentKind:'owner',category:'preference',confirmed:true,reason:'mismatched secret'},
-  [W]:{parent:B,parentKind:'owner',category:'preference',confirmed:true,reason:'last valid source'}
+  [V]:{kind:'owner-verdict',parent:A,parentKind:'owner',category:'preference',confirmed:true,reason:'mismatched secret'},
+  [W]:{kind:'owner-verdict',parent:B,parentKind:'owner',category:'preference',confirmed:true,reason:'last valid source'}
  };
- let status=null;try{status=await root.describeOwner({read:async(_kind,key)=>{if(!data[key])throw Error('unavailable');return {data:data[key]}}},row,item);}catch(_){}
+ let status=null;try{status=await root.describeOwner({read:async(_kind,key)=>{if(!data[key])throw Error('unavailable');return {v:1,kind:_kind,t:1,data:data[key]}}},row,item);}catch(_){}
  checks.push(status?.checked===3,status?.held===2,item.answer.sourceLinks?.length===5,
   item.answer.sourceLinks?.filter(x=>x.checked).length===3,
   !JSON.stringify(item).includes('mismatched secret'),

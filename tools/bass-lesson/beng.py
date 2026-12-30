@@ -71,9 +71,10 @@ def chord(c,d=2.0):
     global T
     for j,m in enumerate(VO[c]): M.append(('comp',m,T+j*.04,d,84))
     T+=d
-STY={'ballad':72,'pop':84,'folk':92,'waltz':84,'shuffle':84,'disco':104,'slow':60,'swing':96,'click':70,'bossa':104,'rock':96,'funk':84,'reggae':76,'soul':96,'city':96,'modern':112,'trot':108,'rnb':72,'latin':92,'hymn':76,'dance':112,'country':96}
+STY={'ballad':72,'pop':84,'folk':92,'waltz':84,'shuffle':84,'disco':104,'slow':60,'swing':96,'click':70,'bossa':104,'rock':96,'funk':84,'reggae':76,'soul':96,'city':96,'modern':112,'trot':108,'rnb':72,'latin':92,'hymn':76,'dance':112,'country':96,'five':112,'six':156,'half':84,'double':84,'two4':80,'one1':80,'stop':88,'solo':72,'drums':88}
 COMPK={'bossa':'nylon','latin':'nylon','funk':'fgtr','city':'fgtr','dance':'fgtr','modern':'over','rock':'over','swing':'jazz','rnb':'ep','hymn':'organ','trot':'clean','ballad':'chor','country':'comp','soul':'organ','reggae':'clean','slow':'organ','waltz':'nylon'}      # 81편부터 노래마다 악기를 바꾼다. 귀가 지루하지 않게
 DRUMK={'dance':'dance','city':'city','rock':'rock','modern':'rock','rnb':'rnb'}
+MEB={'waltz':3,'five':5,'six':6}      # 한 마디 칸 수. six 는 대문자 하나가 여덟째 음표 하나다
 SWING={'shuffle','swing','slow'}; OUT={'drum','comp'}
 def back(t,bt,sty,at,me,fill=False,k0=0):
     i0=len(M); _back(t,bt,sty,at,me,fill,k0)
@@ -85,6 +86,14 @@ def _back(t,bt,sty,at,me,fill=False,k0=0):
     D=lambda n,b,v:M.append(('drum',n,t+b*bt,.2,v)); sw=2/3 if sty in SWING else .5
     K=lambda b,d,v,g=.008:[M.append(('comp',m,t+b*bt+j*g,d*bt,v)) for j,m in enumerate(VO[at(b)])]
     if sty=='click': [D(37,b,70 if b==0 else 48) for b in range(me)]; return
+    if sty in('two4','one1','solo'):      # 메트로놈 놀이(149편)와 혼자 연주(151편부터). 화음이 없다
+        if sty=='solo': [D(42,b,26 if b else 34) for b in range(me)]
+        else: [D(37,b,74) for b in ((1,3) if sty=='two4' else (0,))]
+        return
+    if sty=='drums':      # 북만. 화음과 부딪치는 반음 가락(138편)과 혼자 치는 슬랩(157편)
+        for b in range(8): D(42,b/2,36 if b%2==0 else 24)
+        [D(36,b,62) for b in (0,2)]; [D(38,b,52) for b in (1,3)]; return
+    if sty=='stop': D(36,0,74); D(38,0,60); D(49,0,34); K(0,.4,60); [D(42,b,20) for b in range(1,me)]; return
     if sty=='ballad':
         for b in range(8): m=VO[at(b/2)]; M.append(('comp',m[[0,1,2,1][b%4]],t+b/2*bt,bt*1.4,54)); D(42,b/2,34 if b%2==0 else 24)
         D(36,0,60); D(36,1.5,42); D(36,2,52); D(37,1,46); D(37,3,46)
@@ -93,6 +102,17 @@ def _back(t,bt,sty,at,me,fill=False,k0=0):
         for b in (0,2,2.5): D(36,b,66 if b!=2.5 else 50)
         for b in (1,3): D(38,b,62)
         for b in (0,1.5,2.5) if sty=='pop' else (0,1,2,3): K(b,.9,48)
+    elif sty=='five':      # 셋 더하기 둘
+        for b in range(5): D(51,b,44 if b in(0,3) else 30); D(42,b+.5,18)
+        D(36,0,62); D(36,3,56); D(37,2,40); D(38,4,44); K(0,2.6,48); K(3,1.6,44)
+    elif sty=='six':      # 여섯 칸을 둘로 나눈다. 하나 둘 셋, 넷 다섯 여섯
+        for b in range(6): D(42,b,42 if b%3==0 else 24); m=VO[at(b)]; M.append(('comp',m[[0,1,2,2,1,0][b]],t+b*bt,bt*1.8,50 if b%3==0 else 40))
+        D(36,0,62); D(38,3,54); D(36,5,38)
+    elif sty in('half','double'):      # 같은 빠르기인데 작은북 자리가 달라 느리게 · 빠르게 들린다(147편)
+        for b in range(8): D(42,b/2,42 if b%2==0 else 28)
+        for b in ((0,1.5) if sty=='half' else (0,1,2,3)): D(36,b,66)
+        for b in ((2,) if sty=='half' else (.5,1.5,2.5,3.5)): D(38,b,64)
+        for b in ((0,) if sty=='half' else (0,1,2,3)): K(b,3.6 if sty=='half' else .4,48)
     elif sty=='folk':
         for b in (0,2): D(36,b,58)
         for b in (1,3): D(38,b,40); K(b,.5,56)
@@ -175,7 +195,7 @@ def _back(t,bt,sty,at,me,fill=False,k0=0):
 def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=None,keep=.7,leadfrom=0,nob=False,wide=False,fill4=True,blank=False,once=False,tone='bass',fmap=None):
     """따라 치기. s='C C G, G, | ...' ch='C Am F:G G' reps=((빠르기,자막[,베이스 크기]),..) 대문자 한 박, 소문자 반 박. h 해머링 < 슬라이드 ! 세게 _ 여리게 s 짧게 X 고스트"""
     global T
-    BB=bars(s); fmap=fmap or ('high' if '=' in s else None); me=me or (3 if sty=='waltz' else 4); cs=ch.split(); n=len(BB)
+    BB=bars(s); fmap=fmap or ('high' if '=' in s else None); me=me or MEB.get(sty,4); cs=ch.split(); n=len(BB)
     if len(cs)!=n: raise ValueError(f'코드 {len(cs)}개, 마디 {n}개: {s[:40]}')
     for i,b in enumerate(BB):
         z=sum(x[1] for x in b)
@@ -208,7 +228,7 @@ def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=
                     a,z=sw(p),sw(p+l)
                     if N!='R': st,fr=POS[N]; M.append(('lead',OPEN[st]+fr+24,t0+(i*me+a)*bt,(z-a)*bt*.97,84))
                     p+=l
-            if i not in o.get('drop',()): back(t0+i*me*bt,bt,sty,at[i],me,fill=fill4 and me==4 and sty not in('click','ballad','reggae','funk') and i%4==3 and n>=4,k0=i%8 if n>=4 and sty!='waltz' else 1)
+            if i not in o.get('drop',()): back(t0+i*me*bt,bt,sty,at[i],me,fill=fill4 and me==4 and sty not in('click','ballad','reggae','funk','half','double','two4','one1','stop','solo','drums') and i%4==3 and n>=4,k0=i%8 if n>=4 and sty!='waltz' else 1)
         T=t0+n*me*bt; last=ri==len(reps)-1 or (reps[ri+1][0] or STY[sty])!=bpm
         if last and sty!='click':
             c=at[-1](me-.1); c0=at[0](0)
@@ -226,9 +246,9 @@ def hidden(ns,k,me):
     if not k: return set()
     w=lambda j:(0 if ns[j]['p']==0 else 1 if ns[j]['p']==me/2 else 2 if ns[j]['p']%1==0 else 3)+((j*37)%10)/20
     L=sorted((j for j in range(len(ns)) if ns[j]['m']),key=w,reverse=True); return set(L[:round(len(L)*k)])
-NTH=['첫','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯','열일곱','열여덟','열아홉','스무','스물한','스물두','스물세','스물네','스물다섯','스물여섯','스물일곱','스물여덟','스물아홉','서른','서른한','서른두','서른세','서른네','서른다섯','서른여섯','서른일곱','서른여덟','서른아홉','마흔']; NTH+=['마흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['쉰']+['쉰'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['예순']+['예순'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['일흔']+['일흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['여든']+['여든'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['아흔']+['아흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['백']+['백'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯','열일곱','열여덟','열아홉','스무','스물한','스물두','스물세','스물네','스물다섯','스물여섯','스물일곱','스물여덟','스물아홉','서른')]
+NTH=['첫','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯','열일곱','열여덟','열아홉','스무','스물한','스물두','스물세','스물네','스물다섯','스물여섯','스물일곱','스물여덟','스물아홉','서른','서른한','서른두','서른세','서른네','서른다섯','서른여섯','서른일곱','서른여덟','서른아홉','마흔']; NTH+=['마흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['쉰']+['쉰'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['예순']+['예순'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['일흔']+['일흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['여든']+['여든'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['아흔']+['아흔'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉')]+['백']+['백'+x for x in ('한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯','열일곱','열여덟','열아홉','스무','스물한','스물두','스물세','스물네','스물다섯','스물여섯','스물일곱','스물여덟','스물아홉','서른')]; NTH+=['백'+x for x in NTH[30:60]]      # 160편까지
 NUM=0
-STAGE=['도레미파솔라시도','집주인과 친구','식구와 리듬','징검다리와 필인','두 번째 집','리듬의 나라','길 고르기','나만의 반주','귀로 찾기','지판 산책','손맛의 비밀','장르 여행','내 반주 짓기']; ORD=['첫','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세']
+STAGE=['도레미파솔라시도','집주인과 친구','식구와 리듬','징검다리와 필인','두 번째 집','리듬의 나라','길 고르기','나만의 반주','귀로 찾기','지판 산책','손맛의 비밀','장르 여행','내 반주 짓기','앙코르 명곡','박자의 속살','혼자서도 밴드']; ORD=['첫','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두','열세','열네','열다섯','열여섯']
 def titles(n): m=re.search(r"INTRO\('((?:[^'\\]|\\.)*)'",open(HERE+f'ep/b{n:02d}.py',encoding='utf8').read()); return m[1].replace('\\n',' ')
 def jingle():
     for i,m in enumerate((60,64,67,72)): M.append(('ep',m,T+i*.09,.5,60))
@@ -256,12 +276,15 @@ WARMS=[  # (이 편까지, 악보, 코드, 빠르기, 처음 바뀔 때 하는 �
  (100,"Eo F, G, A, | Ao B, C D | Do E F G | Go A B C'",'Em Am Dm C',(80,96),'이번 고개의 손 풀기는 줄마다 네 음씩 오릅니다. 누르지 않은 줄에서 출발합니다.'),
  (110,"c x c x c x c x | f x f x f x f x | g x g x g x g x | c d e f g a b c'",'C F G C',(66,84),'이번 고개의 손 풀기에는 소리 없는 소리가 섞입니다. 힘을 뺐다 넣었다 하는 연습입니다.'),
  (120,"C/1.5 e G C' | A,/1.5 c E A | F,/1.5 a, C F | G,/1.5 b, D G",'C Am F G',(84,104),'이번 고개의 손 풀기는 그대로 반주가 됩니다. 길게, 짧게, 그리고 오르기.'),
- (130,"c e g a c' a g e | a, c e g a g e c | f, a, c d f d c a, | g, b, d e g f d b,",'C Am F G',(66,84),'마지막 고개의 손 풀기입니다. 오르고 내리는 한 줄이 벌써 노래 같습니다.')]
+ (130,"c e g a c' a g e | a, c e g a g e c | f, a, c d f d c a, | g, b, d e g f d b,",'C Am F G',(66,84),'마지막 고개의 손 풀기입니다. 오르고 내리는 한 줄이 벌써 노래 같습니다.'),
+ (140,"C E G C' | B G D B, | A, C E A | G E C G,",'C G Am C',(84,104),'앙코르 고개의 손 풀기입니다. 첫 박만 이으면 도, 시, 라, 솔. 내려가는 노래가 숨어 있습니다.'),
+ (150,"C D E F | c d e f g a b c' | c'. b. a. g. f. e. d. c. b, a, g, b, | C/2 G,/2",'C C C:G C',(50,60),'오늘부터 손 풀기에는 속도가 세 가지입니다. 한 박에 하나, 둘, 넷. 발은 그대로입니다.'),
+ (160,"C&E/2 F,&C/2 | G,&B,/2 C&E/2 | c e g c' g e C | C&C'/2 G,/2",'C:F G:C C C:G',(66,80),'마지막 고개의 손 풀기입니다. 두 음을 같이 울리고, 하나씩 풀어 봅니다. 혼자서도 밴드가 되는 손입니다.')]
 def WARM(photo,line=None,bpm=None):
     i=next(i for i,w in enumerate(WARMS) if NUM<=w[0]); _,s,c,b,new=WARMS[i]; first=i and NUM==WARMS[i-1][0]+1
     if not bpm: a=WARMS[i-1][0] if i else 8; k=(NUM-a)/(WARMS[i][0]-a); bpm=tuple(round(x*(.92+.1*k)) for x in b)      # 편이 갈수록 조금씩 빨라진다
     line=line or (new if first else ['손부터 풀겠습니다. 이름을 부르면서 갑니다.','먼저 손을 풉니다. 어제보다 힘을 조금 빼 보세요.','손 풀기입니다. 두 손이 같이 도착하는지 들어 보세요.','손부터 풀겠습니다. 숨을 내쉬고 시작합니다.','늘 하던 손 풀기입니다. 오늘 손은 어떤가요?'][NUM%5])
-    bg(photo,.55); BIG('손 풀기\n'+['도레미파솔라시도','낮은 솔에서 라까지','한 칸 건너','한 박에 두 음','두 집 오르기','세 식구 부르기','네 식구 부르기','계단과 식구','넓게 뛰기','줄마다 네 음','넣었다 뺐다','반주로 손 풀기','노래로 손 풀기'][i]); S(line); bg('',0)
+    bg(photo,.55); BIG('손 풀기\n'+['도레미파솔라시도','낮은 솔에서 라까지','한 칸 건너','한 박에 두 음','두 집 오르기','세 식구 부르기','네 식구 부르기','계단과 식구','넓게 뛰기','줄마다 네 음','넣었다 뺐다','반주로 손 풀기','노래로 손 풀기','숨은 노래 손 풀기','세 가지 속도','두 음 손 풀기'][i]); S(line); bg('',0)
     P(s,c,'click' if NUM<11 else 'pop',[(bpm[0],'천천히. 이름을 속으로 부르면서'),(bpm[1],'조금 빠르게')]+([(bpm[1],'이번에는 몇 개를 지웁니다',1,dict(hide=.5))] if NUM>=81 else []),title='손 풀기')
 def REC(photo,items):
     bg(photo,.5); it=[]; scene('list',items=it); say('정리하겠습니다.',.25)
@@ -465,7 +488,7 @@ def draw_talk(q,t,im):
     elif k=='path':
         g=min(1,(t-q['t0'])/.5); st=(NUM-1)//10; c.set_source_rgba(*INK,.62); rr(c,90,150,1740,700,40); c.fill()
         text(c,f"{ORD[st]} 번째 고개  {STAGE[st]}",W/2,250,62,LIME,'c','Black')
-        K_=8 if NUM<81 else 13; w_=209 if NUM<81 else 122
+        K_=8 if NUM<81 else 13 if NUM<131 else 16; w_=209 if NUM<81 else 122 if NUM<131 else 98
         for i in range(K_):
             x=(230 if NUM<81 else 228)+i*w_; i<K_-1 and (c.set_source_rgba(1,1,1,.25 if i>=st else .7),c.rectangle(x,346,w_,8),c.fill()); dot(c,x,350,40 if i!=st else 54,HOT if i==st else LIME if i<st else (.26,.30,.22)); text(c,str(i+1),x,366 if i!=st else 370,46 if i!=st else 58,INK if i<=st else WHITE,'c','Black',1 if i<=st else .6)
         for i in range(10):

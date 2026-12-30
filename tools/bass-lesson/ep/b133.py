@@ -1,0 +1,15 @@
+INTRO('썰매를 타고 달려라','징글벨, 신나는 쿵짝','p2','지난 시간에 바닷가에 다녀왔습니다. 오늘은 갑자기 눈이 옵니다.|징글벨입니다. 한여름에 쳐도 됩니다. 신나는 노래에는 철이 없으니까요.')
+WARM('p4')
+L='E E E/2 | E E E/2 | E G C/1.5 d | E/4 | F F F/1.5 f | F E E e e | E D D E | D/2 G/2'; H='C C C C F C Dm G'
+L2='E E E/2 | E E E/2 | E G C/1.5 d | E/4 | F F F/1.5 f | F E E e e | G G F D | C/4'; H2='C C C C F C G C'
+TK('말발굽 소리는\n쿵짝','썰매를 끄는 말은 어떻게 걸을까요? 쿵짝, 쿵짝. 트로트에서 배운 그 걸음입니다.|집주인 한 번, 친구 한 번. 말이 두 발로 번갈아 뜁니다.')
+P('C G, C G, | C G, C G, | C G, C G, | C G, C G, | F, C F, C | C G, C G, | D A, D A, | G, D G, G,',H,'country',[(92,'말발굽처럼 번갈아'),(100,'조금 빠르게')],title='말발굽',lead=L)
+S('넘어지지 않고 잘 달리셨습니다. 이제 방울을 답니다. 방울은 짧은 음입니다.')
+TK('짧게 끊으면\n방울 소리','같은 음도 길게 끌면 자전거, 톡톡 끊으면 썰매가 됩니다.|누른 손가락의 힘만 살짝 풀어 주세요. 소리가 통통 튑니다.')
+P('Cs G,s Cs G,s | Cs G,s Cs G,s | F,s Cs F,s Cs | G,s Ds G,s G,s','C C F G','country',[(96,'통통 튀게'),(108,'조금 빠르게')],title='방울 달기')
+S('마지막은 언덕길입니다. 노래가 에이, 하고 넘어가는 자리에서, 우리는 계단으로 올라갑니다.')
+P('C G, C G, | C G, C G, | C G, C B, | C D E C | F, C F, C | C G, C G, | G, D G, B, | C G, C/2',H2,'country',[(96,'언덕에서는 계단으로'),(106,'조금 빠르게')],title='언덕길',lead=L2)
+ECHO('Cs G,s c d E | F,s Cs a, b, C | G,s Ds b, a, G,','C F G','country',96,title='방울 메아리')
+P('C G, C G, | C G, C G, | C G, C B, | C D E C | F, C F, C | C G, C G, | D A, D A, | G, a, b, C D | Cs G,s Cs G,s | Cs G,s Cs G,s | C G, C B, | C D E C | F,s Cs F,s Cs | Cs G,s Cs G,s | G, D G, B, | C G, C/2',H+' '+H2,'country',[(98,'썰매로 동네 한 바퀴'),(108,'한 바퀴 더. 바람이 붑니다')],title='징글벨 열여섯 마디',lead=L+' | '+L2)
+REC('p5',['신나는 노래는 집주인과 친구를 번갈아','짧게 끊으면 통통 튄다','언덕에서는 계단으로 오른다'])
+FIN('p2','올겨울에 누가 징글벨을 부르면, 조용히 베이스를 꺼내 오세요. 그날의 주인공이 됩니다.','다음 시간에는 썰매를 세우고, 고요한 밤을 맞습니다.')

@@ -1164,7 +1164,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400,{'error':str(e)[:120]})
         except OSError:
             return self.reply(503,{'error':'요청을 받지 못했습니다.'})
-        self.reply(*serve(self.path,self.headers.get('X-Sooho-Drum',''),data))
+        kind,t=KINDS.get(self.path[1:]),time.monotonic()
+        if kind and self.path!='/status':
+            note('이 PC에서 맡긴 일 시작 · '+kind)
+        status,data=serve(self.path,self.headers.get('X-Sooho-Drum',''),data)
+        if kind and (self.path!='/status' or status!=200):   # 잘 된 AI 확인은 화면을 열 때마다 와서 적지 않는다
+            note_end(kind,t,status,data)
+        self.reply(status,data)
 
 
 def choose(want):
@@ -1276,6 +1282,11 @@ def spent(t):
     return f'{s//60}분 {s%60}초' if s>=60 else f'{s}초'
 
 
+def note_end(kind,t,status,data):
+    who=next((NAMES[k] for k,v in MODELS.items() if v==data.get('model')),'')
+    note(f'{kind} 끝 · {spent(t)} · '+('잘 됨'+(' · '+who if who else '') if status==200 else f"안 됨({status}) · {str(data.get('error') or '')[:120]}"))
+
+
 def home_key():
     folder=os.path.join(os.getenv('LOCALAPPDATA') or os.path.expanduser('~'),'Sooho','Astra')
     path=os.path.join(folder,'relay.key')
@@ -1330,7 +1341,7 @@ def home_jobs(key):
         if 'session' in data:
             data=dict(data,session='relay:'+data['session'].rpartition(':')[2])   # 이 PC 안에서만 쓰는 열쇠는 밖으로 보내지 않는다
         kind=KINDS.get(path,'알 수 없는 일')
-        note(f'{kind} 끝 · {spent(t)} · '+('잘 됨' if status==200 else f"안 됨({status}) · {str(data.get('error') or '')[:120]}"))
+        note_end(kind,t,status,data)
         try:
             home_finish(key,lease,status,data)
         finally:

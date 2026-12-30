@@ -2,7 +2,7 @@ INTRO('명곡 이어 달리기','앙코르 고개 졸업 연주','p1','지난 �
 CHEER()
 WARM('p4')
 A='C/2 G,/2 | A,/2 Eo/2 | F,/2 C/2 | F,/2 G,/2 | C c b, G, g, g, | A, a, g, Eo eo eo | F, f, a, C c c | F, f, f, G, a, b,'; HA='C:G Am:Em F:C F:G C:G Am:Em F:C F:G'
-LA='E/2 D/2 | C/2 B,/2 | A,/2 G,/2 | A,/2 B,/2 | G/2 F/2 | E/2 D/2 | C/2 B,/2 | C/2 D/2'
+LA="E/2 D/2 | C/2 B,/2 | A,/2 G,/2 | A,/2 B,/2 | C'/2 B/2 | A/2 G/2 | F/2 E/2 | F/2 G/2"
 B2='C/2 G,/2 | A,/2 a, b, C | D/2 A,/2 | G,/2 g, a, b, d | C/2 G,/2 | A,/2 a, b, C | D/2 G,/2 | C/2 G,/2'; HB='C Am Dm G C Am Dm:G C'
 LB_='E/1.5 g G/2 | E/1.5 d C/2 | D E G E | D/4 | E/1.5 g G/2 | E/1.5 d C/2 | D E D C | C/4'
 C2='C G, C G, | C G, C G, | C G, C B, | C D E C | F, C F, C | C G, C G, | G, D G, B, | C G, C/2'; HC='C C C C F C G C'

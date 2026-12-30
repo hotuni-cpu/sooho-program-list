@@ -48,6 +48,8 @@ def install(G):
         elif k=='n': [(G['bass'](G['pit'](G['tok'](w)[0]),now(),G['tok'](w)[1]*b*.96,100),gap(G['tok'](w)[1]*b)) for w in v.split() if G['tok'](w)[0]!='R' or gap(G['tok'](w)[1]*b)]
         elif k=='2':      # 베이스&가락. 두 줄이 어느 쪽으로 움직이는지 듣는 문제(121편)
             for w in v.split(): u,_,z=w.partition('&'); d=G['tok'](z)[1]*b; M.append(('lead',G['pit'](G['tok'](z)[0])+24,now(),d*.96,88)); G['bass'](G['pit'](u),now(),d*.96,100); gap(d)
+        elif k=='d':      # 베이스 하나로 두 음을 같이(151편부터)
+            for w in v.split(): u,_,z=w.partition('&'); d=G['tok'](z)[1]*b; G['bass'](G['pit'](u),now(),d*.96,100); G['bass'](G['pit'](G['tok'](z)[0]),now()+.012,d*.96,88); gap(d)
         elif k=='b':      # 화음과 집주인을 같이
             for c in v.split():
                 r=(G['CHN'][c][0] if '/' not in c else {'E':4,'B':11,'G':7,'A':9,'C':0}[c.split('/')[1]]); m=28+(r-4)%12; m+=12 if m<31 and r in(4,) else 0; G['bass'](m,now(),1.25,104); G['chord'](c,1.35)

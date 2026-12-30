@@ -26,7 +26,7 @@ def e(n,title,sub,bpm,style,hello,ph,bye,tone='over',fx='room',pre=''):
     st=(n-31)//10+1; i=n-31
     D[n]=(dict(title=title,sub=f'{sub}  ·  고급 {st}단계',bpm=bpm,style=style,tone=tone,fx=fx,vid=VID[i%len(VID)],vid2=VID[(i*7+13)%len(VID)],pics=[PIC[(i*5+k*4)%len(PIC)] for k in range(5)],hello=f'안녕하세요. 타브 연습 {nth(n)} 번째 시간입니다.|'+hello,ph=[(p[0],dsl(p[1]))+tuple(p[2:]) for p in ph],bye=bye),pre)
 exec(open('/home/claude/vid/q1.py',encoding='utf8').read()) 
-for f in ('q2','q3','q4','q5','q6','r1','r2','r3','r4','r5'):
+for f in ('q2','q3','q4','q5','q6','r1','r2','r3','r4','r5','t1','t2','t3','t4','t5'):
     try: exec(open(f'/home/claude/vid/{f}.py',encoding='utf8').read())
     except FileNotFoundError: pass
 for n,(d,pre) in D.items(): open(f'/home/claude/vid/ep/p{n:02d}.py','w',encoding='utf8').write(pre+'\nP='+pprint.pformat(d,width=400,sort_dicts=False)+'\n')

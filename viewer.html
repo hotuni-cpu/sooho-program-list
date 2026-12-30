@@ -3861,7 +3861,7 @@ const GPV_BOOST = (() => {
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
     api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
-    try { if (api.playerFinished) api.playerFinished.on(() => { if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
+    try { if (api.playerFinished) api.playerFinished.on(() => { if (api===S.api && S.recFinishSong?.(true)) return; if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
@@ -6322,6 +6322,7 @@ const GPV_BOOST = (() => {
     endTimer = setTimeout(() => {
       endTimer = 0;
       if (score !== S.score || mode !== S.mode) return;
+      if (!S.playing && !S.loop?.active && !MET.counting && S.recBeforeReturn?.()) return;
       if (S.mode === 'doc') {
         if (FL.playing || !flReady()) return;
         FL.pos = 0; FL.frac = 0;
@@ -6423,6 +6424,7 @@ const GPV_BOOST = (() => {
     const A = S.api.player?.output?.audioElement, end = songEnd(es);
     const sec = songSeconds();
     if (!A || S.lastTick < end || !(sec > 0) || A.currentTime < sec) return;
+    if (S.recFinishSong?.()) return;
     if (S.repeatAll) { seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     try { S.api.pause(); } catch (e) { /* 무시 */ }
     S.lastTick = end - 1; scheduleReturnToStart();
@@ -6436,6 +6438,7 @@ const GPV_BOOST = (() => {
     const end = es[es.length - 1].end, nearEnd = S.lastTick >= es[es.length - 1].start - 10;
     /* 재현함 (2026-12-08): 음원이 악보 끝보다 먼저 끝나면 연주기는 「재생 중」인데 <audio> 만 서 버리고 「끝남」 알림도 오지 않는다.
        그사이 커서 시계(전체 반복)가 이미 1마디로 돌아가 있을 수 있다(수호 화면: 1마디·0:00). → 전체 반복이면 커서가 어디 있든 처음부터 다시 튼다 */
+    if ((nearEnd || S.api?.player?.output?.audioElement?.ended) && S.recFinishSong?.()) return;
     if (S.repeatAll && !(S.loop && S.loop.active)) { cancelReturnToStart(); if (restartLoop(es)) { try { S.api.pause(); } catch (e) { /* 무시 */ } return; } seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     const R = S.loop && S.loop.active ? S.api.playbackRange : null;
     if (R) { playerRestart(R.startTick); return; }   // 구간 반복 중이면 구간 처음부터
@@ -37322,7 +37325,8 @@ const GPV_BOOST = (() => {
           if (!ae || !isFinite(ae.duration) || ae.duration <= 1) return false;
           const dur = ae.duration;   /* 음원+악기 소리는 악보가 더 길면 그만큼 길다 — 음원 길이(S.decoded)에서 끝 */
           const t = ae.currentTime, pT = REC.endPrevT; REC.endPrevT = t; REC.endDbg = { t: Math.round(t * 100) / 100, dur: Math.round(dur * 100) / 100, aeDur: Math.round(ae.duration * 100) / 100, ended: !!ae.ended, tk: Number.isFinite(tk) ? Math.round(tk) : null, endTick: S.endTick || 0, sound: S.sound, playing: !!S.playing, loop: !!(S.loop && S.loop.active) };
-          if (ae.ended || t >= dur - 0.25) return true;
+          if (S.loop?.active) return false;
+        if (ae.ended || t >= dur) return true;
           if (Number.isFinite(pT) && pT >= dur - 2 && t < pT - 3) return true;   // 끝 근처에서 처음으로 되돌아감
           return false;
         } catch (e) { return false; }
@@ -37348,7 +37352,8 @@ const GPV_BOOST = (() => {
          ① 녹음 시각 → 악보 자리 표(들을 때 커서·음원과 맞춤) ② 마이크 늦음 ③ 단추의 녹음 시간 ④ 노래가 끝나면 녹음도 끝.
          되묻던 코드와 함께 네 가지가 모두 지워져 있었다. (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」) */
       function recNote() {
-        if (!REC.on || REC.paused) return;
+        if (!REC.on || REC.paused || REC.finishing) return;
+        recWatchEnd();
         const t = Math.round(performance.now() - REC.m0 - (REC.pausedMs || 0)) / 1000;
         if (t - REC.tlAt >= .09) { REC.tlAt = t; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([t, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }
         if (!REC.cp && t - REC.lagAt >= .5) { REC.lagAt = t; try { const m = window.__soohoMicLat && window.__soohoMicLat(); if (m != null) REC.lags.push([t, Math.round(m)]); } catch (e) { /* 무시 */ } }
@@ -37359,9 +37364,10 @@ const GPV_BOOST = (() => {
         if (S.playing) { const A = recSongAe(); REC.songT = A ? A.ae.currentTime : 0; }
       }
       S.recNote = recNote;
-      function recMarks() { REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.tm = S.tempoMode(); S.tmForceSync(); }
+      function recMarks() { recWatchEnd(); REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.tm = S.tempoMode(); S.tmForceSync(); }
       /* 재생이 멈춘 신호: 노래가 남았으면 음원의 신호를 받아 끝까지 녹음하고, 아니면 1초 뒤 끝낸다(그사이 다시 틀면 이어 녹음) */
       function recHalted() {
+        if(REC.finishing)return;
         clearTimeout(REC.stopT);
         if (!REC.on || REC.paused || S.playing || MET.counting) return;
         if (recSongEnded()) { recEndSong(); return; }
@@ -37374,12 +37380,44 @@ const GPV_BOOST = (() => {
         const done = () => { clearTimeout(t); window.removeEventListener('sooho-record-done', done); r(); };
         const t = setTimeout(done, 10000); window.addEventListener('sooho-record-done', done);
       });
+      function recWatchEnd() {
+        const ae=S.hasAudio && S.api?.player?.output?.audioElement;
+        if (ae===REC.endAudio) return;
+        REC.endCtl?.abort(); REC.endAudio=ae; REC.endPrevT=null;
+        if (!ae?.addEventListener) return;
+        const ctl=REC.endCtl=new AbortController();
+        const check=e=>{
+          if (!REC.on || REC.tailing || S.loop?.active || ae!==S.api?.player?.output?.audioElement || MET.counting) return;
+          if (e.type==='ended' || ae.ended) { recEndSong(); return; }
+          const t=ae.currentTime,d=ae.duration;
+          if(!Number.isFinite(d)||d<=1||!Number.isFinite(t))return;
+          if(REC.endPrevT>=d-1.5 && t<1 && REC.endPrevT-t>1.5 && !S.pendingSeek) {recEndSong();return;}
+          if(!ae.seeking && S.playing) REC.endPrevT=t;
+        };
+        for(const event of ['ended','timeupdate','seeking','pause'])ae.addEventListener(event,check,{signal:ctl.signal});
+      }
+      S.recBeforeReturn=()=>{
+        if(!REC.on) return false;
+        if(!REC.tailing) recStop();
+        return !!REC.tailing;
+      };
+      S.recFinishSong=(scoreDone=false)=>{
+        if(!REC.on || S.loop?.active || MET.counting) return false;
+        if(scoreDone && !REC.paused && !S.playing && REC.songT>0 && recTail()) return true;
+        if(!REC.tailing) recEndSong();
+        return true;
+      };
       function recEndSong() {
+        if(!REC.on || REC.finishing) return;
+        REC.finishing=true;
+        try {
         try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/end', JSON.parse(JSON.stringify({ at: Date.now(), why: 'song-end', d: REC.endDbg || null }))); } catch (e) { /* 무시 */ }
         try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
         recTailStop();
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         recStop();
+        if(!S.repeatAll && !S.loop?.active) scheduleReturnToStart();
+        } finally { REC.finishing=false; }
       }
       /* 녹음 잠깐 멈춤·다시 (2026-12-09 07:29 수호: 「녹음 중 더블클릭은 녹음 일시 중지, 또 더블클릭 녹음 재개」) — 같은 파일에 이어서 녹음.
          곡도 같이 멈추고, 다시 할 때는 멈춘 자리부터 곡과 녹음이 같이(카운트 없이 — 카운트는 새 파일이 된다). 멈춘 시간은 시각표에서 뺀다(파일에는 그 시간이 없음) */
@@ -37445,7 +37483,7 @@ const GPV_BOOST = (() => {
         } catch (e) { RLOG.add('start-err', (e && (e.name + ' ' + e.message)) || e); console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
       }
       function recStop() {
-        if (!REC.on) return; REC.on = false; REC.paused = false; REC.closing = true; clearTimeout(REC.stopT); recTailStop(); try { S.tmForceSync(); } catch (e) { /* 무시 */ }
+        if (!REC.on) return; REC.on = false; REC.endCtl?.abort(); REC.endCtl=null; REC.endAudio=null; REC.paused = false; REC.closing = true; clearTimeout(REC.stopT); recTailStop(); try { S.tmForceSync(); } catch (e) { /* 무시 */ }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } recUI();
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
         setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctxOwn !== false && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더

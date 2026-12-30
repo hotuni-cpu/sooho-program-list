@@ -3756,7 +3756,7 @@ const GPV_BOOST = (() => {
     renderer.renderScore=function(score,indices,hints){
       // 로컬 악보를 연 직후와 파트를 교체한 직후에도 보컬용 가사 줄을 먼저 준비한다.
       ensureLyricSheet(score);
-      const view=partSheet(score);
+      const view=S.editSession?.paused ? null : partSheet(score);
       // 비동기로 합친 뒤 새로 복제된 보표에는 원본 GP의 오선 설정이 남을 수 있다.
       // 실제 그리는 악보에 적용해야 첫 화면과 한 줄 화면이 같다.
       if (score && allPartsOn()) profApply(view || score);
@@ -3899,7 +3899,9 @@ const GPV_BOOST = (() => {
       if (!S.playing && WORK.seekFile === S.curFiles && WORK.seekTick === S.lastTick &&
           Math.abs(e.currentTick - S.lastTick) <= 1) return;
       WORK.seekFile = null;
+      const wasSilent=neAudioSilent();
       S.lastTick = e.currentTick;
+      if(S.hasAudio && wasSilent!==neAudioSilent())stpTick();
       bkNote(e.currentTick);
       btFollow(e.currentTick);
     });
@@ -5275,7 +5277,7 @@ const GPV_BOOST = (() => {
     })();
     try { return await STP.mk; } finally { STP.mk = null; }
   }
-  function stpPost(d, tr) { if (d.src != null) STP.src = d.src; try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
+  function stpPost(d, tr) { if (d.vol!=null && neAudioSilent())d={...d,vol:0}; if (d.src != null) STP.src = d.src; try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
   // 분리 드럼을 넘길 때 도입부만 한 번 검사한다. 원본과 일반 재생은 그대로 둔다.
   function firstKickWindow(L,R,sr) {
     R=R||L;
@@ -5488,7 +5490,7 @@ const GPV_BOOST = (() => {
     const onlyMissing=levels && STP.key===key && STP.ready && STP.loaded?.length &&
       !STP.loaded.some(n=>levels[n]>0);
     const switchingFromSilence=STP.mode==='silent' && STP.key===key && STP.loading===key && levels && !plain;
-    if(hasOutput && (neAudioSilent()||silent||onlyMissing||switchingFromSilence)){
+    if(hasOutput && (silent||onlyMissing||switchingFromSilence)){
       if(!ae.__stpMuted){try{npOff(ae);}catch(_){}ae.__stpMuted=true;}
       ae.muted=true;
       if(STP.mode!=='silent')stpPost({play:false});
@@ -5521,7 +5523,10 @@ const GPV_BOOST = (() => {
       stpPost({ at: ctx.currentTime, src, countAttack, ratio: m[1] * rate, play: playing, vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
     }
-    stpUnmute(ae);
+    if(hasOutput && neAudioSilent()){
+      if(!ae.__stpMuted){try{npOff(ae);}catch(_){}ae.__stpMuted=true;}
+      ae.muted=true;
+    }else stpUnmute(ae);
     if (STP.mode === 'help') {
       const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), r = ensSpeed();
       const audibleMs=CLK.ms0+(performance.now()+lat*1000-CLK.wall0)*r;
@@ -6321,6 +6326,7 @@ const GPV_BOOST = (() => {
     const bar = es[Core.findEntry(es, tick)].index;
     const barChanged = bar !== CLK.lastBar;
     CLK.lastBar = bar;
+    if(barChanged && S.score?.__silentBars?.size && S.hasAudio)stpTick();
     // 전체 반복 중 마지막 마디에서는 소리를 끝 쪽으로 끌어당기지 않는다 (소리가 먼저 처음으로 넘어가도 그대로 둔다)
     const tailHold = S.repeatAll && !R && tick >= end - (es[es.length - 1].end - es[es.length - 1].start);
     if (!tailHold && now - CLK.lastFix > (GPV_LITE ? 500 : (barChanged ? 300 : 250))) {
@@ -6417,7 +6423,7 @@ const GPV_BOOST = (() => {
     try { api.pause(); } catch (e) { /* 무시 */ }
     try { api.tickPosition = Math.round(tick); } catch (e) { /* 무시 */ }
     S.lastTick = tick; S.posAt = performance.now();
-      if(S.score?.__silentBars?.size && S.hasAudio && (neAudioSilent()!==(STP.mode==='silent')))stpTick();
+    if(S.score?.__silentBars?.size && S.hasAudio)stpTick();
     setTimeout(() => { try { if (rev !== S.mediaRev || mediaBlocked()) return; api.tickPosition = Math.round(tick); if (api.playerState !== AT.synth.PlayerState.Playing) api.play(); S.posAt = performance.now(); } catch (e) { /* 무시 */ } }, 150);
   }
   function repeatKick() {
@@ -6729,7 +6735,7 @@ const GPV_BOOST = (() => {
   function ensembleFirstBar(score){
     const sheet=S.partSheet?.owner===score?S.partSheet:null;
     const display=sheet?.score||score;
-    const rows=sheet && NE.on ? display.tracks.map((t,i)=>score.tracks[sheet.sourceTracks?.[i]]||t) : display.tracks;
+    const rows=sheet && (NE.on||S.editSession?.paused) ? display.tracks.map((t,i)=>score.tracks[sheet.sourceTracks?.[i]]||t) : display.tracks;
     const n=display.masterBars.length;
     for(let i=0;i<n;i++){
       if(display.masterBars[i].__narration || display.__wordClock?.rows?.some(r=>r.bi===i) ||
@@ -6795,7 +6801,7 @@ const GPV_BOOST = (() => {
   const guestKeys=new WeakMap();
   function editEnsemble(score){
     const sheet=S.partSheet;
-    if(!score||sheet?.owner!==score||sheet.lyricOnly||!allPartsOn()||(!NE.on&&!sheet.refreshing))return null;
+    if(!score||sheet?.owner!==score||sheet.lyricOnly||!allPartsOn()||(!NE.on&&!S.editSession?.paused&&!sheet.refreshing))return null;
     const tracks=score.tracks.slice(),indices=[],used=new Set();
     let guests=editGuests.get(sheet);
     if(!guests){
@@ -14759,6 +14765,7 @@ const GPV_BOOST = (() => {
       if (play && playerStalled()) { try { if (typeof liveEnd === 'function') liveEnd(); } catch (e) { /* 무시 */ } cancelReturnToStart(); playerRestart(tick); }   // 곡 끝에서 「재생 중」으로 걸려 있으면 한 번 멈췄다가 다시 튼다
       else {
       api.tickPosition = tick;
+      if(S.score?.__silentBars?.size&&S.hasAudio)stpTick();
       if (CLK.active || CLK.pending) clockAnchor(tick);
       if (play && api.playerState !== AT.synth.PlayerState.Playing) {if(VParts.active())VParts.arm(stpAe());armCountStems();api.play();}
       }
@@ -14790,13 +14797,18 @@ const GPV_BOOST = (() => {
   // 사람이 누른 재생은 멈춘 지 얼마 안 됐어도 마디 첫 박부터 (2026-12-25 19:01 수호: 「일시정지 이후 재생시 마디첫박부터''」 — 전에는 0.5초 안에 다시 누르면 멈춘 자리부터였다)
   /* 시작은 무조건 마디 첫 박 (2026-12-25 23:06 수호: 「시작할때 무조건 마디 첫박부터 시작하도록해」) — 처음 재생, 멈춘 뒤 다시, 자리를 옮긴 뒤 모두.
      전에는 처음 재생이거나 멈춘 뒤 자리를 옮겼으면 마디 중간에서 시작했다. 프로그램이 스스로 0.5초 안에 멈췄다 잇는 것만 그대로 */
+  function firstPlaybackEntry(es){
+    const first=S.systems?.[0]?.bars?.[0]??0;
+    if(first>0&&allPartsOn()&&!ENS.on&&!S.loop?.active)return es.find(e=>e.index===first)||es[0];
+    return es[0];
+  }
   function resumeBarStart(hand) {
     if (S.playing || MET.counting || S.mode === 'doc') return;
     const at = S.pauseAt; S.pauseAt = 0;
     if (!hand && at && performance.now() - at < 500) return;
     const es = entries(); if (!es.length) return;
     const ps = S.pendingSeek && !S.pendingSeek.play && typeof S.pendingSeek.tickFn !== 'function' ? S.pendingSeek : null;
-    const now = ps ? ps.tick : S.lastTick || 0, e = es[Core.findEntry(es, now)]; if (!e) return;
+    const now = ps ? ps.tick : S.lastTick || 0, first=firstPlaybackEntry(es), e = now<first.start ? first : es[Core.findEntry(es, now)]; if (!e) return;
     if (ps) ps.tick = e.start;
     let off = Math.abs(now - e.start) > 1;
     if (!off && !ps && !isMuted() && !CLK.silent && ready()) try { off = Math.abs(S.api.tickPosition - e.start) > 1; } catch (x) { /* 무시 */ }
@@ -14880,7 +14892,7 @@ const GPV_BOOST = (() => {
       S.pauseAt = 0; cancelReturnToStart();
       const es = entries();
       if (es.length && barIndex == null && ENS.on && !NE.on && ENS.posTick != null) seekTick(ENS.posTick, false);   // 합주: 악보를 눌러 정한 자리에서 (12-16 수호)
-      else if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
+      else if (es.length && barIndex == null) { seekTick(firstPlaybackEntry(es).start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
       else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(drumViewTick(offset == null ? es[j].start : Math.min(es[j].start + offset, es[j].end - 1),true), false); }   // 언제나 누른 마디 첫 박에서
       S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
@@ -15230,7 +15242,7 @@ const GPV_BOOST = (() => {
       }
     }
     const wake=()=>{bind();check()};
-    for(const type of ['sooho-score-ready','sooho-audio-ready','sooho-seek'])window.addEventListener(type,wake,{signal});
+    for(const type of ['sooho-score-ready','sooho-audio-ready','sooho-seek','sooho-rec-stems-ready','sooho-restore-settled','sooho-mix-ready'])window.addEventListener(type,wake,{signal});
     bind();
   }
   function cancelPlayWait() {
@@ -15519,7 +15531,13 @@ const GPV_BOOST = (() => {
     if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호, 12-18 「짚은 음에서 재생」을 바꿈)
     if (!S.playing && !MET.counting && !ENS.on && !NE.on) {
       cancelPlayWait();
-      if (openHold() || waitForStart({barIndex,offset})) return;
+      if(openHold())return;
+      const timeline=entries(),target=timeline.length?Core.pickOccurrence(timeline,barIndex,S.lastTick):-1;
+      if(target>=0&&ready()&&S.score?.__silentBars?.size && S.lastTick!==timeline[target].start){
+        if(S.pendingSeek&&!S.pendingSeek.tickFn)S.pendingSeek=null;
+        seekTick(timeline[target].start,false);
+      }
+      if(waitForStart({barIndex,offset}))return;
     }
     const es = entries();
     if (!es.length) return;
@@ -15591,7 +15609,7 @@ const GPV_BOOST = (() => {
     const files=S.curFiles?.slice()||[];
     if(!files.length)files.push(new File([gpExportBytes(false).bytes],S.fileName||'score.gp'));
     S.editSession={files,track:S.trackIndex,mode:localStorage.getItem('gpv.myInst')||'',sheet:S.partSheet,
-      undo:NEB.undo.slice(),draft:AUX.draft,local:new Map(),audio:new Map(),history:[],drops:[],changed:false};
+      hadAudio:!!(S.hasAudio||AUX.bytes||AUX.stem?.key),undo:NEB.undo.slice(),draft:AUX.draft,local:new Map(),audio:new Map(),history:[],drops:[],changed:false};
   }
   function finishScoreEdit(save){
     const tx=S.editSession;if(!tx)return;
@@ -15605,13 +15623,24 @@ const GPV_BOOST = (() => {
     if(tx.files[0]!==S.curFiles?.[0]){rememberLast(S.curFiles);S.libAdd?.(S.curFiles,S.shItem||null);}
     return tx;
   }
-  function restoreScoreEdit(tx){
-    if(!tx?.files.length)return false;
-    const file=tx.files[0],state={file,track:tx.track,editTrack:tx.track,mode:tx.mode,rebuild:tx.sheet?.rebuild};
-    S.keepPartViewFile=file; NEB.reopen=state;NEB.busy=true;
-    Promise.resolve(openFiles(tx.files,true,true)).finally(()=>{if(NEB.reopen===state){NEB.reopen=null;NEB.busy=false;}});
-    return true;
+  function neFinishAudio(tx){
+    const score=S.score, file=S.curFiles?.[0];
+    if(!score||S.mode==='doc')return;
+    const verify=()=>{
+      if(S.score!==score||S.curFiles?.[0]!==file||S.editSession||S.restoringSound||S.connecting)return;
+      if(tx?.hadAudio&&!S.hasAudio){
+        if(AUX.bytes&&AUX.sync){auxApply(score,AUX.sync);auxRerender(true);}
+        else if(!AUX.bytes)auxRestore(score,S.fileName);
+      }else if(S.hasAudio){stpTick();soundChanged();}
+    };
+    queueMicrotask(()=>{try{verify();}catch(e){console.warn('수정 완료 음원 확인',e);}});
   }
+
+
+
+
+
+
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
@@ -15676,10 +15705,12 @@ const GPV_BOOST = (() => {
   }
   function neMode(on) {
     if(!on&&NE.on&&NEB.busy){NEB.cancel=!SHA.force;return;}
-    const discard=!!(!on&&NE.on&&!SHA.force&&S.editSession);
+    const pauseEdit=!!(!on&&NE.on&&!SHA.force&&S.editSession);
+    const resuming=!!(on&&!NE.on&&S.editSession?.paused);
     if(on&&fillActive()){fillReset();toast("원본 보기로 돌아왔어요. 다시 편집을 눌러 주세요.");return;}
     if(on && !NE.on){cancelPlayWait(); S.stopPartRead?.();}
-    if(on&&!NE.on) {
+    if(resuming) S.editSession.paused=false;
+    if(on&&!NE.on&&!resuming) {
       studyReset();
       NE.sharedSelection = S.partSheet?.owner === S.score ? S.partSheet.selection : null;
       startScoreEdit();
@@ -15688,28 +15719,35 @@ const GPV_BOOST = (() => {
     NE.on = !!on;
     if (S.hzPin && neWas!==NE.on) placeScoreNumbers();
     NE.autoOn = false; if (PICK.from) pickNote(null);
-    if(on && !neWas && S.partSheet){
+    if(on && !neWas && !resuming && S.partSheet){
       if(S.partSheet.lyricOnly)S.partSheet=null;
       allPartsRedraw();
     }
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
-    if (neWas && !NE.on) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if(f){if(NE.pending)neRender();finishScoreEdit(true);shDoneSoon();} }
+    if (neWas && !NE.on && !pauseEdit) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if(f){if(NE.pending)neRender();const tx=finishScoreEdit(true);shDoneSoon();neFinishAudio(tx);} }
     if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     /* 2026-12-06 수호: 「(수정 모드일 때) 이 부분은 수정 완료로 바꿔」 → 켜지면 「수정 완료」, 꺼지면 「수정」. 글자 길이가 바뀌어도 위쪽 줄이 밀리지 않게 자리는 늘 「수정 완료」 폭만큼 잡아 둔다 */
-    if (t) { t.textContent = NE.on ? '수정 취소' : '수정'; t.style.display = 'inline-block'; t.style.minWidth = '4.4em'; t.style.textAlign = 'center'; }
+    if (t) { t.textContent = NE.on ? '수정 그만' : '수정'; t.style.display = 'inline-block'; t.style.minWidth = '4.4em'; t.style.textAlign = 'center'; }
     { const ok = document.getElementById('btnEditOk'); if (ok) ok.style.visibility = NE.on ? 'visible' : 'hidden'; }
-    if (!NE.on) { if (NE.pending&&!discard) neRender(); neSelect(null); lyClose(); try { if(!discard)neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } if (neWas) try { trnSuspend(false); } catch (e) { console.warn('조옮김 다시', e); } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」) · 🎼 조옮김·카포 다시 적용
-    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } if (!neWas) try { trnSuspend(true); } catch (e) { console.warn('조옮김 잠시 풀기', e); }   /* 🎼 수정은 처음 모습에서 (고친 것이 저장·다시 열기와 맞게) */ /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
-    if(discard){
-      const tx=finishScoreEdit(false);
-      if(tx&&(tx.changed||NE.dirty||tx.files[0]!==S.curFiles?.[0]||tx.local.size)){
-        NE.pending=false;NE.dirty=false;NE.sharedSelection=null;
-        if(restoreScoreEdit(tx))return;
-      }
+    if(pauseEdit){
+      S.editSession.paused=true;
+      neSelect(null);lyClose();neHistClose();
+      if(NE.pending)neRender();
+      neBadDraw();
+      return;
     }
+    if (!NE.on) { if (NE.pending) neRender(); neSelect(null); lyClose(); try { neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } if (neWas) try { trnSuspend(false); } catch (e) { console.warn('조옮김 다시', e); } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」) · 🎼 조옮김·카포 다시 적용
+    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } if (!neWas) try { trnSuspend(true); } catch (e) { console.warn('조옮김 잠시 풀기', e); }   /* 🎼 수정은 처음 모습에서 (고친 것이 저장·다시 열기와 맞게) */ /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
+
+
+
+
+
+
+
     if (!NE.on && S.score) neUseTrack(S.trackIndex);
     if (neWas && !NE.on && S.score && S.mode !== 'doc' && allPartsOn()) {
       // Rebuild from the edited owner. Guest tracks stay display-only.
@@ -37272,20 +37310,20 @@ const GPV_BOOST = (() => {
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
     $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
-    $('btnEdit').addEventListener('click', async ()=>{
-      if(!NE.on){neMode(true);return;}
-      const tx=S.editSession;
-      if(tx && (tx.changed||NE.dirty||tx.files[0]!==S.curFiles?.[0]||tx.local.size)){
-        const action=await viewAsk('수정을 취소하면 삭제한 음표도 원래대로 돌아갑니다. 변경 내용을 남길까요?',[
-          {label:'수정 완료 · 저장',value:'save',main:true},
-          {label:'수정 취소 · 원래대로',value:'discard'}
-        ],'계속 수정');
-        if(tx!==S.editSession||!NE.on)return;
-        if(action==='save'){$('btnEditOk').click();return;}
-        if(action!=='discard')return;
-      }
-      neMode(false);
-    });
+    $('btnEdit').addEventListener('click',()=>neMode(!NE.on));
+
+
+
+
+
+
+
+
+
+
+
+
+
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
@@ -37294,7 +37332,7 @@ const GPV_BOOST = (() => {
     const score=S.score, tx=S.editSession, u=await nebTop();
     if(S.score!==score||!tx||S.editSession!==tx)return;
     if(!u)return toast('이 기기에 현재 악보와 일치하는 마디 복구 기록이 없어요.');
-    const ok=await viewAsk('마디를 '+(u.kind==='ins'?'추가':'삭제')+'하기 전 악보를 불러올까요? 현재 편집 내용은 바뀝니다. 수정 취소를 누르면 편집 시작 전으로 돌아갑니다.',[{label:'복구 미리보기',value:'preview',main:true}],'취소');
+    const ok=await viewAsk('마디를 '+(u.kind==='ins'?'추가':'삭제')+'하기 전 악보를 불러올까요? 현재 편집 내용은 바뀝니다. 수정 완료를 눌러야 저장됩니다.',[{label:'복구 미리보기',value:'preview',main:true}],'취소');
     if(ok==='preview'&&S.score===score&&S.editSession===tx&&!NEB.busy)await neBarStructUndo();
   });
     const openAudio = () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); };

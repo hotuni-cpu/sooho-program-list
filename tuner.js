@@ -186,7 +186,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   /* 기타·베이스 골라 듣기 (2026-12-30 11:03 수호: 「베이스 튜너에서 기타 소리가 같이 옆에 있는데 베이스만 정확하게 잡아주는 버튼」 「기타 베이스 선택해서 고정」)
      낮은 소리만 남기는 것으로는 안 된다: 기타 6번 줄(82Hz)이 베이스 음역 안에 있고, 작은 마이크는 베이스의 밑소리보다 배음을 더 크게 듣는다.
      그래서 소리를 주파수로 펼쳐 봉우리를 찾고, 1·2·3…배 자리가 한 줄로 맞는 베이스 음을 고른다. 짝수 배만 있으면 기타로 보고 버린다.
-     베이스: 28~78Hz 와 솔 줄 둘레(91.5~104.5Hz)만. 그 사이(기타 6번 줄 자리)와 라 줄(110Hz)은 듣지 않는다. 기타: 찾은 베이스의 배음 봉우리를 지우고 남은 것에서 고른다.
+     베이스는 낮은 B부터 높은 C현 24프렛까지 감지한다. 기타 모드의 베이스 제거 범위는 그대로 둔다. 기타: 찾은 베이스의 배음 봉우리를 지우고 남은 것에서 고른다.
      음원 분리 모델(stems.js)도 견줬다: 7.8초 조각 하나에 몇 초가 걸려 바늘이 못 따라오고, 한 음씩 튕기는 소리에서는 덜 정확했다. 진짜 악기 녹음을 섞어 잰 값은 tests/tuner-inst.cjs 머리말.
      화면이 바뀔 때마다 하던 높이 재기 자리에서 대신 돌 뿐, 새로 도는 일은 없다 */
   var BF = null;
@@ -207,7 +207,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     for (i = lo; i <= hi; i++) if (mg[i] > th && mg[i] >= mg[i - 1] && mg[i] > mg[i + 1]) { var A = Math.log(mg[i - 1]), B = Math.log(mg[i]), C = Math.log(mg[i + 1]); P.push({ f: (i + 0.5 * (A - C) / (A - 2 * B + C)) * hz, a: mg[i] }); }
     P = P.filter(function (x) { return !P.some(function (y) { return y.a > x.a * 20 && Math.abs(y.f - x.f) < 16; }); });
     var best = 0, bs = 0;
-    P.forEach(function (p0) { for (var d = 1; d <= 3; d++) { var f = p0.f / d; if (!(f >= 28 && f < 78 || f > 91.5 && f < 104.5)) continue;
+    P.forEach(function (p0) { for (var d = 1; d <= 3; d++) { var f = p0.f / d; if (gtr ? !(f >= 28 && f < 78 || f > 91.5 && f < 104.5) : !(f >= 27 && f <= 560)) continue;
       var m = [], sc = 0, H; for (H = 1; H <= 7 && H * f < 630; H++) { var bp = null, bd = Math.max(1.2, H * f * 0.012); P.forEach(function (x) { var e = Math.abs(x.f - H * f); if (e < bd) { bd = e; bp = x; } }); m[H] = bp; if (bp) sc += Math.sqrt(bp.a / mx) / Math.pow(H, 0.25); else if (H < 5) sc -= 0.12; }
       if (f > 56 && f < 66 && [1.5, 2.5, 3.5].filter(function (r) { return P.some(function (x) { return Math.abs(x.f - r * f) < 1.8; }); }).length > 1) continue;
       var one = m[1] && m[1].a > mx * 0.012;
@@ -279,7 +279,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   }
   /* 고른 악기는 기억한다: 다음에 열어도 그대로 (1번·8번 같이) */
   var instBtns = [].slice.call(document.querySelectorAll('#tunerInst button'));
-  function goMsg() { return T.inst === 'bass' ? '🎤 베이스만 들어요. 옆의 기타 소리는 걸러요. 줄을 하나씩 튕겨 보세요.' : T.inst === 'gtr' ? '🎤 기타만 들어요. 옆의 베이스 소리는 걸러요. 줄을 하나씩 튕겨 보세요.' : '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }
+  function goMsg() { return T.inst === 'bass' ? '🎤 베이스 저음부터 높은 C현까지 감지해요. 한 줄씩 튕겨 보세요.' : T.inst === 'gtr' ? '🎤 기타만 들어요. 옆의 베이스 소리는 걸러요. 줄을 하나씩 튕겨 보세요.' : '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }
   function setInst(v) {
     T.inst = v === 'bass' || v === 'gtr' ? v : ''; T.recent = []; T.lastF = 0; T.held = null; T.hist = []; T.quiet = 99;
     instBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.inst === T.inst)); });

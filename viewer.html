@@ -37249,7 +37249,7 @@ const GPV_BOOST = (() => {
         let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
         let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
         if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (' + who + ' 끝 코드 ' + code + ').', 6000); return; }
-        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: latMode() === 'pc' ? 0 : lat - off, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
+        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: latMode() === 'pc' ? 0 : latMode() === 'custom' ? recBtLat()/1000 : lat - off, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
         REC.last = name;   // 시각표를 저장한 뒤에 — 「녹음 중 바로 재생」이 이것을 보고 튼다
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
       }
@@ -37425,19 +37425,18 @@ const GPV_BOOST = (() => {
           if (latMode() === 'pc') lat = 0;
           if (latMode() === 'custom') lat = btm / 1000;
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
-          /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
-             넘치기 전에 부드럽게 누르는 압축(−10dB·4:1)과 끝 리미터(−1dB)를 둔다. 작아진 만큼은 들을 때(REC_GAIN) 키운다 */
-          { const g = R.createGain(); const natK = nat ? 0.5 : 1;   /* 앱 마이크는 절반 (12-15 03:50 수호 T70: 「녹음 볼륨이 너무 커 찢어져, 절반쯤이면 되겠다'」 — 기록: 앱 마이크 원래 소리가 이미 끝까지 참(최고 32767·넘침 12)) */ const base0 = nat ? 0.7 : (recMobile() ? 2.5 : 1.4);   /* 앱 마이크는 기기와 상관없이 0.7배 (12-15 04:25 수호 갤럭시: 「너무 크게 녹음되네」 — 핸드폰 이름표라 2.5 × 0.5 = 1.25배였다, T70 은 0.7배) */ /* 증폭 없음 (12-15 04:33 수호: 「그냥 다 기본으로 돌려줘, 증폭은 싫어」): 녹음은 받은 소리 그대로(1배) — 키우기(0.7·1.4·2.5배)·압축(자동 보정으로 작은 소리를 키움)·리미터를 모두 뺌. 녹음 볼륨은 100% = 그대로, 내리기만 */
-            g.gain.value = (() => { try { const v = (JSON.parse(localStorage.getItem('gpv.recVol3') || '{}') || {}).in; return v == null ? 1 : Math.max(0, Math.min(1, +v)); } catch (e) { return 1; } })(); REC.inG = g; REC.inBase = 1; void base0;   /* 녹음 볼륨(12-15 01:16): 50% = 전과 같은 크기, 100% = 2배, 0% = 소리 없음 */ const cp = R.createDynamicsCompressor(); cp.threshold.value = -12;   /* 2026-12-10 02:11 수호: 「녹음을 좀 더 크게」 — 핸드폰은 2.5배(퍽 소리는 넘침이 아니었음: 기록상 최고 50%·넘침 0) */ cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
-            const lm = R.createDynamicsCompressor(); lm.threshold.value = -1; lm.knee.value = 0; lm.ratio.value = 20; lm.attack.value = 0.001; lm.release.value = 0.05;
+          // 100% = unity, 200% = +6.02 dB.
+          { const g=R.createGain();
+            try { g.gain.value=Math.max(0, Math.min(2, JSON.parse(localStorage.getItem('gpv.recVol3') || '{}').in ?? 1)); } catch { g.gain.value=1; }
+            REC.inG=g;
             if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
-            g.connect(out); void cp; void lm;   /* 12-15 04:33: 압축·리미터를 거치지 않음 */
+            g.connect(out);   /* 12-15 04:33: 압축·리미터를 거치지 않음 */
             try { if (window.__gpvPracTap) window.__gpvPracTap(R, g, dl.delayTime.value); } catch (e) { /* 무시 */ } }   /* 🎯 연습: 마이크 소리를 실시간 박자 판정에 같이 (2026-12-10 12시 작업) */   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); if (REC.mr === mr && mr.state === 'recording') recNote(); };
           mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm').finally(recDone);
-          mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = dl.delayTime.value; recUI();
+          mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = latMode() === 'custom' ? btm / 1000 : dl.delayTime.value; recUI();
           /* 녹음하는 동안 「녹음 시각 → 악보 자리(틱)」를 0.1초마다 적어 둔다 — 녹음을 들을 때 커서가 따라가게 (2026-12-09 수호: 「녹음 플레이하는 동안 커서가 같이 악보를 따라가 줘」) */
           recMarks(); REC.m0 = performance.now();
           try { RLOG.add('rec-cfg', JSON.stringify({ micLat: window.__soohoMicLat ? window.__soohoMicLat() : null, cap: !!(window.__soohoMicStats || {}).cap, adj: recAdjDefault(), prep: Array.from(prepS().jobs.keys()), snd: S.sound, ci: !!MET.counting })); } catch (e) { /* 무시 */ }
@@ -37488,24 +37487,45 @@ const GPV_BOOST = (() => {
          음원 볼륨은 이제 전체 소리 단계(1~10)와 따로 — 녹음을 들을 때만 음원 크기를 이 비율로. 처음 값은 둘 다 50% (예전 저장 gpv.recVol 은 안 씀) */
       /* 12-15 04:33 수호 「증폭은 싫어」: 세 볼륨 모두 100% = 그대로(기본), 내리기만. 예전 값(gpv.recVol2 — 50% 가 기준이고 100% 는 키우기)은 안 씀 */
       const vols = (() => { try { return JSON.parse(localStorage.getItem('gpv.recVol3') || '{}') || {}; } catch (e) { return {}; } })();
-      const recVol = () => Math.max(0, Math.min(1, vols.rec == null ? 1 : vols.rec));
+      const recVol = () => Math.max(0, Math.min(2, vols.rec == null ? 1 : vols.rec));
       const songVol = () => Math.max(0, Math.min(1, vols.song == null ? 1 : vols.song));
       const volSave = () => { try { localStorage.setItem('gpv.recVol3', JSON.stringify(vols)); } catch (e) { /* 무시 */ } };
       /* 녹음 들을 때 소리가 너무 큼 (2026-12-09 07:42 수호: 「여기 볼륨이 너무 커, 50% 줄여」) → 음원·연주 둘 다 실제 크기를 게이지 값의 절반으로(게이지 숫자는 그대로) */
       /* 핸드폰은 소리가 작다 (2026-12-09 21:51 수호, 노란 앱·블루투스 이어폰: 「녹음 재생에 음원 볼륨 7 했는데도 작게 나와, 더 크게」) — 위의 줄임은 PC 에서 크다고 해서 한 것이라
          핸드폰·태블릿에서는 음원 4배(줄임 없음), 녹음 2배로 */
-      const REC_GAIN = 1, SONG_GAIN = 1;   /* 12-15 04:33: 줄이기·키우기 없이 그대로 */
-      /* 녹음(내 연주) 소리 크게 (2026-12-10 02:07 수호: 「녹음 재생 안에 연주 볼륨이 너무 작아, 크게 해 줘」) — 오디오 요소 볼륨은 1(파일 그대로)이 끝이라
-         소리 판(Web Audio)에서 키운다: 핸드폰은 연주 볼륨 50% = 4배, 100% = 8배(PC 는 그 절반), 넘치지 않게 끝에 리미터 */
-      const REC_BOOST = 1;   /* 12-15 04:33 수호 「증폭은 싫어」: 4배·8배 키우기 없앰 */
-      const recAmp = { ctx: null, g: null, src: null, el: null };
-      const recVolSet = () => { if (REC.audio) REC.audio.muted = recVol() === 0; const v = REC_BOOST * recVol(); if (recAmp.g && recAmp.el === REC.audio) { try { recAmp.g.gain.setTargetAtTime(v, recAmp.ctx.currentTime, 0.02); } catch (e) { recAmp.g.gain.value = v; } if (REC.audio) REC.audio.volume = 1; } else if (REC.audio) REC.audio.volume = Math.min(1, REC_GAIN * recVol()); };
-      const recAmpOn = a => { try {
-          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-          if (!recAmp.ctx || recAmp.ctx.state === 'closed') { recAmp.ctx = new AC({ latencyHint: 'playback' }); const lm = recAmp.ctx.createDynamicsCompressor(); lm.threshold.value = -2; lm.knee.value = 2; lm.ratio.value = 20; lm.attack.value = 0.002; lm.release.value = 0.12; recAmp.g = recAmp.ctx.createGain(); recAmp.g.connect(lm); lm.connect(recAmp.ctx.destination); }
-          if (recAmp.src) { try { recAmp.src.disconnect(); } catch (e) { /* 무시 */ } }
-          recAmp.src = recAmp.ctx.createMediaElementSource(a); recAmp.src.connect(recAmp.g); recAmp.el = a; try { recAmp.ctx.resume(); } catch (e) { /* 무시 */ }
-        } catch (e) { console.warn('녹음 키우기', e); recAmp.el = null; } recVolSet(); };   // 음원은 한 번 더 절반 (2026-12-09 07:54 수호: 「여기 볼륨을 줄여 줘, 내렸는데도 크네, 2배로 작게」 — 기록: 음원 30% 에서도 크다고 함)
+      const recAmp = {ctx:null, src:null, el:null, g:null};
+      function releaseRecAmp() {
+        if(recAmp.src) recAmp.src.disconnect();
+        recAmp.src=null; recAmp.el=null;
+      }
+      function recVolSet() {
+        const a=REC.audio;
+        if(!a) return;
+        const v=recVol();
+        a.muted=v===0;
+        if(v>1 && recAmp.el!==a){
+          try {
+            const AC=window.AudioContext||window.webkitAudioContext;
+            if(!recAmp.ctx || recAmp.ctx.state==='closed'){
+              const ctx=new AC({latencyHint:'interactive'});
+              const g=ctx.createGain();
+              g.connect(ctx.destination);
+              recAmp.ctx=ctx; recAmp.g=g;
+            }
+            releaseRecAmp();
+            const src=recAmp.ctx.createMediaElementSource(a);
+            src.connect(recAmp.g);
+            recAmp.src=src; recAmp.el=a;
+          } catch(e) {
+            toast('이 기기에서는 연주 볼륨을 100%까지만 적용할 수 있어요.');
+          }
+        }
+        if(recAmp.el===a){
+          recAmp.g.gain.value=v;
+          a.volume=1;
+          if(recAmp.ctx.state!=='running') recAmp.ctx.resume().catch(()=>toast('연주 소리를 다시 켜려면 재생을 눌러 주세요.'));
+        } else a.volume=Math.min(1,v);
+      }
       /* 핸드폰·태블릿: 음원 볼륨 50% = 보통 재생 때와 같은 크기, 100% = 그 2배(오디오는 끝이 1) (2026-12-09 21:56 수호: 「음원 5로 해도 재생 때처럼 크게 들려야 해」) */
       const songVolMobile = () => { const k = songVol() / 0.5; return S.sound === 'midi' ? synthMaster() * k : backingMaster(k); };
       /* 음원 볼륨 셈은 「화면 버전」을 따른다 (12-15 04:01 수호 T70: 「100프로일 때 별로 안 커」 → 04:06 「ㄴ」): 태블릿·핸드폰이면 핸드폰·태블릿 셈(50% = 평소 재생 크기), PC 면 PC 셈(평소의 1/4).
@@ -37525,7 +37545,7 @@ const GPV_BOOST = (() => {
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
       /* 이어폰 늦음 재기: 딱딱 소리에 맞춰 화면을 두드리면, 소리를 낸 때와 두드린 때의 차이(가운데값)가 「들리는 늦음」.
          블루투스 이어폰은 0.15~0.3초 늦게 들려, 그 소리에 맞춰 친 연주가 그만큼 늦게 녹음된다 → 녹음 시각표(lat)에 넣는다. 이 기기에만(sooho.recLat) */
-      const recBtLat = () => { try { const v = +localStorage.getItem('sooho.recLat'); return v > 0 && v <= 1500 ? v : 0; } catch (e) { return 0; } };
+      const recBtLat = () => { try { const v = +localStorage.getItem('sooho.recLat'); return v >= -1500 && v <= 1500 ? v : 0; } catch (e) { return 0; } };
       /* 소리 나오는 곳마다 따로 (2026-12-10 03:17 수호: 「여러 가지 모드를 넣어 — 핸드폰 스피커, 유선 이어폰, 블루투스 이어폰 1·2·3」).
          고른 곳의 잰 값을 sooho.recLat(·recLatLoop)에 옮겨 두어, 녹음은 예전처럼 그 값을 쓴다 */
       const LAT_MODES = [['custom','사용자 지정'],['bt1','블루투스'],['wired','유선 이어폰'],['pc','PC'],['spk','폰 스피커'],['bt2','블루투스 2'],['bt3','블루투스 3']];
@@ -37536,7 +37556,7 @@ const GPV_BOOST = (() => {
       const latMode = () => { latStore(); let m = ''; try { m = localStorage.getItem('sooho.recLatMode') || ''; } catch (e) { /* 무시 */ } return LAT_MODES.some(x => x[0] === m) ? m : (window.GPV_PHONE?.type === 'pc' ? 'pc' : 'wired'); };
       const latName = m => (LAT_MODES.find(x => x[0] === m) || ['', m])[1];
       const LAT_DEF = { pc: { v: 0, loop: true }, wired: { v: 490, loop: true } };   // 유선 이어폰을 아직 안 쟀으면 490ms (2026-12-10 04:35 수호: 「일단 490으로 넣고」 — 기록: 자동 싱크 488·503ms, 귀로 맞춘 473ms, 이 핸드폰 T70)
-      const latSync = () => { const o = latStore(), r = o[latMode()] || LAT_DEF[latMode()]; try { if (r && r.v > 0) { localStorage.setItem('sooho.recLat', String(r.v)); if (r.loop) localStorage.setItem('sooho.recLatLoop', '1'); else localStorage.removeItem('sooho.recLatLoop'); if (r.media) localStorage.setItem('sooho.recLatMedia', '1'); else localStorage.removeItem('sooho.recLatMedia'); } else { localStorage.removeItem('sooho.recLat'); localStorage.removeItem('sooho.recLatLoop'); localStorage.removeItem('sooho.recLatMedia'); } } catch (e) { /* 무시 */ } };
+      const latSync = () => { const o = latStore(), r = o[latMode()] || LAT_DEF[latMode()]; try { if (r && (r.v > 0 || latMode() === 'custom' && r.v < 0)) { localStorage.setItem('sooho.recLat', String(r.v)); if (r.loop) localStorage.setItem('sooho.recLatLoop', '1'); else localStorage.removeItem('sooho.recLatLoop'); if (r.media) localStorage.setItem('sooho.recLatMedia', '1'); else localStorage.removeItem('sooho.recLatMedia'); } else { localStorage.removeItem('sooho.recLat'); localStorage.removeItem('sooho.recLatLoop'); localStorage.removeItem('sooho.recLatMedia'); } } catch (e) { /* 무시 */ } };
       const latSetMode = m => { try { localStorage.setItem('sooho.recLatMode', m); } catch (e) { /* 무시 */ } latSync(); RLOG.add('latmode', m); };
       const latSave = (v, loop, media) => { const o = latStore(); o[latMode()] = { v, loop: !!loop, media: !!media }; try { localStorage.setItem('sooho.recLatModes', JSON.stringify(o)); } catch (e) { /* 무시 */ } latSync(); };
       function btMeasure() {
@@ -37756,11 +37776,11 @@ const GPV_BOOST = (() => {
         test.hidden = !on || !Number.isFinite(tl?.auto?.s);
         test.textContent = tl?.previewBase != null ? '원래대로' : '시험 ' + Math.round((tl?.auto?.s || 0)*1000) + 'ms';
         box.querySelector('.rl-auto').disabled = !on;
-        const ms = on ? Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0))*1000)) : recBtLat();
+        const ms = on ? Math.round(((tl.lat || 0) + (tl.adj || 0))*1000) : recBtLat();
         r.querySelector('b').textContent = ms + 'ms';
         r.title = on ? '5ms씩 조절' : '다음 녹음의 사용자 지정 지연을 조절합니다';
         r.querySelector('.rl-sm').disabled = false;
-        r.querySelector('.rl-sp').disabled = ms === 0;
+        r.querySelector('.rl-sp').disabled = ms <= -1500;
       }
       /* 악보로 자동 맞추기 (2026-12-10 04:13 수호: 「그래」 — 새 방법: 악보 기반 맞추기).
          녹음에서 「줄을 튕긴 순간」(소리 세기가 갑자기 커지는 곳, 스펙트럼 변화)을 0.01초 단위로 찾고,
@@ -37820,7 +37840,7 @@ const GPV_BOOST = (() => {
       function syncNudge(d, defer = false) {
         const tl = REC.tlCur;
         if (!tl || !REC.withScore || !REC.audio) {
-          const v = Math.max(0, Math.min(1500, recBtLat()+Math.round(1000*d)));
+          const v = Math.max(-1500, Math.min(1500, recBtLat()+Math.round(1000*d)));
           if (v === recBtLat()) return;
           const lm = box.querySelector('.rl-lm');
           if (lm.value !== 'custom') { lm.value = 'custom'; lm.dispatchEvent(new Event('change')); }
@@ -37828,7 +37848,7 @@ const GPV_BOOST = (() => {
           ci.value = String(v);
           ci.dispatchEvent(new Event('change'));
           return;
-        } delete tl.previewBase; tl.userAdjusted = true; if (tl.auto) delete tl.auto.preview; const tot = Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
+        } delete tl.previewBase; tl.userAdjusted = true; if (tl.auto) delete tl.auto.preview; const tot = Math.max(-1.5, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
         const name = REC.tlName;
         const save = async () => {
           try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch {}
@@ -37855,8 +37875,23 @@ const GPV_BOOST = (() => {
 
       function recStemBack() { const b = REC.rmBack; REC.rmBack = null; const E = STEM(); if (!b || !E || !AUX.stem || !AUX.mix) return;
         AUX.mix.m[b.t] = b.m; AUX.mix.s = b.s; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0); }
-      function stopPlay(keepStem) { S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
-        if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
+      function cancelRecDelay() {
+        clearTimeout(REC.delayTimer); REC.delayTimer = null;
+      }
+      function positionRecording(a,w) {
+        cancelRecDelay();
+        a.currentTime = Math.max(0,w);
+        if(w>=0) return a.play();
+        a.pause();
+        REC.delayUntil=performance.now()-w*1000;
+        REC.delayTimer=setTimeout(()=>{
+          REC.delayTimer=null;
+          if(REC.audio!==a || !REC.withScore || REC.pbPaused) return;
+          a.play().catch(()=>{if(REC.audio===a)toast('녹음 재생을 다시 눌러 주세요.');});
+        },Math.round(-w*1000));
+      }
+      function stopPlay(keepStem) { REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
+        if (REC.audio) { try { REC.audio.pause(); releaseRecAmp(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { setRecBackingScale(1); } catch (e) { console.warn(e); } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
         if (!keepStem && REC.listenGo) { REC.listenGo = false; setTimeout(() => { try { S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); }
@@ -37910,7 +37945,7 @@ const GPV_BOOST = (() => {
         try { const lv = recBtLat(); if (tl && Math.abs((tl.lat || 0) - 0.5) < 0.002 && lv > 500 && localStorage.getItem('sooho.recLatLoop') === '1') tl.lat = lv / 1000; } catch (e) { /* 무시 */ }   // 0.5초에서 잘려 녹음된 것(12-10 전)은 잰 값으로
         if (REC.cp && it.name === REC.ffName) { busy('녹음 파일을 마무리하는 중…'); await recClosed(); busy(''); if (REC.want !== mine) return; }   // 쓰는 중인 파일은 틀 수 없다
 
-        const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.curBlob = b; REC.audio = a; REC.cur = it.name; recVolSet(); void recAmpOn;   /* 12-15 04:33: 키우는 소리 판(recAmp)을 거치지 않고 오디오 볼륨만(1 = 파일 그대로) */ try { a.preservesPitch = false; } catch (e) { /* 무시 */ }
+        const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.curBlob = b; REC.audio = a; REC.cur = it.name; recVolSet(); try { a.preservesPitch = false; } catch (e) { /* 무시 */ }
         a.onended = () => stopPlay(); pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
@@ -37937,14 +37972,15 @@ const GPV_BOOST = (() => {
              악보를 멈추면 녹음도 그 자리에서 기다리고 다시 틀면 이어 간다. 이 부분이 지워져 녹음과 악보가 따로 놀았다. (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」) */
           const t0 = performance.now(), D = []; REC.pbStarted = false; REC.pbPaused = false;
           const follow2 = () => { if (REC.audio !== a) return; songVolApply();
-            if (!S.playing) { if (REC.pbStarted) { if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } REC.pbPaused = true; } return; }
+            if (!S.playing) { if (REC.pbStarted) { if(REC.delayTimer!=null)REC.delayLeft=Math.max(0,REC.delayUntil-performance.now()); cancelRecDelay(); if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } REC.pbPaused = true; } return; }
             REC.pbStarted = true; clearTimeout(REC.pbLimit);
-            if (REC.pbPaused) { REC.pbPaused = false; REC.forceSync = true; REC.tSeek = performance.now(); try { a.play().catch(() => {}); } catch (e) { /* 무시 */ } }
+            if (REC.pbPaused) { REC.pbPaused = false; REC.forceSync = true; REC.tSeek = performance.now(); try { if(REC.delayLeft>0){positionRecording(a,-REC.delayLeft/1000);REC.delayLeft=0;}else a.play().catch(() => {}); } catch (e) { /* 무시 */ } }
             let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
             /* 막 틀었을 때(0.8초 안)는 플레이어가 아직 예전 자리를 알려 줄 수 있어 바로잡지 않는다 (2026-12-09 06:19 수호: 「재생이 아예 안 돼」) */
             if (want == null || performance.now() - t0 <= 800 || (S.posAt || 0) <= (REC.tSeek || 0)) return;
             const w = want + (tl.lat || 0) + (tl.adj || 0) + recMicCorr(tl, want); if (isFinite(a.duration) && w > a.duration + 0.3 && a.currentTime > a.duration - 0.3) { stopPlay(); return; }
-            if (REC.forceSync) { REC.forceSync = false; D.length = 0; try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } return; }   // 싱크 단추를 누르면 그 자리로 바로 (2026-12-10 03:55)
+            if (w < 0 && REC.delayTimer != null && !REC.forceSync) return;
+            if (REC.forceSync || REC.delayTimer != null || w < 0) { REC.forceSync = false; D.length = 0; try { a.playbackRate = 1; positionRecording(a,w)?.catch(()=>{}); } catch (e) { /* 무시 */ } return; }   // 싱크 단추를 누르면 그 자리로 바로 (2026-12-10 03:55)
             D.push(a.currentTime - w); if (D.length > 5) D.shift();
             const md = D.slice().sort((x, y) => x - y)[D.length >> 1];
             if (Math.abs(D[D.length - 1]) > 0.25) { try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } D.length = 0; }
@@ -37954,7 +37990,7 @@ const GPV_BOOST = (() => {
           window.addEventListener('sooho-play-state', follow2, { signal: ctl.signal }); S.recFollow = follow2;
           clearTimeout(REC.pbLimit); REC.pbLimit = setTimeout(() => { if (REC.audio === a && !REC.pbStarted) { const why = ((REC.dbg || []).filter(x => x.k === 'seek-err' || x.k === 'ae.play-err').pop() || {}).e || ''; stopPlay(); toast('악보(음원) 재생이 시작되지 않아 녹음도 멈췄어요. 다시 눌러 주세요.' + (why ? ' (' + why.slice(0, 80) + ')' : ''), 6000); } }, 3500);   // 신호가 안 올 때 빠져나오는 제한
           await scoreGo(); if (REC.audio !== a) return; songVolApply();
-          try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } }
+          try { await positionRecording(a,first[0] + lat + (tl.adj || 0)); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } }
           return;
         }
         try { await a.play(); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } return; }
@@ -37966,12 +38002,12 @@ const GPV_BOOST = (() => {
         '<div class="rl-row">폴더: <b class="rl-dir">(아직 안 고름)</b><button type="button" class="btn rl-pick" style="min-height:34px">📁 폴더 바꾸기</button></div>' +
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="100" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="200" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
         /* 녹음 볼륨 (12-15 01:16 수호: 「여기 밑에 녹음볼륨 넣어 줘'」) — 녹음할 때 마이크 소리를 담는 크기. 100% = 받은 그대로(12-15 04:33부터 키우기 없음), 내리기만. 녹음 중에 바꾸면 그때부터 바뀜 */
-        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="100" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="200" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row rl-sync" role="group" aria-label="녹음 싱크" style="display:grid;grid-template-columns:32% 1fr auto 1fr;gap:2px;align-items:center;white-space:nowrap;width:100%"><select class="rl-lm" style="min-width:0;width:100%;padding:0 1px;height:36px;font-size:12px" aria-label="소리 나오는 곳">' + LAT_MODES.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select><button type="button" class="btn rl-sm" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>◀ 당기기</button><b style="min-width:4em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums" aria-live="polite">0ms</b><button type="button" class="btn rl-sp" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>늦추기 ▶</button></div>' +
         '<details class="rl-advanced"><summary style="cursor:pointer;font-size:12px;padding:5px 0">싱크 고급 설정</summary>' +
-        '<div class="rl-row" style="flex-wrap:wrap"> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><span class="rl-lcw" hidden><input type="number" class="rl-lc" min="0" max="1500" step="10" inputmode="numeric" style="width:5.5em;font-size:18px" aria-label="늦음 직접 적기(ms)"> ms <button type="button" class="btn rl-lcm" style="min-height:36px;min-width:44px">−</button><button type="button" class="btn rl-lcp" style="min-height:36px;min-width:44px">+</button></span><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
+        '<div class="rl-row" style="flex-wrap:wrap"> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><span class="rl-lcw" hidden><input type="number" class="rl-lc" min="-1500" max="1500" step="5" style="width:5.5em;font-size:18px" aria-label="늦음 직접 적기(ms)"> ms <button type="button" class="btn rl-lcm" style="min-height:36px;min-width:44px">−</button><button type="button" class="btn rl-lcp" style="min-height:36px;min-width:44px">+</button></span><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
         '<div class="rl-row"><button type="button" class="btn rl-auto" disabled>🎯 자동</button><button type="button" class="btn rl-test" hidden>시험</button></div></details>' +
         '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
       box.addEventListener('keydown', e => e.stopPropagation());   // 경로를 칠 때 재생 단축키(스페이스·숫자·백스페이스)가 먹지 않게
@@ -37996,8 +38032,8 @@ const GPV_BOOST = (() => {
       box.querySelector('.rl-bt').addEventListener('click', e => { e.stopPropagation(); btMeasure(); });
       { const lm = box.querySelector('.rl-lm'), cw = box.querySelector('.rl-lcw'), ci = box.querySelector('.rl-lc');
         const cuShow = () => { const cu = latMode() === 'custom'; cw.hidden = !cu; box.querySelector('.rl-btv').hidden = cu; box.querySelector('.rl-bt').hidden = cu || latMode() === 'pc'; if (cu) ci.value = String(recBtLat() || 0); };
-        const cuSet = v => { v = Math.max(0, Math.min(1500, Math.round(+v || 0))); ci.value = String(v); latSave(v, true); syncShow(); RLOG.add('latcustom', v);
-          const tl = REC.tlCur; if (tl && REC.audio) { tl.lat = v / 1000; REC.forceSync = true; try { syncShow(); } catch (e) { /* 무시 */ } LAST.putKey('recTl:' + REC.tlName, tl).catch(() => {}); } };   // 녹음을 들으면서 누르면 바로 그 녹음에도 (2026-12-10 03:40 수호: 「플레이할 때 눌러 보면 알 수 있잖아」)   // 적은 값 그대로(마이크 늦음 따로 안 더함)
+        const cuSet = v => { v = Math.max(-1500, Math.min(1500, Math.round(+v || 0))); ci.value = String(v); latSave(v, true); syncShow(); RLOG.add('latcustom', v);
+          const tl = REC.tlCur; if (tl && REC.audio) { tl.lat = v / 1000; tl.adj = 0; delete tl.previewBase; if(tl.auto) delete tl.auto.preview; tl.userAdjusted = true; REC.forceSync = true; try { syncShow(); } catch (e) { /* 무시 */ } LAST.putKey('recTl:' + REC.tlName, tl).catch(() => {}); } };   // 녹음을 들으면서 누르면 바로 그 녹음에도 (2026-12-10 03:40 수호: 「플레이할 때 눌러 보면 알 수 있잖아」)   // 적은 값 그대로(마이크 늦음 따로 안 더함)
         ci.addEventListener('change', e => { e.stopPropagation(); cuSet(ci.value); });
         box.querySelector('.rl-lcm').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) - 10); });
         box.querySelector('.rl-lcp').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) + 10); });
@@ -38052,7 +38088,7 @@ const GPV_BOOST = (() => {
       bindSyncHold(box.querySelector('.rl-sp'), -1);
       /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; const vi0 = box.querySelector('.rl-vi'); if (vi0) { vi0.value = Math.round((vols.in == null ? 1 : vols.in) * 100); box.querySelector('.rl-viv').textContent = vi0.value + '%'; } };
-      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(1, vols.in)); } catch (e) { /* 무시 */ } });
+      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(2, vols.in)); } catch (e) { /* 무시 */ } });
       vp.addEventListener('input', () => { vols.song = +vp.value / 100; volSave(); songVolApply(); box.querySelector('.rl-vpv').textContent = vp.value + '%'; });
       vr.addEventListener('input', () => { vols.rec = +vr.value / 100; volSave(); recVolSet(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
       box.querySelector('.rl-pick').addEventListener('click', async () => {
@@ -38106,11 +38142,10 @@ const GPV_BOOST = (() => {
         if (w0 == null && V.length > 1) { const f = V[0], g = V[Math.min(V.length - 1, 10)], r = g[0] > f[0] && g[1] > f[1] ? (g[1] - f[1]) / (g[0] - f[0]) : 0;
           if (r > 0 && tick >= f[1] - 3840 * 2) w0 = Math.max(0, f[0] - (f[1] - tick) / r); }
         if (w0 == null || (last && tick > last[1] + 960)) { toast((bar + 1) + '마디는 이 녹음에 없어요.', 2500); return true; }
-        const tl = REC.tlCur || {}, w = Math.max(0, w0 + (tl.lat || 0) + (tl.adj || 0) + recMicCorr(tl, w0)), a = REC.audio;
+        const tl = REC.tlCur || {}, w = w0 + (tl.lat || 0) + (tl.adj || 0) + recMicCorr(tl, w0), a = REC.audio;
         REC.forceSync = true; REC.tSeek = performance.now();
-        try { a.currentTime = w; } catch (e) { /* 무시 */ }
         try { seekTick(tick, true); } catch (e) { /* 무시 */ }
-        try { if (a.paused) a.play().catch(() => {}); } catch (e) { /* 무시 */ }
+        try { REC.pbPaused=false; positionRecording(a,w)?.catch(()=>{}); } catch (e) { /* 무시 */ }
         return true;
       };
       S.stopRecListen = () => { if (REC.audio) stopPlay(); };
@@ -41824,7 +41859,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=ff9e9186967e"></script>
+<script src="tuner.js?v=c07ceeeb7dc6"></script>
 <script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
 (function () {
   var order = window.__gpvPartOrder;

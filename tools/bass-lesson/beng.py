@@ -13,13 +13,13 @@ POS={'E,':(4,0),'F,':(4,1),'F#,':(4,2),'G,':(4,3),'G#,':(4,4),'A,':(4,5),'Bb,':(
      'B^,':(4,7),'C^':(4,8),'C#^':(4,9),'D^':(4,10),'Eb^':(3,6),'E^':(3,7),'F^':(3,8),'F#^':(3,9),'G^':(3,10),'G#^':(2,6),'A^':(2,7),'Bb^':(2,8),'B^':(2,9),"C^'":(2,10),"C#^'":(1,6),"D^'":(1,7),"Eb^'":(1,8),"E^'":(1,9),"F^'":(1,10),"F#^'":(1,11),"G^'":(1,12)}
 # 세 번째 집(9~12플랫, 93편부터)은 '=' 가 붙는다. 첫 집과 음높이가 같고 손만 위에 있다
 POS.update({'E=,':(4,12),'F#=':(3,9),'G=':(3,10),'G#=':(3,11),'A=':(3,12),'B=':(2,9),"C='":(2,10),"C#='":(2,11),"D='":(2,12),"E='":(1,9),"F='":(1,10),"F#='":(1,11),"G='":(1,12)})
-HARM={12:12,7:19,5:24}; POS.update({f'H{f}.{t}':(t,f) for f in HARM for t in (1,2,3,4)})      # 하모닉스: 쇠막대 위에 손을 얹고 친다. 소리는 자리의 음이 아니라 HARM 만큼 높다
-pit=lambda N:OPEN[POS[N][0]]+(HARM[POS[N][1]] if N[0]=='H' else POS[N][1])
+HARM={12:12,7:19,5:24}; POS.update({f'H{f}.{t}':(t,f+.45) for f in HARM for t in (1,2,3,4)})      # 하모닉스: 쇠막대 바로 위에 손을 얹고 치므로 점도 칸 가운데가 아니라 쇠막대에 그린다(.45). 소리는 자리의 음이 아니라 HARM 만큼 높다
+pit=lambda N:OPEN[POS[N][0]]+(HARM[int(POS[N][1])] if N[0]=='H' else POS[N][1])
 FING={0:0,1:1,2:1,3:2,4:3,5:4,6:4,7:4,9:4}
 CHN={'C':(0,4,7),'F':(5,9,0),'G':(7,11,2),'Am':(9,0,4),'Em':(4,7,11),'Dm':(2,5,9),'CM7':(0,4,7,11),'FM7':(5,9,0,4),'G7':(7,11,2,5),'Am7':(9,0,4,7),'Em7':(4,7,11,2),'Dm7':(2,5,9,0),'C6':(0,4,7,9),'E7':(4,8,11,2)}
 DEG={'C':'1도','F':'4도','G':'5도','Am':'6도 마이너','Em':'3도 마이너','Dm':'2도 마이너','CM7':'1도','FM7':'4도','G7':'5도','Am7':'6도 마이너','Em7':'3도 마이너','Dm7':'2도 마이너','C6':'1도','E7':'Am로 가는 문'}
 VO={'C':[52,55,60],'F':[53,57,60],'G':[50,55,59],'Am':[52,57,60],'Em':[52,55,59],'Dm':[50,57,62],'CM7':[52,55,59],'FM7':[52,57,60],'G7':[53,55,59],'Am7':[52,55,60],'Em7':[50,55,59],'Dm7':[53,57,60],'C6':[52,57,60],'E7':[50,56,59]}
-for k in ('C/E','C/G','G/B','F/A','F/C','Am/G','Am/E','G/C','F/G','Dm/G','Dm/C','C/B'): a_=k.split('/')[0]; CHN[k],DEG[k],VO[k]=CHN[a_],DEG[a_],VO[a_]      # 빗금 코드: 위의 화음은 그대로, 베이스만 다르다
+for k in ('C/E','C/G','Am/C','G/B','F/A','F/C','Am/G','Am/E','G/C','F/G','Dm/G','Dm/C','C/B'): a_=k.split('/')[0]; CHN[k],DEG[k],VO[k]=CHN[a_],DEG[a_],VO[a_]      # 빗금 코드: 위의 화음은 그대로, 베이스만 다르다
 ME='제 소리를 줄이겠습니다. 직접 채워 보세요'
 T=0.0; END=0; META={}; V=[];CAP=[];SC=[];M=[];ACT=[];BGS=[]
 HOT,LIME,WALK=(1,.45,.26),(.725,.878,.294),(.55,.80,1); INK=(.063,.078,.04); WHITE=(1,1,1)
@@ -218,7 +218,7 @@ def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=
         for j in hidden(ns,o.get('hide',0),me): ns[j]['h']=1      # 칠 때까지 가린다
         for z in ns:
             if z['i'] in o.get('ear',()): z['h']=2      # 귀로만 듣는 마디
-        SC.append(dict(kind='play',t0=t00,cnt=t0-t00,beg=t0,bt=bt,me=me,n=n,ns=ns,cs=cs,title=title,cap=cap,rh=rh,fing=fing,end=t0+n*me*bt,hi=max([5]+[max(x['f'] or 0,x.get('f2') or 0) for x in ns]),lead=bool(LB and ri>=leadfrom),bpm=bpm,sw=sty in SWING,soft=max(bvs)<.8,mute=(nob or blank) and bv==0,blank=blank and bv==0,fmap=fmap,sl=any(f in 'tp' for z in ns for f in z.get('fx') or ''),roles=o.get('roles'),level=o.get('level'),cards=o.get('cards'),drop=o.get('drop',()),bv=max(bvs)))      # blank: 악보 없이 코드 이름과 지금 코드의 식구 자리만 보여 준다(61편부터)
+        SC.append(dict(kind='play',t0=t00,cnt=t0-t00,beg=t0,bt=bt,me=me,n=n,ns=ns,cs=cs,title=title,cap=cap,rh=rh,fing=fing,end=t0+n*me*bt,hi=int(max([5]+[max(x['f'] or 0,x.get('f2') or 0) for x in ns])),lead=bool(LB and ri>=leadfrom),bpm=bpm,sw=sty in SWING,soft=max(bvs)<.8,mute=(nob or blank) and bv==0,blank=blank and bv==0,fmap=fmap,sl=any(f in 'tp' for z in ns for f in z.get('fx') or ''),roles=o.get('roles'),level=o.get('level'),cards=o.get('cards'),drop=o.get('drop',()),bv=max(bvs)))      # blank: 악보 없이 코드 이름과 지금 코드의 식구 자리만 보여 준다(61편부터)
         if last: T+=keep
 BASSK={'bass','slap','pop','harm','pick','pm','dark','bright'}
 def hidden(ns,k,me):
@@ -453,7 +453,7 @@ def draw_talk(q,t,im):
         L=q['txt'].split('\n'); sz=q['size']; y=H/2-40-(len(L)-1)*sz*.62+sz*.35
         for i,l in enumerate(L): z=sz*(1 if i==0 else .72); E.font(c,z); mw=c.text_extents(l)[4]; z*=min(1,1720/mw); text(c,l,W/2,y+i*sz*1.18+(1-min(1,(t-q['t0'])/.4))*20,z,WHITE if i==0 else LIME,'c','Black')
     elif k=='board':
-        R=(80,230,1760,600); hi=max([q['hi']]+[m[1] for m in q['marks']]); q['title'] and text(c,q['title'],W/2,170,64,LIME,'c','Black'); neck(c,R,hi); lx,fw,sp,X,Y=geo(R,0,hi); r=min(50,sp*.4)
+        R=(80,230,1760,600); hi=int(max([q['hi']]+[m[1] for m in q['marks']])); q['title'] and text(c,q['title'],W/2,170,64,LIME,'c','Black'); neck(c,R,hi); lx,fw,sp,X,Y=geo(R,0,hi); r=min(50,sp*.4)
         for st,f,l in q['marks']: cl=col(next((m for m in range(12) if KON[m]==l),OPEN[st]+f),q['ch']); dot(c,X(f),Y(st),r,cl,1 if not act else .45); lab(c,l,X(f),Y(st),r,INK); q['fing'] and badge(c,X(f),Y(st),r,f,q.get('fmap'))
         if act: x,y=X(act[3]),Y(act[2]); cl=col(act[4],q['ch']); dot(c,x,y,r*1.4,cl,.35); dot(c,x,y,r*1.12,cl); lab(c,ko(act[4]),x,y,r*1.12,INK); q['fing'] and badge(c,x,y,r,act[3],q.get('fmap'))
     elif k=='stairs':

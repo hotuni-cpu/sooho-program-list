@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-30 15:56">
+  <meta name="sooho-upgrade" content="2026-12-31 00:57">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -5266,7 +5266,7 @@ const GPV_BOOST = (() => {
     if (STP.mk && STP.ctx === ctx) return STP.mk;
     STP.ctx = ctx;
     STP.mk = (async () => {
-      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=7', location.href).href);
+      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=8', location.href).href);
       const node = new AudioWorkletNode(ctx, 'sooho-stem', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       const ready=new Promise((res,rej)=>{
         node.onprocessorerror=node.port.onmessageerror=()=>{window.dispatchEvent(new Event('sooho-audio-failed'));rej(Error('분리 음원 재생기 오류'))};
@@ -5442,7 +5442,17 @@ const GPV_BOOST = (() => {
   function helpLevels(o = helpCfg()) { const E = STEM(), g = {}; if (!E) return g; E.SOURCES.forEach(n => { g[n] = (o.en === true && o.on[n]) ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; }); return g; }
   function stpNote(t) { STP.note = t; try { stemNote(t); } catch (e) { /* 무시 */ } }
   /* 화면 재생기 시각(초) → 원래 음원 시각과 그 자리의 배속. 악보대로(늘이고 줄인 음원)를 틀고 있으면 그 늘이기 지도(auxWarpPlan)를 거꾸로 따라간다 */
+  // 재생 중인 파일의 시간표는 다음 파일을 만드는 임시 저장소와 독립적이다.
+  const playbackPlans = new WeakMap();
   function stpPlan() {
+    const bound = playbackPlans.get(S.origAudio);
+    if (bound && bound.score===S.score) return bound.plan;
+    if (skipsOf(AUX.sync).length && S.score) {
+      // 예전 파일을 다시 열었을 때도 삭제 구간을 무시하지 않는다.
+      const plan=auxWarpPlan(S.score,AUX.sync);
+      if(S.origAudio)playbackPlans.set(S.origAudio,{score:S.score,plan});
+      return plan;
+    }
     if (!(WARP.bytes && S.origAudio === WARP.bytes && WARP.sig && S.score && AUX.sync)) return null;
     if (STP.planSig === WARP.sig) return STP.plan;
     let p = null; try { p = auxWarpPlan(S.score, AUX.sync); } catch (e) { p = null; }
@@ -5454,9 +5464,9 @@ const GPV_BOOST = (() => {
     let lo = 0, hi = K; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (A[m] <= t) lo = m; else hi = m; }
     const d = A[lo + 1] - A[lo], r = d > 1e-6 ? (B[lo + 1] - B[lo]) / d : 1; return [B[lo] + (t - A[lo]) * r, r];
   }
-  function stpMap(t) {
+  function stpMap(t, edited=false) {
     const p = stpPlan(); if (!p) return [t, 1];
-    const A = p.outK || p.outT, whole = m => [skipFull(p, m[0]), m[1]];
+    const A = p.outK || p.outT, whole = m => edited ? m : [skipFull(p, m[0]), m[1]];
     if (p.rate && p.midT) { const m = stpMapK(t, A, p.midK || p.midT), t0 = Math.max(0, p.inT[0]); return whole([t0 + (m[0] - t0) * p.rate, m[1] * p.rate]); }
     return whole(stpMapK(t, A, p.inK || p.inT));
   }
@@ -5515,14 +5525,19 @@ const GPV_BOOST = (() => {
     if (link) {
       if ((S.sound === 'audio' || S.sound === 'mix') && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
       /* 일꾼의 소리는 넘긴 뒤 출력 지연만큼 늦게 들린다. 화면 재생기의 currentTime 은 지금 들리는 자리라, 그만큼 앞을 넘겨야 악기 소리와 같이 난다 (2026-12-25 13:38 수호: 「드럼 악기와 음원 서로 안맞는게 또있네」 — 녹음해서 0.040초 → 0.003초) */
-      const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
+      const ctx = STP.ctx, m = stpMap(ae.currentTime,true), rate = ae.playbackRate || 1, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
       const playing=!!(S.playing && !ae.paused), start=STP.countStart;
       let src=m[0]+lat*m[1]*rate, countAttack=false;
       if (playing && start) {
         STP.countStart=null;
         // 첫 블록만 실제 시작점부터. 마디를 바꾸거나 늦게 준비된 경우에는 기존 시계를 따른다.
         if(start.ae===ae && start.score===S.score && start.key===key && performance.now()<=start.until &&
-           Math.abs(ae.currentTime-start.pos)<.12) {src=stpMap(start.pos)[0];countAttack=true;}
+           Math.abs(ae.currentTime-start.pos)<.12) {src=stpMap(start.pos,true)[0];countAttack=true;}
+      }
+      // 일꾼에는 편집 시각을 보낸다. 원본 위치로의 변환은 표본 블록 안에서 한 번만 한다.
+      const cuts=stpPlan()?.skips || null;
+      if(STP.cutNode!==STP.node || STP.cuts!==cuts){
+        stpPost({cuts:cuts||[]}); STP.cutNode=STP.node; STP.cuts=cuts;
       }
       stpPost({ at: ctx.currentTime, src, countAttack, ratio: m[1] * rate, play: playing, vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
@@ -5531,6 +5546,7 @@ const GPV_BOOST = (() => {
       if(!ae.__stpMuted){try{npOff(ae);}catch(_){}ae.__stpMuted=true;}
       ae.muted=true;
     }else stpUnmute(ae);
+    if(STP.cuts){stpPost({cuts:[]});STP.cuts=null;}
     if (STP.mode === 'help') {
       const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), r = ensSpeed();
       const audibleMs=CLK.ms0+(performance.now()+lat*1000-CLK.wall0)*r;
@@ -6461,13 +6477,10 @@ const GPV_BOOST = (() => {
   }
   function silentTail() {
     const last = S.score ? songTail() : -1, es = entries();
-    if (last < 0 || (last >= S.score.masterBars.length - 1 && !AUX.sync?.skips?.length) || !es.length || !S.playing || S.pendingSeek || S.loop?.active || ENS.on || S.api.actualPlayerMode !== PM.EnabledBackingTrack) return;
+    if (last < 0 || last >= S.score.masterBars.length - 1 || !es.length || !S.playing || S.pendingSeek || S.loop?.active || ENS.on || S.api.actualPlayerMode !== PM.EnabledBackingTrack) return;
     const A = S.api.player?.output?.audioElement, end = songEnd(es);
     const sec = songSeconds();
-    if(!A)return;
-    const editEnd=AUX.sync?.skips?.length && stpPlan()?.editEnd;
-    if(editEnd>0){if(A.currentTime<editEnd/(stpPlan().cal||1))return;}
-    else if(S.lastTick < end || !(sec>0) || A.currentTime<sec)return;
+    if(!A || S.lastTick < end || !(sec>0) || A.currentTime<sec)return;
     if (S.recFinishSong?.()) return;
     if (S.repeatAll) { seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     try { S.api.pause(); } catch (e) { /* 무시 */ }
@@ -20797,6 +20810,7 @@ const GPV_BOOST = (() => {
     if (end >= 0) pts.push({ barIndex: T.bars.length - 1, barOccurence: 0, barPosition: 1, millisecondOffset: end });
     if (!score.backingTrack) score.backingTrack = new AT.model.BackingTrack();
     score.backingTrack.rawAudioFile = warped ? WARP.bytes : src;   // 악기별로 다시 섞은 소리가 있으면 그것으로
+    if(warped) playbackPlans.set(WARP.bytes,{score,plan});
     score.applyFlatSyncPoints(pts);
     return pts.length;
   }
@@ -21453,9 +21467,9 @@ const GPV_BOOST = (() => {
            끊김 기록(Radiohead - Creep, 12-10·12-12)마다 「악보대로 음원 새로 만듦」 → 「악보 다시 그리기(음원)」(재생 중) → 바로 「재생 멈춤」이었다 —
            다시 그리기(renderScore)가 재생기를 새로 꾸리면서 재생을 끊는다. 그동안은 원래 음원·원래 자리로 그대로 이어 간다(커서·소리 맞음) */
         const put = () => {
-          if (preview&&S.score!==preview || WARP.sig!==plan.sig || WARP.src!==src || WARP.bytes!==bytes) return;
+          if (key.score&&key.score!==S.score || preview&&S.score!==preview || WARP.sig!==plan.sig || WARP.src!==src || WARP.bytes!==bytes) return;
           if (!S.score || !AUX.sync || (AUX.mixBytes||AUX.bytes)!==src) return;
-          auxApply(S.score,AUX.sync);
+          if(!auxApply(S.score,AUX.sync) && skipsOf(AUX.sync).length)return;
           if(preview)drawFillView();else auxRerender(true);
         };
         if (S.playing || MET.counting) { try { JANK.mark('악보대로 음원 — 멈춘 뒤에 바꿔 끼움'); } catch (e) { /* 무시 */ } afterPlay(put, 500); }

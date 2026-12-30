@@ -383,7 +383,7 @@ def play_static(p,page):
         for b in range(p['me']+1): c.set_source_rgba(1,1,1,.12); c.rectangle(X(b)-1,y0+74,2,h0-88); c.fill()
         cs=p['cs'][i].split(':')
         ro=p.get('roles'); ro=ro[i] if ro and i<len(ro) else ''
-        if ro: text(c,ro,x+w-18,y0+52,34,HOT if ro in('따라','지금','혼자','대답') else WALK,'r','Black')
+        if ro: text(c,ro,x+w-18,y0+52,34,HOT if ro in('따라','지금','혼자','대답','내 차례') else WALK,'r','Black')
         if p['blank'] and not p.get('cards'):
             for j,cc in enumerate(cs): z=min(150,w/len(cs)*.8/max(1,len(cc)*.62)); text(c,cc,x+w*(j+.5)/len(cs),y0+h0/2+z*.36+10,z,HOT,'c','Black')
         for j,cc in enumerate(cs if NUM>=11 and not p['blank'] else []): xx=X(j*p['me']/len(cs)); a=text(c,cc,xx+6,y0+54,50,HOT,'l','Black'); (w>300 and len(cs)==1 and not ro) and text(c,DEG[cc],xx+a+22,y0+52,30,WHITE,'l','Bold',.75)

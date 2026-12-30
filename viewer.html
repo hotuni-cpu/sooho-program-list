@@ -37669,7 +37669,19 @@ const GPV_BOOST = (() => {
           tl.adj = Math.round((tl.auto.s - (tl.lat || 0)) * 1000) / 1000;
         }
       }
-      function syncShow() { const test = box.querySelector('.rl-test'); test.hidden = !Number.isFinite(REC.tlCur?.auto?.s); test.textContent = REC.tlCur?.previewBase != null ? '원래대로' : '시험 ' + Math.round((REC.tlCur?.auto?.s || 0)*1000) + 'ms'; const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = Math.max(0, Math.round(((REC.tlCur.lat || 0) + (REC.tlCur.adj || 0)) * 1000)) + 'ms'; }   // 늦음 전체(잰 값 + 맞춘 값), 0 아래로 안 감 (2026-12-10 03:58 수호: 「−로 가는 건 필요 없겠네, 버튼만 양쪽으로 있으면 되겠네」)
+      function syncShow() {
+        const tl = REC.tlCur, on = !!(REC.audio && tl && REC.withScore);
+        const test = box.querySelector('.rl-test'), r = box.querySelector('.rl-sync');
+        if (!r || !test) return;
+        test.hidden = !on || !Number.isFinite(tl?.auto?.s);
+        test.textContent = tl?.previewBase != null ? '원래대로' : '시험 ' + Math.round((tl?.auto?.s || 0)*1000) + 'ms';
+        box.querySelector('.rl-auto').disabled = !on;
+        const ms = on ? Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0))*1000)) : 0;
+        r.querySelector('b').textContent = ms + 'ms';
+        r.title = on ? '5ms씩 조절' : '악보와 함께 녹음을 재생하면 조절할 수 있어요';
+        r.querySelector('.rl-sm').disabled = !on;
+        r.querySelector('.rl-sp').disabled = !on || ms === 0;
+      }
       /* 악보로 자동 맞추기 (2026-12-10 04:13 수호: 「그래」 — 새 방법: 악보 기반 맞추기).
          녹음에서 「줄을 튕긴 순간」(소리 세기가 갑자기 커지는 곳, 스펙트럼 변화)을 0.01초 단위로 찾고,
          녹음할 때 적은 「녹음 시각 → 악보 자리」로 악보의 음 시각들을 녹음 시각으로 옮긴 뒤, 얼마나 밀면 가장 잘 겹치는지(−0.1~+1.6초)를 찾는다.
@@ -37859,8 +37871,10 @@ const GPV_BOOST = (() => {
         '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="100" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
         /* 녹음 볼륨 (12-15 01:16 수호: 「여기 밑에 녹음볼륨 넣어 줘'」) — 녹음할 때 마이크 소리를 담는 크기. 100% = 받은 그대로(12-15 04:33부터 키우기 없음), 내리기만. 녹음 중에 바꾸면 그때부터 바뀜 */
         '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="100" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row rl-sync" role="group" aria-label="녹음 싱크" style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px;align-items:center;white-space:nowrap;width:100%"><button type="button" class="btn rl-sm" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>◀ 녹음 당기기</button><b style="min-width:4em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums" aria-live="polite">0ms</b><button type="button" class="btn rl-sp" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>녹음 늦추기 ▶</button></div>' +
+        '<details class="rl-advanced"><summary style="cursor:pointer;font-size:12px;padding:5px 0">싱크 고급 설정</summary>' +
         '<div class="rl-row" style="flex-wrap:wrap">소리 나오는 곳: <select class="rl-lm" aria-label="소리 나오는 곳">' + LAT_MODES.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><span class="rl-lcw" hidden><input type="number" class="rl-lc" min="0" max="1500" step="10" inputmode="numeric" style="width:5.5em;font-size:18px" aria-label="늦음 직접 적기(ms)"> ms <button type="button" class="btn rl-lcm" style="min-height:36px;min-width:44px">−</button><button type="button" class="btn rl-lcp" style="min-height:36px;min-width:44px">+</button></span><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
-        '<div class="rl-row rl-sync" hidden style="flex-wrap:wrap">싱크 <button type="button" class="btn rl-sm" style="min-height:36px" title="녹음이 음원보다 늦게 들리면">◀ 녹음 당기기</button><b style="min-width:4em;text-align:center">0ms</b><button type="button" class="btn rl-sp" style="min-height:36px" title="녹음이 음원보다 빨리 들리면">녹음 늦추기 ▶</button><button type="button" class="btn rl-auto" style="min-height:36px" title="녹음과 악보의 음을 비교해 자동으로 맞춰요">🎯 자동</button><button type="button" class="btn rl-test" hidden>시험</button></div>' +
+        '<div class="rl-row"><button type="button" class="btn rl-auto" disabled>🎯 자동</button><button type="button" class="btn rl-test" hidden>시험</button></div></details>' +
         '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
       box.addEventListener('keydown', e => e.stopPropagation());   // 경로를 칠 때 재생 단축키(스페이스·숫자·백스페이스)가 먹지 않게
       let items = [];
@@ -37889,7 +37903,7 @@ const GPV_BOOST = (() => {
         ci.addEventListener('change', e => { e.stopPropagation(); cuSet(ci.value); });
         box.querySelector('.rl-lcm').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) - 10); });
         box.querySelector('.rl-lcp').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) + 10); });
-        lm.value = latMode(); latSync(); cuShow(); lm.addEventListener('change', e => { e.stopPropagation(); latSetMode(lm.value); cuShow(); btShow(); }); } btShow();
+        lm.value = latMode(); latSync(); cuShow(); lm.addEventListener('change', e => { e.stopPropagation(); latSetMode(lm.value); cuShow(); btShow(); }); } btShow(); syncShow();
       box.querySelector('.rl-test').addEventListener('click', e => {
         e.stopPropagation();
         if (!REC.tlCur) return;

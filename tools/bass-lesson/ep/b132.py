@@ -10,6 +10,6 @@ P('C/2 G, | C/2 E | C/2 E | G, A, B, | G,/2 D | C/2 G, | G, A, B, | C/3',H,'walt
 EAR('셋일까, 넷일까','발을 살짝 굴러 보세요. 이 반주는 셋씩 도나요, 넷씩 가나요?',['셋씩 돈다','넷씩 간다'],0,'n:C/.8 G,/.8 G,/.8 F,/.8 C/.8 C/.8','셋씩 돌았습니다. 하나 둘 셋, 하나 둘 셋.')
 TK('늙은 아비\n혼자 두고','둘째 절은 조금 쓸쓸합니다. 그래서 집을 하나 바꿉니다. 밝은 C 하나를 Am으로.|가락은 그대로인데 구름이 낍니다. 들어 보세요.')
 P('A,/2 E | A,/2 C | C/2 E | G,/2 D | D/2 F | E/2 B, | F, A, G, | C/3','Am Am C G Dm Em F C','waltz',[(80,'구름 낀 바닷가'),(86,'조금 빠르게')],title='둘째 절',lead='C A, e e | E C c e | G G f e | D/2 d e | F F e d | E B, b, e | C A, b, d | C/3')
-P('C/2 G, | C/2 E | C/2 E | G, A, B, | G,/2 D | C/2 G, | G, A, B, | C/2 B, | A,/2 E | A,/2 C | C/2 E | G,/2 D | D/2 F | E/2 B, | F, A, G, | C/3','C C C G G7 C G C Am Am C G Dm Em F C','waltz',[(86,'첫째 절은 맑게, 둘째 절은 흐리게'),(94,'조금 빠르게')],title='바닷가의 두 절',lead=L+' | C A, e e | E C c e | G G f e | D/2 d e | F F e d | E B, b, e | C A, b, d | C/3')
+P('C/2 G, | C/2 E | C/2 E | G, A, B, | G,/2 D | C/2 G, | G, A, B, | C/2 G, | A,/2 E | A,/2 C | C/2 E | G,/2 D | D/2 F | E/2 B, | F, A, G, | C/3','C C C G G7 C G C Am Am C G Dm Em F C','waltz',[(86,'첫째 절은 맑게, 둘째 절은 흐리게'),(94,'조금 빠르게')],title='바닷가의 두 절',lead=L+' | C A, e e | E C c e | G G f e | D/2 d e | F F e d | E B, b, e | C A, b, d | C/3')
 REC('p5',['왈츠의 바닥은 하나를 책임진다','노래가 쉬는 곳에 세 걸음','집 하나만 바꾸면 구름이 낀다'])
 FIN('p5','어릴 때 부르던 노래를 직접 받쳐 주는 기분, 어떠셨나요? 저는 이 노래만 나오면 바다 냄새가 납니다.','다음 시간에는 눈이 옵니다. 썰매를 타겠습니다.')

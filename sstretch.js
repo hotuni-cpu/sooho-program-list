@@ -84,10 +84,6 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       }, function (er) { me.port.postMessage({ err: String((er && er.message) || er) }); });
     };
     Proc.prototype.msg = function (d) {
-      if (d.cuts) {
-        this.cuts = d.cuts.map(([a,b])=>[Math.round(a*sampleRate),Math.round(b*sampleRate)]);
-        this.fresh = true; this.attack = null;
-      }
       // 조각으로 받기: 먼저 길이를 알리고(frames), 저장된 모양(16비트, 좌우 번갈아)의 조각이 자리 번호와 함께 온다 (2026-12-30 수호: 껐다 켤 때 로딩)
       if (d.frames != null) { if(d.stem==="drums") this.intro=null; this.st[d.stem] = { len:d.frames, ch:d.chunk, c:[], serial:d.serial }; if (this.g[d.stem] == null) this.g[d.stem] = 0; return; }
       if (d.part) { var q = this.st[d.part]; if (!q || q.serial !== d.serial) return; if (d.kick !== undefined) this.intro = d.kick;
@@ -112,29 +108,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       if(j<h.start || j>=h.end)return 1;
       return 1+(h.gain-1)*Math.min(1,(h.end-j)/h.fade,(j-h.start+1)*16/h.fade);
     }
-    // 편집된 표본 번호를 원본에 대응시킨다. 미리 읽는 블록이 경계를 넘어도 삭제한 표본은 공급하지 않는다.
-    Proc.prototype.sourceFrame = function (frame) {
-      if (this.cuts) for (var i=0;i<this.cuts.length;i++) {
-        var cut=this.cuts[i];
-        if(frame<cut[0])break;
-        frame+=cut[1]-cut[0];
-      }
-      return frame;
-    };
     Proc.prototype.mix = function (a, n, L, R, o, ramp) {
-      if (this.cuts) for(var i=0;i<this.cuts.length && n>0;i++){
-        var cut=this.cuts[i];
-        if(a+n<=cut[0])break;
-        if(a<cut[0]){
-          var take=cut[0]-a;
-          this.mixRaw(a,take,L,R,o,ramp);
-          n-=take; o+=take; a=cut[0];
-        }
-        a+=cut[1]-cut[0];
-      }
-      if(n>0)this.mixRaw(a,n,L,R,o,ramp);
-    };
-    Proc.prototype.mixRaw = function (a, n, L, R, o, ramp) {
       for (var i = 0; i < n; i++) { L[o + i] = 0; R[o + i] = 0; }
       for (var k in this.st) {
         var g1 = this.g[k] || 0, g0 = ramp ? (this.gNow[k] == null ? g1 : this.gNow[k]) : g1; if (g0 <= 0 && g1 <= 0) continue;
@@ -175,7 +149,7 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       if (hit) {
         var count = Math.min(nb, hit.left);
         for (c=0; c<count; c++) {
-          var l=0, r=0, j=this.sourceFrame(hit.pos+c);
+          var l=0, r=0, j=hit.pos+c;
           for(var k in this.st) {
             var gain=this.g[k] || 0, pair=this.st[k];
             if(gain<=0 || j<0 || j>=(pair.c?pair.len:pair[0].length))continue;

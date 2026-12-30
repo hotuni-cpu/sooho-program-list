@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 01:11">
+  <meta name="sooho-upgrade" content="2026-12-31 01:22">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -32058,17 +32058,18 @@ const GPV_BOOST = (() => {
     if (!hasSheet(S.soloSheet)) S.soloSheet = hasSheet(S.partSheet) ? S.partSheet : null;
     return S.soloSheet;
   }
+  let guestSheetRevision = 0;
   function guestParts() {
     const from = soundSheet(), view = from?.score, solo = !allPartsOn();
     if (!view) return [];
     if (S.guests?.sheet !== from || S.guests.solo !== solo) {
-      const src = from.sourceTracks, list = [];
+      const src = from.sourceTracks, list = [], revision = ++guestSheetRevision;
       view.tracks.forEach((t, i) => {
         if (src[i] != null || !hasPartNotes(t)) return;
         const part = PART_ORDER.find(k => PART_KIND[k] === partRank(t)), row = from.extra.get(part);
         if (!part || !row) return;
         const id = (solo ? 'solo:' : 'part:') + part, kept = S.personalMix?.tracks?.[id], saved = mixAllGet(id + '#0', kept);   // 볼륨·M 은 모든 악보 공통
-        const st = {t, part, id, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
+        const st = {t, part, id, revision, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
           override:null, origProgram:t.playbackInfo.program, origBank:t.playbackInfo.bank, eq:[0,0,0,0,0,0,0,0,0], fx:{delay:0,reverb:0,drive:0,dist:0,comp:0}};
         const own = row._m?.optAt && row._m.opts?.sound?.tracks?.[0], tone = S.personalMix?.tones?.[part] || own;   // 이 악보에 담긴 것 → 그 파트 악보에 담긴 것
         if (isDrumPart(t)) st.drumTones = songDrum(tone?.drumTones); else if (Number.isFinite(tone?.override)) st.override = tone.override;
@@ -33054,7 +33055,7 @@ const GPV_BOOST = (() => {
   }
 
   function synthKeyNow(own) {   // own: 열린 파일만(다른 파일의 파트는 따로 저장)
-    const g = own ? [] : guestsOn().map(x => [x.ver, guestVol(x), x.eq, x.fx, x.override, x.drumTones]);
+    const g = own ? [] : guestsOn().map(x => [x.ver, x.revision, guestVol(x), x.eq, x.fx, x.override, x.drumTones]);
     return JSON.stringify({
       t: S.tracks.map((st, i) => [effectiveVolume(i), st.override, st.eq, st.fx, st.capo, st.drumTones, st.guitarTones, guitarPlan(S.score.tracks[i],st).map(x=>x?.code).join(",")]),
       ...(g.length ? {g, oct:TRN.oct || 0} : {})
@@ -33337,7 +33338,7 @@ const GPV_BOOST = (() => {
     stop(){if(this.running)this.node?.port.postMessage({play:false});this.running=false;},
     signature(){
       const tone=t=>[t.override,t.eq,t.fx,t.capo,t.drumTones,t.guitarTones];
-      return JSON.stringify([S.tracks.map(tone),guestParts().map(g=>[g.ver,tone(g)]),TRN.oct,TRN.semi]);
+      return JSON.stringify([S.tracks.map(tone),guestParts().map(g=>[g.ver,g.revision,tone(g)]),TRN.oct,TRN.semi]);
     },
     async init(score){
       const ctx=metCtx();
@@ -33538,6 +33539,9 @@ const GPV_BOOST = (() => {
     VParts.ready=true;VParts.levels();return true;
   }
 
+  const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
+      const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
+      if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
   async function renderSynth(token, alive, separate=false) {
     const api = S.api, score = S.score, settings = api.settings;
     const M = AT.midi;
@@ -33590,9 +33594,6 @@ const GPV_BOOST = (() => {
     let synFull = ''; const rb0 = await realBass();   // 베이스 소리를 읽는 빠르기에 따라 열쇠가 달라지지 않게 (만들 때도 늘 이것을 기다려 씀)
     const guests = separate?guestParts():guestsOn(), sheet = soundSheet()?.score;
     const addGuests = async (L, R) => !guests.length || renderGuests(guests, sheet, model, model.points.length || SPEED_CAL !== 1 ? Core.buildExportTempoPlan(es, model, tmap) : null, L, R, alive);
-    const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
-      const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
-      if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
     if(separate){
       const plan=model.points.length||SPEED_CAL!==1?Core.buildExportTempoPlan(es,model,tmap):null;
       return prepareInstrumentParts(out,model,n0,alive,[soundFontBytes(),rb0],guests,sheet,plan,midiSig,es);
@@ -33662,14 +33663,18 @@ const GPV_BOOST = (() => {
     for (const x of list) {
       const drum = isDrumPart(x.t), kit = drum && x.drumTones?.kit, f = kit ? drumKitFile(kit) : BM_FILE.get(bmCode(x)), rb = !drum && instIsBassTrack(x) ? await realBass() : null, more = f ? await bmFetch(f) : null;   // 베이스는 1번 트랙처럼 실제 녹음 묶음으로
       const pick = (x.override == null ? f && !drum ? '|f' + f : '' : '|i' + x.override) + (kit ? '|d' + JSON.stringify(x.drumTones) : '') + (rb ? '|rb' : ''), lost = !!f && !more;
-      const full = ['guest3', sheet.masterBars.length, x.t.staves.map(st=>st.bars.findIndex(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))), x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|') + pick, vol = guestVol(x);
+      // 같은 연결 파일도 편집한 마디에 따라 연주가 달라진다. 실제 합성할 MIDI로 비교한다.
+      const prepared = prepareGuestMidi(x, sheet, plan, lost);
+      const digest = await shHash(midiSig(prepared.midi));
+      if (!alive()) return false;
+      const full = ['guest4', digest, prepared.handler.tickShift, sheet.masterBars.length, x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|') + pick, vol = guestVol(x);
       const id='g'+list.indexOf(x);
       if(separate && VParts.slots.get(id)===full)continue;
       let hit = bank?.get(id,full)||await SNDC.get('guest', full);
       if (!alive()) return false;
       if (!hit) {
         const L = new Float32Array(sL.length), R = new Float32Array(sL.length);
-        if (!await renderGuest(x, sheet, model, plan, L, R, alive, [rb, more].filter(Boolean), lost)) return false;
+        if (!await renderGuest(prepared, model, L, R, alive, [rb, more].filter(Boolean))) return false;
         hit = {pcm:PCMS.blob(L,R,L.length,.25)}; if (!lost) await SNDC.put('guest', full, hit);   // 소리 묶음을 못 받아 기본 악기로 낸 것은 저장하지 않는다
       }
       if(separate){
@@ -33690,7 +33695,7 @@ const GPV_BOOST = (() => {
     for (const staff of x.t.staves) for (const bar of staff.bars) for (const voice of bar.voices) for (const beat of voice.beats) for (const a of beat.automations)
       if (a.type === Type.Instrument) set(a, 'value', program); else if (a.type === Type.Bank) set(a, 'value', bank);
   }
-  async function renderGuest(x, sheet, model, plan, L, R, alive, fonts, lost) {
+  function prepareGuestMidi(x, sheet, plan, lost) {
     const M = AT.midi, all = sheet.tracks, bars = sheet.masterBars, saved = bars.map(b => b.tempoAutomations), pb = x.t.playbackInfo, fx = {};
     const midi = new M.MidiFile(), handler = new M.AlphaSynthMidiFileHandler(midi), opts = new AT.synth.AudioExportOptions();
     const drum = x.t.isPercussion || x.t.staves[0]?.isPercussion;
@@ -33705,6 +33710,10 @@ const GPV_BOOST = (() => {
       if (drum) drumPlayback(x.t, x.drumTones, muted); else if (x.override != null && !lost) guestProgram(x, muted);
       g.generate();
     } finally { for (const [o, k, v] of muted.reverse()) o[k] = v; sheet.tracks = all; bars.forEach((b, i) => { b.tempoAutomations = saved[i]; }); }
+    return {g, midi, handler, opts, dead, drum, chs, fx};
+  }
+  async function renderGuest(prepared, model, L, R, alive, fonts) {
+    const {g, midi, handler, opts, dead, drum, chs, fx} = prepared;
     const last = g.tickLookup.masterBars[g.tickLookup.masterBars.length - 1]; if (!last) return true;
     opts.sampleRate = SR; opts.useSyncPoints = false; opts.masterVolume = 1; opts.metronomeVolume = 0; opts.soundFonts = [soundFontBytes(), ...fonts]; if (dead.length) opts.soundFonts.push(DeadNote.font());
     const tp = new Map(g.transpositionPitches), oct = clamp(TRN.oct || 0, -24, 24);

@@ -8,5 +8,6 @@ import sys,re,json
 n,D,h,z,d=sys.argv[1:]; m=re.search(r"INTRO\('((?:[^'\\]|\\.)*)','([^']*)'",open(f'{D}/ep/b{int(n):02d}.py',encoding='utf8').read())
 print(json.dumps(dict(hash=h,id='bass-'+n,title=m[1].replace('\\n',' '),desc=m[2],dur=round(float(d)),size=int(z)),ensure_ascii=False))
 P
-else curl -sS -m 300 -X PUT -H "Authorization: Bearer $(cat /tmp/bk$n)" -H 'Content-Type: video/mp4' -H 'Expect:' --data-binary @$f $U; echo
-  [ "$(curl -sS -m 300 "$U?c=$RANDOM" | sha256sum)" = "$(sha256sum < $f)" ] && rm -f /tmp/bk$n && echo "SAME $n" || echo "DIFFERENT $n"; fi
+else m=$(md5sum < $f | cut -d' ' -f1)      # Backblaze 는 붐비면 중간에 거절한다(2026-12-30). 표는 성공해야 없어지므로 다시 올린다. 확인은 통째로 다시 받지 않고 지문(etag = md5)과 크기로 한다
+  for i in 1 2 3 4 5; do r=$(curl -sS -m 300 -X PUT -H "Authorization: Bearer $(cat /tmp/bk$n)" -H 'Content-Type: video/mp4' -H 'Expect:' --data-binary @$f $U); echo "$r"; echo "$r" | grep -q '"ok":true' && break; sleep $((i*3)); done
+  echo "$r" | grep -q '"ok":true' && for i in 1 2 3 4 5; do h=$(curl -sSI -m 60 "$U?c=$RANDOM" | tr -d '\r'); echo "$h" | grep -qi "^etag:.*$m" && echo "$h" | grep -qi "^content-length: $(stat -c%s $f)$" && { rm -f /tmp/bk$n; echo "SAME $n"; exit; }; sleep 3; done; echo "DIFFERENT $n"; fi

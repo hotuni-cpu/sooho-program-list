@@ -9402,6 +9402,7 @@ const GPV_BOOST = (() => {
       // 합친 악보는 무음 마디도 음원과 파트의 공통 시간축이다. 파일과 마디 수가 맞을 때만 보존한다.
       const grid=readLyricRecord(bytes,partGridFile);
       score.__partGrid=grid?.v===1 && grid.n===score.masterBars.length;
+      if(score.__partGrid && Array.isArray(grid.cuts))score.__partCuts=grid.cuts;
       let src=null;
       if(/\.gp(\.zip)?$/i.test(file.name)){
         src=await gpSrcRestore(file,bytes);
@@ -16586,12 +16587,13 @@ const GPV_BOOST = (() => {
 
       NEB.reopen = null; NEB.busy = false;
       if (current && made && S.score) nebStore(made, nebSigs(S.score));
-      if (!current || S.trackIndex !== focus.track) return;
+      if(!current)return;
       if (NEB.finish && NE.on) {
         NEB.finish = false;
         document.getElementById('btnEditOk').click();
         return;
       }
+      if(S.trackIndex!==focus.track)return;
       if (focus.quiet && !NE.on) { if (msg) toast(msg, 6000); return; }
       if (!NE.on) neMode(true);
       const st = S.score.tracks[focus.track].staves[0];
@@ -16976,7 +16978,13 @@ const GPV_BOOST = (() => {
       try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { if (own && ((e.tr ?? focus.track) === focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
       try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, ...new Array(K).fill(0)); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
       /* 소리 싱크: 마디마다의 시각으로 바꿔 새 마디 수의 열쇠로 넘긴다 */
-      if (S.score.__partGrid) bytes = writePartGrid(bytes, m);   // 마디 수 기록도 같이 — 어긋나면 다시 열 때 빈 마디를 지운다
+      const cuts=(S.score.__partCuts||[]).slice();
+      if(!own && kind==='del' && (whole || allPartsOn())) {
+        const guests=S.score.__guestOrigins || [];
+        cuts.push({bi,cnt,n,guests});
+      } else if(!own && kind==='ins' && cuts.length) cuts.push({bi,insert:K,n});
+      if(S.score.__partGrid || cuts.length) bytes=writePartGrid(bytes,m,cuts);
+      if(!own && kind==='del' && mbEl.children.length!==m) throw Error('삭제 후 마디 수가 맞지 않아요');
       if (!own && kind === 'del') {
         const remaining = S.score.masterBars.filter((_,i)=>i<bi || i>be2);
         bytes = writeNarrations(bytes,remaining);
@@ -17435,7 +17443,7 @@ const GPV_BOOST = (() => {
     const k = e.key;
     if (NE.barRange) {
       if (k === 'Escape') neSelect(null);
-      else if (k === 'Delete' || k === 'Backspace') toast('선택한 마디는 삭제 버튼이나 Ctrl+Delete로 지워 주세요.');
+      else if (k === 'Delete' || k === 'Backspace') {if(!e.repeat)neBarStruct('del');}
       else if (k === 'Enter' && e.target?.closest?.('#nePad button')) return false;
       else if (k === 'Tab' || /^(Home|End|PageUp|PageDown)$/.test(k)) return false;   // 고른 마디는 그대로 두고 악보만 움직인다
       e.preventDefault(); return true;
@@ -17856,8 +17864,8 @@ const GPV_BOOST = (() => {
   const coverRecord='Content/sooho-sync/cover-parts.json';
   const coverPending=new WeakSet();
   const partGridFile='Content/sooho-sync/part-grid.json';
-  function writePartGrid(bytes,n) {
-    return writeScoreRecord(bytes,{v:1,n},partGridFile);
+  function writePartGrid(bytes,n,cuts) {
+    return writeScoreRecord(bytes,{v:1,n,cuts},partGridFile);
   }
   function writeScoreRecord(bytes,clock,file) {
     const ents = zipList(bytes);
@@ -36022,7 +36030,7 @@ const GPV_BOOST = (() => {
     try { const L = voxUserGet(); if (L) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(JSON.stringify({ v: 1, lines: L })); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/vox.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/vox.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('보컬 자막 넣기', e); }
     if (score.__wordClock?.n === score.masterBars.length) bytes = writeWordClock(bytes,score.__wordClock);
     bytes=writeNarrations(bytes,score.masterBars);
-    if(score.__partGrid)bytes=writePartGrid(bytes,score.masterBars.length);
+    if(score.__partGrid)bytes=writePartGrid(bytes,score.masterBars.length,score.__partCuts);
     const cover=S.curFiles?.[0]?.cover4;
     if(!indices&&(score===S.score||score===fillView?.score)&&cover?.v===1&&Object.keys(cover.waiting||{}).length)
       bytes=writeScoreRecord(bytes,cover,coverRecord);
@@ -39405,7 +39413,25 @@ const GPV_BOOST = (() => {
     }
     // 마디와 음표 ID가 원본과 섞이지 않게 별도 악보에서만 합친다.
     // 같은 음원의 시각으로 본 두 악보의 마디 차이. 양수 = 받은 파트가 그만큼 뒤에서, 음수 = 그만큼 먼저 시작
+function guestOrder(owner,row,score){
+  if(!row || !owner.__partCuts?.length)return null;
+  const m=score.masterBars.length;
+  let order=null;
+  for(const op of owner.__partCuts){
+    if(!Number.isInteger(op.bi)||op.bi<0||op.bi>=op.n)continue;
+    if(!order){
+      const g=op.guests?.find(x=>x.id===row.id);
+      if(g ? g.m!==m : (op.guests?.length || m!==op.n)) continue;
+      const offset=g?.shift||0;
+      order=Array.from({length:Math.max(op.n,m+offset)},(_,i)=>i>=offset&&i-offset<m?i-offset:-1);
+    }
+    if(Number.isInteger(op.cnt)&&op.cnt>0)order.splice(op.bi,op.cnt);
+    else if(Number.isInteger(op.insert)&&op.insert>0&&op.insert<=owner.masterBars.length)order.splice(op.bi,0,...Array(op.insert).fill(-1));
+  }
+  return order;
+}
     function groupShift(owner,basePts,anchor,row,score){
+  if(guestOrder(owner,row,score))return 0;
       const n=owner.masterBars.length,m=score.masterBars.length,pts=wholePts(row?._m?.sync);
       const valid=(p,len)=>Array.isArray(p)&&p.length===len+1&&p.every((v,i)=>Number.isFinite(v)&&(!i||v>p[i-1]));   // basePts·pts = 원래 음원 시각(wholePts)
       if(!valid(basePts,n)||!valid(pts,m)||m===n&&(!row._m.audioHash||row._m.audioHash!==anchor?._m?.audioHash))return 0;
@@ -39489,10 +39515,17 @@ const GPV_BOOST = (() => {
         }
         return b;
       };
+    const guestOrigins=[];
       for(const {t,kind,row,score} of additions){
-        const m=score.masterBars.length, shift=Math.max(0,groupShift(owner,basePts,selection?.anchor,row,score));
+      const order=guestOrder(owner,row,score);
+      const m=order?order.length:score.masterBars.length, shift=order?0:Math.max(0,groupShift(owner,basePts,selection?.anchor,row,score));
+      if(row)guestOrigins.push({id:row.id,m:score.masterBars.length,shift});
+      if(order)for(const st of t.staves){
+        const old=st.bars;st.bars=[];
+        for(const index of order)st.addBar(old[index]||blank(old[0]));
+      }
         while(sc.masterBars.length<m+shift){
-          const ref=score.masterBars[sc.masterBars.length-shift], bar=new AT.model.MasterBar();
+          const ref=score.masterBars[order?order[sc.masterBars.length]:sc.masterBars.length-shift]||score.masterBars[0], bar=new AT.model.MasterBar();
           for(const k of ['timeSignatureNumerator','timeSignatureDenominator','tripletFeel'])bar[k]=ref[k];
           sc.addMasterBar(bar);
         }
@@ -39534,7 +39567,8 @@ const GPV_BOOST = (() => {
       for(const t of score.tracks)for(const st of t.staves)if(st.isPercussion)for(const b of st.bars)b.keySignature=AT.model.KeySignature?.C??0;
       if(owner.__wordClock?.n===score.masterBars.length)score.__wordClock=owner.__wordClock;
       owner.masterBars.forEach((m,i)=>{if(m.__narration && score.masterBars[i])score.masterBars[i].__narration=m.__narration;});
-      if(complete)compactEmptyBars(score);
+    owner.__guestOrigins=guestOrigins;
+    if(complete&&!owner.__partCuts?.length)compactEmptyBars(score);
       noteGuard(score);applySolfa(score);graceStyle(score);
       return {owner,score,extra,group:selection?.group,sourceTracks:sc.tracks.map(t=>origins.get(t))};
     }
@@ -39588,7 +39622,8 @@ const GPV_BOOST = (() => {
           const {bytes,kept,rec0}=await partBytes(row), score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
           if(row.at && rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});
           const shift=groupShift(owner,pts,group.anchor,row,score), list=CHS.sounding(score);
-          found.push({n:list.size,rank:Math.floor(partRank(score.tracks.find(hasPartNotes)||score.tracks[0])),list:[...list].map(([i,v])=>[i+shift,v])});
+      const order=guestOrder(owner,row,score);
+          found.push({n:list.size,rank:Math.floor(partRank(score.tracks.find(hasPartNotes)||score.tracks[0])),list:order?order.flatMap((k,i)=>list.has(k)?[[i,list.get(k)]]:[]):[...list].map(([i,v])=>[i+shift,v])});
         }
         found.sort((a,b)=>(b.rank===5)-(a.rank===5)||(b.rank===0)-(a.rank===0)||b.n-a.n);
         const bars=new Map();for(const x of found)for(const [i,v] of x.list)if(i>=0 && i<owner.masterBars.length && !bars.has(i))bars.set(i,v);

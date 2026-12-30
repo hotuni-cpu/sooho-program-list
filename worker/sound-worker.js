@@ -52,7 +52,8 @@ import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
 import { relay, AstraQueue } from './astra-relay.js';
-export { GptQuota, AstraQueue };
+import { homePc, HomePc } from './home-pc.js';
+export { GptQuota, AstraQueue, HomePc };
 
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
@@ -892,6 +893,7 @@ export default {
       try{return await proofRoute(request,env,new URL(request.url).pathname);}catch(_){return text(503,'R2 학습 저장소 연결 실패');}
     }
     if(new URL(request.url).pathname.startsWith('/astra/'))return relay(request,env,roleOf,bearer);
+    if(new URL(request.url).pathname.startsWith('/home-pc/'))return homePc(request,env,roleOf,bearer);
     if (new URL(request.url).pathname === '/admin-room') {
       if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:CORS});
       return adminRoom(request,env,CORS);

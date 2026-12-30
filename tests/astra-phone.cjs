@@ -20,11 +20,11 @@ const path=require('node:path');
     const canvas=document.createElement('canvas');canvas.width=640;canvas.height=280;
     const tab={bars:[{at:{page:0,top:110,gap:14,left:140,edge:510,raw:16,n:1,timed:1}}],...(bass?{tuning:[43,38,33,28]}:{})};
     const jobs=[],known=new Map();
+    window.WebSocket=class{constructor(u){if(!u.endsWith('/home-pc/wait'))throw Error('bad line '+u);setTimeout(()=>this.onopen(),0);}send(v){const {key,job}=JSON.parse(v);if(key!=='test-member'||!known.has(job))throw Error('bad wait');setTimeout(()=>this.onmessage({data:'done'}),0);}close(){}};
     window.fetch=async(url,opt)=>{
-      if(!url.startsWith('https://sooho-sound.hotuni.workers.dev/astra/'))throw Error('unexpected route '+url);
+      if(!url.startsWith('https://sooho-sound.hotuni.workers.dev/home-pc/'))throw Error('unexpected route '+url);
       const op=url.split('/').pop(),id=opt.headers['X-Job-Key'];
       if(opt.headers.Authorization!=='Bearer test-member')throw Error('bad login');
-      if(op==='ready')return Response.json({model});
       if(op==='submit'){const j=JSON.parse(opt.body);if(j.path==='status'&&(j.body.ai||'auto')!==ai)throw Error('AI 전달');known.set(id,j);if(j.path!=='keep')jobs.push(j.path+(j.body.whole?':'+j.body.whole:'')+(j.body.part?':'+j.body.part:''));return Response.json({state:'queued'});}
       const j=known.get(id),data=j.path==='keep'?{ok:true,data:null}:{ok:true,model,...(j.path==='status'?{session:'relay',uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-2.3',guitarContextEngine:'TAB-2.5',guitarFeedback:true,guitarDirect:true,wholePages:true,meterRead:true,wholeParts:['bass','vocal','keys']}:
         j.body.whole==='pages'?{bars:[bass?':1 3.3':':1 5.3'],tempo:null,meters:[],systems:null}:j.body.whole==='write'?{bars:[bass?':1 3.3':':1 5.3']}:{checked:[1],issues:[]})};

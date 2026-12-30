@@ -1,8 +1,11 @@
-// Only the local PC helper may receive requests.
+/* AI 부르기. 이 PC의 도우미를 먼저 부르고, 폰·태블릿에서는 공유 서버를 거쳐 집 PC의 같은 도우미에게 맡긴다.
+   부르는 쪽은 fetch 와 똑같이 쓰고 똑같은 답을 받는다. AI는 도우미가 쓰는 구독(아스트라 또는 클로드)이고 유료 API는 쓰지 않는다.
+   맡긴 뒤에는 서버가 「끝남」 신호를 보낼 때까지 기다린다. 되묻지 않는다 (2026-12-30 08:47 수호: 「일단 그 방법이라도 먼저 만들어 놔야 돼.」) */
 (function(root){
 'use strict';
 
-const LOCAL='http://127.0.0.1:47863/';
+const LOCAL='http://127.0.0.1:47863/',HOME='https://sooho-sound.hotuni.workers.dev/home-pc/',PAIRED='sooho.homePc.v1';
+const login=()=>{try{return localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'';}catch(_){return '';}};
 const site=()=>location.origin==='https://hotuni-cpu.github.io';
 const away=()=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent);
 
@@ -14,9 +17,67 @@ const MODELS={astra:'gpt-6.3-astra',claude:'claude-opus-5-6'},NAMES={astra:'아�
 const aiOf=model=>Object.keys(MODELS).find(k=>MODELS[k]===model)||'';
 const pick=v=>{try{if(v)localStorage.setItem(PICK,v);const s=localStorage.getItem(PICK);return Object.hasOwn(MODELS,s||'')?s:'auto';}catch(_){return 'auto';}};
 let used='astra';
+const post=(op,key,id,body,signal,ms=120000)=>fetch(HOME+op,{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',
+  headers:{Authorization:'Bearer '+key,'X-Job-Key':id,'Content-Type':'application/json'},body,signal:signal?AbortSignal.any([signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms)});
+const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const say={403:'집 PC의 AI는 관리자 암호로 공유악보에 로그인한 기기에서만 쓸 수 있습니다.',413:'악보 그림 용량이 너무 큽니다.',429:'집 PC에 밀린 일이 많습니다. 끝난 뒤 다시 시도하세요.'};
+const refuse=s=>answer(s===404?503:s,{error:say[s]||'집 PC 도우미가 꺼져 있거나 인터넷에 연결되지 않았습니다. PC를 켜고 도우미를 실행한 뒤 다시 시도하세요.'});
+/* 끝났다는 신호를 기다린다. 폰 화면이 꺼지면 연결이 끊길 수 있어, 화면이 다시 보이거나 인터넷이 이어진 순간 다시 잇는다.
+   서버는 연결되자마자 지금 상태를 알려 주므로 끊긴 사이에 끝난 일도 놓치지 않는다. 화면을 보고 있을 때 끊기면 한 번만 바로 다시 잇는다. */
+function ended(key,job,signal){
+  return new Promise((ok,no)=>{
+    let ws=null,again=true;
+    const ctl=new AbortController(),end=(f,v)=>{ctl.abort();try{ws?.close();}catch(_){}ws=null;f(v);};
+    const open=()=>{
+      if(ws||ctl.signal.aborted)return;
+      const w=ws=new WebSocket(HOME.replace(/^http/,'ws')+'wait');
+      w.onopen=()=>w.send(JSON.stringify({key,job}));
+      w.onmessage=e=>{again=true;if(['done','failed','gone'].includes(e.data))end(ok,e.data);};
+      w.onclose=()=>{if(ws!==w)return;ws=null;if(again&&document.visibilityState==='visible'){again=false;open();}else if(document.visibilityState==='visible'&&navigator.onLine!==false)end(no,Error('closed'));};
+    };
+    const back=()=>{if(document.visibilityState==='visible'){again=true;open();}};
+    document.addEventListener('visibilitychange',back,{signal:ctl.signal});
+    for(const k of ['online','pageshow'])root.addEventListener(k,back,{signal:ctl.signal});
+    signal?.addEventListener('abort',()=>end(no,signal.reason),{once:true,signal:ctl.signal});
+    if(signal?.aborted)end(no,signal.reason);else open();
+  });
+}
+async function remote(path,opts){
+  const key=login(),signal=opts.signal;
+  if(path==='keep')return answer(503,{error:'보관함은 PC에서만 씁니다.'});
+  if(!key)return answer(403,{error:'공유악보에 로그인한 뒤 다시 시작하세요.'});
+  const id=newKey();
+  let r;
+  try{
+    // 열쇠가 같으면 서버가 하던 일을 그대로 알려 준다
+    r=await post('submit',key,id,'{"path":'+JSON.stringify(path)+',"ai":'+JSON.stringify((opts.headers?.['X-Sooho-Drum']||'').split(':')[1]||'')+',"body":'+(opts.body||'{}')+'}',signal);
+    if(!r.ok)return refuse(r.status);
+    if(await ended(key,id,signal).catch(e=>{if(signal?.aborted)throw e;return 'lost';})==='gone')return refuse(404);
+    r=await post('status',key,id,'{}',signal,30000);
+    if(!r.ok)return refuse(r.status);
+    const job=await r.json();
+    if(job.state==='done')return answer(job.result.status,job.result.data);
+    if(job.state==='failed')return answer(503,{error:'집 PC에서 작업이 끊겼습니다. 도우미가 켜져 있는지 보고 다시 시도하세요.'});
+    return answer(503,{error:'서버와 연결이 끊겼습니다. 인터넷을 확인하고 다시 시도하세요.'});
+  }catch(e){
+    post('cancel',key,id,'{}',null,8000).catch(()=>{});
+    if(signal?.aborted)throw e;
+    return answer(503,{error:'서버에 연결하지 못했습니다. 인터넷을 확인하고 다시 시도하세요.'});
+  }
+}
 async function route(path,opts){
-  if((site()&&away())||/^relay(:|$)/.test(opts.headers?.['X-Sooho-Drum']||''))return answer(503,{error:'원격 작업 수신이 꺼져 있습니다. 도우미가 설치된 PC에서 실행하세요.'});
+  const session=opts.headers?.['X-Sooho-Drum']||'';
+  if(/^relay(:|$)/.test(session)||site()&&away())return remote(path,opts);
   return fetch(LOCAL+path,opts);
+}
+// 도우미가 켜진 PC에서 관리자가 목록을 열면 이 PC를 「집 PC」로 서버에 알려 둔다. 한 번만 보낸다. 보내는 것은 열쇠가 아니라 열쇠의 지문이다
+async function pair(home){
+  const key=login();
+  if(!/^[a-f0-9]{64}$/.test(home||'')||!key)return;
+  try{
+    if(localStorage.getItem(PAIRED)===home)return;
+    if((await post('register',key,newKey(),JSON.stringify({id:home}),null,15000)).ok){localStorage.setItem(PAIRED,home);fetch(LOCAL+'ready',{credentials:'omit',redirect:'error',cache:'no-store'}).catch(()=>{});}   // 도우미에게 지금 이으라고 알린다
+  }catch(_){}
 }
 
 async function call(path,opts={}){
@@ -38,7 +99,7 @@ const pc=()=>site()&&/Windows NT/i.test(navigator.userAgent)&&!/SoohoApp\//.test
 const mine=()=>{try{return localStorage.getItem('sooho.astraPC.v1')==='1'||!!localStorage.getItem('sooho.pcToken');}catch(_){return false;}};
 async function ready(){
   if(!pc())return false;
-  try{const r=await fetch(LOCAL+'ready',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(1800)});return r.ok&&(await r.text())==='ready';}
+  try{const r=await fetch(LOCAL+'ready',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(1800)});if(!r.ok||(await r.text())!=='ready')return false;pair(r.headers.get('X-Sooho-Home'));return true;}
   catch(_){return false;}
 }
 async function boot(){

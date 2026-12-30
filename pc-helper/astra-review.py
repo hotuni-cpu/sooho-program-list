@@ -28,6 +28,7 @@ LOCK = threading.Lock()
 # AI 결과 보관함: 같은 악보를 다시 만들 때 꺼내 쓰는 파일. 이 폴더 밖에는 쓰지 않는다.
 KEEP = os.path.join(os.path.dirname(os.path.abspath(__file__)),'ai-results')
 TOKEN = secrets.token_urlsafe(32)
+HOME_ID = ''   # 서버에 등록할 이 PC의 이름(열쇠의 SHA-256). 열쇠 자체는 밖으로 나가지 않는다
 EXE = sys.argv[1] if __name__=='__main__' and len(sys.argv)==2 else shutil.which('codex')
 
 
@@ -1102,6 +1103,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        LINE.set()   # 이 PC에서 프로그램을 열었다는 신호. 끊긴 폰 연결이 있으면 지금 다시 잇는다
         if (self.path!='/ready' or self.headers.get('Host')!=f'{HOST}:{PORT}'
                 or self.headers.get('Origin')!=ORIGIN):
             return self.reply(403,{})
@@ -1109,6 +1111,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin',ORIGIN)
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Sooho-Astra','ready')
+        if HOME_ID:
+            self.send_header('X-Sooho-Home',HOME_ID)
+            self.send_header('Access-Control-Expose-Headers','X-Sooho-Home')
         self.send_header('Content-Length','5')
         self.end_headers()
         self.wfile.write(b'ready')
@@ -1174,7 +1179,7 @@ def choose(want):
     raise ValueError(' / '.join(notes)[:300])
 
 
-def serve(path,key,body):
+def serve(path,key,body,wait=False):
     """한 요청의 (상태, 답). 이 PC 브라우저와 밖에서 온 요청이 같은 길을 쓴다."""
     if path=='/keep':   # AI 가 일하는 중에도 꺼내고 넣을 수 있다
         try:
@@ -1184,7 +1189,7 @@ def serve(path,key,body):
             return 400,{'error':str(e)[:300]}
         except OSError:
             return 503,{'error':'보관함 폴더에 저장하지 못했습니다.'}
-    if not LOCK.acquire(False):
+    if not LOCK.acquire(wait):   # 폰에서 맡긴 일은 앞의 일이 끝나는 순간 이어서 한다
         return 409,{'error':'PC 도우미가 다른 악보를 처리 중입니다.'}
     global AI
     token,_,ai=key.partition(':')
@@ -1197,7 +1202,7 @@ def serve(path,key,body):
             result.update(session=TOKEN+':'+AI,sync=True,barReview=True,pairedReview=True,drumTiming=True,startReview=True,
                           scoreReview=True,uploadProof=True,guitarEngine='TAB-2.3',guitarContextEngine=GUITAR_ENGINE,
                           guitarWhole=WHOLE_MODEL,wholeParts=list(WHOLE_PARTS),meterRead=True,guitarFeedback=True,
-                          guitarDirect=True,songReview=True,coverParts=1,localVideo=bool(shutil.which("ffprobe") and shutil.which("ffmpeg")),videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS)
+                          guitarDirect=True,songReview=True,coverParts=1,localVideo=bool(shutil.which("ffprobe") and shutil.which("ffmpeg")),videoInfo=True,videoSheet=True,wholePages=True,pdfGp=1,listen=AI=='astra' and HEARS,homeId=HOME_ID)
         elif path=='/song-review' and secrets.compare_digest(token,TOKEN):
             result=review(body,song=True)
         elif path in ('/review','/sync','/score-review') and secrets.compare_digest(token,TOKEN):
@@ -1220,6 +1225,218 @@ def serve(path,key,body):
         LOCK.release()
 
 
+# 폰에서 맡기기 (2026-12-30 08:35 수호: 「PC 도우미 혼자서 할 수 있는 방법은 없나?」 → 08:36 「그렇게 해. 느려지지 않는 방법이면 뭐든 괜찮아.」)
+# 서버에 연결 하나를 열어 두고 운영체제 안에서 잠든다. 폰이 일을 맡긴 순간 서버가 그 연결로 알리면 깨어난다. 서버에 일이 있는지 되묻지 않는다.
+# 밖에서 이 PC로 들어오는 문은 열지 않는다. 「연결을 계속 열어 두지 않는다」에서 이 연결 하나만 예외다(2026-12-30 08:37 수호: 「그렇게 해.」).
+HOME='https://sooho-sound.hotuni.workers.dev/home-pc/'
+HOME_PATHS=('status','review','sync','score-review','song-review')
+QUIET=240   # 조용한 연결을 공유기와 서버가 끊지 않게 4분마다 빈 신호를 보낸다. 일을 묻는 것이 아니라 시간 자체가 목적이다
+LINE=threading.Event()   # 끊긴 연결을 다시 이을 때가 됐다는 신호: 네트워크가 바뀜 · 이 PC에서 도우미를 씀
+
+
+def home_key():
+    folder=os.path.join(os.getenv('LOCALAPPDATA') or os.path.expanduser('~'),'Sooho','Astra')
+    path=os.path.join(folder,'relay.key')
+    try:
+        with open(path,encoding='ascii') as f:
+            key=f.read().strip()
+    except FileNotFoundError:
+        key=''
+    if not re.fullmatch('[a-f0-9]{64}',key):
+        key=secrets.token_hex(32)
+        os.makedirs(folder,exist_ok=True)
+        with open(path,'w',encoding='ascii') as f:
+            f.write(key)
+    return key
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):
+        return None
+
+
+def home_post(op,key,data):
+    request=urllib.request.Request(HOME+op,data=json.dumps(data).encode(),headers={
+        'Authorization':'Bearer '+key,'Content-Type':'application/json','User-Agent':'sooho-pc-helper'})
+    with urllib.request.build_opener(NoRedirect).open(request,timeout=120) as r:
+        return r.headers.get('X-Lease'),json.loads(r.read(25*1024*1024))
+
+
+def home_jobs(key):
+    """맡긴 일을 남김없이 한다. 신호 하나에 일이 여럿이어도 다 가져온다."""
+    while True:
+        lease,job=home_post('pull',key,{})
+        if not lease:
+            return
+        path=job.get('path') if isinstance(job,dict) else None
+        if path not in HOME_PATHS:
+            status,data=400,{'error':'요청 형식 오류'}
+        else:
+            print('폰에서 맡긴 일을 시작합니다.',flush=True)
+            try:
+                ai=job.get('ai')
+                status,data=serve('/'+path,'connect' if path=='status' else TOKEN+':'+(ai if ai in MODELS else 'astra'),job.get('body'),True)
+            except Exception:
+                status,data=503,{'error':'PC 도우미가 요청을 처리하지 못했습니다.'}
+        if 'session' in data:
+            data=dict(data,session='relay:'+data['session'].rpartition(':')[2])   # 이 PC 안에서만 쓰는 열쇠는 밖으로 보내지 않는다
+        try:
+            home_post('finish',key,{'lease':lease,'result':{'status':status,'data':data}})
+        except urllib.error.HTTPError as e:
+            if e.code==413:
+                home_post('finish',key,{'lease':lease,'result':{'status':503,'data':{'error':'결과가 너무 커서 보내지 못했습니다.'}}})
+            elif e.code!=409:   # 409 = 폰에서 이미 취소함
+                raise
+
+
+class HomeLine:
+    """표준 라이브러리만으로 쓰는 WebSocket. 서버의 짧은 글 신호만 받는다."""
+    def __init__(self,key):
+        import http.client
+        from urllib.parse import urlsplit
+        u=urlsplit(HOME)
+        web=(http.client.HTTPSConnection if u.scheme=='https' else http.client.HTTPConnection)(u.netloc,timeout=30)
+        proxy=urllib.request.getproxies().get(u.scheme)
+        if proxy and not urllib.request.proxy_bypass(u.hostname):
+            p=urlsplit(proxy)
+            web=type(web)(p.hostname,p.port,timeout=30)
+            web.set_tunnel(u.hostname,u.port or (443 if u.scheme=='https' else 80))
+        nonce=base64.b64encode(secrets.token_bytes(16)).decode()
+        web.request('GET',u.path+'pc',headers={'Upgrade':'websocket','Connection':'Upgrade','Sec-WebSocket-Version':'13',
+            'Sec-WebSocket-Key':nonce,'Authorization':'Bearer '+key,'User-Agent':'sooho-pc-helper'})
+        self.web,self.sock=web,web.sock
+        r=web.getresponse()
+        good=base64.b64encode(hashlib.sha1((nonce+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
+        if r.status!=101 or r.headers.get('Sec-WebSocket-Accept')!=good:
+            web.close()
+            raise PermissionError(r.status) if r.status in (401,403) else OSError(r.status)
+        self.file=r.fp   # 101 답과 함께 온 신호까지 이어 읽는다
+        self.sock.settimeout(QUIET)
+
+    def send(self,op,data=b''):
+        mask=secrets.token_bytes(4)
+        self.sock.sendall(bytes([0x80|op,0x80|len(data)])+mask+bytes(b^mask[i%4] for i,b in enumerate(data)))
+
+    def need(self,n):
+        out=b''
+        while len(out)<n:
+            part=self.sock.recv(n-len(out)) if not self.held else self.held[:n-len(out)]
+            if self.held:
+                self.held=self.held[len(part):]
+            if not part:
+                raise OSError('closed')
+            out+=part
+        return out
+
+    held=b''
+
+    def words(self):
+        """서버의 신호를 하나씩. 연결이 끊기면 OSError."""
+        if self.file:   # http.client 가 미리 읽어 둔 것
+            self.sock.settimeout(0.01)
+            try:
+                self.held=self.file.peek() or b''
+            except (OSError,ValueError):
+                self.held=b''
+            self.sock.settimeout(QUIET)
+        asked=False
+        while True:
+            try:
+                first=self.need(1)
+            except TimeoutError:
+                if asked:
+                    raise OSError('silent')
+                asked=True   # 4분 동안 조용했다. 빈 신호를 보내고 30초 안에 답이 없으면 끊긴 것이다
+                self.send(9)
+                self.sock.settimeout(30)
+                continue
+            asked=False
+            self.sock.settimeout(30)
+            size=self.need(1)[0]&127
+            if size==126:
+                size=int.from_bytes(self.need(2),'big')
+            elif size==127:
+                raise OSError('too long')
+            data=self.need(size)
+            self.sock.settimeout(QUIET)
+            op=first[0]&15
+            if op==8:
+                raise OSError('closed')
+            if op==9:
+                self.send(10,data[:125])
+            if op==1:
+                yield data.decode('utf8','replace')
+
+    def close(self):
+        try:
+            self.sock.close()
+            self.web.close()
+        except OSError:
+            pass
+
+
+def network_changes():
+    """Windows 가 네트워크가 바뀐 순간 깨워 준다. 그때까지 운영체제 안에서 잔다."""
+    import ctypes
+    while ctypes.windll.iphlpapi.NotifyAddrChange(None,None)==0:
+        LINE.set()
+
+
+def home_loop(key,alive=lambda: True):
+    work,shown=threading.Event(),None
+    def worker():
+        while True:
+            work.wait()
+            work.clear()
+            try:
+                home_jobs(key)
+            except (OSError,ValueError):
+                print('폰에서 맡긴 일을 주고받지 못했습니다. 폰에서 다시 시도하세요.',flush=True)
+    threading.Thread(target=worker,daemon=True).start()
+    fresh=False   # 방금까지 이어져 있었으면 한 번은 바로 다시 잇는다
+    while alive():
+        LINE.clear()
+        line=None
+        note=''
+        try:
+            line=HomeLine(key)
+            fresh=True
+            if shown!='폰에서 맡기기 준비됨':
+                shown='폰에서 맡기기 준비됨'
+                print(shown,flush=True)
+            for word in line.words():
+                if word=='job':
+                    work.set()
+        except PermissionError:
+            note,fresh='폰에서 맡기기 · 아직 이 PC가 등록되지 않았습니다. 이 PC에서 1번을 한 번 열어 주세요.',False
+        except OSError:
+            note='폰에서 맡기기 · 연결이 끊겼습니다. 인터넷이 이어지면 다시 연결합니다.'
+        finally:
+            if line:
+                line.close()
+        if fresh:
+            fresh=False
+            continue
+        if note!=shown:
+            shown=note
+            print(note,flush=True)
+        # 네트워크가 이어졌거나 이 PC에서 도우미를 쓴 순간 다시 잇는다. 서버만 잠깐 멈춘 때는 아무 신호도 없어 10분 뒤에 한 번 본다.
+        LINE.wait(600)
+
+
+def home_start():
+    global HOME_ID
+    try:
+        key=home_key()
+    except OSError:
+        print('폰에서 맡기기 준비 실패 · 이 PC에서는 그대로 쓸 수 있습니다.',flush=True)
+        return
+    HOME_ID=hashlib.sha256(key.encode()).hexdigest()
+    if os.name=='nt':
+        threading.Thread(target=network_changes,daemon=True).start()
+    threading.Thread(target=home_loop,args=(key,),daemon=True).start()
+
+
 if __name__=='__main__':
     print('수호 악보 AI 도우미 ('+' / '.join(NAMES.values())+') · 이 창을 닫으면 연결이 종료됩니다.',flush=True)
     ThreadingHTTPServer.allow_reuse_address=os.name!='nt'   # Windows 에서는 이것이 켜져 있으면 두 개가 같이 떠 버린다
@@ -1236,6 +1453,7 @@ if __name__=='__main__':
         if handle:
             kernel.SetEvent(ctypes.c_void_p(handle))
             kernel.CloseHandle(ctypes.c_void_p(handle))
+    home_start()
     import score4
     score4.recover(score4.BASE,run_score4)
     # Block in the OS until a local request arrives, without periodic wakeups.

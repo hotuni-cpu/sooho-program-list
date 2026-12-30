@@ -17076,7 +17076,7 @@ const GPV_BOOST = (() => {
     $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
   }
   $('fillOpen').addEventListener('click',ciDialog);
-  function emptyAfterPartEdit(score, sheet, affected, lo, hi){
+  function emptyAfterPartEdit(score, sheet, affected, lo, hi, reasons=[]){
     const rows=score.tracks.filter((_,i)=>!affected.has(i));
     if(sheet?.owner===score && sheet.score){
       sheet.score.tracks.forEach((t,i)=>{
@@ -17084,7 +17084,16 @@ const GPV_BOOST = (() => {
       });
     }else if(score.__guestOrigins?.length)return [];
     const empty=[];
-    for(let j=lo;j<=hi;j++)if(!ensembleContent(score,rows,j))empty.push(j);
+    for(let j=lo;j<=hi;j++){
+      const present=rows.filter(t=>t.staves.some(st=>{
+        const b=st.bars[j];
+        return b?.simileMark||b?.voices.some(v=>v.beats.some(bt=>
+          bt.notes?.some(note=>!note.isTieDestination)||bt.lyrics?.some(w=>String(w||'').trim())));
+      }));
+      const words=score.masterBars[j]?.__narration||score.__wordClock?.rows?.some(r=>r.bi===j);
+      if(!present.length&&!words)empty.push(j);
+      else reasons.push((j+1)+'마디 '+[...new Set(present.map(t=>t.name||'다른 파트').concat(words?['가사·나레이션']:[]))].join('·'));
+    }
     return empty;
   }
   async function neBarStruct(kind, at, action='delete') {
@@ -17114,7 +17123,9 @@ const GPV_BOOST = (() => {
     const focus = { track: at ? at.track : neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab", quiet: !!at?.quiet };
     const affected = new Set(range?.tracks || [range?.track ?? focus.track]);
     const bi = lead || at ? 0 : ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
-    const blanks=partial&&action==='delete'?emptyAfterPartEdit(S.score,S.partSheet,affected,bi,be2):[];
+    const retained=[];
+    const blanks=partial&&action==='delete'?emptyAfterPartEdit(S.score,S.partSheet,affected,bi,be2,retained):[];
+    const retainedMsg=retained.length?' '+retained.slice(0,3).join(', ')+(retained.length>3?' 외 '+(retained.length-3)+'마디':'')+' 유지.':'';
     const removed=new Set(blanks),compact=blanks.length>0;
     const idx=[0];for(let j=0;j<n;j++)idx.push(idx[j]+(removed.has(j)?0:1));
     const mapBar=j=>removed.has(j)?-1:idx[j];
@@ -17338,7 +17349,7 @@ const GPV_BOOST = (() => {
         if (!lead && !push && !own && m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null);
       } catch (e) { console.warn('소리 넘기기', e); if(whole||compact)throw e; }
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : compact ? '선택한 파트를 지우고 모든 파트가 빈 '+blanks.length+'마디를 뺐어요.' : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : retained.length ? '선택한 파트 '+cnt+'마디 삭제 · 빈 마디 '+blanks.length+'개 제거.'+retainedMsg : compact ? '선택한 파트를 지우고 모든 파트가 빈 '+blanks.length+'마디를 뺐어요.' : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {

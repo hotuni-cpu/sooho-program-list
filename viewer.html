@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-30 09:09">
+  <meta name="sooho-upgrade" content="2026-12-30 11:14">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2779,6 +2779,7 @@ const GPV_BOOST = (() => {
   const chains = [];
   const byCtx = new WeakMap();
   const routed = new WeakSet();
+  let chainFor = () => null;   // 악기 소리가 스피커로 나가는 길. 없으면 만든다
   const SYNTH_IN = 1;     // 악기 소리 원래 크기 (전에는 16배 — 찢어짐의 원인)
   const MAKEUP = 1;       // 다시 키우지 않음 (전에는 6배 + tanh 포화)
   /* 단계마다 같은 비율로 커진다(로그, 한 단계 4.5dB). 2026-11-29 수호: 「소리 1이 너무 커, 로그값으로 증가해야」.
@@ -2795,32 +2796,36 @@ const GPV_BOOST = (() => {
     const origDisconnect = AudioNode.prototype.disconnect;
     const isSynthOut = n => n instanceof ScriptProcessorNode || (window.AudioWorkletNode && n instanceof AudioWorkletNode);
     const isOut = d => d instanceof AudioDestinationNode || (window.MediaStreamAudioDestinationNode && d instanceof MediaStreamAudioDestinationNode);
+    chainFor = dest => {
+      const ctx = dest.context;
+      let ch = byCtx.get(dest);
+      if (!ch) {
+        /* 찢어지지 않게 (2026-12-02 수호: 「악기 소리가 너무 찢어진다, 안 찢어지는 음원 없어?」): 전에는 16배로 키워 빠른 압축기(3ms·12:1)에 넣고 6배 더 키운 뒤
+           tanh 포화로 눌러, 소리 크기 단계와 상관없이 늘 네모파에 가깝게 찌그러졌다(실측: 찌그러짐이 소리보다 10dB 아래 — 크게 들림).
+           이제 4배 → 느긋한 압축(−14dB·3:1·30ms — 베이스 파형을 안 흔듦) → 2.2배 → 리미터(−3.5dB, 넘을 때만)로 깨끗하게(찌그러짐 −28dB 안팎). 조금 작아진 만큼은 기기 소리로 */
+        /* 그다음 (같은 날 수호: 「게인을 너무 높게 잡은 거 아닌가, 게인 디폴트로」): 키우기·압축을 아예 빼고 원래 크기(1배) 그대로 — 넘칠 때만 막는 리미터(−1dB) 하나 */
+        const g = ctx.createGain();
+        const c = ctx.createGain();   // (압축기 자리 — 지금은 그대로 통과)
+        const mk = ctx.createGain(); mk.gain.value = MAKEUP;
+        const lim = ctx.createDynamicsCompressor();
+        lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+        g.gain.value = SYNTH_IN;
+        const og = ctx.createGain(); og.gain.value = outGain();
+        origConnect.call(g, c);
+        origConnect.call(c, mk);
+        origConnect.call(mk, lim);
+        origConnect.call(lim, og);
+        origConnect.call(og, dest);
+        ch = { g, c, mk, og, lim };
+        byCtx.set(dest, ch);
+        chains.push(ch);
+      }
+      return ch;
+    };
     AudioNode.prototype.connect = function (dest) {
       try {
         if (isOut(dest) && isSynthOut(this)) {
-          const ctx = dest.context;
-          let ch = byCtx.get(dest);
-          if (!ch) {
-            /* 찢어지지 않게 (2026-12-02 수호: 「악기 소리가 너무 찢어진다, 안 찢어지는 음원 없어?」): 전에는 16배로 키워 빠른 압축기(3ms·12:1)에 넣고 6배 더 키운 뒤
-               tanh 포화로 눌러, 소리 크기 단계와 상관없이 늘 네모파에 가깝게 찌그러졌다(실측: 찌그러짐이 소리보다 10dB 아래 — 크게 들림).
-               이제 4배 → 느긋한 압축(−14dB·3:1·30ms — 베이스 파형을 안 흔듦) → 2.2배 → 리미터(−3.5dB, 넘을 때만)로 깨끗하게(찌그러짐 −28dB 안팎). 조금 작아진 만큼은 기기 소리로 */
-            /* 그다음 (같은 날 수호: 「게인을 너무 높게 잡은 거 아닌가, 게인 디폴트로」): 키우기·압축을 아예 빼고 원래 크기(1배) 그대로 — 넘칠 때만 막는 리미터(−1dB) 하나 */
-            const g = ctx.createGain();
-            const c = ctx.createGain();   // (압축기 자리 — 지금은 그대로 통과)
-            const mk = ctx.createGain(); mk.gain.value = MAKEUP;
-            const lim = ctx.createDynamicsCompressor();
-            lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
-            g.gain.value = SYNTH_IN;
-            const og = ctx.createGain(); og.gain.value = outGain();
-            origConnect.call(g, c);
-            origConnect.call(c, mk);
-            origConnect.call(mk, lim);
-            origConnect.call(lim, og);
-            origConnect.call(og, dest);
-            ch = { g, c, mk, og, lim };
-            byCtx.set(dest, ch);
-            chains.push(ch);
-          }
+          const ch = chainFor(dest);
           routed.add(this);
           origConnect.call(this, ch.g);
           return dest;
@@ -2840,6 +2845,8 @@ const GPV_BOOST = (() => {
     LEVELS,
     contexts: () => chains.map(ch => ch.g.context),
     chainsForTest: () => chains,   // 시험용: 소리 크기 재기
+    /** 첫 음이 지나가기 전에 길을 미리 만들어 둔다. 처음 소리와 함께 만들면 리미터가 첫 음의 앞부분을 삼킨다 (2026-12-30) */
+    way: ctx => { try { return chainFor(ctx.destination)?.g || null; } catch (e) { return null; } },
     attached: () => chains.length > 0,
     get level() { return level; },
     gain,
@@ -3853,7 +3860,7 @@ const GPV_BOOST = (() => {
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
-    api.playerReady.on(() => { soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
+    api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
     try { if (api.playerFinished) api.playerFinished.on(() => { if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
@@ -10098,7 +10105,7 @@ const GPV_BOOST = (() => {
     }), staves: s.staves })));
     return {
       v: 1, at: Date.now(), pages, bpm: FL.bpm, num: FL.num, den: FL.den, order: FL.orderText,
-      userBpm: FL.userBpm, tempoNote: FL.tempoNote, metronome: FL.metronome, countIn2: FL.countIn, skipEmpty: !!FL.skipEmpty,
+      meterSet: !!FL.meterSet, userBpm: FL.userBpm, tempoNote: FL.tempoNote, metronome: FL.metronome, countIn2: FL.countIn, skipEmpty: !!FL.skipEmpty,
       done: !!FL.confirmed, doneBy: FL.confirmed ? 2 : 0, perSystem: FL.perSystem || 0, dv: FL.dv || DETECT_VER, filled: FL.filled || 0,
       audio: AU.name ? { name: AU.name, size: AU.size, asset: AU.asset || '', marks: AU.marks.map(t => Math.round(t * 1000) / 1000), off: AU.off, baseBpm: AU.baseBpm, orderLen: FL.order.length } : null
     };
@@ -11759,6 +11766,45 @@ const GPV_BOOST = (() => {
     const v = +m[1];
     return v >= 30 && v <= 300 ? v : null;
   }
+  /* --- 박자표 읽기 (2026-12-30 10:53 수호가 보낸 「젓가락 행진곡」: 3/4 인데 4/4 로 세어 커서가 늦었다) ---
+   * PDF 에 글자로 들어 있는 박자표만 읽는다. 첫 오선 왼쪽에 세로로 두 칸 떨어져 선 숫자 둘이다.
+   * 사진·스캔처럼 글자가 없으면 그대로 4/4 로 두고, 사람이 고른 박자는 건드리지 않는다. */
+  function findMeter(items, staves) {
+    const known = Array.from($('flTs').options, o => o.value);
+    for (const st of staves) {
+      const sp = (st.y1 - st.y0) / 6.4, near = items.filter(i => i.size > sp * 1.6 && i.y > st.y0 - sp && i.y < st.y1 + sp && i.x > st.x0 - sp && i.x < st.x0 + sp * 24);
+      for (const a of near.sort((p, q) => p.x - q.x)) {
+        const under = near.filter(b => b !== a && Math.abs(b.x - a.x) < sp * 1.6 && b.y - a.y > sp * 1.4 && b.y - a.y < sp * 2.8);
+        if (under.length !== 1 || !known.includes(a.v + '/' + under[0].v)) continue;
+        // 프렛 숫자만 한 크기면 같은 줄 오른쪽에 비슷한 숫자가 더 없을 때만 박자표로 본다
+        if (a.size > sp * 2.1 || !items.some(i => i.y > st.y0 - sp && i.y < st.y1 + sp && i.x > a.x + sp * 1.6 && Math.abs(i.size / a.size - 1) < .15)) return [a.v, under[0].v];
+      }
+    }
+    return null;
+  }
+  async function flDetectMeter(tok) {
+    if (D.kind !== 'pdf') return;
+    try {
+      const page = await D.pdf.getPage(1), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+      const items = [];
+      for (const it of tc.items) {
+        const t = String(it.str || '').trim().replace(/[\uE080-\uE089]/g, c => String(c.charCodeAt(0) - 0xE080));
+        if (!/^\d{1,2}$/.test(t)) continue;
+        const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+        items.push({ v: +t, x, y, size: Math.hypot(it.transform[2], it.transform[3]) });
+      }
+      const staves = items.length > 1 ? (await edStaffInfo(0)).map(s => ({ y0: s.y0 * vp.height, y1: s.y1 * vp.height, x0: s.x0 * vp.width })).sort((a, b) => a.y0 - b.y0) : [];
+      if (tok !== FL.token || FL.meterSet) return;
+      const got = findMeter(items, staves);
+      FL.meterSet = true;
+      if (got && (got[0] !== FL.num || got[1] !== FL.den)) {
+        [FL.num, FL.den] = got; $('flTs').value = got.join('/');
+        flTempoChanged();
+        toastOff('악보에서 ' + got.join('/') + '박자를 읽었어요. 틀리면 박자를 고쳐 주세요.', 4000);
+      }
+      flSave();
+    } catch (e) { console.error(e); }
+  }
   async function flDetectTempo(manual) {
     const tok = FL.token;
     $('flFindTempo').disabled = true;
@@ -11832,6 +11878,8 @@ const GPV_BOOST = (() => {
     if (saved) {
       FL.pages = saved.pages && saved.pages.length === D.count ? saved.pages : new Array(D.count).fill(null);
       FL.bpm = saved.bpm || 100; FL.num = saved.num || 4; FL.den = saved.den || 4;
+      // 예전에 저장한 악보는 박자를 읽어 본 적이 없다. 4/4 가 아니면 사람이 고른 것이고, 음원에 맞춘 악보는 마디 길이가 이미 음원 기준이다
+      FL.meterSet = !!saved.meterSet || FL.num !== 4 || FL.den !== 4 || !!(saved.audio && saved.audio.marks && saved.audio.marks.length);
       FL.orderText = saved.order || ''; FL.userBpm = !!saved.userBpm; FL.tempoNote = saved.tempoNote || '';
       FL.metronome = !!saved.metronome; FL.countIn = saved.countIn2 === true; FL.skipEmpty = !!saved.skipEmpty;
       // '✓ 수정완료'를 사람이 직접 누른 기록(doneBy 2)이 있어야 완료로 본다. 예전 버전의 완료 표시는 무시.
@@ -11847,7 +11895,7 @@ const GPV_BOOST = (() => {
       FL.dv = DETECT_VER; FL.filled = DETECT_VER;
       FL.confirmed = false; FL.perSystem = 0;
       FL.pages = new Array(D.count).fill(null);
-      FL.bpm = 100; FL.num = 4; FL.den = 4; FL.metronome = false; FL.countIn = false; FL.skipEmpty = false;
+      FL.bpm = 100; FL.num = 4; FL.den = 4; FL.meterSet = false; FL.metronome = false; FL.countIn = false; FL.skipEmpty = false;
       FL.orderText = ''; FL.userBpm = false; FL.tempoNote = '';
     }
     $('flBpm').value = String(FL.bpm);
@@ -11900,6 +11948,8 @@ const GPV_BOOST = (() => {
       if (tok !== FL.token) return;
       if (FL.staleDone) { FL.staleDone = false; await flFillMissingRows(tok); }
       if (saved && FL.filled !== DETECT_VER && !FL.edit) await flFillMissing(tok);
+      if (tok !== FL.token) return;
+      if (!FL.meterSet && FL.key) await flDetectMeter(tok);
       if (tok !== FL.token) return;
       if (!saved && FL.key) flDetectTempo(false);
       flScanTiedAll(tok);   // 붙임줄 뒤 숫자 가리기 (뒤에서 천천히)
@@ -11958,7 +12008,7 @@ const GPV_BOOST = (() => {
     $('flFindTempo').addEventListener('click', () => flDetectTempo(true));
     $('flTs').addEventListener('change', () => {
       const [a, b] = $('flTs').value.split('/').map(Number);
-      FL.num = a; FL.den = b;
+      FL.num = a; FL.den = b; FL.meterSet = true;
       flTempoChanged(); flSave();
     });
     const ord = $('flOrder');
@@ -14887,9 +14937,24 @@ const GPV_BOOST = (() => {
   }
   // A running context may still have an empty device queue after sleep.
   const firstOutputChecks=new WeakMap();
+  /* 악기 소리 부품(AudioWorklet)은 악보가 준비될 때 미리 넣는다 (2026-12-30 10:56 수호: 「여기서 첫 소리가 안 들려 … 그거 먼저 준비하고 재생을 해야지」).
+     alphaTab 은 처음 재생할 때에야 넣는데, 넣는 순간 브라우저가 소리 장치를 다시 켜서 첫 음의 앞부분이 잘렸다. 같은 주소라 두 번 넣어도 한 번만 받는다 */
+  const synthParts=new WeakMap();
+  function synthPartReady(ctx){
+    if(!ctx?.audioWorklet||!window.AudioWorkletNode||ctx.state==='closed')return true;
+    const had=synthParts.get(ctx);
+    if(had)return had.ready;
+    const part={ready:false};synthParts.set(ctx,part);
+    ctx.audioWorklet.addModule(S.api.settings.core.scriptFile).catch(e=>console.warn('소리 부품',e)).finally(()=>{
+      part.ready=true;firstOutputChecks.delete(ctx);soundChanged();
+    });
+    return false;
+  }
   function outputPrimed(ctx){
     if(!ctx||ctx.state==='closed')return false;
     let probe=firstOutputChecks.get(ctx);
+    /* 오래 조용하면 브라우저가 소리 장치를 재운다. 상태는 running 그대로라 알 수 없어서, 마지막 소리에서 15초가 지났으면 출발 전에 다시 깨운다 */
+    if(probe?.rendered&&performance.now()-Math.max(probe.at,S.pauseAt||0)>15000){firstOutputChecks.delete(ctx);probe=null;}
     if(ctx.state!=='running'){
       if(!probe?.resuming){
         probe={resuming:true};firstOutputChecks.set(ctx,probe);
@@ -14901,12 +14966,13 @@ const GPV_BOOST = (() => {
       const node=ctx.createBufferSource();
       const lead=Math.max(.12,(ctx.baseLatency||0)+(ctx.outputLatency||0)+.04);
       node.buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*lead),ctx.sampleRate);
-      node.connect(ctx.destination);
+      node.buffer.getChannelData(0).fill(2e-5);   // 완전한 0은 소리로 치지 않아 잠든 장치를 깨우지 못한다. 귀에는 들리지 않는 크기
+      node.connect(ctx===S.api?.player?.output?.context&&GPV_BOOST.way(ctx)||ctx.destination);
       probe={end:ctx.currentTime+lead,rendered:false};
       firstOutputChecks.set(ctx,probe);
     node.onended=()=>{
       node.disconnect();
-      probe.rendered=true;soundChanged();
+      probe.rendered=true;probe.at=performance.now();soundChanged();
     };
       ctx.addEventListener('statechange',()=>{
         if(ctx.state!=='running'&&firstOutputChecks.get(ctx)===probe)firstOutputChecks.delete(ctx);
@@ -14923,9 +14989,10 @@ const GPV_BOOST = (() => {
       const out=S.api?.player?.output;
       if(!out)return false;
       if(!out.context)out.activate?.();
-      return out.context?outputPrimed(out.context):!!S.api.isReadyForPlayback;
+      if(fillActive()&&fillView.add&&!outputPrimed(metCtx()))return false;   // 필인 네 번은 이 길로 난다
+      return out.context?synthPartReady(out.context)&&outputPrimed(out.context):!!S.api.isReadyForPlayback;
     }
-    if((STP.ready&&STP.mode==='link'||VParts.active())&&!outputPrimed(metCtx()))return false;
+    if(!outputPrimed(metCtx()))return false;   // 음원만 틀 때도 스피커가 깨어 있어야 첫 소리가 들린다
     const ae=stpAe();
     if(ae&&(ae.seeking||ae.readyState<3))return false;
     if(S.sound!=='mix'||S.vol.synth<=0)return true;

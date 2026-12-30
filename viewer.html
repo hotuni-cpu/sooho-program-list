@@ -1544,6 +1544,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only ne-only" id="btnNeHist" type="button" title="수정 복구 — 고친 마디 목록에서 골라 되돌리기">🕘 수정 복구</button>
       <!-- 이전 악보로 (12-15 20:51 수호: 「악보를 이전으로 돌리는 기능을 수정 메뉴안에 넣어줘」): 수정 모드일 때만 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌린다 -->
       <button class="btn score-only ne-only" id="btnNeBack" type="button" title="이전 악보로 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌리기">⏪ 이전 악보로</button>
+      <button class="btn score-only ne-only" id="btnBarPreview" type="button">마디 복구 미리보기</button>
       <button class="btn score-only ne-only" id="btnNeStep" type="button" title="순서대로 복구 — 마지막 고친 마디부터 한 마디씩 통째로 되돌리기">↶ 순서대로 복구</button>
       <style>#btnLyrics[aria-busy=true]::after,#openScore4[aria-busy=true]::after{content:'●';color:#1e853e;margin-left:5px;font-size:12px}</style>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
@@ -3861,7 +3862,7 @@ const GPV_BOOST = (() => {
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
     api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
-    try { if (api.playerFinished) api.playerFinished.on(() => { if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
+    try { if (api.playerFinished) api.playerFinished.on(() => { if (api===S.api && S.recFinishSong?.(true)) return; if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
@@ -4275,7 +4276,28 @@ const GPV_BOOST = (() => {
   }
   const CI_K = 0.3;   // 카운트 소리를 70% 줄임 (2026-12-02 수호: 「카운터 소리가 너무커 70프로 줄여주고」) — 크기 막대 값에 곱함
   let recBackingScale = 1;
+  const recMediaGains=new WeakMap();
+  let recMediaCtx;
+  function recMediaBoost(a,k){
+    if(!a) return;
+    let g=recMediaGains.get(a);
+    if(!g && k<=1) return;
+    try {
+      if(!g){
+        const ctx=recMediaCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+        g=ctx.createGain();
+        g.connect(ctx.destination);
+        ctx.createMediaElementSource(a).connect(g);
+        recMediaGains.set(a,g);
+      }
+      g.gain.value=Math.max(1,k);
+      if(g.context.state==='suspended') g.context.resume().catch(()=>{});
+    } catch(e){console.warn('음원 증폭',e);}
+  }
   function setRecBackingScale(k) {
+    if(STP.recOut) STP.recOut.gain.value=Math.max(1,k);
+    recMediaBoost(S.api?.player?.output?.audioElement,STP.mode==='link'?1:k);
+    recMediaBoost(SYN.el,k);
     if (recBackingScale === k) return;
     recBackingScale = k;
     if (MET.recGain) MET.recGain.gain.value = k;
@@ -5248,7 +5270,7 @@ const GPV_BOOST = (() => {
           else if(d?.pos!=null)STP.info=Object.assign({},STP.info,{pos:d.pos,diff:d.diff});
         };
       });
-      const out = ctx.createGain(); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
+      const out = ctx.createGain(); STP.recOut=out; out.gain.value=Math.max(1,recBackingScale); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
       await ready; STP.node = node; return node;
     })();
     try { return await STP.mk; } finally { STP.mk = null; }
@@ -5436,6 +5458,9 @@ const GPV_BOOST = (() => {
   /* 오디오+악기 모드에서 화면 재생기 소리에 음원을 빼고 악기만 담을지 (빼면 음원은 일꾼이) */
   function stpMixAudioOff() { const key = AUX.stem && AUX.stem.key, E = STEM(); return !!(key && E && STP.ready && STP.key === key && (hasSix(AUX.stem) || STP.sticky === key || (AUX.mix && !E.isPlainMix(AUX.mix)))); }
   function stpUnmute(ae) { if (ae && ae.__stpMuted) { ae.muted = false; ae.__stpMuted = false; } }
+  function neAudioSilent(){
+    return !!S.score?.__silentBars?.size && S.score.__silentBars.has(viewBar()-1);
+  }
   function stpTick() {
     const E = STEM(), key = AUX.stem && AUX.stem.key, ae = stpAe();
     const plain = !AUX.mix || !E || E.isPlainMix(AUX.mix);
@@ -5463,7 +5488,7 @@ const GPV_BOOST = (() => {
     const onlyMissing=levels && STP.key===key && STP.ready && STP.loaded?.length &&
       !STP.loaded.some(n=>levels[n]>0);
     const switchingFromSilence=STP.mode==='silent' && STP.key===key && STP.loading===key && levels && !plain;
-    if(hasOutput && (silent||onlyMissing||switchingFromSilence)){
+    if(hasOutput && (neAudioSilent()||silent||onlyMissing||switchingFromSilence)){
       if(!ae.__stpMuted){try{npOff(ae);}catch(_){}ae.__stpMuted=true;}
       ae.muted=true;
       if(STP.mode!=='silent')stpPost({play:false});
@@ -5502,7 +5527,7 @@ const GPV_BOOST = (() => {
       const audibleMs=CLK.ms0+(performance.now()+lat*1000-CLK.wall0)*r;
       const sec=ENS.clock ? helpTickSec(clockMsToTick(ENS.clock,audibleMs)) : null;
       const started = performance.now() >= CLK.wall0 - lat * 1000;
-      stpPost({ at: ctx.currentTime, src: sec == null ? 0 : skipFull(ENS.timing, sec), ratio: r, play: !!(sec != null && started && helpWant), vol: 1, g: helpLevels(hc || undefined) });
+      stpPost({ at: ctx.currentTime, src: sec == null ? 0 : skipFull(ENS.timing, sec), ratio: r, play: !!(sec != null && started && helpWant), vol: neAudioSilent()?0:1, g: helpLevels(hc || undefined) });
       return;
     }
     if (STP.node) stpPost({ play: false });
@@ -6322,6 +6347,7 @@ const GPV_BOOST = (() => {
     endTimer = setTimeout(() => {
       endTimer = 0;
       if (score !== S.score || mode !== S.mode) return;
+      if (!S.playing && !S.loop?.active && !MET.counting && S.recBeforeReturn?.()) return;
       if (S.mode === 'doc') {
         if (FL.playing || !flReady()) return;
         FL.pos = 0; FL.frac = 0;
@@ -6391,6 +6417,7 @@ const GPV_BOOST = (() => {
     try { api.pause(); } catch (e) { /* 무시 */ }
     try { api.tickPosition = Math.round(tick); } catch (e) { /* 무시 */ }
     S.lastTick = tick; S.posAt = performance.now();
+      if(S.score?.__silentBars?.size && S.hasAudio && (neAudioSilent()!==(STP.mode==='silent')))stpTick();
     setTimeout(() => { try { if (rev !== S.mediaRev || mediaBlocked()) return; api.tickPosition = Math.round(tick); if (api.playerState !== AT.synth.PlayerState.Playing) api.play(); S.posAt = performance.now(); } catch (e) { /* 무시 */ } }, 150);
   }
   function repeatKick() {
@@ -6423,6 +6450,7 @@ const GPV_BOOST = (() => {
     const A = S.api.player?.output?.audioElement, end = songEnd(es);
     const sec = songSeconds();
     if (!A || S.lastTick < end || !(sec > 0) || A.currentTime < sec) return;
+    if (S.recFinishSong?.()) return;
     if (S.repeatAll) { seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     try { S.api.pause(); } catch (e) { /* 무시 */ }
     S.lastTick = end - 1; scheduleReturnToStart();
@@ -6436,6 +6464,7 @@ const GPV_BOOST = (() => {
     const end = es[es.length - 1].end, nearEnd = S.lastTick >= es[es.length - 1].start - 10;
     /* 재현함 (2026-12-08): 음원이 악보 끝보다 먼저 끝나면 연주기는 「재생 중」인데 <audio> 만 서 버리고 「끝남」 알림도 오지 않는다.
        그사이 커서 시계(전체 반복)가 이미 1마디로 돌아가 있을 수 있다(수호 화면: 1마디·0:00). → 전체 반복이면 커서가 어디 있든 처음부터 다시 튼다 */
+    if ((nearEnd || S.api?.player?.output?.audioElement?.ended) && S.recFinishSong?.()) return;
     if (S.repeatAll && !(S.loop && S.loop.active)) { cancelReturnToStart(); if (restartLoop(es)) { try { S.api.pause(); } catch (e) { /* 무시 */ } return; } seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     const R = S.loop && S.loop.active ? S.api.playbackRange : null;
     if (R) { playerRestart(R.startTick); return; }   // 구간 반복 중이면 구간 처음부터
@@ -6696,6 +6725,21 @@ const GPV_BOOST = (() => {
   function hasIntroAudio(score) {
     return !!(score?.backingTrack?.rawAudioFile?.length || (score===S.score && AUX.bytes?.length));
   }
+  // 화면 범위만 줄인다. 재생 기준과 원래 마디 번호는 유지한다.
+  function ensembleFirstBar(score){
+    const sheet=S.partSheet?.owner===score?S.partSheet:null;
+    const display=sheet?.score||score;
+    const rows=sheet && NE.on ? display.tracks.map((t,i)=>score.tracks[sheet.sourceTracks?.[i]]||t) : display.tracks;
+    const n=display.masterBars.length;
+    for(let i=0;i<n;i++){
+      if(display.masterBars[i].__narration || display.__wordClock?.rows?.some(r=>r.bi===i) ||
+        rows.some(t=>barHasNote(t,i)||t.staves.some(st=>{
+          const b=st.bars[i];
+          return b?.simileMark || b?.voices.some(v=>v.beats.some(bt=>bt.lyrics?.some(w=>String(w||'').trim())));
+        })))return i;
+    }
+    return 0;
+  }
   function edgeApply(score, tracks) {
     const d = S.api.settings.display; let r = null;
     if (score && tracks && tracks.length === 1 && !allPartsOn()) { r = edgeRange(score, tracks[0]); const E = S.edge, N = score.masterBars.length;
@@ -6706,13 +6750,17 @@ const GPV_BOOST = (() => {
     if (score && score.tracks.length) {
       const N = score.masterBars.length, keep = S.edge?.score === score ? S.edge.r[1] : -1, last = Math.max(scoreTail(score), keep);
       r = [r ? r[0] : 0, Math.min(r ? r[1] : N - 1, last)];
+      if(allPartsOn()){
+        const first=ensembleFirstBar(score);
+        if(first>0&&first<N)r=[first,Math.max(first,r[1])];
+      }
       if (score === S.score) S.tail = null;
       if (r[0] === 0 && r[1] === N - 1) r = null;
     }
-    // 전체 파트의 빈 마디 정리는 GP를 읽을 때 한 번만 한다.
+
     const sb = r ? r[0] + 1 : 1, bc = r ? r[1] - r[0] + 1 : -1;
     if (d.startBar !== sb || d.barCount !== bc) { d.startBar = sb; d.barCount = bc; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
-    if (!r || !r[0] || d.systemsLayoutMode !== 1 || tracks.length !== 1) return null;
+    if (!r || !r[0] || d.systemsLayoutMode !== 1 || tracks?.length !== 1) return null;
     const t = tracks[0], L0 = t.systemsLayout; if (!L0 || !L0.length) return null;
     const L = []; let c = 0; L0.forEach(k => { const e = c + k; if (e > r[0]) L.push(e - Math.max(c, r[0])); c = e; }); t.systemsLayout = L; return () => { t.systemsLayout = L0; };
   }
@@ -6744,6 +6792,7 @@ const GPV_BOOST = (() => {
   }
   // Keep original note identities for editing. Extra staves never enter the saved GP.
   const editGuests=new WeakMap();
+  const guestKeys=new WeakMap();
   function editEnsemble(score){
     const sheet=S.partSheet;
     if(!score||sheet?.owner!==score||sheet.lyricOnly||!allPartsOn()||(!NE.on&&!sheet.refreshing))return null;
@@ -6761,6 +6810,7 @@ const GPV_BOOST = (() => {
       if(source!=null&&tracks[source]){show(source);continue;}
       const t=guests.tracks[i];
       if(!t||t.staves.some(st=>st.bars.length<score.masterBars.length))continue;
+      guestKeys.set(t,'guest:'+i);
       t.index=tracks.length;show(t.index);tracks.push(t);
     }
     const row=!tracks.some(t=>Math.floor(partRank(t))===0)&&editLyricRow(score);
@@ -7227,6 +7277,9 @@ const GPV_BOOST = (() => {
     const files=S.curFiles;
     const renderFirst=()=>{
       if (tok !== S.loadTok || files!==S.curFiles) return;
+      if(barEdit?.rebuild && allPartsOn() && !S.partSheet){
+        try{S.partSheet=barEdit.rebuild(score);}catch(err){console.warn('편집 파트 복원',err);toast('추가 파트를 다시 열지 못했어요.');}
+      }
       try { S.api.renderScore(score, viewIdx(score)); } finally { S.renderingSong = false; }
       S.loadChords?.(); if (Object.entries({ ...S.personalMix?.tracks, ...mixAllRead().parts }).some(([k, v]) => k.startsWith('solo:') && v?.mute === false)) S.readSolo?.();   // 켜 둔 다른 파트
     };
@@ -9378,6 +9431,8 @@ const GPV_BOOST = (() => {
       // 합친 악보는 무음 마디도 음원과 파트의 공통 시간축이다. 파일과 마디 수가 맞을 때만 보존한다.
       const grid=readLyricRecord(bytes,partGridFile);
       score.__partGrid=grid?.v===1 && grid.n===score.masterBars.length;
+      if(score.__partGrid && Array.isArray(grid.cuts))score.__partCuts=grid.cuts;
+      if(score.__partGrid&&Array.isArray(grid.silent))score.__silentBars=new Set(grid.silent.filter(i=>Number.isInteger(i)&&i>=0&&i<grid.n));
       let src=null;
       if(/\.gp(\.zip)?$/i.test(file.name)){
         src=await gpSrcRestore(file,bytes);
@@ -12226,9 +12281,11 @@ const GPV_BOOST = (() => {
       try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) { /* 무시 */ }
     },
     async putKey(k, v) {
+      if(S.editSession&&String(k).startsWith('aud:')){S.editSession.audio.set(k,v);return true;}
       try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); return true; } catch (e) { return false; }
     },
     async getKey(k) {
+      if(S.editSession?.audio.has(k))return S.editSession.audio.get(k);
       try { const db = await this.open(); return await new Promise((res, rej) => { const rq = db.transaction('kv', 'readonly').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error); }); } catch (e) { return null; }
     },
     async get() {
@@ -12246,6 +12303,7 @@ const GPV_BOOST = (() => {
      전에는 계정(클라우드) 기록을 최대 3.5초 기다린 뒤에 적어서, 그사이 앱을 닫으면 앞 악보가 남았다. 앱을 내릴 때(화면 숨김)도 한 번 더 확인해 적는다 */
   let lastSaved = '';
   async function lastPutNow(files) {
+    if(S.editSession && files?.[0]!==S.editSession.files[0])return;
     try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) });
       await LAST.put({ at: Date.now(), files: copy }); lastSaved = files.map(f => f.name + ':' + f.size).join('|'); try { localStorage.setItem('gpv.lastName', files[0].name); } catch (e) { /* 무시 */ } }
     catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
@@ -12331,6 +12389,7 @@ const GPV_BOOST = (() => {
   function openFiles(list, restoring, fromLib) {
     fillReset(false);
     const files = Array.from(list || []).filter(Boolean);
+    if(files.length&&S.editSession && NEB.reopen?.file!==files[0])finishScoreEdit(false);
     if (!files.length) return;
     // 공유 곡을 다 받은 뒤의 내부 전달은 이미 선택 시점에 멈췄다.
     if (!restoring && !(S.shNext && S.shNext.name === files[0].name) &&
@@ -12353,8 +12412,8 @@ const GPV_BOOST = (() => {
     const shInfo = S.shNext && files[0] && S.shNext.name === files[0].name ? { id: S.shNext.id, at: S.shNext.at, gpAt:S.shNext.gpAt||S.shNext.at } : null; S.shNext = null;   // 공유 악보에서 받은 것
     S.stopPartRead?.();
     if(!shInfo && !restoring && S.keepPartViewFile!==files[0])S.shItem=null;
-    if (!restoring && !fromLib) { if (S.libAdd) S.libAdd(files, shInfo); else { S.libPending = files; S.libPendingSh = shInfo; } }
-    if (!restoring) {
+    if (!restoring && !fromLib && !S.editSession) { if (S.libAdd) S.libAdd(files, shInfo); else { S.libPending = files; S.libPendingSh = shInfo; } }
+    if (!restoring && !S.editSession) {
       S.restoreTick = null; S.restoringDoc = false;
       try { localStorage.removeItem('gpv.lastPos'); } catch (e) { /* ignore */ }
       rememberLast(files);
@@ -15481,6 +15540,7 @@ const GPV_BOOST = (() => {
     if (!isMuted() && !CLK.silent && !mediaBlocked() && !ready()) {
       S.pendingSeek = { tick, play: true };
       S.lastTick = S.playStart = tick;
+    if(S.score?.__silentBars?.size)stpTick();
       drawCursor(tick); updatePlayhead(tick); updateTransportText();
       S.psTry = 0; tryPendingSeek(); return;
     }
@@ -15521,6 +15581,37 @@ const GPV_BOOST = (() => {
    * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
    * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
    * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
+  const editMemory={
+    getItem(k){const m=S.editSession?.local;return m?.has(k)?m.get(k):localStorage.getItem(k);},
+    setItem(k,v){if(S.editSession)S.editSession.local.set(k,String(v));else localStorage.setItem(k,v);},
+    removeItem(k){if(S.editSession)S.editSession.local.set(k,null);else localStorage.removeItem(k);}
+  };
+  function startScoreEdit(){
+    if(S.editSession||!S.score)return;
+    const files=S.curFiles?.slice()||[];
+    if(!files.length)files.push(new File([gpExportBytes(false).bytes],S.fileName||'score.gp'));
+    S.editSession={files,track:S.trackIndex,mode:localStorage.getItem('gpv.myInst')||'',sheet:S.partSheet,
+      undo:NEB.undo.slice(),draft:AUX.draft,local:new Map(),audio:new Map(),history:[],drops:[],changed:false};
+  }
+  function finishScoreEdit(save){
+    const tx=S.editSession;if(!tx)return;
+    clearTimeout(neDraftT);clearTimeout(NE.timer);
+    S.editSession=null;
+    if(!save){NEB.undo=tx.undo;AUX.draft=tx.draft;return tx;}
+    for(const [key,val] of tx.local)if(val===null)localStorage.removeItem(key);else localStorage.setItem(key,val);
+    for(const [key,val] of tx.audio) LAST.putKey(key,val);
+    for(const [u,sigs] of tx.history)nebStore(u,sigs);
+    for(const u of tx.drops)nebDrop(u);
+    if(tx.files[0]!==S.curFiles?.[0]){rememberLast(S.curFiles);S.libAdd?.(S.curFiles,S.shItem||null);}
+    return tx;
+  }
+  function restoreScoreEdit(tx){
+    if(!tx?.files.length)return false;
+    const file=tx.files[0],state={file,track:tx.track,editTrack:tx.track,mode:tx.mode,rebuild:tx.sheet?.rebuild};
+    S.keepPartViewFile=file; NEB.reopen=state;NEB.busy=true;
+    Promise.resolve(openFiles(tx.files,true,true)).finally(()=>{if(NEB.reopen===state){NEB.reopen=null;NEB.busy=false;}});
+    return true;
+  }
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
@@ -15584,11 +15675,14 @@ const GPV_BOOST = (() => {
     studyConfirm('sync',compact(old),compact(rec.sync),null,'sync-ok');
   }
   function neMode(on) {
+    if(!on&&NE.on&&NEB.busy){NEB.cancel=!SHA.force;return;}
+    const discard=!!(!on&&NE.on&&!SHA.force&&S.editSession);
     if(on&&fillActive()){fillReset();toast("원본 보기로 돌아왔어요. 다시 편집을 눌러 주세요.");return;}
     if(on && !NE.on){cancelPlayWait(); S.stopPartRead?.();}
     if(on&&!NE.on) {
       studyReset();
       NE.sharedSelection = S.partSheet?.owner === S.score ? S.partSheet.selection : null;
+      startScoreEdit();
     }
     const neWas = !!NE.on;
     NE.on = !!on;
@@ -15600,20 +15694,40 @@ const GPV_BOOST = (() => {
     }
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
-    if (neWas && !NE.on) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if (f) shDoneSoon(); }
+    if (neWas && !NE.on) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if(f){if(NE.pending)neRender();finishScoreEdit(true);shDoneSoon();} }
     if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     /* 2026-12-06 수호: 「(수정 모드일 때) 이 부분은 수정 완료로 바꿔」 → 켜지면 「수정 완료」, 꺼지면 「수정」. 글자 길이가 바뀌어도 위쪽 줄이 밀리지 않게 자리는 늘 「수정 완료」 폭만큼 잡아 둔다 */
-    if (t) { t.textContent = NE.on ? '수정 그만' : '수정'; t.style.display = 'inline-block'; t.style.minWidth = '4.4em'; t.style.textAlign = 'center'; }
+    if (t) { t.textContent = NE.on ? '수정 취소' : '수정'; t.style.display = 'inline-block'; t.style.minWidth = '4.4em'; t.style.textAlign = 'center'; }
     { const ok = document.getElementById('btnEditOk'); if (ok) ok.style.visibility = NE.on ? 'visible' : 'hidden'; }
-    if (!NE.on) { if (NE.pending) neRender(); neSelect(null); lyClose(); try { neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } if (neWas) try { trnSuspend(false); } catch (e) { console.warn('조옮김 다시', e); } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」) · 🎼 조옮김·카포 다시 적용
+    if (!NE.on) { if (NE.pending&&!discard) neRender(); neSelect(null); lyClose(); try { if(!discard)neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } if (neWas) try { trnSuspend(false); } catch (e) { console.warn('조옮김 다시', e); } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」) · 🎼 조옮김·카포 다시 적용
     else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } if (!neWas) try { trnSuspend(true); } catch (e) { console.warn('조옮김 잠시 풀기', e); }   /* 🎼 수정은 처음 모습에서 (고친 것이 저장·다시 열기와 맞게) */ /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
+    if(discard){
+      const tx=finishScoreEdit(false);
+      if(tx&&(tx.changed||NE.dirty||tx.files[0]!==S.curFiles?.[0]||tx.local.size)){
+        NE.pending=false;NE.dirty=false;NE.sharedSelection=null;
+        if(restoreScoreEdit(tx))return;
+      }
+    }
     if (!NE.on && S.score) neUseTrack(S.trackIndex);
     if (neWas && !NE.on && S.score && S.mode !== 'doc' && allPartsOn()) {
       // Rebuild from the edited owner. Guest tracks stay display-only.
       const selection = NE.sharedSelection;
       NE.sharedSelection = null;
+      const currentSheet=S.partSheet;
+      if(currentSheet?.owner===S.score && currentSheet.rebuild && S.score.__partGrid){
+        try{
+          const updated=currentSheet.rebuild(S.score);
+          if(updated){
+            S.partSheet=updated;
+            S.tail=null;
+            viewNow(allPartsRedraw);
+            try{viewSoundSync();neBadDraw();}catch(err){console.warn(err);}
+            return;
+          }
+        }catch(e){console.warn('수정한 모든 파트 표시',e);}
+      }
       if(S.partSheet?.owner===S.score){S.partSheet.refreshing=true;allPartsRedraw();}
       if (!S.isSample && window.__gpvShared?.canReadParts?.()) S.readParts(true,selection);
       else viewNow(allPartsRedraw);
@@ -15911,11 +16025,11 @@ const GPV_BOOST = (() => {
     NE.pad.classList.toggle('ne-bars', !!range);
     const del = NE.pad.querySelector('[data-a="bardel"]');
     const only = range?.track != null ? S.score?.tracks[range.track] : null, onlyName = only ? only.name || '이 파트' : '';
-    del.textContent = range ? (only ? onlyName + ' ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
+    del.textContent = range ? (only ? onlyName + ' ' : range.tracks ? range.tracks.length+'개 파트 ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
     if (range && NE.on && S.mode !== 'doc') {
       const after = range.hi + 2;
       document.getElementById('neInfo').textContent = (range.hi - range.lo + 1) + '개 마디 선택 · ' +
-        (only && S.score.tracks.length < 2 ? '삭제하면 뒤 마디가 앞으로 당겨집니다.' : only ? '삭제하면 ' + onlyName + ' 악보만 앞으로 당겨지고 다른 파트는 그대로예요.' : after <= S.score.masterBars.length ? '삭제하면 ' + after + '마디가 ' + (range.lo + 1) + '마디가 됩니다.' : '전체 파트에 적용됩니다.');
+        (S.hasAudio || AUX.sync || AUX.bytes || range.tracks || only && (S.score.tracks.length>1 || S.partSheet?.extra?.size) ? '선택한 파트만 온마디쉼표로 바뀝니다. 다른 마디는 그대로입니다.' : after<=S.score.masterBars.length ? '삭제하면 '+after+'마디가 '+(range.lo+1)+'마디가 됩니다.' : '전체 파트에 적용됩니다.');
       NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true); return;
     }
     const pad = NE.pad, cur = NE.cur, bt = neSync(), n = NE.sel;
@@ -15990,6 +16104,26 @@ const GPV_BOOST = (() => {
     const ns = NE.multi ? NE.multi.size : 0, bs = neMultiBeatsAll(), bis = bs.map(b => b.voice.bar.index), lo = Math.min(...bis) + 1, hi = Math.max(...bis) + 1;
     return (ns ? '음 ' + ns + '개' : '박 ' + bs.length + '개') + ' 고름 · ' + (lo === hi ? lo + '마디' : lo + '~' + hi + '마디') + ' — ▲▼·줄↑·줄↓·짧게·길게가 모두에 적용돼요';
   }
+  function neMeasureTrack(track){
+    const i=S.score.tracks.indexOf(track);
+    if(i>=0)return i;
+    if(guestKeys.has(track))return guestKeys.get(track);
+    const sheet=S.partSheet;
+    if(sheet?.owner!==S.score)return -1;
+    const src=sheet.sourceTracks?.[sheet.score.tracks.indexOf(track)];
+    return Number.isInteger(src)&&S.score.tracks[src]?src:-1;
+  }
+  function* neVisibleMeasures(lo,hi) {
+    for(const sy of S.systems || []) {
+      for(const b of sy.barBounds || []) {
+        if(b.index<lo || b.index>hi) continue;
+        for(const row of sy.staffs || []) {
+          if(row.lyricsOnly) continue;
+          yield {bi:b.index,x:b.x,y:sy.y+row.y,w:b.w,h:row.h,track:renderedTrack.get(row)};
+        }
+      }
+    }
+  }
   function neMultiDraw() {
     let box = document.getElementById('neMulti');
     if (!(neMultiOn() || (NE.on && NE.barRange)) || S.mode === 'doc') { if (box) box.textContent = ''; return; }
@@ -15998,8 +16132,11 @@ const GPV_BOOST = (() => {
     box.textContent = '';
     if (NE.barRange) {
       const {lo, hi, track} = NE.barRange;
-      for (const b of NE.barsB) {
+      const selectedTracks=NE.barRange.tracks;
+      const visible = track == null ? Array.from(neVisibleMeasures(lo,hi)) : [];
+      for (const b of visible.length ? visible : NE.barsB) {
         if (b.bi < lo || b.bi > hi || track != null && b.staff?.track !== S.score.tracks[track]) continue;
+        if(selectedTracks && !selectedTracks.includes(neMeasureTrack(b.track||b.staff?.track))) continue;
         const mark = document.createElement('i');
         mark.dataset.bar = b.bi;
         Object.assign(mark.style, {left:b.x+'px',top:(b.y+neDy(b)-5)+'px',width:b.w+'px',height:(b.h+10)+'px',background:'rgba(28,111,236,.15)',border:'2px solid #216ce5'});
@@ -16024,13 +16161,26 @@ const GPV_BOOST = (() => {
     // 여러 악기를 가로지른 네모는 음표 대신 보표의 마디 중심으로 판정한다.
     // 쉼표나 빈 마디도 포함하며 경계선을 살짝 넘은 다음 마디는 제외한다.
     const hits = NE.barsB.filter(b => b.staff && inR(sc.r.left+(b.x+b.w/2)*sc.k, sc.r.top+(b.y+neDy(b)+b.h/2)*sc.k));
-    if (new Set(hits.map(b=>b.staff.track)).size > 1) {
-      const ids = [...new Set(hits.map(b=>b.bi))].sort((a,b)=>a-b);
+    const parts=new Set(), selectedBars=new Set(), visibleParts=new Set();
+    for(const b of neVisibleMeasures(-Infinity,Infinity)) {
+      if(b.track)visibleParts.add(b.track);
+      if(!inR(sc.r.left+(b.x+b.w/2)*sc.k,sc.r.top+(b.y+b.h/2)*sc.k)) continue;
+      if(b.track) parts.add(b.track);
+      selectedBars.add(b.bi);
+    }
+    const hitParts=parts.size ? parts : new Set(hits.map(b=>b.staff.track));
+    if (hitParts.size>1 || [...hitParts].some(t=>guestKeys.has(t))) {
+      const chosen=Array.from(new Set(Array.from(hitParts,neMeasureTrack)));
+      if(chosen.some(i=>i<0)){neMultiClear();neShow();toast('외부 파트는 해당 악보에서 수정해 주세요.');return;}
+      const ids = (parts.size ? [...selectedBars] : [...new Set(hits.map(b=>b.bi))]).sort((a,b)=>a-b);
       const lo=ids[0], hi=ids[ids.length-1];
       neMultiClear();
       if (hi-lo+1 !== ids.length) { neSelect(null); toast('연속된 마디만 선택해 주세요.'); return; }
       lyClose(); closePanels();
-      NE.barRange={lo,hi}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
+      const firstOwner=chosen.find(Number.isInteger);
+      if(firstOwner!=null)neUseTrack(firstOwner);
+      const allSelected=hitParts.size>1 && hitParts.size===visibleParts.size && S.score.tracks.every((_,i)=>chosen.includes(i));
+      NE.barRange=allSelected ? {lo,hi} : {lo,hi,tracks:chosen}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
       neShow(); neMultiDraw(); return;
     }
     /* 한 파트의 마디째 고르기: 쉬는 마디(2026-12-24 05:12 수호: 「이렇게 아래 4마디가 선택이 안되」)와, 음을 하나씩 고르지 않는 드럼·보컬 악보의 마디(05:34 수호: 「마디선택이 되게 해달라고 마디전체를 복사해야돼」).
@@ -16141,12 +16291,12 @@ const GPV_BOOST = (() => {
   function neRestsFor(t) { const out = []; let g = 0; while (t > 1 && g++ < 64) { const d = [1, 2, 4, 8, 16, 32, 64].find(x => NE_WHOLE / x <= t + 0.5); if (!d) break; out.push({ p: { duration: d }, n: [] }); t -= NE_WHOLE / d; } return out; }
   const neRecPlain = o => { const c = JSON.parse(JSON.stringify(o)); delete c.ly; delete c.la; delete c.lx; return c; };
   const nePerc = () => { const st = neStaff(); return !!(st.isPercussion || st.track.isPercussion); };
-  function neClipBars(lo, hi) {
-    const bars = []; for (let bi = lo; bi <= hi; bi++) { const r = neBarRec(bi), o = { ts: r.ts, b: r.b.map(neRecPlain), x: (r.x || []).map(v => v.map(neRecPlain)) }; neDrumEach(o, q => { const a = neArts()[q.p.percussionArticulation]; q.d = a ? [a.id, a.outputMidiNumber] : [q.p.percussionArticulation, -1]; }); bars.push(o); } return bars;
+  function neClipBars(lo, hi, source) {
+    const bars = []; for (let bi = lo; bi <= hi; bi++) { const r = source?neBarRecOf(S.score,bi,source.staves[0]):neBarRec(bi), o = { ts: r.ts, b: r.b.map(neRecPlain), x: (r.x || []).map(v => v.map(neRecPlain)) }; neDrumEach(o, q => { const a = (source?source.percussionArticulations||[]:neArts())[q.p.percussionArticulation]; q.d = a ? [a.id, a.outputMidiNumber] : [q.p.percussionArticulation, -1]; },source); bars.push(o); } return bars;
   }
   /* 드럼 음의 번호는 악보마다 다른 차례 번호라서, 복사할 때 북 고유 번호를 같이 적고 붙일 때 그 악보의 차례로 바꾼다. 못 찾은 음 수를 돌려준다 */
   const neArts = () => neStaff().track.percussionArticulations || [];
-  function neDrumEach(rec, fn) { if (nePerc()) for (const v of [rec.b, ...(rec.x || [])]) for (const o of v) o.n = o.n.filter(q => fn(q) !== false); }
+  function neDrumEach(rec, fn, source) { if (source ? source.staves[0].isPercussion||source.isPercussion : nePerc()) for (const v of [rec.b, ...(rec.x || [])]) for (const o of v) o.n = o.n.filter(q => fn(q) !== false); }
   function neDrumFit(rec) {
     const arts = neArts(); let lost = 0;
     neDrumEach(rec, q => {
@@ -16161,10 +16311,21 @@ const GPV_BOOST = (() => {
   window.addEventListener('pointerdown', e => { if (!NE.on || !window.SoohoChat || !e.target.closest) return; if (el.paper.contains(e.target) || e.target.closest('#nePad')) try { const box = document.getElementById('soohoChat'); if (box && !box.hidden) { window.SoohoChat.close(); box.hidden = true; } } catch (x) { /* 무시 */ } }, true);
   function neCopy() {
     if (!S.score || !NE.on) return;
-    if (NE.barRange) {   // 고른 마디째: 한 파트면 그 파트, 여러 파트를 감쌌으면 모든 파트
+    if (NE.barRange) {
       const { lo, hi, track } = NE.barRange, keep = neTrack();
       if (track != null) NE.clip = { bars: neClipBars(lo, hi), perc: nePerc() };
-      else { const all = []; try { S.score.tracks.forEach((_, i) => { neUseTrack(i); all.push({ perc: nePerc(), bars: neClipBars(lo, hi) }); }); } finally { neUseTrack(keep); } NE.clip = { all }; }
+      else {
+        const tracks=NE.barRange.tracks, all=[];
+        try { for(const i of tracks || S.score.tracks.keys()) {
+          if(typeof i==='string'){
+            const t=S.partSheet.score.tracks[Number(i.slice(6))];
+            const perc=!!(t.staves[0].isPercussion||t.isPercussion);
+            all.push({perc,bars:neClipBars(lo,hi,t)});
+          }else{neUseTrack(i);all.push({perc:nePerc(),bars:neClipBars(lo,hi)});}
+        } }
+        finally {neUseTrack(keep);}
+        NE.clip={all,tracks};
+      }
       try { localStorage.setItem('gpv.neClip', JSON.stringify(NE.clip)); } catch (e) { /* 무시 */ }
       toast('마디 ' + (hi - lo + 1) + '개 복사했어요 (' + (lo + 1) + (hi > lo ? '~' + (hi + 1) : '') + '마디) — 붙일 마디를 끌거나 누르고 「붙이기」 또는 Ctrl+V', 3200);
       return;
@@ -16199,11 +16360,17 @@ const GPV_BOOST = (() => {
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     const nb = S.score.masterBars.length, grp = (NE.grpSeq = (NE.grpSeq || 0) + 1), start = Object.assign({}, NE.at), range = NE.barRange;
     if (c.perc != null && c.perc !== nePerc()) { toast(c.perc ? '드럼 마디는 드럼 악보에만 붙일 수 있어요.' : '드럼 악보에는 드럼 마디만 붙일 수 있어요.'); return; }
-    if (c.all && (c.all.length !== S.score.tracks.length || c.all.some((p, i) => p.perc !== !!(S.score.tracks[i].staves[0].isPercussion || S.score.tracks[i].isPercussion)))) { toast('복사한 악보와 파트가 달라 붙일 수 없어요.'); return; }
+    const targets=c.all && (range?.tracks || (range?.track!=null?[range.track]:c.tracks) || S.score.tracks.map((_,i)=>i));
+    if(Array.isArray(targets)&&targets.some(i=>typeof i==='string')){toast('불러온 파트에 붙여넣으려면 해당 악보를 열어 주세요.');return;}
+    if(c.all && (!Array.isArray(targets)||targets.length!==c.all.length||new Set(targets).size!==targets.length||
+      targets.some((idx,i)=>{const t=S.score.tracks[idx];return !Number.isInteger(idx)||!t||!!(t.staves[0].isPercussion||t.isPercussion)!==c.all[i].perc;}))){
+      toast('복사한 파트 수와 악기 종류에 맞게 선택해 주세요.');return;
+    }
+    if(range?.tracks&&!c.all){toast('붙일 파트를 하나만 골라 주세요.');return;}
     neMultiClear(); let done = 0, left = 0, miss = 0;
     if (c.all) {   // 모든 파트의 마디
       const keep = neTrack();
-      try { c.all.forEach((p, i) => { neUseTrack(i); left = 0; pasteBars(p.bars); }); } finally { neUseTrack(keep); }
+      try { c.all.forEach((p, i) => { neUseTrack(targets[i]); left = 0; pasteBars(p.bars); }); } finally { neUseTrack(keep); }
       done = Math.min(c.all[0].bars.length, nb - start.bi);
     } else if (c.bars) pasteBars(c.bars);
     function pasteBars(list) {
@@ -16217,7 +16384,7 @@ const GPV_BOOST = (() => {
     }
     if (!c.beats) {
       NE.at = { bi: start.bi, bx: 0, str: start.str };
-      if (range || c.all || c.perc) NE.barRange = c.all ? { lo: start.bi, hi: start.bi + done - 1 } : { lo: start.bi, hi: start.bi + done - 1, track: neTrack() };   // 붙인 마디를 고른 채로 둔다
+      if (range || c.all || c.perc) NE.barRange = c.all ? { tracks:targets.length<S.score.tracks.length?targets.slice():undefined, lo: start.bi, hi: start.bi + done - 1 } : { lo: start.bi, hi: start.bi + done - 1, track: neTrack() };   // 붙인 마디를 고른 채로 둔다
       if (miss) toast('이 드럼 악보에 없는 북 소리 ' + miss + '개는 못 붙였어요 (되돌리기 Z)', 3600);
       else if (left) toast('마디 ' + done + '개 붙여 넣었어요' + (left ? ' — 악보 끝이라 ' + left + '마디는 못 붙였어요' : '') + ' (되돌리기 Z)', 3000);
     } else {
@@ -16284,9 +16451,9 @@ const GPV_BOOST = (() => {
   let NE_DEF = null;
   function nePrims(o, def, skip) { const out = {}; Object.keys(o).forEach(k => { if (k.charAt(0) === '_' || skip.has(k)) return; const v = o[k], t = typeof v; if ((t !== 'number' && t !== 'boolean' && t !== 'string') || def[k] === v) return; out[k] = v; }); return out; }
   // x = 둘째 성부부터(드럼의 킥·발 하이햇 등). 전에는 첫 성부만 적어 마디를 복사하면 킥이 빠졌다 (2026-12-24 05:34)
-  function neBarRecOf(score, bi) {
+  function neBarRecOf(score, bi, sourceStaff) {
     if (!NE_DEF) NE_DEF = { b: new AT.model.Beat(), n: new AT.model.Note() };
-    const bar = neStaffOf(score).bars[bi], mb = score.masterBars[bi], more = bar.voices.length > 1 ? { x: bar.voices.slice(1).map(v => v.beats.map(beatRec)) } : {};
+    const bar = (sourceStaff||neStaffOf(score)).bars[bi], mb = score.masterBars[bi], more = bar.voices.length > 1 ? { x: bar.voices.slice(1).map(v => v.beats.map(beatRec)) } : {};
     return { narration:mb.__narration || '', ts: [mb.timeSignatureNumerator, mb.timeSignatureDenominator], b: bar.voices[0].beats.map(beatRec), ...more, ...neTpGet(score, bi) };
     function beatRec(bt) {
       const o = { p: nePrims(bt, NE_DEF.b, NE_SKIP_B), n: (bt.notes || []).map(n => { const q = { p: nePrims(n, NE_DEF.n, NE_SKIP_N) }; const so = S.slOut && S.slOut.get(n); if (so != null) q.so = so; return q; }) };
@@ -16366,6 +16533,7 @@ const GPV_BOOST = (() => {
   }
   /* 마디 고치기의 공통 틀: 고치기 전 모습을 기억(되돌리기·기록용) → fn() → 다시 계산 → 그리기 예약 */
   function neEdit(bi, fn, grp) {   // grp: 범위로 여러 마디를 한 번에 고칠 때 같은 번호 — 되돌리기·다시 하기가 한 번에
+    if(S.editSession)S.editSession.changed=true;
     try { sugModelRestore(); } catch (e) { /* 무시 */ }
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return false; }
     let before; try { before = neBarRec(bi); } catch (e) { console.warn(e); return false; }
@@ -16527,29 +16695,31 @@ const GPV_BOOST = (() => {
     const m = NEB.undo[NEB.undo.length - 1], tracks = S.score.tracks.length;
     if (m && m.name === S.fileName) return m.tracks === tracks ? m : null;
     const score = S.score; await nebLine;
-    const u = (await LAST.getKey(nebKey(S.fileName, tracks)) || []).at(-1);
+    const u = (await LAST.getKey(nebKey(S.fileName, tracks)) || []).filter(x=>!S.editSession?.drops.some(d=>d.id===x.id)).at(-1);
     return u && S.score === score && !NEB.busy && nebSame(u) ? u : null;
   }
-  function neBarKeysClear(name, tracks) { const h = neHash(String(name || '') + '|' + tracks); ['gpvne2.', 'gpvne2.draft.'].forEach(p => { try { localStorage.removeItem(p + h); } catch (e) { /* 무시 */ } }); return h; }
+  function neBarKeysClear(name, tracks) { const h = neHash(String(name || '') + '|' + tracks); ['gpvne2.', 'gpvne2.draft.'].forEach(p => { try { editMemory.removeItem(p + h); } catch (e) { /* 무시 */ } }); return h; }
   function neBarReopen(bytes, name, focus, bi, msg, made) {
     /* 다시 열면 악보가 맨 위(첫 쪽)로 가므로, 고치던 자리를 기억했다가 그 자리로 돌아간다 (2026-12-06 수호: 「뒷마디를 지웠는데 왜 처음으로 이동하지?」) */
     let top0 = 0; try { top0 = el.stage.scrollTop; } catch (e) { /* 무시 */ }
     const previous = S.score;
     const file = new File([bytes], name, { type: 'application/octet-stream' });
-    NEB.reopen = {file,track:S.trackIndex,editTrack:neTrack(),mode:localStorage.getItem('gpv.myInst') || ''};
+    NEB.reopen = {file,rebuild:S.partSheet?.owner===S.score?S.partSheet.rebuild:null,track:S.trackIndex,editTrack:neTrack(),mode:localStorage.getItem('gpv.myInst') || ''};
     NEB.focus.set(file, focus);
     S.keepPartViewFile = file;
     openFiles([file]);
     whenScoreReady(()=>S.curFiles?.[0]===file && S.score && S.score!==previous && S.layoutReady && S.systems, current=>{
 
       NEB.reopen = null; NEB.busy = false;
-      if (current && made && S.score) nebStore(made, nebSigs(S.score));
-      if (!current || S.trackIndex !== focus.track) return;
+      if(current && made && S.score){const sigs=nebSigs(S.score);if(S.editSession)S.editSession.history.push([made,sigs]);else nebStore(made,sigs);}
+      if(NEB.cancel){NEB.cancel=false;NEB.finish=false;if(NE.on)neMode(false);return;}
+      if(!current)return;
       if (NEB.finish && NE.on) {
         NEB.finish = false;
         document.getElementById('btnEditOk').click();
         return;
       }
+      if(S.trackIndex!==focus.track)return;
       if (focus.quiet && !NE.on) { if (msg) toast(msg, 6000); return; }
       if (!NE.on) neMode(true);
       const st = S.score.tracks[focus.track].staves[0];
@@ -16832,20 +17002,25 @@ const GPV_BOOST = (() => {
     if (kind !== 'del' && !at?.quiet) S.tailOpen = S.fileName;   // 일부러 끼운 빈 마디는 감추지 않는다
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     /* 여러 마디를 골라(범위 선택) 한 번에 지우기 (2026-12-06 수호: 「왜 여러 마디를 선택해서 한 번에 안 지워지지?」) — 고른 음표들이 걸친 첫 마디부터 끝 마디까지 */
-    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && range.track != null && S.score.tracks.length > 1, whole = !part && range;   // part = 한 파트의 마디만
+    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && (!!range.tracks || range.track != null && (S.score.tracks.length > 1 || !!S.partSheet?.extra?.size)), whole = !part && range;   // part = 한 파트의 마디만
+    const locked=!!(AUX.sync||AUX.bytes||S.hasAudio||AUX.stem?.key||S.score.backingTrack?.rawAudioFile?.length);
+    if(locked && kind==='ins'){if(!at?.quiet)toast('음원에 맞춘 마디는 이동할 수 없어요.');return;}
     let ra = range ? range.lo : -1, rb = range ? range.hi : -1;
     if (!at && !range && kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
     if (!at && !NE.at && ra < 0) { toast('먼저 고칠 마디의 음표를 눌러 주세요.'); return; }
     const focus = { track: at ? at.track : neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab", quiet: !!at?.quiet };
+    const affected = new Set(range?.tracks || [range?.track ?? focus.track]);
     const bi = lead || at ? 0 : ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
-    if (kind === 'del' && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
+    if (kind === 'del' && !part && !locked && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
     const sounds = b => !!b?.voices.some(v => v.beats.some(x => x.notes.length));
-    const K = push || 1, own = part || !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
+    const K = push || 1, own = locked && kind==="del" || part || !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
-    if (own) {
-      for (const st of S.score.tracks.filter((t, k) => lead ? k !== focus.track : k === focus.track).flatMap(t => t.staves)) st.bars.forEach((b, k) => { if (sounds(b)) lastNote = Math.max(lastNote, k); });
+    const restOnly=own && kind==='del' && !lead;
+    if(restOnly && whole)S.score.tracks.forEach((_,i)=>affected.add(i));
+    if (own && !restOnly) {
+      for (const st of S.score.tracks.filter((t, k) => affected.has(k)!==lead).flatMap(t => t.staves)) st.bars.forEach((b, k) => { if (sounds(b)) lastNote = Math.max(lastNote, k); });
       const mb = S.score.masterBars, end = Math.min(n - 1, kind === 'ins' ? lastNote + 1 : lastNote);
       for (let k = bi + 1; k <= end; k++) if (mb[k].timeSignatureNumerator !== mb[bi].timeSignatureNumerator || mb[k].timeSignatureDenominator !== mb[bi].timeSignatureDenominator) {
         toast('뒤쪽 ' + (k + 1) + '마디의 박자표가 달라 이 파트만 옮길 수 없어요. 다른 파트의 싱크는 그대로예요.', 5000); return;
@@ -16854,16 +17029,20 @@ const GPV_BOOST = (() => {
     const grow = own && kind === 'ins' && lastNote === n - 1;
     /* 모든 파트에서 마디를 지울 때 그 자리 음원을 어떻게 할지 묻는다 (12-24 05:40 수호). 예 = 음원 파일은 그대로 두고 그 구간을 재생하지 않는다, 아니요 = 음원은 다 재생하고 뒤 악보만 당긴다 */
     let skip = null;
-    if (kind === 'del' && !own && !at && allPartsOn() && AUX.sync && AUX.bytes && AUX.name) {
+    if(kind==='del' && !at && locked){
       NEB.busy = true; const score = S.score, bars = (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디';
-      let v = null; try { v = await viewAsk(bars + '를 지워요.\n지금 자리 음원도 같이 건너뛸까요?', [{ label: '예 · 음원도 이 부분은 재생하지 않기', value: 'skip', main: true }, { label: '아니요 · 음원은 그대로, 뒤 악보만 앞으로', value: 'keep' }]); } finally { NEB.busy = false; }
-      if (!v || S.score !== score || S.playing) return; skip = v === 'skip';
+      let v=null;
+      try { v=await viewAsk(restOnly ? bars+'에서 선택한 파트만 쉼표로 바꿉니다. 남은 악보는 그대로 진행됩니다. 이 구간의 음원은 어떻게 할까요?' : bars+'를 모든 파트에서 삭제합니다. 해당 음원도 건너뛸까요?',[
+        {label:'음원 그대로 재생',value:'keep',main:true},
+        {label:restOnly?'이 구간 음원 삭제 · 무음 처리':'이 구간 음원 삭제 · 건너뛰기',value:'skip'}
+      ],'취소'); } finally {NEB.busy=false;}
+      if(NEB.cancel){NEB.cancel=false;neMode(false);return;} if (!v || S.score !== score || S.playing) return; skip = v === 'skip';
     }
     try { neMultiClear(); } catch (e) { /* 무시 */ }
     NEB.finish = false; NEB.busy = true;
     try {
       try { if (NE.pending) neRender(); neSave(null, true); } catch (e) { /* 무시 */ }
-      const before = gpExportBytes(true).bytes, ents = zipList(before), ge = ents.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw new Error('악보 파일을 읽지 못했어요');
+      const before = gpExportBytes(!S.score.backingTrack?.rawAudioFile?.length).bytes, ents = zipList(before), ge = ents.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw new Error('악보 파일을 읽지 못했어요');
       let d = ge.data; if (ge.method === 8) d = new Uint8Array(await new Response(new Blob([ge.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('악보 파일 형식을 읽지 못했어요');
       const kid = (p, tag) => Array.from(p.children).find(c => c.tagName === tag), root = doc.documentElement;
@@ -16880,17 +17059,17 @@ const GPV_BOOST = (() => {
           if (ve) ve.textContent = ve.textContent.trim().split(/\s+/).map((_, vi) => { if (vi) return '-1'; const v = doc.createElement('Voice'), bb = doc.createElement('Beats'); v.setAttribute('id', String(nv)); bb.textContent = String(bid); v.appendChild(bb); voicesEl.appendChild(v); return String(nv++); }).join(' ');
           barsEl.appendChild(b); return String(nb++); };
         const rows = MBs.map(mb => kid(mb, 'Bars').textContent.trim().split(/\s+/)), counts = S.score.tracks.map(t => t.staves.length);
-        const from = counts.slice(0, focus.track).reduce((a, b) => a + b, 0), to = from + counts[focus.track], width = counts.reduce((a, b) => a + b, 0);
+        const columns=counts.flatMap((count,i)=>Array(count).fill(affected.has(i))), width=columns.length;
         if (rows.some(x => x.length !== width)) throw new Error('파트 수가 맞지 않아요');
         if (grow) {
           const mb = MBs[n - 1].cloneNode(true); ['Repeat', 'AlternateEndings', 'Directions', 'Fermatas', 'DoubleBar', 'FreeTime', 'Section'].forEach(t => { const x = kid(mb, t); if (x) mb.removeChild(x); });
           mbEl.appendChild(mb); MBs.push(mb); rows.push(rows[n - 1].map(blank));
         }
         for (let c = 0; c < width; c++) {
-          if ((c >= from && c < to) === lead) continue;
+          if(columns[c]===lead)continue;
           const col = rows.map(x => x[c]);
           if (kind === 'ins') { col.splice(bi, 0, blank(col[bi])); col.pop(); }
-          else { const gone = col.splice(bi, cnt); gone.forEach(id => col.push(blank(id))); }
+          else for(let j=bi;j<=be2;j++)col[j]=blank(col[j]);
           col.forEach((id, k) => { rows[k][c] = id; });
         }
         rows.forEach((x, k) => { kid(MBs[k], 'Bars').textContent = x.join(' '); });
@@ -16923,18 +17102,31 @@ const GPV_BOOST = (() => {
             else if (k > be2) br.textContent = String(k - cnt); else if (k >= bi) { if (k > bi || has(be2 + 1, ty.textContent)) au.removeChild(x); else br.textContent = String(bi); } }); } } catch (e) { console.warn('빠르기 표 옮기기', e); }
       let xml = new XMLSerializer().serializeToString(doc); if (xml.indexOf('<?xml') !== 0) xml = '<?xml version="1.0" encoding="utf-8"?>\n' + xml;
       const out = new TextEncoder().encode(xml); ge.data = out; ge.method = 0; ge.flags = 0; ge.cs = ge.us = out.length; ge.crc = zcrc(out);
-      let bytes = zipMake(ents); const m = own ? n + (grow ? 1 : 0) : kind === 'ins' ? n + K : n - cnt, shift = k => kind === 'ins' ? (k >= bi ? k + K : k) : (k > be2 ? k - cnt : k >= bi ? -1 : k);
+      let bytes = zipMake(ents); const m = own ? n + (grow ? 1 : 0) : kind === 'ins' ? n + K : n - cnt, shift = k => restOnly ? (k>=bi && k<=be2 ? -1 : k) : kind === 'ins' ? (k >= bi ? k + K : k) : (k > be2 ? k - cnt : k >= bi ? -1 : k);
       /* 되돌리기용: 고치기 전 파일·기록 */
       const h = neHash(String(name || '') + '|' + tracks), gk = 'gpv.fitGreen.' + recHash(songKey(name)), hk = 'gpvne2.hist.' + h;
-      let hist0 = null, green0 = null; try { hist0 = localStorage.getItem(hk); green0 = localStorage.getItem(gk); } catch (e) { /* 무시 */ }
+      let hist0 = null, green0 = null; try { hist0 = editMemory.getItem(hk); green0 = editMemory.getItem(gk); } catch (e) { /* 무시 */ }
       const SY = AUX.sync && AUX.bytes && AUX.name ? AUX.sync : null;
       const made = { id: Date.now().toString(36), t: Date.now(), tracks, own: own && !grow && !lead, audio: nebAudio(), bytes: before, name, n, bi, kind, focus, hist: hist0, green: green0, sync: SY ? syncCopy(SY) : null, saved: SY ? syncCopy(AUX.saved || SY) : null };
       NEB.undo.push(made); if (NEB.undo.length > 12) NEB.undo.shift();
       /* 수정 기록·초록 표시의 마디 번호 옮기기 */
-      try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { if (own && ((e.tr ?? focus.track) === focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
-      try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, ...new Array(K).fill(0)); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
+      try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) editMemory.setItem(hk, JSON.stringify(a.map(e => { if (own && affected.has(e.tr ?? focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
+      try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, ...new Array(K).fill(0)); else G[f].splice(bi, cnt); } }); editMemory.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
       /* 소리 싱크: 마디마다의 시각으로 바꿔 새 마디 수의 열쇠로 넘긴다 */
-      if (S.score.__partGrid) bytes = writePartGrid(bytes, m);   // 마디 수 기록도 같이 — 어긋나면 다시 열 때 빈 마디를 지운다
+      const cuts=(S.score.__partCuts||[]).slice();
+      if(restOnly && (whole || range?.tracks)){
+        const names=whole?[...new Set((S.score.__guestOrigins||[]).map(g=>g.kind))]:range.tracks.filter(i=>typeof i==='string').map(i=>S.partSheet?.score.tracks[Number(i.slice(6))]?.name).filter(Boolean);
+        if(names.length)cuts.push({bi,cnt,n,rest:true,only:names,guests:S.score.__guestOrigins||[]});
+      }
+      if(!own && kind==='del' && (whole || allPartsOn())) {
+        const guests=S.score.__guestOrigins || [];
+        cuts.push({bi,cnt,n,guests});
+      } else if(!own && kind==='ins' && cuts.length) cuts.push({bi,insert:K,n});
+      let muted=new Set(S.score.__silentBars||[]);
+      if(restOnly && skip!=null)for(let j=bi;j<=be2;j++){if(skip)muted.add(j);else muted.delete(j);}
+      if(!own)muted=new Set([...muted].map(shift).filter(j=>j>=0&&j<m));
+      if(restOnly || S.score.__partGrid || cuts.length || muted.size)bytes=writePartGrid(bytes,m,cuts,[...muted]);
+      if(!own && kind==='del' && mbEl.children.length!==m) throw Error('삭제 후 마디 수가 맞지 않아요');
       if (!own && kind === 'del') {
         const remaining = S.score.masterBars.filter((_,i)=>i<bi || i>be2);
         bytes = writeNarrations(bytes,remaining);
@@ -16971,7 +17163,7 @@ const GPV_BOOST = (() => {
         if (!lead && !push && !own && m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null);
       } catch (e) { console.warn('소리 넘기기', e); }
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? S.score.tracks[focus.track].name + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 지웠어요.') + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {
@@ -16983,10 +17175,10 @@ const GPV_BOOST = (() => {
     if (u.own && AUX.sync) { u.sync = syncCopy(AUX.sync); u.saved = syncCopy(AUX.saved || AUX.sync); }
     else if (u.audio !== nebAudio()) u.sync = u.saved = null;
     try { const tracks = S.score.tracks.length, h = neBarKeysClear(u.name, tracks);
-      try { if (u.hist != null) localStorage.setItem('gpvne2.hist.' + h, u.hist); else localStorage.removeItem('gpvne2.hist.' + h); if (u.green != null) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(u.name)), u.green); } catch (e) { /* 무시 */ }
+      try { if (u.hist != null) editMemory.setItem('gpvne2.hist.' + h, u.hist); else editMemory.removeItem('gpvne2.hist.' + h); if (u.green != null) editMemory.setItem('gpv.fitGreen.' + recHash(songKey(u.name)), u.green); } catch (e) { /* 무시 */ }
       if (u.sync && AUX.bytes && AUX.name) { try { await LAST.putKey(auxKey(u.name, { masterBars: { length: u.n }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: u.saved || u.sync, stemKey: AUX.stemKey || '', at: Date.now() }); AUX.draft = { key: auxKey(u.name, { masterBars: { length: u.n }, tracks: { length: tracks } }), name: AUX.name, size: AUX.bytes.length, sync: u.sync }; } catch (e) { /* 무시 */ } }
       neBarReopen(u.bytes, u.name, u.focus, u.bi, u.kind === 'ins' ? '끼워 넣은 마디를 되돌렸어요.' : '지운 마디를 되살렸어요.');
-      nebDrop(u);
+      if(S.editSession){S.editSession.history=S.editSession.history.filter(([m])=>m!==u);if(!S.editSession.drops.some(d=>d.id===u.id))S.editSession.drops.push(u);}else nebDrop(u);
     } catch (e) { NEB.busy = false; if (!u.kept) NEB.undo.push(u); console.warn(e); }
     return true;
   }
@@ -17070,7 +17262,7 @@ const GPV_BOOST = (() => {
     if (t === old) return;
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     S.score.title = t; NE.title = t; try { renderHeader(); } catch (e) { /* 무시 */ }   // 위쪽 줄의 곡 이름도 같이
-    try { localStorage.setItem('gpvne2.title.' + neHash(NE.key2), t); } catch (e) { toast('제목을 이 기기에 기억하지 못했어요(저장 공간). 지금 화면에는 바뀌어요.'); }
+    try { editMemory.setItem('gpvne2.title.' + neHash(NE.key2), t); } catch (e) { toast('제목을 이 기기에 기억하지 못했어요(저장 공간). 지금 화면에는 바뀌어요.'); }
     NE.pending = true; clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 250);
     toastOff(t ? '제목을 「' + t + '」(으)로 바꿨어요.' : '제목을 지웠어요.', 3000);
   }
@@ -17329,7 +17521,7 @@ const GPV_BOOST = (() => {
     const clean = a => (a || []).map(e => { const o = Object.assign({}, e); delete o.tm; return o; });
     const k = 'gpvne2.draft.' + neHash(NE.key2);
     for (const keep of [120, 30, 0]) {
-      try { localStorage.setItem(k, JSON.stringify({ k: NE.key2, t: Date.now(), n: S.score.masterBars.length, tr: S.trackIndex, bars, lys: lys.join(';'), undo: clean(NE.undo.slice(keep?-keep:NE.undo.length)), redo: clean((NE.redo || []).slice(keep?-keep:(NE.redo||[]).length)), dirty: NE.dirty, dirtyBars: Array.from(NE.dirtyBars || []) })); return; } catch (e) { /* 저장 공간이 모자라면 되돌리기 기록을 줄여서 */ }
+      try { editMemory.setItem(k, JSON.stringify({ k: NE.key2, t: Date.now(), n: S.score.masterBars.length, tr: S.trackIndex, bars, lys: lys.join(';'), undo: clean(NE.undo.slice(keep?-keep:NE.undo.length)), redo: clean((NE.redo || []).slice(keep?-keep:(NE.redo||[]).length)), dirty: NE.dirty, dirtyBars: Array.from(NE.dirtyBars || []) })); return; } catch (e) { /* 저장 공간이 모자라면 되돌리기 기록을 줄여서 */ }
     }
   }
   function neRedo() {
@@ -17393,7 +17585,7 @@ const GPV_BOOST = (() => {
     const k = e.key;
     if (NE.barRange) {
       if (k === 'Escape') neSelect(null);
-      else if (k === 'Delete' || k === 'Backspace') toast('선택한 마디는 삭제 버튼이나 Ctrl+Delete로 지워 주세요.');
+      else if (k === 'Delete' || k === 'Backspace') {if(!e.repeat)neBarStruct('del');}
       else if (k === 'Enter' && e.target?.closest?.('#nePad button')) return false;
       else if (k === 'Tab' || /^(Home|End|PageUp|PageDown)$/.test(k)) return false;   // 고른 마디는 그대로 두고 악보만 움직인다
       e.preventDefault(); return true;
@@ -17548,7 +17740,7 @@ const GPV_BOOST = (() => {
     h.push(Object.assign({ t: now }, JSON.parse(JSON.stringify(e)))); if (h.length > 400) h.splice(0, h.length - 400);
     neHistSave();
   }
-  function neHistSave() { if (!NE.key2) return; const k = 'gpvne2.hist.' + neHash(NE.key2), h = NE.hist || []; for (const keep of [400, 150, 40]) { try { localStorage.setItem(k, JSON.stringify(h.slice(-keep))); return; } catch (e) { /* 공간 부족 → 오래된 것부터 줄임 */ } } }
+  function neHistSave() { if (!NE.key2) return; const k = 'gpvne2.hist.' + neHash(NE.key2), h = NE.hist || []; for (const keep of [400, 150, 40]) { try { editMemory.setItem(k, JSON.stringify(h.slice(-keep))); return; } catch (e) { /* 공간 부족 → 오래된 것부터 줄임 */ } } }
   function neHistApply(e) {
     NE.noHist = true;
     try {
@@ -17657,13 +17849,14 @@ const GPV_BOOST = (() => {
     if (logs.length) neFixLog(logs);
     const bars = neStoredBars();
     const lys = []; NE.lyr.forEach((r, bi) => { if (r.a != null) lys.push(bi + ':' + r.a + ':' + (r.x || 0) + ':' + encodeURIComponent(r.t || '')); });
-    try { if (!quiet || mode === 'exit') lyLearn(); } catch (e) { console.warn('가사 학습', e); }   // 저절로 저장할 때마다가 아니라 수정을 끝낼 때 배운다
+    try { if (!S.editSession && (!quiet || mode === 'exit')) lyLearn(); } catch (e) { console.warn('가사 학습', e); }   // 저절로 저장할 때마다가 아니라 수정을 끝낼 때 배운다
     try {
       const k2 = 'gpvne2.' + neHash(NE.key2);
-      if (!bars.length && !lys.length) localStorage.removeItem(k2);
-      else localStorage.setItem(k2, JSON.stringify({ k: NE.key2, t: Date.now(), n: S.score.masterBars.length, tr: S.trackIndex, bars, l: lys.join(';') }));
-      try { localStorage.removeItem('gpv.ne.' + neHash(NE.key)); } catch (e2) { /* 예전 방식 기록은 새 기록으로 옮겨졌다 */ }
+      if (!bars.length && !lys.length) editMemory.removeItem(k2);
+      else editMemory.setItem(k2, JSON.stringify({ k: NE.key2, t: Date.now(), n: S.score.masterBars.length, tr: S.trackIndex, bars, l: lys.join(';') }));
+      try { editMemory.removeItem('gpv.ne.' + neHash(NE.key)); } catch (e2) { /* 예전 방식 기록은 새 기록으로 옮겨졌다 */ }
       NE.dirty = false; neDraftSave(); if (quiet) { try { neHistSave(); } catch (e) { /* 무시 */ } return; } neSelect(null);   // 입력이 끝났으니 네모와 패드를 닫는다
+      if(S.editSession){toast('수정 완료를 누르면 저장됩니다.');return;}
       const afterSave=window.gpvEditSaved?.(k2)||Promise.resolve(true);
       afterSave.then(ok=>{if(!ok)return;
       if (fix) toast('오류 수정으로 저장했어요 · 인식 오류 기록 ' + logs.length + '건. 다음 인식이 이 기록으로 배워요. (이 악보에는 고친 그대로 남아요)', 5000); else
@@ -17673,6 +17866,7 @@ const GPV_BOOST = (() => {
   }
   // 악보를 열 때: 전에 저장한 「고친 마디」를 다시 넣는다. 다시 변환해서 마디 수가 달라졌으면 고치기 전 모습(지문)으로 자리를 맞춘다
   function neLoad(score, fileName, barEdit) {
+    if(!barEdit&&S.editSession)finishScoreEdit(false);
     studyReset();
     NE.parts=new Map(); NE.editTrack=barEdit && score.tracks[barEdit.editTrack] ? barEdit.editTrack : S.trackIndex || 0;
     NE.fixPend = new Set();   // 곡을 바꿀 때 이전 곡의 자동 저장 대기 마디를 가져오지 않는다
@@ -17682,15 +17876,15 @@ const GPV_BOOST = (() => {
     if (NE.on && !barEdit) { NE.on = false; const eb = document.getElementById('btnEdit'), et = document.getElementById('btnEditText'); if (eb) { eb.setAttribute('aria-pressed', 'false'); } try { document.querySelector('.app').classList.remove('ne-on'); } catch (e) { /* 무시 */ } if (et) et.textContent = '수정'; }
     NE.key = String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length;
     NE.key2 = String(fileName || '') + '|' + score.tracks.length;
-    NE.title = null; try { const tv = localStorage.getItem('gpvne2.title.' + neHash(NE.key2)); if (tv != null) { score.title = tv; NE.title = tv; setTimeout(() => { try { if (S.score === score) renderHeader(); } catch (e2) { /* 무시 */ } }, 0); } } catch (e) { /* 무시 */ }   // 전에 고쳐 둔 제목 (2026-12-06)
+    NE.title = null; try { const tv = editMemory.getItem('gpvne2.title.' + neHash(NE.key2)); if (tv != null) { score.title = tv; NE.title = tv; setTimeout(() => { try { if (S.score === score) renderHeader(); } catch (e2) { /* 무시 */ } }, 0); } } catch (e) { /* 무시 */ }   // 전에 고쳐 둔 제목 (2026-12-06)
     if (NE.pad) { NE.pad.hidden = true; NE.cur.hidden = true; }
     const bad = document.getElementById('neBad'); if (bad) bad.textContent = '';
     NE.lyr = new Map(); NE.lyr0 = new Map(); NE.lyPend = null;
     let raw = null, old = null;
-    try { raw = JSON.parse(localStorage.getItem('gpvne2.' + neHash(NE.key2)) || 'null'); } catch (e) { raw = null; }
-    try { old = JSON.parse(localStorage.getItem('gpv.ne.' + neHash(NE.key)) || 'null'); } catch (e) { old = null; }
-    let draft = null; try { draft = JSON.parse(localStorage.getItem('gpvne2.draft.' + neHash(NE.key2)) || 'null'); } catch (e) { draft = null; }
-    try { const h = JSON.parse(localStorage.getItem('gpvne2.hist.' + neHash(NE.key2)) || 'null'); NE.hist = Array.isArray(h) ? h : []; } catch (e) { NE.hist = []; }
+    try { raw = JSON.parse(editMemory.getItem('gpvne2.' + neHash(NE.key2)) || 'null'); } catch (e) { raw = null; }
+    try { old = JSON.parse(editMemory.getItem('gpv.ne.' + neHash(NE.key)) || 'null'); } catch (e) { old = null; }
+    let draft = null; try { draft = JSON.parse(editMemory.getItem('gpvne2.draft.' + neHash(NE.key2)) || 'null'); } catch (e) { draft = null; }
+    try { const h = JSON.parse(editMemory.getItem('gpvne2.hist.' + neHash(NE.key2)) || 'null'); NE.hist = Array.isArray(h) ? h : []; } catch (e) { NE.hist = []; }
     if (draft && draft.dirty) { const k2 = NE.key2; setTimeout(() => { try { if (NE.key2 === k2 && S.score) { WORK.mute = true; try { neSave(null, true); } finally { WORK.mute = false; } } } catch (e) { /* 무시 */ } }, 5000); }   // 저장하지 않고 닫았던 고친 것도 저절로 저장 (2026-12-02 수호: 「방금까지 고친 거 저장해 줘」)
     const useDraft = !!(draft && draft.k === NE.key2 && draft.n === score.masterBars.length && (!raw || raw.k !== NE.key2 || (draft.t || 0) >= (raw.t || 0)));
     if (useDraft) raw = { k: NE.key2, t: draft.t, n: draft.n, tr: draft.tr, bars: draft.bars || [], l: draft.lys || '' };
@@ -17704,7 +17898,7 @@ const GPV_BOOST = (() => {
         // 마디 수가 달라졌다: 고치기 전 모습이 가장 많이 맞는 밀림을 찾는다
         let bestN = -1; for (let d = -8; d <= 8; d++) { let c = 0; recs.forEach(b => { const j = b.i + d; if (j >= 0 && j < nNow) { try { neUseTrack(savedTrack(b)); if (neSig(neBarRecOf(score, j)) === b.s) c++; } catch (e) { /* 무시 */ } } }); if (c > bestN || (c === bestN && Math.abs(d) < Math.abs(off))) { bestN = c; off = d; } }
         good = bestN >= Math.max(1, Math.ceil(recs.length * 0.5));
-        if (!good) { try { localStorage.setItem('gpvne2.bak.' + neHash(NE.key2), JSON.stringify(raw)); } catch (e) { /* 무시 */ } setTimeout(() => toast('다시 변환한 악보의 마디 수가 달라져(' + raw.n + ' → ' + nNow + ') 고쳐 둔 마디 ' + recs.length + '개를 자동으로 넣지 못했어요. 기록은 남겨 두었어요.', 7000), 1200); }
+        if (!good) { try { editMemory.setItem('gpvne2.bak.' + neHash(NE.key2), JSON.stringify(raw)); } catch (e) { /* 무시 */ } setTimeout(() => toast('다시 변환한 악보의 마디 수가 달라져(' + raw.n + ' → ' + nNow + ') 고쳐 둔 마디 ' + recs.length + '개를 자동으로 넣지 못했어요. 기록은 남겨 두었어요.', 7000), 1200); }
       }
       if (good) recs.forEach(b => { const j = b.i + off; if (j < 0 || j >= nNow) return; try { neUseTrack(savedTrack(b)); neBarApplyOf(score, j, b.r, false); NE.bars2.add(j); NE.sig0.set(j, b.s); if (b.m) NE.mode.set(j, b.m); ok++; } catch (e) { console.warn('고친 마디', j, e); } });
       if (ok) neEachTrack(()=>Array.from(NE.bars2).sort((p, q) => p - q).forEach(j => { try { neRefinishOf(score, j); } catch (e) { console.warn('다시 계산', j, e); } }));
@@ -17814,8 +18008,8 @@ const GPV_BOOST = (() => {
   const coverRecord='Content/sooho-sync/cover-parts.json';
   const coverPending=new WeakSet();
   const partGridFile='Content/sooho-sync/part-grid.json';
-  function writePartGrid(bytes,n) {
-    return writeScoreRecord(bytes,{v:1,n},partGridFile);
+  function writePartGrid(bytes,n,cuts,silent) {
+    return writeScoreRecord(bytes,{v:1,n,cuts,silent},partGridFile);
   }
   function writeScoreRecord(bytes,clock,file) {
     const ents = zipList(bytes);
@@ -22815,6 +23009,7 @@ const GPV_BOOST = (() => {
   /* 고친 표시만 한다. 공유 악보에는 「✅ 수정 완료」를 눌렀을 때만 올린다
      (2026-12-24 06:36 수호: 「뭐 수정할때마다 공유악보에 올리지 않기 수정완료를 누르면 올리기」 — 12-12 의 「고친 뒤 5초 조용하면 저절로 올리기」를 없앰) */
   function shAutoSoon() {
+    if(S.editSession)return;
     try { if (WORK.applying || WORK.mute || !S.fileName || S.isSample || !shMineAll()[songKey(shGpName())]) return false; } catch (e) { return false; }
     shDirtyMark(S.fileName, true); SHA.dirty = S.fileName; return true;
   }
@@ -22830,6 +23025,7 @@ const GPV_BOOST = (() => {
     });});   // 악보 정리가 끝난 신호
   }
   async function shAutoUpdate(force, opt, complete=false) {
+    if(S.editSession)return;
     opt = opt || {};
     if (!opt.swap && SHA.swapping && SHA.swapping === S.fileName) return;   // 악보를 막 바꾼 참: 기다리던 저절로 올리기가 그전 싱크·그전 원본을 새 악보에 붙여 올리지 않게 (시험에서 봄) — 교체가 제 올리기를 한다
     const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
@@ -22947,6 +23143,7 @@ const GPV_BOOST = (() => {
     const parts = []; (score.tracks || []).forEach(t => { parts.push('T' + (t.staves || []).length); (t.staves || []).forEach(st => (st.bars || []).forEach(b => { parts.push('|');
       (b.voices || []).forEach(v => (v.beats || []).forEach(bt => { parts.push(bt.duration + '.' + (bt.dots || 0) + (bt.isRest ? 'r' : '') + (bt.tupletNumerator > 1 ? 't' + bt.tupletNumerator : '') + ':' +
         (bt.notes || []).map(n => (st.isPercussion?'p'+n.percussionArticulation:n.string + '/' + (n.isDead ? 'x' : n.fret)) + (n.isTieDestination ? '~' : '')).join(',')); })); })); });
+    if(score.__partCuts?.length || score.__silentBars?.size)parts.push(JSON.stringify([score.__partCuts||[],[...(score.__silentBars||[])]]));
     return shHash(new TextEncoder().encode(parts.join(' ')));
   }
   window.__gpvFpTest = async () => [await scoreFp(S.score), await scoreFp(AT.importer.ScoreLoader.loadScoreFromBytes(gpExportBytes(true).bytes, S.api.settings))];   // 시험용: 올린 .gp 를 다시 읽어도 지문이 같은지
@@ -23052,6 +23249,7 @@ const GPV_BOOST = (() => {
     void workPush();
   }
   function workTouch(kind,completed){
+    if(S.editSession)return;
     if(!['file','done'].includes(kind)||WORK.applying||!S.curFiles?.length)return;
     const f=S.curFiles[0];
     if(coverPending.has(f))return;
@@ -23066,6 +23264,7 @@ const GPV_BOOST = (() => {
     queueMicrotask(workCheckpoint);
   }
   async function workPush(){
+    if(S.editSession)return;
     const item=WORK.next;
     if(!item||!WORK.ready||!WORK.ref||WORK.busy||WORK.applying||WORK.db!==CLOUD.db)return;
     if(item.name!==S.curFiles?.[0]?.name){WORK.next=null;return;}
@@ -31977,7 +32176,7 @@ const GPV_BOOST = (() => {
   // 분리 음원과 일반 음원의 0%는 모두 완전한 음소거다. 재생 위치나 빠르기는 바꾸지 않는다.
   function backingMaster(scale = recBackingScale) {
     if (S.vol.audio === 0 || GPV_BOOST.level === 'mute' || S.liveMute) return 0;
-    return clamp(S.vol.audio * GPV_BOOST.outGain() * scale, 0, 1);
+    return clamp(S.vol.audio * GPV_BOOST.outGain() * Math.min(scale,1), 0, 1);
   }
   function applyPlayerExtras() {
     const api = S.api;
@@ -32769,7 +32968,7 @@ const GPV_BOOST = (() => {
       n.el.play().then(align, fin);
 
     },
-    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return recBackingScale * Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
+    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return (VParts.active()?recBackingScale:Math.min(1,recBackingScale)) * Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
     apply() { if(VParts.active()){VParts.levels();return;} const el = this.el; if (!el) return; const v = this.vol(); if (!this.fadeT || !this.nx) { el.volume = v * Math.max(0.001, this.gain); el.muted = v <= 0; } this.sync(true); },
     bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae;
       if (!ae.__synBound) { ae.__synBound = true; ['play', 'playing', 'pause', 'seeked', 'ratechange', 'ended'].forEach(n => ae.addEventListener(n, () => { if (me.ae !== ae) return; if (n === 'seeked' && !ae.paused && me.el && Math.abs(me.el.currentTime - ae.currentTime) > 0.04) { me.hush(); } me.sync(n === 'seeked' || n === 'play'); })); } this.sync(true); },
@@ -35980,7 +36179,7 @@ const GPV_BOOST = (() => {
     try { const L = voxUserGet(); if (L) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(JSON.stringify({ v: 1, lines: L })); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/vox.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/vox.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('보컬 자막 넣기', e); }
     if (score.__wordClock?.n === score.masterBars.length) bytes = writeWordClock(bytes,score.__wordClock);
     bytes=writeNarrations(bytes,score.masterBars);
-    if(score.__partGrid)bytes=writePartGrid(bytes,score.masterBars.length);
+    if(score.__partGrid)bytes=writePartGrid(bytes,score.masterBars.length,score.__partCuts,[...(score.__silentBars||[])]);
     const cover=S.curFiles?.[0]?.cover4;
     if(!indices&&(score===S.score||score===fillView?.score)&&cover?.v===1&&Object.keys(cover.waiting||{}).length)
       bytes=writeScoreRecord(bytes,cover,coverRecord);
@@ -37073,10 +37272,31 @@ const GPV_BOOST = (() => {
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
     $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
-    $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
+    $('btnEdit').addEventListener('click', async ()=>{
+      if(!NE.on){neMode(true);return;}
+      const tx=S.editSession;
+      if(tx && (tx.changed||NE.dirty||tx.files[0]!==S.curFiles?.[0]||tx.local.size)){
+        const action=await viewAsk('수정을 취소하면 삭제한 음표도 원래대로 돌아갑니다. 변경 내용을 남길까요?',[
+          {label:'수정 완료 · 저장',value:'save',main:true},
+          {label:'수정 취소 · 원래대로',value:'discard'}
+        ],'계속 수정');
+        if(tx!==S.editSession||!NE.on)return;
+        if(action==='save'){$('btnEditOk').click();return;}
+        if(action!=='discard')return;
+      }
+      neMode(false);
+    });
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
+  $('btnBarPreview').addEventListener('click',async()=>{
+    if(!NE.on||NEB.busy||S.playing)return;
+    const score=S.score, tx=S.editSession, u=await nebTop();
+    if(S.score!==score||!tx||S.editSession!==tx)return;
+    if(!u)return toast('이 기기에 현재 악보와 일치하는 마디 복구 기록이 없어요.');
+    const ok=await viewAsk('마디를 '+(u.kind==='ins'?'추가':'삭제')+'하기 전 악보를 불러올까요? 현재 편집 내용은 바뀝니다. 수정 취소를 누르면 편집 시작 전으로 돌아갑니다.',[{label:'복구 미리보기',value:'preview',main:true}],'취소');
+    if(ok==='preview'&&S.score===score&&S.editSession===tx&&!NEB.busy)await neBarStructUndo();
+  });
     const openAudio = () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); };
     $('btnAux').addEventListener('click', openAudio);
     $('btnFsAux').addEventListener('click', e => { e.stopPropagation(); openAudio(); });
@@ -37123,8 +37343,9 @@ const GPV_BOOST = (() => {
       const recPath = () => { try { return localStorage.getItem('gpv.recPath') || '~/Music/수호 녹음'; } catch (e) { return '~/Music/수호 녹음'; } };
       async function deskFs(ask) { const d = await desk(); if (!d || !d.fs) return null;
         try { let st = await d.permissions.state('full-access'); if (st === 'prompt' && ask) st = (await d.permissions.request(['full-access']))['full-access']; return st === 'granted' ? d : null; } catch (e) { return null; } }
+      const usingRecPicker=()=>!!window.showDirectoryPicker && !REC.ff && (REC.usePicker ?? localStorage.getItem('gpv.recUsePicker')==='1');
       async function recDir(ask) {
-        if (await deskFs(false)) return null;   // 데스크톱 앱이면 폴더는 경로로
+        if (!usingRecPicker() && await deskFs(false)) return null;   // 데스크톱 앱이면 폴더는 경로로
         if (!window.showDirectoryPicker) return null;
         if (!REC.dir) { try { REC.dir = await LAST.getKey('recDir'); } catch (e) { REC.dir = null; } }
         if (REC.dir) { try { const o = { mode: 'readwrite' }; let st = await REC.dir.queryPermission(o); if (st !== 'granted' && ask) st = await REC.dir.requestPermission(o); if (st === 'granted') return REC.dir; } catch (e) { /* 다시 고르기 */ } if (!ask) return null; }
@@ -37278,7 +37499,7 @@ const GPV_BOOST = (() => {
           REC.armed = false; wrStop(); if (!REC.on) micOff(); recUI(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
         RLOG.add('desk?'); const dk0 = await desk(); RLOG.add('desk', !!dk0); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
-        let d = (dk0 && dk0.fs) ? null : await recDir(true);   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
+        let d = (dk0 && dk0.fs && !usingRecPicker()) ? null : await recDir(true);   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
         /* 폴더 창을 닫아도(또는 못 열어도) 녹음 준비는 한다 — 이 기기 저장소에 (2026-12-10 02:43 수호: 「녹음 누르면 녹음 준비중이 안 떠, 깃허브 버전」) */
         if (d === 'cancel') { d = null; toast('폴더를 안 골라서 이 기기 저장소에 녹음해요. 폴더는 녹음 목록의 「📁 폴더 바꾸기」로 정할 수 있어요.', 5000); }
         RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
@@ -37321,7 +37542,8 @@ const GPV_BOOST = (() => {
           if (!ae || !isFinite(ae.duration) || ae.duration <= 1) return false;
           const dur = ae.duration;   /* 음원+악기 소리는 악보가 더 길면 그만큼 길다 — 음원 길이(S.decoded)에서 끝 */
           const t = ae.currentTime, pT = REC.endPrevT; REC.endPrevT = t; REC.endDbg = { t: Math.round(t * 100) / 100, dur: Math.round(dur * 100) / 100, aeDur: Math.round(ae.duration * 100) / 100, ended: !!ae.ended, tk: Number.isFinite(tk) ? Math.round(tk) : null, endTick: S.endTick || 0, sound: S.sound, playing: !!S.playing, loop: !!(S.loop && S.loop.active) };
-          if (ae.ended || t >= dur - 0.25) return true;
+          if (S.loop?.active) return false;
+        if (ae.ended || t >= dur) return true;
           if (Number.isFinite(pT) && pT >= dur - 2 && t < pT - 3) return true;   // 끝 근처에서 처음으로 되돌아감
           return false;
         } catch (e) { return false; }
@@ -37347,7 +37569,8 @@ const GPV_BOOST = (() => {
          ① 녹음 시각 → 악보 자리 표(들을 때 커서·음원과 맞춤) ② 마이크 늦음 ③ 단추의 녹음 시간 ④ 노래가 끝나면 녹음도 끝.
          되묻던 코드와 함께 네 가지가 모두 지워져 있었다. (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」) */
       function recNote() {
-        if (!REC.on || REC.paused) return;
+        if (!REC.on || REC.paused || REC.finishing) return;
+        recWatchEnd();
         const t = Math.round(performance.now() - REC.m0 - (REC.pausedMs || 0)) / 1000;
         if (t - REC.tlAt >= .09) { REC.tlAt = t; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([t, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }
         if (!REC.cp && t - REC.lagAt >= .5) { REC.lagAt = t; try { const m = window.__soohoMicLat && window.__soohoMicLat(); if (m != null) REC.lags.push([t, Math.round(m)]); } catch (e) { /* 무시 */ } }
@@ -37358,9 +37581,10 @@ const GPV_BOOST = (() => {
         if (S.playing) { const A = recSongAe(); REC.songT = A ? A.ae.currentTime : 0; }
       }
       S.recNote = recNote;
-      function recMarks() { REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.tm = S.tempoMode(); S.tmForceSync(); }
+      function recMarks() { recWatchEnd(); REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.tm = S.tempoMode(); S.tmForceSync(); }
       /* 재생이 멈춘 신호: 노래가 남았으면 음원의 신호를 받아 끝까지 녹음하고, 아니면 1초 뒤 끝낸다(그사이 다시 틀면 이어 녹음) */
       function recHalted() {
+        if(REC.finishing)return;
         clearTimeout(REC.stopT);
         if (!REC.on || REC.paused || S.playing || MET.counting) return;
         if (recSongEnded()) { recEndSong(); return; }
@@ -37373,12 +37597,44 @@ const GPV_BOOST = (() => {
         const done = () => { clearTimeout(t); window.removeEventListener('sooho-record-done', done); r(); };
         const t = setTimeout(done, 10000); window.addEventListener('sooho-record-done', done);
       });
+      function recWatchEnd() {
+        const ae=S.hasAudio && S.api?.player?.output?.audioElement;
+        if (ae===REC.endAudio) return;
+        REC.endCtl?.abort(); REC.endAudio=ae; REC.endPrevT=null;
+        if (!ae?.addEventListener) return;
+        const ctl=REC.endCtl=new AbortController();
+        const check=e=>{
+          if (!REC.on || REC.tailing || S.loop?.active || ae!==S.api?.player?.output?.audioElement || MET.counting) return;
+          if (e.type==='ended' || ae.ended) { recEndSong(); return; }
+          const t=ae.currentTime,d=ae.duration;
+          if(!Number.isFinite(d)||d<=1||!Number.isFinite(t))return;
+          if(REC.endPrevT>=d-1.5 && t<1 && REC.endPrevT-t>1.5 && !S.pendingSeek) {recEndSong();return;}
+          if(!ae.seeking && S.playing) REC.endPrevT=t;
+        };
+        for(const event of ['ended','timeupdate','seeking','pause'])ae.addEventListener(event,check,{signal:ctl.signal});
+      }
+      S.recBeforeReturn=()=>{
+        if(!REC.on) return false;
+        if(!REC.tailing) recStop();
+        return !!REC.tailing;
+      };
+      S.recFinishSong=(scoreDone=false)=>{
+        if(!REC.on || S.loop?.active || MET.counting) return false;
+        if(scoreDone && !REC.paused && !S.playing && REC.songT>0 && recTail()) return true;
+        if(!REC.tailing) recEndSong();
+        return true;
+      };
       function recEndSong() {
+        if(!REC.on || REC.finishing) return;
+        REC.finishing=true;
+        try {
         try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/end', JSON.parse(JSON.stringify({ at: Date.now(), why: 'song-end', d: REC.endDbg || null }))); } catch (e) { /* 무시 */ }
         try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
         recTailStop();
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         recStop();
+        if(!S.repeatAll && !S.loop?.active) scheduleReturnToStart();
+        } finally { REC.finishing=false; }
       }
       /* 녹음 잠깐 멈춤·다시 (2026-12-09 07:29 수호: 「녹음 중 더블클릭은 녹음 일시 중지, 또 더블클릭 녹음 재개」) — 같은 파일에 이어서 녹음.
          곡도 같이 멈추고, 다시 할 때는 멈춘 자리부터 곡과 녹음이 같이(카운트 없이 — 카운트는 새 파일이 된다). 멈춘 시간은 시각표에서 뺀다(파일에는 그 시간이 없음) */
@@ -37398,6 +37654,7 @@ const GPV_BOOST = (() => {
       }
       async function recStart() {
         if (REC.on || !REC.armed) return;
+        
         REC.paused = false; REC.pausedMs = 0; REC.endPrevT = null; REC.endPrevTk = null; REC.tailing = false;
         if (REC.ff) { try { if (REC.ff.kind === 'win') await wrStart(); else await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
             recMarks(); REC.m0 = REC.p0;
@@ -37425,10 +37682,10 @@ const GPV_BOOST = (() => {
           if (latMode() === 'pc') lat = 0;
           if (latMode() === 'custom') lat = btm / 1000;
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
-          // 100% = unity, 200% = +6.02 dB.
+          // 100% = unity, 300% = +9.54 dB.
           { const g=R.createGain();
-            try { g.gain.value=Math.max(0, Math.min(2, JSON.parse(localStorage.getItem('gpv.recVol3') || '{}').in ?? 1)); } catch { g.gain.value=1; }
-            REC.inG=g;
+            try { g.gain.value=Math.max(0, Math.min(3, JSON.parse(localStorage.getItem('gpv.recVol3') || '{}').in ?? 1)); } catch { g.gain.value=1; }
+            REC.inG=g; if(g.gain.value===0) toast('녹음 볼륨이 0%여서 소리가 저장되지 않아요. 녹음 볼륨을 올려 주세요.',6000);
             if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
             g.connect(out);   /* 12-15 04:33: 압축·리미터를 거치지 않음 */
             try { if (window.__gpvPracTap) window.__gpvPracTap(R, g, dl.delayTime.value); } catch (e) { /* 무시 */ } }   /* 🎯 연습: 마이크 소리를 실시간 박자 판정에 같이 (2026-12-10 12시 작업) */   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];
@@ -37443,7 +37700,7 @@ const GPV_BOOST = (() => {
         } catch (e) { RLOG.add('start-err', (e && (e.name + ' ' + e.message)) || e); console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
       }
       function recStop() {
-        if (!REC.on) return; REC.on = false; REC.paused = false; REC.closing = true; clearTimeout(REC.stopT); recTailStop(); try { S.tmForceSync(); } catch (e) { /* 무시 */ }
+        if (!REC.on) return; REC.on = false; REC.endCtl?.abort(); REC.endCtl=null; REC.endAudio=null; REC.paused = false; REC.closing = true; clearTimeout(REC.stopT); recTailStop(); try { S.tmForceSync(); } catch (e) { /* 무시 */ }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } recUI();
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
         setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctxOwn !== false && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
@@ -37452,7 +37709,7 @@ const GPV_BOOST = (() => {
         const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
         if (!blob.size) { toast('녹음된 소리가 없어요.', 4000); return; }
         try { if (window.__gpvPracRec) window.__gpvPracRec(blob, { lat: REC.lat || 0, pts: (REC.tl || []).slice() }); } catch (e) { /* 무시 */ }   /* 🎯 연습: 끝난 뒤 분석에 녹음을 넘김 */
-        let saved = false; const dk = await deskFs(false);
+        let saved = false; const dk = usingRecPicker()?null:await deskFs(false);
         if (dk) { try { const dir = recPath(); await dk.fs.mkdir(dir, { recursive: true }); await dk.fs.writeFile(dir + '/' + name, new Uint8Array(await blob.arrayBuffer())); saved = true; } catch (e) { console.warn('녹음 저장(데스크톱)', e); } }
         const d = saved ? null : await recDir(false);
         if (d && d !== 'cancel') { try { const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true; } catch (e) { console.warn('녹음 저장(폴더)', e); } }
@@ -37463,7 +37720,7 @@ const GPV_BOOST = (() => {
       }
       /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
       async function recItems() {
-        const out = []; const dk = await deskFs(false);
+        const out = []; const dk = usingRecPicker()?null:await deskFs(false);
         if (dk) { const dir = recPath(); try { for (const en of await dk.fs.readdir(dir)) { if (!en.isFile || !/^녹음 .*\.(webm|ogg|m4a|wav|mp3)$/i.test(en.name)) continue; const fp = dir + '/' + en.name; let st = null; try { st = await dk.fs.stat(fp); } catch (e) { continue; }
             out.push({ name: en.name, at: st.mtimeMs, size: st.size, get: async () => new Blob([await dk.fs.readFile(fp)], { type: /ogg/.test(en.name) ? 'audio/ogg' : /m4a/.test(en.name) ? 'audio/mp4' : /wav$/i.test(en.name) ? 'audio/wav' : 'audio/webm' }), del: () => dk.shell.trashItem(fp).catch(() => dk.fs.rm(fp)) }); } } catch (e) { if (!/^ENOENT/.test(String(e && e.message))) console.warn('녹음 목록(데스크톱)', e); } }
         const d = dk ? null : await recDir(false);
@@ -37485,10 +37742,10 @@ const GPV_BOOST = (() => {
       }
       /* 녹음 들을 때의 볼륨 둘 다 퍼센트(소리 크기 그대로의 비율) (2026-12-09 07:22 수호: 「음원 볼륨·연주 볼륨 둘 다 퍼센트로 바꿔 주고 둘 다 볼륨 줄여 줘」)
          음원 볼륨은 이제 전체 소리 단계(1~10)와 따로 — 녹음을 들을 때만 음원 크기를 이 비율로. 처음 값은 둘 다 50% (예전 저장 gpv.recVol 은 안 씀) */
-      /* 12-15 04:33 수호 「증폭은 싫어」: 세 볼륨 모두 100% = 그대로(기본), 내리기만. 예전 값(gpv.recVol2 — 50% 가 기준이고 100% 는 키우기)은 안 씀 */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const vols = (() => { try { return JSON.parse(localStorage.getItem('gpv.recVol3') || '{}') || {}; } catch (e) { return {}; } })();
-      const recVol = () => Math.max(0, Math.min(2, vols.rec == null ? 1 : vols.rec));
-      const songVol = () => Math.max(0, Math.min(1, vols.song == null ? 1 : vols.song));
+      const recVol = () => Math.max(0, Math.min(3, vols.rec == null ? 1 : vols.rec));
+      const songVol = () => Math.max(0, Math.min(3, vols.song == null ? 1 : vols.song));
       const volSave = () => { try { localStorage.setItem('gpv.recVol3', JSON.stringify(vols)); } catch (e) { /* 무시 */ } };
       /* 녹음 들을 때 소리가 너무 큼 (2026-12-09 07:42 수호: 「여기 볼륨이 너무 커, 50% 줄여」) → 음원·연주 둘 다 실제 크기를 게이지 값의 절반으로(게이지 숫자는 그대로) */
       /* 핸드폰은 소리가 작다 (2026-12-09 21:51 수호, 노란 앱·블루투스 이어폰: 「녹음 재생에 음원 볼륨 7 했는데도 작게 나와, 더 크게」) — 위의 줄임은 PC 에서 크다고 해서 한 것이라
@@ -37531,7 +37788,7 @@ const GPV_BOOST = (() => {
       /* 음원 볼륨 셈은 「화면 버전」을 따른다 (12-15 04:01 수호 T70: 「100프로일 때 별로 안 커」 → 04:06 「ㄴ」): 태블릿·핸드폰이면 핸드폰·태블릿 셈(50% = 평소 재생 크기), PC 면 PC 셈(평소의 1/4).
          전에는 기기 이름표(UA)만 봐서, 데스크톱 사이트로 여는 T70 크롬이 PC 로 셈됐다. 음원 볼륨만 — 녹음 크기·연주 볼륨은 그대로 */
       const songMobile = () => { const t = window.GPV_PHONE && window.GPV_PHONE.type; return t === 'tablet' || t === 'phone' ? true : t === 'pc' ? false : recMobile(); };
-      /* 12-15 04:33 수호 「그냥 다 기본으로, 증폭은 싫어」: 음원 볼륨 100% = 평소 재생과 같은 크기, 내리기만(기기 구분·2배 키우기·1/4 줄이기 모두 없앰) */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const songVolApply = () => {
         if (!REC.withScore) return;
         try {
@@ -38001,10 +38258,10 @@ const GPV_BOOST = (() => {
       box.innerHTML = '<div class="rl-h">🎙 녹음 목록<span style="flex:1"></span><button type="button" class="btn rl-x" style="min-height:36px;background:#d32f2f;color:#fff;border-color:transparent">✕ 닫기</button></div>' +
         '<div class="rl-row">폴더: <b class="rl-dir">(아직 안 고름)</b><button type="button" class="btn rl-pick" style="min-height:34px">📁 폴더 바꾸기</button></div>' +
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="200" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
-        /* 녹음 볼륨 (12-15 01:16 수호: 「여기 밑에 녹음볼륨 넣어 줘'」) — 녹음할 때 마이크 소리를 담는 크기. 100% = 받은 그대로(12-15 04:33부터 키우기 없음), 내리기만. 녹음 중에 바꾸면 그때부터 바뀜 */
-        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="200" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="300" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="300" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
+        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="300" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row rl-sync" role="group" aria-label="녹음 싱크" style="display:grid;grid-template-columns:32% 1fr auto 1fr;gap:2px;align-items:center;white-space:nowrap;width:100%"><select class="rl-lm" style="min-width:0;width:100%;padding:0 1px;height:36px;font-size:12px" aria-label="소리 나오는 곳">' + LAT_MODES.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select><button type="button" class="btn rl-sm" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>◀ 당기기</button><b style="min-width:4em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums" aria-live="polite">0ms</b><button type="button" class="btn rl-sp" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>늦추기 ▶</button></div>' +
         '<details class="rl-advanced"><summary style="cursor:pointer;font-size:12px;padding:5px 0">싱크 고급 설정</summary>' +
         '<div class="rl-row" style="flex-wrap:wrap"> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><span class="rl-lcw" hidden><input type="number" class="rl-lc" min="-1500" max="1500" step="5" style="width:5.5em;font-size:18px" aria-label="늦음 직접 적기(ms)"> ms <button type="button" class="btn rl-lcm" style="min-height:36px;min-width:44px">−</button><button type="button" class="btn rl-lcp" style="min-height:36px;min-width:44px">+</button></span><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
@@ -38023,7 +38280,7 @@ const GPV_BOOST = (() => {
         box.querySelector('.rl-del').hidden = !items.length; }
       async function openList() {
         const r = pb.getBoundingClientRect(); box.style.top = Math.round(Math.min(r.bottom + 6, innerHeight - 200)) + 'px'; box.style.left = Math.round(Math.max(8, Math.min(innerWidth - Math.min(380, innerWidth - 16) - 8, r.left))) + 'px'; box.hidden = false;
-        const dkL = await deskFs(true), d = dkL ? null : await recDir(false);   /* 목록을 연 것도 누름 — 새 버전마다 다시 묻는 파일 권한을 여기서 */ box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
+        const dkL = usingRecPicker()?null:await deskFs(true), d = dkL ? null : await recDir(false);   /* 목록을 연 것도 누름 — 새 버전마다 다시 묻는 파일 권한을 여기서 */ box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
         if (REC.ff) { try { const sel = box.querySelector('.rl-mic'); sel.replaceChildren(); REC.ff.devs.forEach(n => { const o = document.createElement('option'); o.value = 'ff:' + n; o.textContent = n; sel.appendChild(o); }); sel.value = 'ff:' + REC.ff.dev; } catch (e) { /* 무시 */ } }
         else try { const sel = box.querySelector('.rl-mic'), cur = localStorage.getItem('gpv.recMic') || ''; const ds = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'); sel.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '저절로 (MAIN L/R 먼저)'; sel.appendChild(o0); ds.forEach(x => { if (!x.deviceId || x.deviceId === 'default' || x.deviceId === 'communications') return; /* 윈도의 「커뮤니케이션 - …」은 같은 장치의 통화용 별명이라 뺀다 */ const o = document.createElement('option'); o.value = x.deviceId; o.textContent = x.label || '마이크'; sel.appendChild(o); }); sel.value = Array.from(sel.options).some(o => o.value === cur) ? cur : ''; } catch (e) { /* 무시 */ }
         volShow(); items = await recItems(); drawList();
@@ -38086,24 +38343,58 @@ const GPV_BOOST = (() => {
       }
       bindSyncHold(box.querySelector('.rl-sm'), 1);
       bindSyncHold(box.querySelector('.rl-sp'), -1);
-      /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; const vi0 = box.querySelector('.rl-vi'); if (vi0) { vi0.value = Math.round((vols.in == null ? 1 : vols.in) * 100); box.querySelector('.rl-viv').textContent = vi0.value + '%'; } };
-      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(2, vols.in)); } catch (e) { /* 무시 */ } });
+      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(3, vols.in)); } catch (e) { /* 무시 */ } });
       vp.addEventListener('input', () => { vols.song = +vp.value / 100; volSave(); songVolApply(); box.querySelector('.rl-vpv').textContent = vp.value + '%'; });
       vr.addEventListener('input', () => { vols.rec = +vr.value / 100; volSave(); recVolSet(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
-      box.querySelector('.rl-pick').addEventListener('click', async () => {
-        const dkP = await deskFs(true);
-        if (dkP) { /* 데스크톱 앱: 윈도 폴더 고르기 창(PowerShell)으로 고른다 (2026-12-09 수호: 「폴더를 지정하게 해 줘」) — 안 되면 경로를 글로 */
+      box.querySelector('.rl-pick').addEventListener('click', async e => {
+        e.stopPropagation();
+        if (REC.on) { toast('녹음을 마친 뒤 폴더를 바꿔 주세요.'); return; }
+        const btn=e.currentTarget;
+        if (window.showDirectoryPicker && !REC.ff && !window.claude?.use) {
+          try {
+            const h=await window.showDirectoryPicker({id:'gpv-rec',mode:'readwrite',startIn:REC.dir||'music'});
+            if (!h) return;
+            REC.dir=h;
+            REC.usePicker=true;
+            try { await LAST.putKey('recDir',h); localStorage.setItem('gpv.recUsePicker','1'); }
+            catch { toast('이번 실행 동안만 선택한 폴더를 사용합니다.'); }
+            await openList(); return;
+          } catch(err) {
+            if(err?.name==='AbortError') return;
+            toast('폴더 선택창을 열 수 없어요. 경로 입력을 사용해 주세요.');
+          }
+        }
+        let row=box.querySelector('.rl-dirin');
+        if(!row){
+          row=document.createElement('div');row.className='rl-row rl-dirin';
+          row.innerHTML='<input type="text" aria-label="녹음 폴더 경로" style="min-width:0;flex:1;height:36px"><button type="button" class="btn">확인</button>';
+          btn.closest('.rl-row').after(row);
+          row.querySelector('button').onclick=async()=>{
+            const v=row.querySelector('input').value.trim();
+            if(!v)return;
+            try{
+              const dk=await deskFs(true);
+              if(!dk || !(await dk.fs.stat(v))?.isDirectory) throw Error();
+              localStorage.setItem('gpv.recPath',v);
+              localStorage.removeItem('gpv.recUsePicker'); REC.usePicker=false;
+              row.remove();await openList();
+            }catch{toast('폴더 경로와 PC 도우미 연결을 확인해 주세요.');}
+          };
+        }
+        row.querySelector('input').value=recPath();
+        row.querySelector('input').focus();
+        const dkP=await deskFs(true);
+        if(!dkP){toast('이 환경에서는 녹음 폴더 선택을 지원하지 않아요.');return;}
           try { const ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='녹음을 저장할 폴더'; $f.ShowNewFolderButton=$true; $w=New-Object System.Windows.Forms.Form; $w.TopMost=$true; if($f.ShowDialog($w) -eq 'OK'){ $f.SelectedPath }";
             const r = await dkP.childProcess.exec('powershell -NoProfile -STA -ExecutionPolicy Bypass -Command "' + ps.replace(/"/g, '\\"') + '"', { timeout: 300000 });
             const pick = String(r.stdout || '').trim().split(/\r?\n/).pop().trim();
-            if (pick) { try { localStorage.setItem('gpv.recPath', pick); } catch (e) { /* 무시 */ } openList(); return; }
+            if (pick && row.isConnected) { REC.usePicker=false; localStorage.removeItem('gpv.recUsePicker'); row.remove(); try { localStorage.setItem('gpv.recPath', pick); } catch (e) { /* 무시 */ } openList(); return; }
             if (r.code === 0) return;   // 취소
           } catch (e) { console.warn('폴더 고르기', e); }
-          const row = box.querySelector('.rl-dirin') || (() => { const r = document.createElement('div'); r.className = 'rl-row rl-dirin'; r.innerHTML = '<input type="text" style="flex:1;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px" aria-label="녹음 폴더 경로"><button type="button" class="btn" style="min-height:34px">확인</button>'; box.querySelector('.rl-pick').closest('.rl-row').insertAdjacentElement('afterend', r);
-            r.querySelector('button').addEventListener('click', () => { const v = r.querySelector('input').value.trim(); if (v) { try { localStorage.setItem('gpv.recPath', v); } catch (e) { /* 무시 */ } } r.remove(); openList(); }); return r; })();
-          row.querySelector('input').value = recPath(); row.querySelector('input').focus(); return; }
-        REC.dir = null; try { await LAST.delKey('recDir'); } catch (e) { /* 무시 */ } await recDir(true); openList(); });
+
+      });
       box.querySelector('.rl-mic').addEventListener('change', e => { if (/^ff:/.test(e.target.value)) { const n = e.target.value.slice(3); if (REC.ff) REC.ff.dev = n; try { localStorage.setItem('gpv.recFfDev', n); } catch (x) { /* 무시 */ } if (REC.armed && !REC.on && REC.ff && REC.ff.kind === 'win') wrWarm(); return; } try { localStorage.setItem('gpv.recMic', e.target.value); } catch (x) { /* 무시 */ } if (REC.mic) { try { REC.mic.getTracks().forEach(t => t.stop()); } catch (x) { /* 무시 */ } REC.mic = null; } });
       box.querySelector('.rl-del').addEventListener('click', async () => {
         const yes = await viewAsk('녹음 ' + items.length + '개를 모두 지울까요?\n폴더에서도 지워지고 되돌릴 수 없어요.', [{ label: '🗑 모두 지우기', value: 'y', main: true }]); if (yes !== 'y') return;
@@ -39292,7 +39583,29 @@ const GPV_BOOST = (() => {
     }
     // 마디와 음표 ID가 원본과 섞이지 않게 별도 악보에서만 합친다.
     // 같은 음원의 시각으로 본 두 악보의 마디 차이. 양수 = 받은 파트가 그만큼 뒤에서, 음수 = 그만큼 먼저 시작
+function guestOrder(owner,row,score,kind){
+  if(!row || !owner.__partCuts?.length)return null;
+  const m=score.masterBars.length;
+  let order=null;
+  for(const op of owner.__partCuts){
+    if(!Number.isInteger(op.bi)||op.bi<0||op.bi>=op.n)continue;
+      if(op.only && !op.only.includes(kind))continue;
+    if(!order){
+        const g=op.guests?.find(x=>x.id===row.id && (!kind||!x.kind||x.kind===kind)) ||
+          (op.rest && kind && op.guests?.find(x=>x.kind===kind && x.m===m));
+        if(!op.rest && (g ? g.m!==m : (op.guests?.length || m!==op.n))) continue;
+        if(op.rest && (!kind || !op.only?.includes(kind)))continue;
+      const offset=g?.shift||0;
+      order=Array.from({length:Math.max(op.n,m+offset)},(_,i)=>i>=offset&&i-offset<m?i-offset:-1);
+    }
+      if(op.rest){order.fill(-1,op.bi,op.bi+op.cnt);continue;}
+      if(Number.isInteger(op.cnt)&&op.cnt>0){const removed=order.splice(op.bi,op.cnt);if(op.only)order.push(...removed.map(()=>-1));}
+    else if(Number.isInteger(op.insert)&&op.insert>0&&op.insert<=owner.masterBars.length)order.splice(op.bi,0,...Array(op.insert).fill(-1));
+  }
+  return order;
+}
     function groupShift(owner,basePts,anchor,row,score){
+  if(guestOrder(owner,row,score))return 0;
       const n=owner.masterBars.length,m=score.masterBars.length,pts=wholePts(row?._m?.sync);
       const valid=(p,len)=>Array.isArray(p)&&p.length===len+1&&p.every((v,i)=>Number.isFinite(v)&&(!i||v>p[i-1]));   // basePts·pts = 원래 음원 시각(wholePts)
       if(!valid(basePts,n)||!valid(pts,m)||m===n&&(!row._m.audioHash||row._m.audioHash!==anchor?._m?.audioHash))return 0;
@@ -39311,6 +39624,7 @@ const GPV_BOOST = (() => {
       if(!await whenFree(()=>!S.playing&&!REC.busy&&!ENS.on&&!AUX.busy&&!NEB.busy&&!S.restoringSound&&!(selection?.anchor?._m?.hasAudio&&!(AUX.sync&&AUX.bytes)),mine))return;
       const k=need();if(!k||k>8||performance.now()-(pushed.get(name)||-1e9)<20000)return;
       pushed.set(name,performance.now());
+      if(AUX.sync||AUX.bytes||S.hasAudio)return;
       await neBarStruct('push',{track:S.trackIndex,quiet:true,count:k});
       if(!await whenFree(()=>S.score!==owner&&S.layoutReady&&!AUX.busy&&!S.restoringSound&&!NEB.busy,()=>S.fileName===name))return;
       const now=S.score;
@@ -39376,10 +39690,17 @@ const GPV_BOOST = (() => {
         }
         return b;
       };
+    const guestOrigins=[];
       for(const {t,kind,row,score} of additions){
-        const m=score.masterBars.length, shift=Math.max(0,groupShift(owner,basePts,selection?.anchor,row,score));
+      const order=guestOrder(owner,row,score,kind);
+      const m=order?order.length:score.masterBars.length, shift=order?0:Math.max(0,groupShift(owner,basePts,selection?.anchor,row,score));
+      if(row)guestOrigins.push({kind,id:row.id,m:score.masterBars.length,shift});
+      if(order)for(const st of t.staves){
+        const old=st.bars;st.bars=[];
+        for(const index of order)st.addBar(old[index]||blank(old[0]));
+      }
         while(sc.masterBars.length<m+shift){
-          const ref=score.masterBars[sc.masterBars.length-shift], bar=new AT.model.MasterBar();
+          const ref=score.masterBars[order?order[sc.masterBars.length]:sc.masterBars.length-shift]||score.masterBars[0], bar=new AT.model.MasterBar();
           for(const k of ['timeSignatureNumerator','timeSignatureDenominator','tripletFeel'])bar[k]=ref[k];
           sc.addMasterBar(bar);
         }
@@ -39421,7 +39742,8 @@ const GPV_BOOST = (() => {
       for(const t of score.tracks)for(const st of t.staves)if(st.isPercussion)for(const b of st.bars)b.keySignature=AT.model.KeySignature?.C??0;
       if(owner.__wordClock?.n===score.masterBars.length)score.__wordClock=owner.__wordClock;
       owner.masterBars.forEach((m,i)=>{if(m.__narration && score.masterBars[i])score.masterBars[i].__narration=m.__narration;});
-      if(complete)compactEmptyBars(score);
+    owner.__guestOrigins=guestOrigins;
+    if(complete&&!owner.__partGrid&&!owner.__partCuts?.length)compactEmptyBars(score);
       noteGuard(score);applySolfa(score);graceStyle(score);
       return {owner,score,extra,group:selection?.group,sourceTracks:sc.tracks.map(t=>origins.get(t))};
     }
@@ -39475,7 +39797,8 @@ const GPV_BOOST = (() => {
           const {bytes,kept,rec0}=await partBytes(row), score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
           if(row.at && rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});
           const shift=groupShift(owner,pts,group.anchor,row,score), list=CHS.sounding(score);
-          found.push({n:list.size,rank:Math.floor(partRank(score.tracks.find(hasPartNotes)||score.tracks[0])),list:[...list].map(([i,v])=>[i+shift,v])});
+      const order=guestOrder(owner,row,score);
+          found.push({n:list.size,rank:Math.floor(partRank(score.tracks.find(hasPartNotes)||score.tracks[0])),list:order?order.flatMap((k,i)=>list.has(k)?[[i,list.get(k)]]:[]):[...list].map(([i,v])=>[i+shift,v])});
         }
         found.sort((a,b)=>(b.rank===5)-(a.rank===5)||(b.rank===0)-(a.rank===0)||b.n-a.n);
         const bars=new Map();for(const x of found)for(const [i,v] of x.list)if(i>=0 && i<owner.masterBars.length && !bars.has(i))bars.set(i,v);
@@ -39594,7 +39917,7 @@ const GPV_BOOST = (() => {
               if(!current())return;
               const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
               if(!score.masterBars.length || !score.tracks.length || score.tracks.some(t=>t.staves.some(st=>!st.bars.length)))throw Error('빈 악보');
-              results[i]={row,score};
+              results[i]={row,score,bytes};
               if(row.at)PCF.put(PCF.gp(row.id,gpRev(row._m)||row.at), S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes);
               if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gpAt:row._m?.gpAt,gp:new Blob([bytes])});}
             } catch(e){failed++;partFiles.delete(key);}
@@ -39608,7 +39931,17 @@ const GPV_BOOST = (() => {
         await painted();   // 위 글이 화면에 나온 뒤에
         if(!current())return;
         S.partSheet=sharedSheet(owner,selection,parts,!failed);
-        if (S.partSheet && parts.length && !failed) S.partSheet.selection=selection;
+      if(S.partSheet && parts.length){
+        const sources=parts.map(({row,bytes})=>({row,bytes})), complete=!failed;
+        const rebuild=next=>{
+          const fresh=sources.map(({row,bytes})=>({row,score:AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings)}));
+          const sheet=sharedSheet(next,selection,fresh,complete);
+          if(sheet){sheet.rebuild=rebuild;if(complete)sheet.selection=selection;}
+          return sheet;
+        };
+        S.partSheet.rebuild=rebuild;
+        if(complete)S.partSheet.selection=selection;
+      }
         if(selection?.group)songPartsSave(file,selection.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
         window.__gpvMyInstLabel?.();
         if(!opening?.waiting){viewSoundSync(); if(AUX.pad && !AUX.pad.hidden)stemPanel();}

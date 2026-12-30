@@ -20395,7 +20395,7 @@ const GPV_BOOST = (() => {
     // 「적용 안 함」 구간이 있으면 늘이고 줄인 음원과 그 자리로 (아직 없으면 만들기 시작하고 그동안은 원래대로)
     const plan = src && (auxWarpNeeded(sync) || SPEED_CAL !== 1) ? auxWarpPlan(score, sync) : null; let warped = !!(plan && WARP.bytes && WARP.sig === plan.sig && WARP.src === src);
     if (!plan?.fillPreview && lastFillCut && lastFillCut.src !== src) lastFillCut=null;
-    if (plan && !warped && plan.fillPreview && !fillView?.add) {
+    if (plan && !warped && plan.fillPreview) {
       const bytes = reuseFillCut(plan,src);
       if (bytes) {
         if (plan.cal) FASTWAV.add(bytes);
@@ -20990,7 +20990,7 @@ const GPV_BOOST = (() => {
   // 늘이고 줄인 음원: 이 기기 저장 → 공유 서버 → 새로 만들기 (새로 만들면 이 기기에 저장, 공유 곡이면 서버에도)
   let lastFillCut = null;
   function reuseFillCut(plan, src) {
-    if (!plan.fillPreview || fillView?.add || !fillView) return null;
+    if (!plan.fillPreview || !fillView) return null;
     const cache = lastFillCut;
     if (cache?.src === src && cache.sig === plan.sig) return cache.bytes;
     const base = WARP.bytes;
@@ -21050,7 +21050,7 @@ const GPV_BOOST = (() => {
         if (WARP.busy !== key || preview&&S.score!==preview) return;
         if (plan.cal) FASTWAV.add(bytes);
         WARP.sig = plan.sig; WARP.src = src; WARP.bytes = bytes;
-        if (preview && !fillView?.add) lastFillCut = {src,sig:plan.sig,bytes};
+        if (preview) lastFillCut = {src,sig:plan.sig,bytes};
         /* 재생(카운트) 중에 다 만들어지면 지금 바꿔 끼우지 않고 멈춘 뒤에 넣는다 (2026-12-12 수호: 「플레이 하다 멈추는 문제」).
            끊김 기록(Radiohead - Creep, 12-10·12-12)마다 「악보대로 음원 새로 만듦」 → 「악보 다시 그리기(음원)」(재생 중) → 바로 「재생 멈춤」이었다 —
            다시 그리기(renderScore)가 재생기를 새로 꾸리면서 재생을 끊는다. 그동안은 원래 음원·원래 자리로 그대로 이어 간다(커서·소리 맞음) */
@@ -32979,7 +32979,51 @@ const GPV_BOOST = (() => {
 
 
 
-  async function prepareInstrumentParts(out,model,n,alive,fonts,guests,sheet,plan,midiSig){
+  // Hold only this score's original PCM. A fill is a different start position.
+  let fillPCM = null;
+  function fillPartsFor(score, model, es) {
+    const view=fillActive()?fillView:null, root=view?.score||score;
+    const shape=VParts.signature();
+    const times=es.map(e=>model.tickToAudio(e.start));
+    times.push(model.tickToAudio(es[es.length-1].end));
+    const original=!view;
+    if(!fillPCM || fillPCM.root!==root || fillPCM.shape!==shape) fillPCM={root,shape,items:new Map()};
+    const bank=fillPCM;
+    const get=(id,key)=>{
+      const old=bank.items.get(id);
+      if (!old) return null;
+      if(original) return old.key===key ? old.hit : null;
+      if(old.sync!==view.sync || old.audio!==(AUX.mixBytes||AUX.bytes))return null;
+      const a=view.add?0:1,b=view.add?1:0;
+      if(old.times.length-a!==times.length-b)return null;
+      const diff=times[b]-old.times[a];
+      if(!Number.isFinite(diff)||Math.abs(diff)>16000)return null;
+      for(let j=0;j<times.length-b;j++)
+        if(!(Math.abs(times[b+j]-old.times[a+j]-diff)<1))return null;
+      const offset=Math.round(diff*SR/1000), pcm=old.hit.pcm;
+      if(!pcm)return null;
+      if(offset<=0)return {pcm:pcm.slice(Math.min(pcm.size,-offset*4))};
+      const lead=new Int16Array(offset*2);
+      if(view.add&&id==='t'+view.i){
+        let seed=13;
+        for(let j=0;j<4;j++){
+          let prev=0;
+          const at=Math.round((times[0]+j*(times[1]-times[0])/4)*SR/1000);
+          for(let q=0;q<SR*.08&&at+q<offset;q++){
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+            const v=seed/2147483648-1;
+            if(at+q>=0)lead[2*(at+q)]=lead[2*(at+q)+1]=Math.round(240*(v-prev)*Math.exp(-65*q/SR));
+            prev=v;
+          }
+        }
+      }
+      return {pcm:new Blob([lead,pcm])};
+    };
+    const save=(id,key,hit)=>{if(original&&hit.pcm)bank.items.set(id,{key,hit,times,sync:AUX.sync,audio:AUX.mixBytes||AUX.bytes});};
+    return {get,save};
+  }
+  async function prepareInstrumentParts(out,model,n,alive,fonts,guests,sheet,plan,midiSig,es){
+    const bank=fillPartsFor(S.score,model,es);
     const score=S.score, api=S.api, M=AT.midi;
     const valid=()=>alive()&&score===S.score&&VParts.active();
     const timing=JSON.stringify([SPEED_CAL,n,model.points,out.handler.tickShift,SR]);
@@ -33005,7 +33049,7 @@ const GPV_BOOST = (() => {
       if(!valid())return false;
       if(VParts.slots.get(id)===key)continue;
       setMixStatus((st.part||t.name)+' 준비 중 · '+(i+1)+'/'+ids.length,i/ids.length);
-      let hit=await SNDC.get('part',key);
+      let hit=bank.get(id,key)||await SNDC.get('part',key);
       if(hit&&!hit.pcm){hit={pcm:PCMS.fromLR(hit)};SNDC.put('part',key,hit);}
       if(!valid())return false;
       if(!hit){
@@ -33034,9 +33078,10 @@ const GPV_BOOST = (() => {
         hit={pcm:PCMS.blob(L,R,len,.25)};
         await SNDC.put('part',key,hit);
       }
+      bank.save(id,key,hit);
       if(!await VParts.install(id,key,hit,valid))return false;
     }
-    if(guests.length&&!await renderGuests(guests,sheet,model,plan,{length:n},null,valid,true))return false;
+    if(guests.length&&!await renderGuests(guests,sheet,model,plan,{length:n},null,valid,true,bank))return false;
     if(!valid())return false;
     VParts.ready=true;VParts.levels();return true;
   }
@@ -33098,7 +33143,7 @@ const GPV_BOOST = (() => {
       if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
     if(separate){
       const plan=model.points.length||SPEED_CAL!==1?Core.buildExportTempoPlan(es,model,tmap):null;
-      return prepareInstrumentParts(out,model,n0,alive,[soundFontBytes(),rb0],guests,sheet,plan,midiSig);
+      return prepareInstrumentParts(out,model,n0,alive,[soundFontBytes(),rb0],guests,sheet,plan,midiSig,es);
     }
     try { const mh = await shHash(midiSig(out.midi));
       synFull = ['syn1', SPEED_CAL, mh, tpKey, synthKeyNow(true), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
@@ -33160,7 +33205,7 @@ const GPV_BOOST = (() => {
   }
 
   // 다른 파일의 파트는 켠 것만 하나씩 만들어 같은 자리에 더한다. 크기 1 로 만든 것을 기기에 저장해 크기를 바꾸거나 다른 파트를 켜도 다시 만들지 않는다(저사양).
-  async function renderGuests(list, sheet, model, plan, sL, sR, alive, separate=false) {
+  async function renderGuests(list, sheet, model, plan, sL, sR, alive, separate=false, bank=null) {
     const timing = plan ? JSON.stringify([...plan].map(([i, l]) => [i, l.map(q => [q.ratio, Math.round(q.value * 1e4)])])) + Math.round(model.tickToAudio(0)) : 'score';
     for (const x of list) {
       const drum = isDrumPart(x.t), kit = drum && x.drumTones?.kit, f = kit ? drumKitFile(kit) : BM_FILE.get(bmCode(x)), rb = !drum && instIsBassTrack(x) ? await realBass() : null, more = f ? await bmFetch(f) : null;   // 베이스는 1번 트랙처럼 실제 녹음 묶음으로
@@ -33168,7 +33213,7 @@ const GPV_BOOST = (() => {
       const full = ['guest3', sheet.masterBars.length, x.t.staves.map(st=>st.bars.findIndex(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))), x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|') + pick, vol = guestVol(x);
       const id='g'+list.indexOf(x);
       if(separate && VParts.slots.get(id)===full)continue;
-      let hit = await SNDC.get('guest', full);
+      let hit = bank?.get(id,full)||await SNDC.get('guest', full);
       if (!alive()) return false;
       if (!hit) {
         const L = new Float32Array(sL.length), R = new Float32Array(sL.length);
@@ -33177,6 +33222,7 @@ const GPV_BOOST = (() => {
       }
       if(separate){
         if(!hit.pcm){hit={pcm:PCMS.fromLR(hit)};SNDC.put('guest',full,hit);}
+        bank?.save(id,full,hit);
         if(!await VParts.install(id,full,hit,alive))return false;
         continue;
       }

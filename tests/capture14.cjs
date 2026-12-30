@@ -46,7 +46,7 @@ const fs=require('node:fs');
       await from11('https://youtu.be/abcdefghijk',new AbortController().signal);
       return [pair.map(sum),manual.map(sum),parts.map(sum),requests.map(r=>r[0]),requests[1][1].kind];
     });
-    assert.deepEqual(result,[[4,4],[4,4],[8,8],['capture7','dl','status?id=job','capture7'],'video']);
+    assert.deepEqual(result,[[4,4],[4,4],[8,8],['capture7','dl','status?finish=1&id=job','capture7'],'video']);
     console.log('capture14 OK');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

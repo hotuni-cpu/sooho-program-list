@@ -69,7 +69,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
       await openVideoUrl();
       return {calls,files,fallback:!$('watchTools').hidden,retry:!$('go').disabled};
     });
-    assert.deepEqual(result,{calls:[['/capture7','gNzAYH_5kU8'],['/dl','https://youtu.be/gNzAYH_5kU8'],['/status','?id=abc'],['/capture7','gNzAYH_5kU8'],['/capture7','abcdefghijk'],['/capture7','abcdefghijk']],files:['test TAB.mp4','test TAB.mp4'],fallback:true,retry:true});
+    assert.deepEqual(result,{calls:[['/capture7','gNzAYH_5kU8'],['/dl','https://youtu.be/gNzAYH_5kU8'],['/status','?finish=1&id=abc'],['/capture7','gNzAYH_5kU8'],['/capture7','abcdefghijk'],['/capture7','abcdefghijk']],files:['test TAB.mp4','test TAB.mp4'],fallback:true,retry:true});
     assert.deepEqual(errors,[]);
     console.log('capture7-pc11 OK');
   }finally{await b.close()}

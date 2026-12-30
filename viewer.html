@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-30 11:21">
+  <meta name="sooho-upgrade" content="2026-12-30 11:38">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -28334,6 +28334,7 @@ const GPV_BOOST = (() => {
       let e = null; for (const q of firstE) if (at >= q.start - 1 && at < q.end) { e = q; break; }
       const fixed = fbar != null ? firstE.find(q => q.index === fbar) : null; if (fixed) { e = fixed; at = Math.max(e.start, Math.min(e.end - 1, at)); }   // 글 칸에 적힌 마디가 먼저
       if (!e && fb) { e = firstE.find(q => q.index === fb.bi) || null; at = fb.tick; }
+      if (!e && firstE[0] && at < firstE[0].start && firstE[0].start - at <= 960) { e = firstE[0]; at = e.start; }   // 첫 마디보다 한 박 안쪽으로 일찍 부른 글자: 앞에 놓을 마디가 없어 버려졌다 → 첫 마디 첫머리로
       if (!e) return;
       /* 마디 끝에서 시작하는 낱말은 다음 마디 가사로 본다 (2026-12-06 수호: 「nightly 는 7번 마디 가사인데」「beside 는 8마디 가사인데」 — 실제 기록: nightly 는 7마디 시작 0.09초 전, Beside 는 8마디 시작 0.73초 전에 부르기 시작).
          노래는 박보다 조금 일찍 들어가고, 새 문장은 앞 마디 끝에서 미리 시작(못갖춘 시작)하는 일이 많다 → 보통 낱말은 16분음표 남짓(300틱), 문장 첫 낱말은 한 박 반(1440틱) 안쪽이면 다음 마디 첫머리로 */
@@ -28379,9 +28380,10 @@ const GPV_BOOST = (() => {
             const wbs = []; { let pos = 0; toks.forEach(tk => { const ix = ln.indexOf(String(tk).trim(), pos); wbs.push(ix > 0 && /\s/.test(ln.charAt(ix - 1))); if (ix >= 0) pos = ix + String(tk).trim().length; }); }
             let acc = 0; toks.forEach((tk, k) => { const c = acc / ttot * ctot; acc += tl[k]; let j = 0, cum = 0; while (j + 1 < cw.length && cum + cw[j] <= c + 1e-6) { cum += cw[j]; j++; }
               const tj = W2[j][0], tn0 = j + 1 < W2.length ? W2[j + 1][0] : (ws[1] != null && ws[1] > tj ? ws[1] : tj + 0.3), tn = Math.min(tn0, tj + cw[j] * 0.35), fr = Math.max(0, Math.min(1, (c - cum) / cw[j]));
-              place(o2t((tj + fr * Math.max(0, tn - tj)) * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100)), k > 0 && wbs[k]); });
+              place(o2t((tj + fr * Math.max(0, tn - tj)) * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100)), k > 0 ? wbs[k] : contT.has(Math.round(L.times[i] * 100))); });   // 이어지는 줄의 첫 글자도 새 낱말 → 앞 낱말과 같은 박이면 띄운다
             wUsed++; return; } }
-        const inWin = notes.filter(o => o.tick >= t0 && o.tick < t1 && !meta.has(o.b)); if (!inWin.length) return;
+        const inWin = notes.filter(o => o.tick >= t0 && o.tick < t1 && !meta.has(o.b));
+        if (!inWin.length) { const s0 = firstE[0].start, at = o2t(a0); if (at < s0 && s0 - at <= 960) toks.forEach((tk, k) => place(s0, tk, k === 0, null, false)); return; }   // 첫 마디 직전에 부른 줄은 첫 마디 첫머리로
         // 받아 적을 때 기억한 그 줄의 끝 시각 (없으면 null)
         let segEnd = null; for (const q of ends) { if (Math.abs(q[0] - L.times[i]) < 0.06) { segEnd = q[1] * 1000; break; } }
         const n = toks.length; let bs = sungOf(inWin);

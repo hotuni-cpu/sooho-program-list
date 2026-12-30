@@ -155,8 +155,8 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   });
 };
 (function () {
-  var CSS = "#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */\n#tunerOv[hidden]{display:none}\n#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}\n#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}\n#tunerMic{flex:1 1 auto;min-width:0;max-width:62%;margin:0 10px;height:38px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:600 14px system-ui,sans-serif;padding:0 8px}   /* 입력(마이크) 고르기 (2026-12-15 07:28 수호: 「튜너를 켜면 튜너안에 입력/마이크 선택창을 만든다」) */\n#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}\n#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}\n#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}\n#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}\n#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}\n#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}";
-  var HTML = "<div id=\"tunerOv\" hidden role=\"dialog\" aria-label=\"튜너\">\n  <div id=\"tunerCard\">\n    <div class=\"hd\"><span>튜너</span><select id=\"tunerMic\" aria-label=\"입력(마이크) 고르기\"><option value=\"\">입력: 자동</option></select><button type=\"button\" id=\"tunerClose\">닫기</button></div>\n    <div class=\"top\"><div class=\"side\"><b id=\"tunerHz\">–</b><span>헤르츠</span></div><div id=\"tunerNote\">–</div><div class=\"side\"><b id=\"tunerCt\">–</b><span>센트</span></div></div>\n    <div class=\"lab\"><span>낮음</span><span>정확</span><span>높음</span></div>\n    <canvas id=\"tunerCv\"></canvas>\n    <div id=\"tunerMsg\" aria-live=\"polite\"></div>\n  </div>\n</div>";
+  var CSS = "#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */\n#tunerOv[hidden]{display:none}\n#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}\n#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}\n#tunerMic{flex:1 1 auto;min-width:0;max-width:62%;margin:0 10px;height:38px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:600 14px system-ui,sans-serif;padding:0 8px}   /* 입력(마이크) 고르기 (2026-12-15 07:28 수호: 「튜너를 켜면 튜너안에 입력/마이크 선택창을 만든다」) */\n#tunerInst{display:flex;justify-content:center;gap:8px;padding:8px 16px 2px}#tunerInst button{flex:0 1 120px;height:42px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#c9d1da;font:700 15px system-ui,sans-serif;cursor:pointer}#tunerInst button[aria-pressed=true]{background:#86c93a;border-color:#86c93a;color:#10160a}\n#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}\n#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}\n#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}\n#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}\n#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}\n#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}";
+  var HTML = "<div id=\"tunerOv\" hidden role=\"dialog\" aria-label=\"튜너\">\n  <div id=\"tunerCard\">\n    <div class=\"hd\"><span>튜너</span><select id=\"tunerMic\" aria-label=\"입력(마이크) 고르기\"><option value=\"\">입력: 자동</option></select><button type=\"button\" id=\"tunerClose\">닫기</button></div>\n    <div id=\"tunerInst\" role=\"group\" aria-label=\"악기 고르기\"><button type=\"button\" data-inst=\"\">둘 다</button><button type=\"button\" data-inst=\"gtr\">기타</button><button type=\"button\" data-inst=\"bass\">베이스</button></div>\n    <div class=\"top\"><div class=\"side\"><b id=\"tunerHz\">–</b><span>헤르츠</span></div><div id=\"tunerNote\">–</div><div class=\"side\"><b id=\"tunerCt\">–</b><span>센트</span></div></div>\n    <div class=\"lab\"><span>낮음</span><span>정확</span><span>높음</span></div>\n    <canvas id=\"tunerCv\"></canvas>\n    <div id=\"tunerMsg\" aria-live=\"polite\"></div>\n  </div>\n</div>";
   /* 화면(모양·틀)도 여기서 만든다 — 1번 뷰어(viewer.html)와 8번 튜너(tuner.html)가 이 파일 하나를 같이 쓴다 */
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   var holder = document.createElement('div'); holder.innerHTML = HTML; document.body.appendChild(holder.firstElementChild);
@@ -165,7 +165,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   var btn = document.getElementById('btnTuner') || document.createElement('button'), ov = document.getElementById('tunerOv');
   var elHz = document.getElementById('tunerHz'), elNote = document.getElementById('tunerNote'), elCt = document.getElementById('tunerCt'), cv = document.getElementById('tunerCv'), msg = document.getElementById('tunerMsg');
   var NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-  var T = { on: false, ctx: null, stream: null, an: null, buf: null, raf: 0, last: 0, hist: [], recent: [], shown: null, quiet: 0 };
+  var T = { on: false, ctx: null, stream: null, an: null, buf: null, raf: 0, last: 0, hist: [], recent: [], shown: null, quiet: 0, inst: '' };
   var HIST = 80, STEP = 20, OK = 5, SPAN = 50;   // 띠 그림: 지나간 80칸, 한 칸 = 20ms(전에는 60ms) → 위에서 아래까지 약 1.6초 (2026-12-07 수호: 「튜너 속도 지금의 3배로」 — 두 번째. 처음 약 14초 → 5초 → 1.6초), 정확 ±5센트, 좌우 끝 ±50센트
   /* 높이 재기(YIN). x: 약 12kHz 로 줄인 소리, sr: 그 빠르기 → 헤르츠 또는 0 */
   function pitchOf(x, sr) {
@@ -183,7 +183,55 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     for (tau = lo - 1; tau <= hi + 1; tau++) { s = 0; for (j = 0; j < W; j++) { var q = x[j] - x[j + tau]; s += q * q; } d[tau] = s; if (tau >= lo && tau <= hi && s < mn) { mn = s; best = tau; } }
     if (best < 0) return f; var a = d[best - 1], b = d[best], c = d[best + 1], den = a - 2 * b + c, sh = den ? 0.5 * (a - c) / den : 0; if (!(Math.abs(sh) < 1)) sh = 0; return sr / (best + sh);
   }
-  window.__tunerPitch = pitchOf; window.__tunerRefine = refine;   // 시험용
+  /* 기타·베이스 골라 듣기 (2026-12-30 11:03 수호: 「베이스 튜너에서 기타 소리가 같이 옆에 있는데 베이스만 정확하게 잡아주는 버튼」 「기타 베이스 선택해서 고정」)
+     낮은 소리만 남기는 것으로는 안 된다: 기타 6번 줄(82Hz)이 베이스 음역 안에 있고, 작은 마이크는 베이스의 밑소리보다 배음을 더 크게 듣는다.
+     그래서 소리를 주파수로 펼쳐 봉우리를 찾고, 1·2·3…배 자리가 한 줄로 맞는 베이스 음을 고른다. 짝수 배만 있으면 기타로 보고 버린다.
+     베이스: 28~78Hz 와 솔 줄 둘레(91.5~104.5Hz)만. 그 사이(기타 6번 줄 자리)와 라 줄(110Hz)은 듣지 않는다. 기타: 찾은 베이스의 배음 봉우리를 지우고 남은 것에서 고른다.
+     음원 분리 모델(stems.js)도 견줬다: 7.8초 조각 하나에 몇 초가 걸려 바늘이 못 따라오고, 한 음씩 튕기는 소리에서는 덜 정확했다. 진짜 악기 녹음을 섞어 잰 값은 tests/tuner-inst.cjs 머리말.
+     화면이 바뀔 때마다 하던 높이 재기 자리에서 대신 돌 뿐, 새로 도는 일은 없다 */
+  var BF = null;
+  function pickOf(b, sr, gtr) {
+    var D = Math.max(1, Math.round(sr / 3000)), fs = sr / D, N = 1024, M = 4096, i, j, h, k;
+    if (!BF) { BF = { w: new Float32Array(N), re: new Float32Array(M), im: new Float32Array(M), mg: new Float32Array(M / 2), c: new Float32Array(M / 2), s: new Float32Array(M / 2), rv: new Uint16Array(M) };
+      for (i = 0; i < N; i++) BF.w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / N);
+      for (i = 0; i < M / 2; i++) { BF.c[i] = Math.cos(2 * Math.PI * i / M); BF.s[i] = -Math.sin(2 * Math.PI * i / M); }
+      for (i = 0; i < M; i++) { k = 0; for (j = 0; j < 12; j++) if (i >> j & 1) k |= 1 << (11 - j); BF.rv[i] = k; } }
+    var re = BF.re, im = BF.im, mg = BF.mg, w = BF.w, n = Math.min(N, Math.floor(b.length / D) - 1), o = b.length - (n + 1) * D;
+    re.fill(0); im.fill(0);
+    for (i = 0; i < n; i++) { var s = 0, p = o + i * D; for (j = 0; j < D; j++) s += b[p + j] * (j + 1) + b[p + D + j] * (D - j); re[BF.rv[i]] = s / (D * D) * w[n === N ? i : Math.floor(i * N / n)]; }
+    for (var L = 2; L <= M; L <<= 1) for (i = 0; i < M; i += L) for (j = 0; j < L / 2; j++) { k = j * (M / L); var a = i + j, q = a + L / 2, xr = re[q] * BF.c[k] - im[q] * BF.s[k], xi = re[q] * BF.s[k] + im[q] * BF.c[k]; re[q] = re[a] - xr; im[q] = im[a] - xi; re[a] += xr; im[a] += xi; }
+    var hz = fs / M, lo = Math.floor(26 / hz), hi = Math.min(M / 2 - 2, Math.ceil((gtr ? 1000 : 640) / hz)), mx = 0, all = [];
+    for (i = lo - 1; i <= hi + 1; i++) { mg[i] = Math.sqrt(re[i] * re[i] + im[i] * im[i]); if (mg[i] > mx) mx = mg[i]; }
+    for (i = lo; i <= hi; i += 4) all.push(mg[i]); all.sort(function (x, y) { return x - y; });
+    var th = Math.max(mx * 0.006, all[all.length >> 1] * 3), P = [];
+    for (i = lo; i <= hi; i++) if (mg[i] > th && mg[i] >= mg[i - 1] && mg[i] > mg[i + 1]) { var A = Math.log(mg[i - 1]), B = Math.log(mg[i]), C = Math.log(mg[i + 1]); P.push({ f: (i + 0.5 * (A - C) / (A - 2 * B + C)) * hz, a: mg[i] }); }
+    P = P.filter(function (x) { return !P.some(function (y) { return y.a > x.a * 20 && Math.abs(y.f - x.f) < 16; }); });
+    var best = 0, bs = 0;
+    P.forEach(function (p0) { for (var d = 1; d <= 3; d++) { var f = p0.f / d; if (!(f >= 28 && f < 78 || f > 91.5 && f < 104.5)) continue;
+      var m = [], sc = 0, H; for (H = 1; H <= 7 && H * f < 630; H++) { var bp = null, bd = Math.max(1.2, H * f * 0.012); P.forEach(function (x) { var e = Math.abs(x.f - H * f); if (e < bd) { bd = e; bp = x; } }); m[H] = bp; if (bp) sc += Math.sqrt(bp.a / mx) / Math.pow(H, 0.25); else if (H < 5) sc -= 0.12; }
+      if (f > 56 && f < 66 && [1.5, 2.5, 3.5].filter(function (r) { return P.some(function (x) { return Math.abs(x.f - r * f) < 1.8; }); }).length > 1) continue;
+      var one = m[1] && m[1].a > mx * 0.012;
+      if (!one) { if (f > 60 || !(m[2] && m[3] && (m[5] || m[4]))) continue;
+        if (P.some(function (x) { return x.f < 3.5 * f && x.a > m[3].a * 0.15 && Math.abs(x.f / f - Math.round(x.f / f)) * f > 2.5; })) continue; }
+      if (sc > bs) { var v = [], tw = 0; for (H = 1; H <= 7; H++) if (m[H]) { var wt = Math.sqrt(m[H].a); v.push([m[H].f / H, wt, m[H].a * H]); tw += wt; }
+        v.sort(function (x, y) { return x[0] - y[0]; }); var acc = 0, md = v[0][0], z; for (z = 0; z < v.length; z++) { acc += v[z][1]; if (acc >= tw / 2) { md = v[z][0]; break; } }
+        if (m[1] && m[1].f > 50 && m[1].a > mx * 0.05) md = m[1].f; var u = 0, uw = 0; P.forEach(function (x) { var hh = Math.round(x.f / md), g = x.f / hh; if (hh >= 1 && hh <= 16 && Math.abs(g / md - 1) < 0.007) { var ww = x.a * x.a * hh * hh; u += g * ww; uw += ww; } }); if (uw) md = u / uw;
+        bs = sc; best = md; } } });
+    if (!gtr) return best;
+    if (!best) return -1;   // 베이스가 안 들린다 → 부르는 쪽이 전처럼 읽는다
+    var R = P.filter(function (x) { var hh = Math.round(x.f / best); return Math.abs(x.f / hh / best - 1) > Math.min(0.009 + 0.00006 * hh * hh, 0.3 / hh); }), gb = 0, gs = 0;
+    R.forEach(function (p0) { var f = p0.f; if (f < 70 || f > 700 || p0.a < mx * 0.12) return; var sc = 0, u = 0, uw = 0, H; for (H = 1; H <= 5 && H * f < 980; H++) { var bp = null, bd = Math.max(1.5, H * f * 0.009); R.forEach(function (x) { var e = Math.abs(x.f - H * f); if (e < bd) { bd = e; bp = x; } }); if (bp) { sc += Math.sqrt(bp.a / mx) / Math.pow(H, 0.25); var ww = bp.a * bp.a * H * H; u += bp.f / H * ww; uw += ww; } else if (H < 3) sc -= 0.1; }
+      if (sc > gs) { gs = sc; gb = u / uw; } });
+    return gb || (best > 70 && best < 78 ? best : 0);
+  }
+  /* 고른 악기에 맞춰 읽기. x: 줄인 소리(sr/D), 원래 소리는 T.buf */
+  function readAs(x, sr, D) {
+    var f; if (T.inst === 'bass') return pickOf(T.buf, sr);
+    if (T.inst === 'gtr') { f = pickOf(T.buf, sr, true); if (f >= 0) return f; }
+    f = pitchOf(x, sr / D); if (T.inst === 'gtr' && f < 62) return 0;
+    return f > 350 && D > 1 ? refine(T.buf, sr, f) : f;
+  }
+  window.__tunerPick = pickOf; window.__tunerPitch = pitchOf; window.__tunerRefine = refine;   // 시험용
   function noteOf(f) { var m = 69 + 12 * Math.log(f / 440) / Math.LN2, r = Math.round(m); return { name: NAMES[((r % 12) + 12) % 12], oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; }
   function show(f) {
     if (!f) { T.quiet++; if (T.quiet > 36) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; }
@@ -222,13 +270,22 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
        이제는 방의 바닥 잡음 크기(T.floor)를 계속 재서 그 2.2배만 넘으면 듣는다(아주 조용한 방이면 0.0012 까지). 잡음뿐인 소리는 높이 재기(YIN)가 스스로 걸러 낸다 */
     var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.001; T.rms = rms;
     var f = 0; /* 2026-12-07 수호: 「마이크 감도도 3배로 올려」 — 가장 낮은 문턱 0.0012 → 0.0004, 바닥 잡음의 2.2배 → 1.5배. 마이크 뒤에 거르개(24Hz 아래·1600Hz 위를 깎음)를 달아 잡음을 줄였다 */
-    if (rms > Math.max(0.0004, T.floor * 1.5)) f = pitchOf(x, sr / D);
+    if (rms > Math.max(0.0004, T.floor * 1.5)) f = readAs(x, sr, D);
     /* 줄 소리가 잦아들어 문턱 아래로 내려가도, 조금 전(1초 안)에 읽던 음과 반음 안쪽이면 계속 읽는다 — 선이 끝까지 이어지게 */
-    else if (T.lastF && T.quiet < 50 && rms > 0.00008) { f = pitchOf(x, sr / D); if (f && Math.abs(1200 * Math.log(f / T.lastF) / Math.LN2) > 80) f = 0; } if (f > 350 && D > 1) f = refine(T.buf, sr, f);
+    else if (T.lastF && T.quiet < 50 && rms > 0.00008) { f = readAs(x, sr, D); if (f && Math.abs(1200 * Math.log(f / T.lastF) / Math.LN2) > 80) f = 0; }
     /* 튀는 값 거르기: 최근 5번(0.1초)의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
     if (f) { T.recent.push(f); if (T.recent.length > 5) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
     show(f);
   }
+  /* 고른 악기는 기억한다: 다음에 열어도 그대로 (1번·8번 같이) */
+  var instBtns = [].slice.call(document.querySelectorAll('#tunerInst button'));
+  function goMsg() { return T.inst === 'bass' ? '🎤 베이스만 들어요. 옆의 기타 소리는 걸러요. 줄을 하나씩 튕겨 보세요.' : T.inst === 'gtr' ? '🎤 기타만 들어요. 옆의 베이스 소리는 걸러요. 줄을 하나씩 튕겨 보세요.' : '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }
+  function setInst(v) {
+    T.inst = v === 'bass' || v === 'gtr' ? v : ''; T.recent = []; T.lastF = 0; T.held = null; T.hist = []; T.quiet = 99;
+    instBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.inst === T.inst)); });
+  }
+  try { setInst(localStorage.getItem('gpv.tunerInst')); } catch (e) { setInst(''); }
+  instBtns.forEach(function (b) { b.addEventListener('click', function () { setInst(b.dataset.inst); try { localStorage.setItem('gpv.tunerInst', T.inst); } catch (e) {} show(0); if (T.on) msg.textContent = goMsg(); }); });
   /* 입력(마이크) 고르기 (2026-12-15 07:28 수호) — 이 기기의 소리 입력을 늘어놓고, 고르면 그 입력으로 다시 듣는다. 고른 것은 녹음 목록의 「마이크」와 같은 자리(gpv.recMic)에 기억 — 녹음·튜너가 같은 입력을 쓴다.
      「입력: 자동」 = 고르지 않음(전과 같음: 안드로이드는 블루투스 이어폰 마이크 대신 핸드폰 마이크). 입력 이름은 마이크를 허락한 뒤에야 보여서, 마이크가 켜진 뒤와 장치가 바뀔 때 다시 채운다 */
   var selMic = document.getElementById('tunerMic');
@@ -276,7 +333,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
       if (ov.hidden) { TL('closed-before-mic'); stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0;
       var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다
-      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; TL('ok ' + (Date.now() - t0) + 'ms ' + ((stream.getAudioTracks()[0] || {}).label || '') + ' ctx ' + ctx.state); msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
+      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; TL('ok ' + (Date.now() - t0) + 'ms ' + ((stream.getAudioTracks()[0] || {}).label || '') + ' ctx ' + ctx.state); msg.textContent = goMsg();
       try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick); micList();
     }).catch(function (er) { TL('err ' + (Date.now() - t0) + 'ms ' + ((er && (er.name + ' ' + er.message)) || er)); var showErr = function () { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; };
       /* 데스크톱 앱 창(윈도 마이크를 쓸 수 있음)이면 그대로 알리고, 아니면(핸드폰·브라우저의 Claude 화면) 깃허브 버전 튜너를 연다 */
@@ -288,7 +345,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   document.getElementById('tunerClose').addEventListener('click', stop);
   ov.addEventListener('pointerdown', function (e) { if (e.target === ov) { stop(); return; }
     /* 목록에서 바로 열면(#tuner) 누른 적이 없어 소리 장치가 잠들어 있을 수 있다 → 화면을 누르면 깨운다 */
-    try { if (T.ctx && T.ctx.state === 'suspended') T.ctx.resume().then(function () { if (T.on) msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }); } catch (er) {} });   // 바깥(어두운 곳)을 누르면 닫힘
+    try { if (T.ctx && T.ctx.state === 'suspended') T.ctx.resume().then(function () { if (T.on) msg.textContent = goMsg(); }); } catch (er) {} });   // 바깥(어두운 곳)을 누르면 닫힘
   /* ESC 로 닫기 (2026-12-24 06:19 수호: 「튜너 ESC 키로 닫기」) — 8번 튜너·새 창으로 띄운 튜너도 「닫기」와 똑같이. 튜너만 닫고 뒤 화면의 고른 것·전체화면은 그대로 둔다 */
   window.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || e.isComposing || ov.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) stop(); }, true);
   window.addEventListener('resize', function () { if (!ov.hidden) draw(); });

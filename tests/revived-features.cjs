@@ -1,6 +1,6 @@
 // 되묻기를 지우면서 함께 끊겼던 기능이 신호만으로 계속 도는지 본다.
 // (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」)
-// node tests/revived-features.cjs [metro|rec|prac|small|later|again|engine]   소리 장치(AudioWorklet) 때문에 진짜 http 서버로 띄우고, 바깥 서버는 모두 막는다.
+// node tests/revived-features.cjs [metro|open|first|meter|rec|prac|small|later|again|engine]   소리 장치(AudioWorklet) 때문에 진짜 http 서버로 띄우고, 바깥 서버는 모두 막는다.
 const assert=require('node:assert/strict');const H={};
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');const fs=require('fs'),path=require('path'),http=require('http');
 const R=path.join(__dirname,'..')+'/',AT=(process.env.ALPHATAB_DIR||'/tmp/at/package/dist')+'/';
@@ -46,6 +46,14 @@ const opening=async()=>{const S=__E('S'),O=__E('OPENING'),AT=__E('AT'),o={n:0,ba
  __E('openFiles')([f]);const ways=[()=>btnPlay.click(),()=>__E('togglePlay')(),()=>__E('countGo')(0),()=>__E('playFromBar')(3)];
  await until(()=>{if(!O.on)return o.n>0;ways[o.n++%4]();if(S.playing||S.playWait||__E('MET').counting)o.bad++;},20000);await W(1200);o.later=S.playing;o.cls=btnPlay.classList.contains('opening');btnPlay.click();o.start=await until(()=>S.playing,8000);await W(600);btnPlay.click();
  await __E('openFiles')([new File(['xx'],'bad.gp')]);await W(500);o.stuck=O.on;return o;};
+// 악보를 열고 처음 재생할 때도 첫 음이 온전한지: 소리 길을 첫 재생 전에 만들어 두고, 첫 음과 뒤 음의 크기를 견준다 (2026-12-30 10:56 수호: 「여기서 첫 소리가 안 들려」)
+const first=async()=>{const S=__E('S');await mk(4);await until(()=>__E('firstHitReady')());const ch=GPV_BOOST.chainsForTest()[0],o={way:!!ch};if(!ch)return o;
+ const ctx=ch.og.context,sp=ctx.createScriptProcessor(256,1,1),b=[];sp.onaudioprocess=e=>{let m=0;for(const v of e.inputBuffer.getChannelData(0))m=Math.max(m,Math.abs(v));b.push([e.playbackTime,m])};ch.og.connect(sp);sp.connect(ctx.destination);
+ btnPlay.click();await until(()=>S.playing);await W(3000);btnPlay.click();const i=b.findIndex(x=>x[1]>.003),t=b[i]?.[0],pk=(x,y)=>Math.max(0,...b.filter(z=>z[0]-t>=x&&z[0]-t<y).map(z=>z[1]));
+ o.first=pk(-.01,.3);o.next=pk(.95,1.3);return o;};
+// 악보 PDF 의 박자표 숫자를 읽는지 (2026-12-30 10:54 수호의 3/4 곡이 4/4 로 세어짐)
+const meter=()=>{const st=[{x0:50,y0:100,y1:132}],n=(v,x,y,size)=>({v,x,y,size}),f=(...a)=>__E('findMeter')(a,st)?.join('/')||null;   // 줄 간격 5
+ return{three:f(n(3,85,115,20),n(4,85,125,20)),six:f(n(6,85,115,20),n(8,85,125,20)),small:f(n(3,85,115,9.3),n(4,85,124,9.3)),none:f(n(120,85,60,12)),fret:f(n(3,85,115,9),n(4,85,124,9),n(5,140,115,9),n(7,180,124,9))}};
 (async()=>{
  const only=process.argv[2],go=k=>!only||only===k;
  const page=async f=>{const {p,errs,close}=await H.open();
@@ -59,6 +67,8 @@ const opening=async()=>{const S=__E('S'),O=__E('OPENING'),AT=__E('AT'),o={n:0,ba
  const jobs=[];
  if(go('metro'))jobs.push(page(async step=>{const m=await step('메트로놈',metro),d=m.ck.slice(1).map((t,i)=>t-m.ck[i]);assert.ok(m.ck.length>=6,'메트로놈 '+m.ck.length);assert.ok(d.every(x=>Math.abs(x-.5)<.06),'간격 '+d);assert.ok(m.after<=1,'멈춘 뒤에도 침');console.log('PASS 메트로놈 '+m.ck.length+'번');}));
  if(go('open'))jobs.push(page(async step=>{const o=await step('여는 중',opening);assert.ok(o.n>=3&&!o.bad&&!o.later&&!o.cls&&o.start>=0&&!o.stuck,JSON.stringify(o));console.log('PASS 여는 중에는 재생 안 함');}));
+ if(go('meter'))jobs.push(page(async step=>{const o=await step('박자표',meter);assert.deepEqual(o,{three:'3/4',six:'6/8',small:'3/4',none:null,fret:null});console.log('PASS 박자표 읽기');}));
+ if(go('first'))jobs.push(page(async step=>{const o=await step('첫 소리',first);assert.ok(o.way&&o.next>.01&&o.first>o.next*.85,JSON.stringify(o));console.log('PASS 첫 소리 '+JSON.stringify(o));}));
  if(go('rec'))jobs.push(page(async step=>{await step('악보',()=>mk(4));const r=await step('녹음',rec);assert.ok(r.on>=0&&r.halt>=0&&r.off>=0,'저절로 끝나지 않음 '+JSON.stringify(r));assert.ok(r.n>10,'시간표 '+r.n);assert.ok(r.lab.length>4,'시간 표시 '+r.lab);
   const q=await step('녹음 재생',play);assert.ok(q.au&&q.play>=0&&q.pz>=0&&q.rs>=0&&q.endd>=0,JSON.stringify(q));assert.ok(q.r[1]>q.p[1],'악보가 안 따라감');console.log('PASS 녹음·녹음 재생');}));
  if(go('prac'))jobs.push(page(async step=>{await step('악보',()=>mk(4));const r=await step('연습',prac,60000);assert.ok(r.seen>=0&&r.end>=0&&r.fin,JSON.stringify(r));assert.ok(r.bars.length>=1,'마디 점수 없음');console.log('PASS 연습 채점');}));

@@ -366,6 +366,7 @@
 - 2026-12-24 05:21 1번 수정 모드에서 한 파트의 쉬는 마디만 끌면 그 파트의 마디 범위(NE.barRange.track)로 고르고 그 파트만 지워 당긴다. 여러 악기를 함께 볼 때 악기 줄 사이 빈 곳은 가사 창을 열지 않는다. 보컬 없는 한 줄 악보의 가사는 수정 모드에서도 맨 위 한 줄(editLyricRow, 그릴 때만 더함). tests/part-range.cjs, edit-lyric-row.cjs 참조.
 - 2026-12-24 05:52 1번 수정 모드: 음을 하나씩 못 고르는 악보(드럼·보컬)는 끌면 NE.barRange 로 마디째 고르고 복사·붙이기 한다. 마디 기록 x = 둘째 성부부터(없으면 옛 기록이라 건드리지 않음), 클립의 드럼 음은 북 고유 번호 d 를 함께 적는다. tests/bar-copy.cjs 참조.
 - 2026-12-24 06:22 튜너(tuner.js)는 어디서 열든 ESC = 「닫기」, 뒤 화면에는 ESC 를 넘기지 않는다(tests/tuner-esc.cjs). 음원 연결 창의 맨 위는 악기별 소리(auxStem).
+- 2026-12-30 튜너의 「둘 다 / 기타 / 베이스」: 고른 악기만 읽고(tuner.js pickOf·readAs) 고른 것은 기기에 기억한다(gpv.tunerInst). 낮은 소리만 남기기나 음원 분리 모델로 바꾸지 않는다(덜 정확하고, 분리는 조각마다 몇 초 늦다. 잰 값은 tests/tuner-inst.cjs). 「둘 다」는 전과 같은 읽기 그대로 둔다. tuner.js 를 고치면 viewer.html·tuner.html 의 tuner.js?v= 도 바꾼다.
 - 2026-12-24 06:53 1번: 공유 올리기는 「수정 완료」(와 가사 「오류 수정 완료」)를 눌렀을 때만. 올리는 코드는 shSnap 으로 잡은 것만 쓰고 S·AUX 를 보지 않는다. 소리 크기·끄기는 모든 곡 공통(gpv.mixAll.v1, sooho.stems.mixAll.v1). 내 악보함은 이름마다 마지막 하나만 표시(libLast), 이전 판은 지우지 않는다. tests/upload-keep.cjs.
 - 2026-12-24 07:03 1번 악기별 소리 표의 첫 줄 「전체」: data-all=음원(rngAudio), data-allsyn=악보 악기(rngSynth). 파란 「모두 다」는 전처럼 음원 악기 줄만.
 - 2026-12-25 드럼은 낱개 소리를 없애고 서로 다른 세트 20개(drum-sets/01~20, kit 21~40, 뱅크 128 프로그램 81~100)만 고른다. 순서는 곡별 저장과 이어져 있으니 바꾸지 말 것. 옛 kit 1~20·drum-kits/ 는 없앴고 savedKit 이 21 로 잇는다. 새 파일은 클로드 버전에도 꼭 같이 올린다(전 세트는 클로드 버전에 빠져 있었다). 출처: docs/licenses/live-tones.md

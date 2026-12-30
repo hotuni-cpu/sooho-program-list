@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-30 11:38">
+  <meta name="sooho-upgrade" content="2026-12-30 11:43">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2729,7 +2729,7 @@ const viewerRecognition = (() => {
 })();
 </script>
 <script src="progress4.js?v=1"></script>
-<script src="stems.js?v=9"></script>
+<script src="stems.js?v=10"></script>
 <script src="dead-note.js?v=1"></script>
 <script src="guitar-compare.js?v=d1cec062cb4b"></script>
 <script>
@@ -3839,7 +3839,7 @@ const GPV_BOOST = (() => {
     }
 
     api.scoreLoaded.on(onScoreLoaded);
-    api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); S.renderAt = performance.now(); try { JANK.mark('악보 그리기 시작', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
+    api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); S.renderAt = performance.now(); try { S.sheetSig = S.score ? { score: S.score, sig: sheetSig(S.score) } : null; } catch (e) { S.sheetSig = null; } try { JANK.mark('악보 그리기 시작', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
       /* 설정을 바꿔 다시 그릴 때(같은 악보, 멈춘 상태)는 보던 자리를 그대로 (2026-12-01 수호: 「타브 숫자 크기 조절하는데 왜 악보가 위로 스크롤 되는 거야?」) */
       try { S.keepFrac = (S.score && S.score === S.lastDrawnScore && !S.playing && el.stage.scrollHeight > 0) ? (S.keepFrac != null ? S.keepFrac : el.stage.scrollTop / el.stage.scrollHeight) : null; } catch (e) { S.keepFrac = null; } });
     api.postRenderFinished.on(onLayoutReady);
@@ -5226,7 +5226,7 @@ const GPV_BOOST = (() => {
     if (STP.mk && STP.ctx === ctx) return STP.mk;
     STP.ctx = ctx;
     STP.mk = (async () => {
-      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=6', location.href).href);
+      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=7', location.href).href);
       const node = new AudioWorkletNode(ctx, 'sooho-stem', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       const ready=new Promise((res,rej)=>{
         node.onprocessorerror=node.port.onmessageerror=()=>{window.dispatchEvent(new Event('sooho-audio-failed'));rej(Error('분리 음원 재생기 오류'))};
@@ -5241,7 +5241,7 @@ const GPV_BOOST = (() => {
     })();
     try { return await STP.mk; } finally { STP.mk = null; }
   }
-  function stpPost(d, tr) { try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
+  function stpPost(d, tr) { if (d.src != null) STP.src = d.src; try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
   // 분리 드럼을 넘길 때 도입부만 한 번 검사한다. 원본과 일반 재생은 그대로 둔다.
   function firstKickWindow(L,R,sr) {
     R=R||L;
@@ -5263,58 +5263,139 @@ const GPV_BOOST = (() => {
     const gain=Math.min(3,ref*.93/first,28500/peak);
     return gain>1.15?{start,end,fade:Math.round(.065*sr),gain}:null;
   }
+  /* 저장해 둔 소리를 조각으로 읽기 (2026-12-30 11:19 수호: 「로딩이 된 상태에서 껐다 켰는데 로딩을 안 하고 할 수 있는 방법이 없냐」, 11:23 「앞의 부분 4분의 1만 읽어 드리는 방법은 좋은 방법인가?」)
+     전에는 껐다 켤 때마다 악기마다 곡 전체(4분 곡 여섯 악기 = 약 240MB)를 다 읽고 좌우로 나눈 뒤에야 재생할 수 있었다.
+     지금은 재생할 자리부터 HEAD 초만 먼저 읽으면 재생할 수 있고, 나머지는 그 자리에서 가까운 것부터 이어 읽는다. 안 읽은 마디로 옮기면 그 자리를 먼저 읽는다.
+     저장된 모양 그대로(16비트, 좌우 번갈아) 소리 일꾼에 넘기므로 화면 쪽 계산이 없다. 다 읽으면 끝나고 남는 일이 없다. */
+  const PCMS={
+    CH:131072, HEAD:12, list:[], going:false, serial:0,
+    add(o){   // {node,id,blob,pos:()=>지금 자리(표본),alive,first:(첫 조각)=>덧붙일 것,fail}. 재생할 자리가 준비되면 풀리는 약속
+      for(const e of this.list)if(e.node===o.node&&e.id===o.id)e.dead=true;
+      const frames=Math.floor(o.blob.size/4),n=Math.ceil(frames/this.CH);
+      const e={...o,frames,n,have:new Uint8Array(n),left:n,serial:++this.serial,dead:false};
+      const port=e.node.port;
+      port.postMessage({stem:e.id,frames,chunk:this.CH,serial:e.serial});
+      const head=new Promise((resolve,reject)=>{e.resolve=resolve;e.reject=reject;});
+      this.list.push(e);
+      if(!n)this.headDone(e);
+      if(!this.going){this.going=true;queueMicrotask(()=>this.pump());}
+      return head;
+    },
+    at(e){const p=Math.floor((e.pos()||0)/this.CH);return Math.max(0,Math.min(e.n-1,p));},
+    has(e,frame,sec){
+      const a=Math.max(0,Math.floor(frame/this.CH)),b=Math.min(e.n-1,Math.floor((frame+sec*44100)/this.CH));
+      for(let i=a;i<=b;i++)if(!e.have[i])return false;
+      return true;
+    },
+    // 이 재생기가 그 자리부터 2초를 바로 낼 수 있나
+    covers(node){return this.list.every(e=>e.dead||e.node!==node||!e.alive()||this.has(e,e.pos()||0,2));},
+    headDone(e){
+      if(!e.resolve)return;
+      const done=e.resolve,fail=e.reject;e.resolve=e.reject=null;
+      // 소리 일꾼이 첫 부분을 정말 받았다는 답을 듣고 나서 준비로 친다
+      const port=e.node.port,ack=({data})=>{if(data?.got===e.id&&data.serial===e.serial)finish();};
+      const finish=err=>{clearTimeout(timer);port.removeEventListener('message',ack);if(err)fail(err);else done(true);};
+      const timer=setTimeout(()=>finish(Error('악기 소리 수신 확인 시간 초과')),12000);
+      port.addEventListener('message',ack);port.start();port.postMessage({ack:e.id,serial:e.serial});
+    },
+    next(){
+      for(const e of this.list)if(!e.dead&&!e.alive())e.dead=true;
+      for(const e of this.list)if(e.dead&&e.resolve){e.resolve(false);e.resolve=e.reject=null;}
+      this.list=this.list.filter(e=>!e.dead&&e.left);
+      let near=Infinity,batch=[];
+      for(const e of this.list){
+        const p=this.at(e);let d=0;while(e.have[(p+d)%e.n])d++;
+        if(d<near){near=d;batch=[];}
+        if(d===near)batch.push([e,(p+d)%e.n]);
+      }
+      const span=near*this.CH<this.HEAD*44100?Math.ceil(this.HEAD*44100/this.CH):4;
+      return batch.map(([e,i])=>{let j=i+1;while(j<e.n&&j<i+span&&!e.have[j])j++;return [e,i,j];});
+    },
+    async read(e,i,j){
+      try{
+        const buf=await e.blob.slice(i*this.CH*4,Math.min(e.frames,j*this.CH)*4).arrayBuffer();
+        if(e.dead||!e.alive())return;
+        const more=!i&&e.first?e.first(new Int16Array(buf)):null;
+        e.node.port.postMessage({part:e.id,i,serial:e.serial,buf,...more},[buf]);
+        for(let k=i;k<j;k++)if(!e.have[k]){e.have[k]=1;e.left--;}
+        if(e.resolve&&this.has(e,e.pos()||0,this.HEAD/2))this.headDone(e);
+      }catch(err){
+        e.dead=true;
+        if(e.reject){e.reject(err);e.resolve=e.reject=null;}else e.fail?.(err);
+      }
+    },
+    async pump(){
+      try{for(let b=this.next();b.length;b=this.next()){await Promise.all(b.map(x=>this.read(...x)));soundChanged();}}
+      finally{this.going=false;}
+    },
+    blob(L,R,len,gain){   // 좌우 → 저장하는 모양
+      const o=new Int16Array(len*2);
+      for(let i=0;i<len;i++){o[i*2]=Math.round(clamp(L[i]*gain,-1,1)*32767);o[i*2+1]=Math.round(clamp(R[i]*gain,-1,1)*32767);}
+      return new Blob([o.buffer]);
+    },
+    // 전에 저장한 것(L·R 따로)도 다시 만들지 않고 새 모양으로 바꿔 쓴다
+    fromLR({L,R}){const o=new Int16Array(L.length*2);for(let i=0;i<L.length;i++){o[i*2]=L[i];o[i*2+1]=R[i];}return new Blob([o.buffer]);},
+    async toLR(hit){
+      if(!hit.pcm)return hit;
+      const a=new Int16Array(await hit.pcm.arrayBuffer()),n=a.length>>1,L=new Int16Array(n),R=new Int16Array(n);
+      for(let i=0;i<n;i++){L[i]=a[i*2];R[i]=a[i*2+1];}
+      return {L,R};
+    }
+  };
+  const stpFrame=()=>{if(STP.mode==='help')return (STP.src||0)*44100;const ae=stpAe();return ae?stpMap(ae.currentTime||0)[0]*44100:0;};
   async function stpLoad(key, all) {
     const bank=STP.bank, current=()=>STP.bank===bank && AUX.stem?.key===key;
     STP.loading = key;
-    const t0 = performance.now(); let n = 0, fast = 0;
+    const t0 = performance.now(); let n = 0;
+    const failed=e=>{
+      if(!current())return;
+      console.warn('악기 소리 엔진', e); STP.ready=false; STP.failed = key; stpNote('악기 소리를 준비하지 못했어요: ' + ((e && e.message) || e));
+      try { window.__soohoRecLog && window.__soohoRecLog('stp-err', String((e && e.message) || e)); } catch (x) { /* 무시 */ }
+    };
     try {
       await stpNode();
       if(!current())return;
       const E = STEM(), ctx = metCtx();
       const toI = async a => { const o = new Int16Array(a.length); for (let i = 0; i < a.length; i += 262144) { const e = Math.min(a.length, i + 262144); for (let j = i; j < e; j++) { const v = a[j]; o[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : (v * 32767) | 0; } await new Promise(r => setTimeout(r, 0)); } return o; };
-      for (let k = 0; k < all.length; k++) {
-        if (!current()) return;
-        // Recheck before each read: the player can change instruments mid-load.
-        if (ENS.on && CLK.silent) {
-          const h=helpCfg();
-          if(!h.en || !h.on[all[k]])continue;
-        }
-        bank.add(all[k]);
-        stpNote('악기 소리 준비 중… ' + k + '/' + all.length);
-        /* 12-15 01:45 수호 「그래'」: 저장된 소리(16비트 44100)가 이 기기 소리 판과 같은 빠르기면 풀었다 다시 바꾸지 않고 좌우로만 나눠 바로 넘김(소리는 같음). 다르면 예전대로 */
-        let iL = null, iR = null;
-        if (E.SR === ctx.sampleRate && E.stemInt16) {
-          const a = await E.stemInt16(key, all[k]); if (!current())return;
-          if(!a){if(hasSix(AUX.stem))throw Error('분리 음원이 없습니다');continue;}
-          const m = a.length >> 1; let pk = 0; for (let i = 0; i < m; i += 61) { const v = Math.abs(a[i * 2]) + Math.abs(a[i * 2 + 1]); if (v > pk) pk = v; }
-          if (!hasSix(AUX.stem)&&pk < 0.003 * 32767) continue;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
-          iL = new Int16Array(m); iR = new Int16Array(m);
-          for (let i = 0; i < m; i += 262144) { const e = Math.min(m, i + 262144); for (let j = i; j < e; j++) { iL[j] = a[j * 2]; iR[j] = a[j * 2 + 1]; } await new Promise(r => setTimeout(r, 0)); }
-          fast++;
-        } else {
-        const bytes = await E.stemWav(key, all[k]); if (!current())return;
+      const names=all.filter(name=>{const h=ENS.on&&CLK.silent?helpCfg():null;return !h||h.en&&h.on[name];});   // 준비하는 사이 악기를 바꿀 수 있다
+      stpNote('악기 소리 준비 중…');
+      if (E.SR === ctx.sampleRate && E.stemBlob) {
+        names.forEach(name=>bank.add(name));
+        await Promise.all(names.map(async name=>{
+          const blob=await E.stemBlob(key,name); if(!current())return;
+          if(!blob){if(hasSix(AUX.stem))throw Error('분리 음원이 없습니다');return;}
+          const peaks=AUX.stem?.peaks?.[name];
+          if(!hasSix(AUX.stem)&&peaks?.length&&!peaks.some(v=>v>0))return;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
+          const first=name!=='drums'?null:a=>{
+            const m=Math.min(a.length>>1,Math.round(1.9*ctx.sampleRate)),L=new Int16Array(m),R=new Int16Array(m);
+            for(let i=0;i<m;i++){L[i]=a[i*2];R[i]=a[i*2+1];}
+            return {kick:firstKickWindow(L,R,ctx.sampleRate)};
+          };
+          const ok=await PCMS.add({node:STP.node,id:name,blob,pos:stpFrame,alive:current,first,fail:failed});
+          if(!ok||!current())return;
+          STP.loaded.push(name);n++;
+          if(ENS.on)stpTick();
+        }));
+      } else for (const name of names) {   // 기기 소리 판이 44100이 아니면 곡 전체를 풀어 바꾼다
+        bank.add(name);
+        const bytes = await E.stemWav(key, name); if (!current())return;
         if(!bytes){if(hasSix(AUX.stem))throw Error('분리 음원이 없습니다');continue;}
         const buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
         const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
         let pk = 0; for (let i = 0; i < L.length; i += 61) { const v = Math.abs(L[i]) + (R ? Math.abs(R[i]) : 0); if (v > pk) pk = v; }
-        if (!hasSix(AUX.stem)&&pk < 0.003) continue;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
-        iL = await toI(L); iR = R ? await toI(R) : null;
-        }
-        if (STP.loading !== key) return;
-        if(!current())return;
-        STP.loaded.push(all[k]);
-        const kick=all[k]==='drums'?firstKickWindow(iL,iR,ctx.sampleRate):null;
-        stpPost({ stem: all[k], kick, L: iL, R: iR }, iR ? [iL.buffer, iR.buffer] : [iL.buffer]); n++;
+        if (!hasSix(AUX.stem)&&pk < 0.003) continue;
+        const iL = await toI(L), iR = R ? await toI(R) : null;
+        if (STP.loading !== key || !current()) return;
+        STP.loaded.push(name);
+        const kick=name==='drums'?firstKickWindow(iL,iR,ctx.sampleRate):null;
+        stpPost({ stem: name, kick, L: iL, R: iR }, iR ? [iL.buffer, iR.buffer] : [iL.buffer]); n++;
         if(ENS.on)stpTick();
       }
       if(!current())return;
       STP.ready = E.SOURCES.every(name=>bank.has(name)); stpNote('');
       try { window.__soohoRecLog && window.__soohoRecLog('stp-load', n + '악기 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
-      try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms' + ' · 소리 판 ' + metCtx().sampleRate + (fast ? ' · 바로 넘김 ' + fast : '')); } catch (e) { /* 무시 */ }
-    } catch (e) {
-      if(!current())return;
-      console.warn('악기 소리 엔진', e); STP.failed = key; stpNote('악기 소리를 준비하지 못했어요: ' + ((e && e.message) || e));
-      try { window.__soohoRecLog && window.__soohoRecLog('stp-err', String((e && e.message) || e)); } catch (x) { /* 무시 */ }
+      try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms' + ' · 소리 판 ' + metCtx().sampleRate); } catch (e) { /* 무시 */ }
+    } catch (e) { failed(e);
     } finally { if (STP.bank===bank) { STP.loading = ''; stpTick(); } }
   }
   /* 도움악기 볼륨(꺼졌으면 0) — 도움악기 단추가 꺼졌거나 그 악기를 껐으면 0 */
@@ -14933,7 +15014,7 @@ const GPV_BOOST = (() => {
     if(!hasSix(AUX.stem))return !stemRefs.has(AUX.bytes);
     const levels=STEM().effGains(AUX.mix||{});
     if(!STEM().SOURCES.some(n=>levels[n]>0))return true;
-    return STP.ready&&STP.key===AUX.stem.key&&STP.mode==='link'&&STP.ctx?.state==='running';
+    return STP.ready&&STP.key===AUX.stem.key&&STP.mode==='link'&&STP.ctx?.state==='running'&&PCMS.covers(STP.node);   // 안 읽은 마디로 옮겼으면 그 자리를 읽고 나서
   }
   // A running context may still have an empty device queue after sleep.
   const firstOutputChecks=new WeakMap();
@@ -14997,6 +15078,7 @@ const GPV_BOOST = (() => {
     if(ae&&(ae.seeking||ae.readyState<3))return false;
     if(S.sound!=='mix'||S.vol.synth<=0)return true;
     if(!S.mixReady||!SYN.countReady())return false;
+    if(VParts.active()&&!PCMS.covers(VParts.node))return false;
     if(VParts.active()&&ae?.paused)VParts.arm(ae);
     return true;
   }
@@ -20932,7 +21014,7 @@ const GPV_BOOST = (() => {
           if (preview&&S.score!==preview || WARP.sig!==plan.sig || WARP.src!==src || WARP.bytes!==bytes) return;
           if (!S.score || !AUX.sync || (AUX.mixBytes||AUX.bytes)!==src) return;
           auxApply(S.score,AUX.sync);
-          if(preview)drawFillView();else auxRerender();
+          if(preview)drawFillView();else auxRerender(true);
         };
         if (S.playing || MET.counting) { try { JANK.mark('악보대로 음원 — 멈춘 뒤에 바꿔 끼움'); } catch (e) { /* 무시 */ } afterPlay(put, 500); }
         else put();
@@ -20947,10 +21029,15 @@ const GPV_BOOST = (() => {
     }, 30);
   }
   function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 음원연결됨' : '🎵 음원연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
-  function auxRerender() {
-    try { JANK.mark('악보 다시 그리기(음원)', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
+  /* 음원만 붙었고 악보에 그릴 것이 그대로면 종이는 다시 그리지 않는다 (2026-12-30 11:21 수호: 「같은 악보일 때 껐다가 켰는데도 로딩을 하는 것」)
+     전에는 껐다 켜면 같은 악보를 세 번 그렸다(처음 · 음원을 붙이며 · 늘인 음원으로 바꾸며). 빠르기표처럼 음원 때문에 바뀔 수 있는 표시가 하나라도 다르면 전처럼 그린다 */
+  function sheetSig(score) { return JSON.stringify([score.tempo, viewIdx(), score.masterBars.map(b => [b.timeSignatureNumerator, b.timeSignatureDenominator, b.isRepeatStart, b.repeatCount, (b.tempoAutomations || []).map(a => [a.ratioPosition, a.value, a.isVisible])])]); }
+  function sheetSame() { try { return S.layoutReady && S.lastDrawnScore === S.score && S.sheetSig?.score === S.score && !NE.pending && !switchingFill && S.sheetSig.sig === sheetSig(S.score); } catch (e) { return false; } }
+  function auxRerender(soundOnly) {
+    const still = soundOnly === true && sheetSame();
+    try { JANK.mark(still ? '음원만 붙임(악보 그대로)' : '악보 다시 그리기(음원)', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
     if (NE.pending) { NE.pending = false; applySolfa(S.score); }
-    NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() };
+    if (!still) NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() };
     S.pendingSeek = { tick: S.lastTick || 0, play: false };
     // 다시 그려도 「악보를 새로 열었다」는 신호가 오지 않으므로, 소리 길(오디오/악기)을 직접 바꾼다
     const bt = S.score.backingTrack, has = !!(bt && bt.rawAudioFile && bt.rawAudioFile.length);
@@ -20958,13 +21045,16 @@ const GPV_BOOST = (() => {
     S.synthKey = ''; S.synthL = null; S.synthR = null;   // 싱크가 바뀌면 악기 소리도 다시 맞춰 만든다
     S.hasAudio = has; S.origAudio = has ? bt.rawAudioFile : null;
     try { renderHeader(); renderMixer(); } catch (e) { /* 무시 */ }
-    S.api.renderScore(S.score, viewIdx());
+    if (still) {   // 다시 그린 뒤에 하던 일 가운데 음원에 딸린 것만
+      scheduleFillOption(); try { viewSoundSync(); neAfterLayout(); } catch (e) { console.warn('음원 표시', e); }
+      queueMicrotask(() => window.dispatchEvent(new Event('sooho-score-ready')));
+    } else S.api.renderScore(S.score, viewIdx());
     if(switchingFill){
       // renderScore already schedules MIDI for the new view.
       if(S.sound==='mix'&&(!WARP.busy?.preview||S.origAudio===WARP.bytes))scheduleMix(200);
       return;
     }
-    try { if (has) { if (S.sound === 'midi') setSound(soundKept()); else { S.api.loadMidiForScore(); if (S.sound === 'mix') scheduleMix(200); } } else setSound('midi'); } catch (e) { console.warn('소리 길 바꾸기', e); }
+    try { if (has) { if (S.sound === 'midi') setSound(soundKept()); else { S.api.loadMidiForScore(); if (S.sound === 'mix') scheduleMix(still ? 0 : 200); } } else setSound('midi'); } catch (e) { console.warn('소리 길 바꾸기', e); }
   }
   async function auxDecode(bytes, whole) {   // whole: 건너뛸 구간까지 그대로. 아니면 연결한 음원은 싱크와 같은 「들리는 시각」으로 준다
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('이 브라우저는 소리 분석을 지원하지 않아요');
@@ -23163,7 +23253,7 @@ const GPV_BOOST = (() => {
           score=S.score;
         }
         if (!S.layoutReady) return;
-        projectDrumBars(score,AUX.sync);auxApply(score,AUX.sync); auxLabel(); auxRerender();
+        const moved=projectDrumBars(score,AUX.sync);auxApply(score,AUX.sync); auxLabel(); auxRerender(!moved);
         // 표시용 빠르기만 계산한다. 완료 기록을 뒤늦게 덮거나 음원 길이로 다시 맞추지 않는다.
         try { if (!AUX.sync.barBpm) { auxBarBpm(AUX.sync,auxBarTimes(score),true); barBpmDraw(); } } catch (_) {}
         const same=()=>AUX.restoreSeq===seq && S.fileName===fileName && AUX.sync===rec.sync;
@@ -32741,7 +32831,7 @@ const GPV_BOOST = (() => {
     active(){return !!(this.node&&this.owner===S.score&&this.ctx.state!=='closed'&&S.sound==='mix');},
     clear(){
       this.listeners?.abort();this.listeners=null;this.ae=null;
-      this.node?.port.postMessage({clear:true});
+      this.node?.port.postMessage({clear:true});this.epoch=(this.epoch||0)+1;
       this.attackAt=null;this.slots.clear();this.owner=null;this.ready=false;this.building=false;this.shape='';
     },
     arm(ae){
@@ -32816,8 +32906,9 @@ const GPV_BOOST = (() => {
     },
     async install(id,key,hit,alive){
       if(!alive())return false;
-      let {L,R}=hit;
+      let pcm=hit.pcm;
       if(this.ctx.sampleRate!==SR){
+        let {L,R}=await PCMS.toLR(hit);
         const n=Math.ceil(L.length*this.ctx.sampleRate/SR);
         const offline=new OfflineAudioContext(2,n,this.ctx.sampleRate);
         const src=offline.createBufferSource();src.buffer=offline.createBuffer(2,L.length,SR);
@@ -32828,17 +32919,13 @@ const GPV_BOOST = (() => {
         src.connect(offline.destination);src.start();
         const b=await offline.startRendering();
         [L,R]=[0,1].map(i=>Int16Array.from(b.getChannelData(i),x=>clamp(Math.round(x*32768),-32768,32767)));
+        pcm=PCMS.fromLR({L,R});
       }
       if(!alive())return false;
-      // Wait for the audio thread to acknowledge this exact buffer before counting.
-      const port=this.node.port,serial=this.serial=(this.serial||0)+1;
-      await new Promise((resolve,reject)=>{
-        const finish=err=>{clearTimeout(timer);port.removeEventListener('message',ack);if(err)reject(err);else resolve();};
-        const ack=({data})=>{if(data?.got===id&&data.serial===serial)finish();};
-        const timer=setTimeout(()=>finish(Error('악기 소리 수신 확인 시간 초과')),12000);
-        port.addEventListener('message',ack);port.start();
-        try{port.postMessage({stem:id,L,R,serial},[L.buffer,R.buffer]);}catch(e){finish(e);}
-      });
+      // 재생할 자리의 앞부분이 소리 일꾼에 들어가면 준비된 것이다. 나머지는 이어서 읽는다.
+      const epoch=this.epoch,node=this.node,rate=this.ctx.sampleRate;
+      if(!await PCMS.add({node,id,blob:pcm,alive:()=>this.epoch===epoch&&this.node===node,
+        pos:()=>(this.ae?.currentTime||0)/SPEED_CAL*rate,fail:e=>console.warn('악기 소리 이어 읽기',e)}))return false;
       if(!alive())return false;
       this.slots.set(id,key);
       return true;
@@ -32854,7 +32941,7 @@ const GPV_BOOST = (() => {
     const timing=JSON.stringify([SPEED_CAL,n,model.points,out.handler.tickShift,SR]);
     const ids=score.tracks.map((_,i)=>'t'+i).concat(guests.map((_,i)=>'g'+i));
     if([...VParts.slots.keys()].some(k=>!ids.includes(k))){
-      VParts.node.port.postMessage({clear:true});VParts.slots.clear();VParts.ready=false;
+      VParts.node.port.postMessage({clear:true});VParts.epoch=(VParts.epoch||0)+1;VParts.slots.clear();VParts.ready=false;
     }
     const events=out.midi.events;
     for(const [i,t] of score.tracks.entries()){
@@ -32875,6 +32962,7 @@ const GPV_BOOST = (() => {
       if(VParts.slots.get(id)===key)continue;
       setMixStatus((st.part||t.name)+' 준비 중 · '+(i+1)+'/'+ids.length,i/ids.length);
       let hit=await SNDC.get('part',key);
+      if(hit&&!hit.pcm){hit={pcm:PCMS.fromLR(hit)};SNDC.put('part',key,hit);}
       if(!valid())return false;
       if(!hit){
         const opts=new AT.synth.AudioExportOptions();
@@ -32899,8 +32987,7 @@ const GPV_BOOST = (() => {
         }finally{exporter.destroy();tfxSync();}
         if(!valid())return false;
         let len=n;while(len>1&&!L[len-1]&&!R[len-1])len--;
-        const pack=arr=>{const o=new Int16Array(len);for(let j=0;j<len;j++)o[j]=Math.round(clamp(arr[j]*.25,-1,1)*32767);return o;};
-        hit={L:pack(L),R:pack(R)};
+        hit={pcm:PCMS.blob(L,R,len,.25)};
         await SNDC.put('part',key,hit);
       }
       if(!await VParts.install(id,key,hit,valid))return false;
@@ -33042,13 +33129,14 @@ const GPV_BOOST = (() => {
       if (!hit) {
         const L = new Float32Array(sL.length), R = new Float32Array(sL.length);
         if (!await renderGuest(x, sheet, model, plan, L, R, alive, [rb, more].filter(Boolean), lost)) return false;
-        const q = v => { const o = new Int16Array(v.length); for (let i = 0; i < v.length; i++) o[i] = Math.round(clamp(v[i] / 4, -1, 1) * 32767); return o; };
-        hit = {L:q(L), R:q(R)}; if (!lost) await SNDC.put('guest', full, hit);   // 소리 묶음을 못 받아 기본 악기로 낸 것은 저장하지 않는다
+        hit = {pcm:PCMS.blob(L,R,L.length,.25)}; if (!lost) await SNDC.put('guest', full, hit);   // 소리 묶음을 못 받아 기본 악기로 낸 것은 저장하지 않는다
       }
       if(separate){
+        if(!hit.pcm){hit={pcm:PCMS.fromLR(hit)};SNDC.put('guest',full,hit);}
         if(!await VParts.install(id,full,hit,alive))return false;
         continue;
       }
+      hit = await PCMS.toLR(hit); if (!alive()) return false;
       const k = vol * 4 / 32767;
       for (let i = 0; i < sL.length; i++) { sL[i] += hit.L[i] * k; sR[i] += hit.R[i] * k; }
     }

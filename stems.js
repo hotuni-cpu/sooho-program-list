@@ -341,6 +341,8 @@
 
   /* 줄기 하나를 16비트 그대로(Int16Array, 좌우 번갈아) */
   async function stemInt16(key, name) { var b = await idbGet('pcm', key + '#' + name); if (!b) return null; return new Int16Array(await b.arrayBuffer()); }
+  /* 줄기 하나를 읽지 않고 저장된 파일 그대로(Blob) — 필요한 자리만 잘라 읽을 때 */
+  function stemBlob(key, name) { return idbGet('pcm', key + '#' + name); }
   /* 줄기 하나를 소수(Float32)로: [L, R] */
   async function stemFloat(key, name) { var a = await stemInt16(key, name); if (!a) return null; var n = a.length >> 1, L = new Float32Array(n), R = new Float32Array(n); for (var i = 0; i < n; i++) { L[i] = a[i * 2] / 32767; R[i] = a[i * 2 + 1] / 32767; } return [L, R]; }
   /* 줄기 하나를 한 줄(모노)로: 음 찾기·싱크 분석용 */
@@ -463,7 +465,7 @@
     decode: decode, separate: separate, separateFile: separateFile, cancel: cancel, busy: busy,
     keyOf: keyOf, useDb: useDb, save: save, list: list, get: get, find: find, remove: remove, usage: usage,
     updateMeta: updateMeta, addSong: addSong, songFile: songFile, lists: lists, saveLists: saveLists, analyze: analyze, shiftKey: shiftKey,
-    stemInt16: stemInt16, stemFloat: stemFloat, stemMono: stemMono, stemWav: stemWav, mixWav: mixWav,
+    stemInt16: stemInt16, stemBlob: stemBlob, stemFloat: stemFloat, stemMono: stemMono, stemWav: stemWav, mixWav: mixWav,
     getMix: getMix, setMix: setMix, effGains: effGains, isPlainMix: isPlainMix, defMix: defMix, PRESETS: PRESETS, presetMix: presetMix,
     makeZip: makeZip, saveFile: saveFile, inClaude: inClaude, sendToStems: sendToStems, takeInbox: takeInbox, wavFromFloat: wavFromFloat, peaksOf: peaksOf, loadPacked: loadPacked
   };

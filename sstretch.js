@@ -84,6 +84,11 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       }, function (er) { me.port.postMessage({ err: String((er && er.message) || er) }); });
     };
     Proc.prototype.msg = function (d) {
+      // 조각으로 받기: 먼저 길이를 알리고(frames), 저장된 모양(16비트, 좌우 번갈아)의 조각이 자리 번호와 함께 온다 (2026-12-30 수호: 껐다 켤 때 로딩)
+      if (d.frames != null) { if(d.stem==="drums") this.intro=null; this.st[d.stem] = { len:d.frames, ch:d.chunk, c:[], serial:d.serial }; if (this.g[d.stem] == null) this.g[d.stem] = 0; return; }
+      if (d.part) { var q = this.st[d.part]; if (!q || q.serial !== d.serial) return; if (d.kick !== undefined) this.intro = d.kick;
+        for (var w = 0, z = q.ch * 4; w * z < d.buf.byteLength; w++) q.c[d.i + w] = new Int16Array(d.buf, w * z, Math.min(q.ch * 2, (d.buf.byteLength - w * z) >> 1)); return; }
+      if (d.ack) { this.port.postMessage({ got: d.ack, serial: d.serial }); return; }
       if (d.stem) { if(d.stem==="drums") this.intro=d.kick || null; this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem, serial:d.serial }); return; }
       if (d.clear) { this.kick = this.intro = null; this.st = {}; this.g = {}; this.gNow = {}; this.attack = null; this.play = false; return; }
       if (d.g) { for (var k in d.g) this.g[k] = +d.g[k] || 0; }
@@ -107,9 +112,11 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       for (var i = 0; i < n; i++) { L[o + i] = 0; R[o + i] = 0; }
       for (var k in this.st) {
         var g1 = this.g[k] || 0, g0 = ramp ? (this.gNow[k] == null ? g1 : this.gNow[k]) : g1; if (g0 <= 0 && g1 <= 0) continue;
-        var s = this.st[k], sL = s[0], sR = s[1], len = sL.length, st = Math.max(0, a), en = Math.min(len, a + n); if (en <= st) continue;
+        var s = this.st[k], sL = s[0], sR = s[1], len = s.c ? s.len : sL.length, st = Math.max(0, a), en = Math.min(len, a + n); if (en <= st) continue;
         var lift = k==='drums' && this.kick && st<this.kick.end && en>this.kick.start ? this.kick : null;
         var dg = (g1 - g0) / n, q = 1 / 32768;
+        if (s.c) { for (var u = st; u < en;) { var bi = Math.floor(u / s.ch), be = Math.min(en, (bi + 1) * s.ch), B = s.c[bi]; if (!B) { u = be; continue; }   // 아직 안 온 조각은 조용히 지나간다
+          for (var y = (u - bi * s.ch) * 2; u < be; u++, y += 2) { var g2 = (g0 + dg * (u - a)) * q, x2 = o + u - a; if(lift)g2*=kickGain(lift,u); L[x2] += B[y] * g2; R[x2] += B[y + 1] * g2; } } continue; }
         for (var j = st; j < en; j++) { var gg = (g0 + dg * (j - a)) * q, x = o + j - a; if(lift)gg*=kickGain(lift,j); L[x] += sL[j] * gg; R[x] += sR[j] * gg; }
       }
       if (ramp) for (var k2 in this.g) this.gNow[k2] = this.g[k2];
@@ -145,8 +152,9 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
           var l=0, r=0, j=hit.pos+c;
           for(var k in this.st) {
             var gain=this.g[k] || 0, pair=this.st[k];
-            if(gain<=0 || j<0 || j>=pair[0].length)continue;
+            if(gain<=0 || j<0 || j>=(pair.c?pair.len:pair[0].length))continue;
             if(k==='drums' && this.kick)gain*=kickGain(this.kick,j);
+            if(pair.c){var B2=pair.c[Math.floor(j/pair.ch)], y2=j%pair.ch*2; if(B2){l+=B2[y2]*gain; r+=B2[y2+1]*gain;} continue;}
             l+=pair[0][j]*gain; r+=pair[1][j]*gain;
           }
           var mix=Math.min(1,(hit.left-c)/hit.fade), scale=this.vol*mix/32768;

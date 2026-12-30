@@ -127,6 +127,7 @@ def run(G):
     def play(e,reps,title=None,sty=None,**x): G['P'](e['s'],e['ch'],sty or e['sty'],reps,title=title or e['title'],**{**e['k'],**x})
     many=lambda e,b,sec,lo,hi:max(lo,min(hi,round(sec/dur(e,b))))
     short=[e for e in ex if nb(e)<=8 and dur(e,tempo(e)[0])<=30] or ex; core=ex[-4:]; big=ex[-1]
+    alone=n>130 and big['sty'] in('solo','two4','one1'); AL=lambda x:x.replace('밴드와 함께','혼자서 끝까지') if alone else x      # 밴드 없이 치는 편(149편, 151편부터)에서 밴드라고 말하지 않는다
     def slow():
         TK('같이 치기\n아주 천천히',pick(['이제 같이 치겠습니다. 외우려고 하지 마세요. 따라만 오시면 저절로 됩니다.','이제부터는 놀이터입니다. 틀려도 아무도 모릅니다. 편하게 따라오세요.','머리는 쉬게 두고, 손만 데려오세요. 천천히 갑니다.','오늘의 재료를 손에 쥐여 드리겠습니다. 천천히, 한 음씩입니다.']))
         for i,e in enumerate(core[-3:]):
@@ -166,13 +167,13 @@ def run(G):
         while len(c)<7: c.append(rnd.choice([x for x in pre[c[-1]]]))
         c=c[:6]+['G','C']; TK('코드 카드 뒤집기',pick(['무엇이 나올지 모르는 카드 여덟 장입니다. 다음 한 장만 살짝 보여 드립니다.','카드가 한 장씩 뒤집힙니다. 지금 카드와 다음 카드만 보입니다.'])+'|'+pick(['집주인만 쳐도 성공입니다. 자신이 생기면 식구도 불러 보세요.','불이 켜진 자리는 무엇을 쳐도 괜찮습니다.','모르겠으면 주황만 치세요. 주황은 언제나 맞습니다.'])); G['CARDS'](' '.join(c),pick(['pop','folk','bossa','ballad','soul','country']),{'bossa':96,'ballad':68,'soul':84,'country':84}.get(pick(['pop','folk','bossa','ballad','soul','country']),78))
     def stage():
-        TK('오늘의 무대',pick(['이제 무대에 오를 시간입니다. 오늘 친 것을 처음부터 끝까지 이어 갑니다.','조명이 켜졌습니다. 틀려도 멈추지만 않으면, 듣는 사람은 모릅니다.','오늘의 마지막입니다. 지금까지 한 것을 밴드와 함께 즐겨 보세요.'])); free=big['k'].get('tone') is None and me(big)==4 and big['sty'] in('pop','folk','ballad','rock','country') and not any(x in big['s'] for x in(' X',' x','~')); T1=['folk','ballad','pop','country','soul','rock']; i=0; L=[big]+[e for e in reversed(core[:-1])]
-        LN=['같은 것을 다른 밴드와 해 보겠습니다. 옷만 바뀌었습니다.','이번에는 화면을 덜 보고 가 보세요.','거의 다 왔습니다. 힘을 빼고, 들으면서 갑니다.','한 번 더 갑니다. 첫 박만 지키면 나머지는 따라옵니다.','숨을 내쉬고, 다음 무대로 갑니다.']
+        TK('오늘의 무대',pick(['이제 무대에 오를 시간입니다. 오늘 친 것을 처음부터 끝까지 이어 갑니다.','조명이 켜졌습니다. 틀려도 멈추지만 않으면, 듣는 사람은 모릅니다.',AL('오늘의 마지막입니다. 지금까지 한 것을 밴드와 함께 즐겨 보세요.')])); free=big['k'].get('tone') is None and me(big)==4 and big['sty'] in('pop','folk','ballad','rock','country') and not any(x in big['s'] for x in(' X',' x','~')); T1=['folk','ballad','pop','country','soul','rock']; i=0; L=[big]+[e for e in reversed(core[:-1])]
+        LN=['이번에는 소리를 더 길게 이어 보겠습니다. 손가락을 천천히 떼세요.' if alone else '같은 것을 다른 밴드와 해 보겠습니다. 옷만 바뀌었습니다.','이번에는 화면을 덜 보고 가 보세요.','거의 다 왔습니다. 힘을 빼고, 들으면서 갑니다.','한 번 더 갑니다. 첫 박만 지키면 나머지는 따라옵니다.','숨을 내쉬고, 다음 무대로 갑니다.']
         while now()<TARGET-dur(big,tempo(big)[0])*1.25-14 or i<1:
             e=L[i%len(L)]; t=tempo(e); b=t[0] if i%2==0 else round((t[0]+t[-1])/2); left=TARGET-now()-dur(big,tempo(big)[0])*1.25-14; k=many(e,b,min(60,max(left,24)),1,5); i and S(pick(LN,i)); s_=T1[(n+i)%6] if free and e is big else None
-            play(e,[(b,'밴드와 함께' if j==0 else '계속 갑니다' if j<k-1 or k<3 else '제 소리는 작게',1 if j<k-1 or k<3 else .35,dict(hide=0 if j==0 else .4 if j==1 else .7)) for j in range(k)],sty=s_); i+=1
+            play(e,[(b,AL('밴드와 함께') if j==0 else '계속 갑니다' if j<k-1 or k<3 else '제 소리는 작게',1 if j<k-1 or k<3 else .35,dict(hide=0 if j==0 else .4 if j==1 else .7)) for j in range(k)],sty=s_); i+=1
         S(pick(['마지막 한 번은 여러분의 무대입니다. 베이스 자리를 비워 두겠습니다.','이제 제가 내려가겠습니다. 베이스는 여러분입니다.','마지막입니다. 제 베이스는 없습니다. 마음껏 치세요.'])); play(big,[(tempo(big)[0],'여러분의 무대',0,dict(hide=0 if nb(big)>8 else .5))]); G['CHEER'](); STAR(pick(['별 세 개가 다 켜졌습니다. 오늘도 멋졌습니다.','별 셋. 오늘 연습은 만점입니다.','세 번째 별입니다. 스스로에게 박수를 쳐 주세요.']))
-    F=[(slow,vanish,ear,rest,ladder,review,cards,stage),(echo,slow,ear,rest,vanish,review,ladder,stage),(slow,ladder,review,vanish,rest,ear,echo,stage)][n%3]; seq=[f.__name__ for f in F if f in(vanish,ear,stage)]; NM=dict(vanish='악보가 지워져도 치기',ear='소리만 듣고 맞히기',stage='밴드와 무대에 서기')
+    F=[(slow,vanish,ear,rest,ladder,review,cards,stage),(echo,slow,ear,rest,vanish,review,ladder,stage),(slow,ladder,review,vanish,rest,ear,echo,stage)][n%3]; seq=[f.__name__ for f in F if f in(vanish,ear,stage)]; NM=dict(vanish='악보가 지워져도 치기',ear='소리만 듣고 맞히기',stage='혼자서 무대에 서기' if alone else '밴드와 무대에 서기')
     bg('p5',.5); MISSION('오늘의 별 세 개',[NM[x] for x in seq]); S(pick(['이제 놀이 시간입니다. 하나 할 때마다 별이 켜집니다.','오늘도 별 세 개가 기다립니다. 따라오기만 하면 다 켜집니다.','설명은 여기까지입니다. 이제 별을 모으러 가 볼까요?'])); bg('',0)
     for f in F:
         if f in(cards,echo) and now()>TARGET-240: continue      # 대본이 긴 편은 여기서 줄인다

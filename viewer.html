@@ -17193,10 +17193,22 @@ const GPV_BOOST = (() => {
           if (own) return grow ? keepCompletion(SY, S.extendPartGrid(SY, n)) : SY;
           if (kind === 'del' && bi === 0 && skip !== false) return neTrimIntro(SY, S.score, cnt);   // 맨 앞은 남은 첫 마디 자리부터 틀면 된다
           const T = auxScoreTimes(S.score), t = []; for (let i = 0; i <= n; i++) t.push(auxBarAt(SY, T, i)); const len = kind === 'ins' ? t[bi + 1] - t[bi] : t[be2 + 1] - t[bi];
+          if(kind==='del' && skip===false){
+            // 음원은 원래 순서대로 이어진다. 줄어든 악보 길이만큼 앞에서부터 사용한다.
+            const kept={...SY};
+            if(Array.isArray(SY.pts)&&SY.pts.length===n+1)kept.pts=SY.pts.slice(0,m+1);
+            else {kept.pts=t.slice(0,m+1);kept.nudge=0;kept.shifts=[];delete kept.bars;}
+            for(const k of ['barBpm','beats','bars','grid','clear'])if(Array.isArray(kept[k]))kept[k]=kept[k].slice(0,m);
+            if(Array.isArray(SY.secs))kept.secs=SY.secs.filter(x=>x.a<m).map(x=>({...x,b:Math.min(m-1,x.b)}));
+            if(Array.isArray(SY.gaps))kept.gaps=SY.gaps.filter(g=>g[0]<m);
+            delete kept.okSig;
+            if(syncIsOk(SY))kept.okSig=syncSigOf(kept);
+            return kept;
+          }
           const pts = kind === 'ins' ? t.slice(0, bi + 1).concat(t.slice(bi).map(x => x + len)) : t.slice(0, bi + 1).concat(t.slice(be2 + 2).map(x => x - len));
           const sync = Object.assign({}, SY, { pts: pts.map(x => Math.round(x * 1000) / 1000), nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'rec', 'conf'].forEach(k => { delete sync[k]; });
           if (Array.isArray(sync.secs) && sync.secs.length) sync.secs = [Object.assign({}, sync.secs[0], { a: 0, b: m - 1, all: true })];
-          if (skip) { sync.skips = skipAdd(SY, t[bi], be2 === n - 1 ? null : t[be2 + 1]); delete sync.barBpm; neSkipParts(SY, sync, bi, cnt, n, len); }
+          if (skip) { sync.skips = skipAdd(SY, t[bi], be2 === n - 1 ? null : t[be2 + 1]); delete sync.barBpm; neSkipParts(SY, sync, bi, cnt, n, len); if(Array.isArray(SY.barBpm)&&SY.barBpm.length===n)sync.barBpm=SY.barBpm.slice(0,bi).concat(SY.barBpm.slice(be2+1)); }
           else if (kind === 'del') delete sync.barBpm;
           return sync;
         };

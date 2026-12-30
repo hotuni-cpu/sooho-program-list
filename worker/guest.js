@@ -257,7 +257,7 @@ async function videoRoute(env, request, name, CORS, json) {
   if (m === 'GET' || m === 'HEAD') {
     const range = request.headers.get('range'), from = c => s3(c, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null); const first = film ? await from(film) : null; let r = first && (first.ok || first.status === 416) ? first : await from(two); if (r.status === 404 && first && first.status !== 404) r = first; if (r.status === 404) r = (await film2(env, m, 'video/' + name, range)) || r;
     if (r.status === 416) return new Response(null, { status: 416, headers: Object.assign({}, CORS) }); if (!r.ok) throw new No(r.status === 404 ? 404 : 502, r.status === 404 ? '없어요' : '영상을 받지 못했어요 (' + r.status + ')');
-    const h = Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }, CORS); for (const k of ['content-length', 'content-range', 'etag']) { const v = r.headers.get(k); if (v) h[k] = v; }
+    const h = Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }, CORS); for (const k of ['content-length', 'content-range', 'etag']) { const v = r.headers.get(k); if (v) h[k] = v; } h['X-Film-Store'] = r === first ? 'b2' : 'r2';   // R2 원본을 지우기 전에, 정말 Backblaze 에서 나온 것인지 가려 본다
     return new Response(m === 'HEAD' ? null : r.body, { status: r.status, headers: h });
   }
   if (m !== 'PUT') throw new No(405, '할 수 없는 일이에요');

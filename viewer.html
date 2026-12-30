@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 01:22">
+  <meta name="sooho-upgrade" content="2026-12-31 01:34">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -16340,15 +16340,43 @@ const GPV_BOOST = (() => {
     if (NE.at?.bi === bi) { NE.at.bx = 0; NE.sel = null; NE.typed = ''; }
     return true;
   }
-  function neDeleteMulti() {
-    const byBar = new Map(); (NE.multi || new Set()).forEach(n => { if (!n || !n.beat || !n.beat.voice) return; const bi = n.beat.voice.bar.index; if (!byBar.has(bi)) byBar.set(bi, []); byBar.get(bi).push(n); });
-    for (const b of NE.multiBeats || []) {
-      const bar = b.voice.bar;
-      if (!byBar.has(bar.index) && bar.voices.every(w => w.beats.every(x => !x.notes.length))) byBar.set(bar.index, []);
+  // 선택한 쉼표만 제거한다. 비어 버린 성부에는 악보 엔진의 빈 입력 자리만 둔다.
+  function neEraseRests(rests) {
+    for (const bt of rests) {
+      const v = bt.voice, i = v.beats.indexOf(bt);
+      if (i < 0 || bt.notes.length || !bt.isRest || bt.isEmpty) continue;
+      const pos = NE.at?.bi === v.bar.index && v.index === 0 ? NE.at : null;
+      if (v.beats.length === 1) {
+        bt.isEmpty = true;
+        bt.duration = AT.model.Duration.Quarter;
+        bt.dots = 0; bt.tupletNumerator = bt.tupletDenominator = -1; bt.tupletGroup = null;
+      } else {
+        if (bt.previousBeat) bt.previousBeat.nextBeat = bt.nextBeat;
+        if (bt.nextBeat) bt.nextBeat.previousBeat = bt.previousBeat;
+        v.beats.splice(i, 1);
+        if (pos) pos.bx = Math.min(pos.bx - (pos.bx > i ? 1 : 0), v.beats.length - 1);
+      }
     }
-    if (!byBar.size) { neMultiClear(); neShow(); toast('고른 음이 없어요.'); return; }
+  }
+  function neDeleteMulti() {
+    const byBar = new Map();
+    function group(bt) {
+      const bi = bt.voice.bar.index;
+      if (!byBar.has(bi)) byBar.set(bi, {notes:[], rests:[]});
+      return byBar.get(bi);
+    }
+    for (const n of NE.multi || []) if (n?.beat?.voice) group(n.beat).notes.push(n);
+    for (const bt of NE.multiBeats || []) if (bt?.voice && bt.isRest && !bt.isEmpty && !bt.notes.length) group(bt).rests.push(bt);
+    if (!byBar.size) { neMultiClear(); neShow(); return; }
     const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1);
-    for (const bi of Array.from(byBar.keys()).sort((a, b) => a - b)) { if (!neEdit(bi, () => { byBar.get(bi).forEach(n => { const bt = n.beat; if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; }); return neWholeRest(bi) || byBar.get(bi).length > 0; }, grp)) break; }
+    for (const bi of [...byBar.keys()].sort((a,b)=>a-b)) {
+      const {notes,rests} = byBar.get(bi);
+      if (!neEdit(bi, () => {
+        for (const n of notes) { const bt = n.beat; S.slOut?.delete(n); bt.removeNote(n); bt.isEmpty = false; }
+        neEraseRests(rests);
+        if (notes.length) neWholeRest(bi);
+      }, grp)) break;
+    }
     neMultiClear(); neShow();
   }
   // 고른 박 모두 길이 한 단계(d = 1 짧게, −1 길게)
@@ -17389,14 +17417,13 @@ const GPV_BOOST = (() => {
   }
   function neDelete() {
     if (neMultiOn()) { neDeleteMulti(); return; }
-    const bt = neCurBeat(); if (!bt) return; const n = NE.sel, v = bt.voice, a = NE.at;
+    const bt = neCurBeat(); if (!bt) return; const n = NE.sel, a = NE.at;
     if (n) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; neWholeRest(a.bi); }); return; }
     if (!bt.isRest) {   // 그 줄에 음이 없으면 같은 박에서 가장 가까운 줄의 음을 지운다 (X 처럼 작은 표시를 정확히 못 눌렀을 때)
       const near = bt.notes.slice().sort((p, q) => Math.abs(p.string - a.str) - Math.abs(q.string - a.str))[0];
       if (near) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(near); bt.removeNote(near); bt.isEmpty = false; neWholeRest(a.bi); }); return; }
     }
-    if (v.beats.length <= 1) { toast('마디에 박이 하나뿐이라 지울 수 없어요.'); return; }
-    neEdit(a.bi, () => { if (neWholeRest(a.bi)) return; v.beats.splice(bt.index, 1); NE.at = { bi: a.bi, bx: Math.min(bt.index, v.beats.length - 1), str: a.str }; });
+    if (bt.isRest && !bt.isEmpty) neEdit(a.bi, () => neEraseRests([bt]));
   }
   /* 줄↑·줄↓ (2026-12-01 수호: 「X 를 클릭한 상태에서 윗줄로 이동이 안 되네」): 음을 고른 채 누르면 그 음을 옆 줄로 옮긴다.
      숫자는 같은 음높이가 되게 프렛을 바꾸고(낼 수 없으면 알림), X 는 X 그대로 옮긴다. 음이 없는 자리면 커서만 옮긴다. */
@@ -17703,7 +17730,7 @@ const GPV_BOOST = (() => {
     NE.typed = two && Number(two) <= NE_MAX && two.length <= 2 ? two : String(d); NE.typedAt = now;
     neChange(NE.sel, Number(NE.typed));
   }
-  function neBack() { if (!NE.at) return; neSync(); const n = NE.sel; if (!n) return; NE.typed = ''; const v = neVal(n); neChange(n, v === 'x' ? 0 : Math.floor(v / 10)); }
+  function neBack() { if (!NE.at) return; const bt = neSync(); const n = NE.sel; if (!n) { if (bt?.isRest) neDelete(); return; } NE.typed = ''; const v = neVal(n); neChange(n, v === 'x' ? 0 : Math.floor(v / 10)); }
   /* 다시 하기(2026-12-01 수호: 「되돌리기는 있는데 앞으로 되돌리기가 없네」): 되돌린 것을 다시 적용한다. 새로 고치면 다시 하기 목록은 비워진다 */
   function neLyFlip(e, to) {   // 가사 되돌리기·다시 하기: 지금 모습을 반대쪽 목록에 넣고 e.prev 로 바꾼다
     const g = lyGet(e.bi); to.push({ ly: true, bi: e.bi, prev: { a: g.a || 'N', t: g.t || '', x: g.x || 0 } });

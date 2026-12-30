@@ -36,7 +36,8 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   await edit(1,false);await edit(2,true);await edit(3,false,'r');
   const end=await state();
   console.log(end,errors);
-  for(const i of [1,2,3])assert.deepEqual(end[i].slice(0,4),[1,0,true,i===3?2880:3840]);
+  assert.equal(await page.evaluate(()=>viewerTest.S.score.tracks[0].staves[0].bars[2].voices[0].isEmpty),true);
+  for(const i of [1,3])assert.deepEqual(end[i].slice(0,4),[1,0,true,i===3?2880:3840]);
   assert.deepEqual(end.map(a=>a[4]),before.map(a=>a[4]));
   assert.deepEqual(end[4],before[4]);assert.deepEqual(errors,[]);
  }finally{await browser.close();}

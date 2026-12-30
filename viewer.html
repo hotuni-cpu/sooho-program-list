@@ -6756,9 +6756,9 @@ const GPV_BOOST = (() => {
     if (score && score.tracks.length) {
       const N = score.masterBars.length, keep = S.edge?.score === score ? S.edge.r[1] : -1, last = Math.max(scoreTail(score), keep);
       r = [r ? r[0] : 0, Math.min(r ? r[1] : N - 1, last)];
-      if(allPartsOn()){
+      {
         const first=ensembleFirstBar(score);
-        if(first>0&&first<N)r=[first,Math.max(first,r[1])];
+        if(first<N)r=[first,Math.max(first,r[1])];
       }
       if (score === S.score) S.tail = null;
       if (r[0] === 0 && r[1] === N - 1) r = null;
@@ -16009,7 +16009,7 @@ const GPV_BOOST = (() => {
       '#nePad .ne-dur{min-width:74px;height:42px;border:1px solid #c5d0de;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 15px system-ui,sans-serif;background:#fff;flex:1 1 0}' +
       '#nePad input[type=text]{flex:1 1 auto;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;font:600 16px system-ui,sans-serif;padding:0 10px;color:#111;background:#fff;user-select:text;-webkit-user-select:text}#nePad .ne-t{font:700 13px system-ui,sans-serif;color:#3a4a60;flex:none}' +
       '#neCur{position:absolute;z-index:5;box-sizing:border-box;border:2px solid #1e6fe0;border-radius:3px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Arial,system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 2px rgba(30,111,224,.25)}' +
-      '#nePad.ne-bars>:not(.ne-info):not(.ne-bar-actions),#nePad.ne-bars .ne-bar-actions button:not([data-a=bardel]):not([data-a=barcancel]):not(.ne-bar-only),#nePad:not(.ne-bars) [data-a=barcancel],#nePad:not(.ne-bars) .ne-bar-only{display:none!important}#nePad.ne-bars [data-a=bardel]{background:#a32b23;color:white;flex:1}#nePad.ne-bars .ne-info{white-space:normal}#nePad.ne-bars .ne-bar-actions{flex-wrap:wrap}#nePad.ne-bars .ne-bar-actions button{flex:1 1 auto}'+
+      '#nePad.ne-bars>:not(.ne-info):not(.ne-bar-actions),#nePad.ne-bars .ne-bar-actions button:not([data-a=bardel]):not([data-a=barcancel]):not(.ne-bar-only),#nePad:not(.ne-bars) [data-a=barcancel],#nePad:not(.ne-bars) .ne-bar-only{display:none!important}#nePad.ne-bars [data-a=bardel]{background:#a32b23;color:white;flex:1}#nePad.ne-bars .ne-info{white-space:normal}#nePad.ne-bars .ne-bar-actions{flex-wrap:wrap}#nePad.ne-bars .ne-bar-actions button{flex:1 1 auto}#nePad.ne-bars{width:min(510px,calc(100vw - 16px));max-height:calc(100dvh - 90px);z-index:90}#nePad.ne-bars .ne-info{color:#184477;font-size:15px;padding:3px}#nePad.ne-bars .ne-bar-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#nePad.ne-bars .ne-bar-actions button{min-width:0;padding:0 4px;font-size:clamp(12px,3.3vw,15px);white-space:normal}#nePad.ne-bars [data-a=barrest]{background:#eaf3ff;color:#134991}#nePad.ne-bars [data-a=barfinish]{color:#fff;background:#117d47}'+
       '#neMulti{position:absolute;left:0;top:0;width:0;height:0;z-index:4;pointer-events:none}#neMulti i{position:absolute;box-sizing:border-box;background:rgba(30,111,224,.16);border:1.5px solid rgba(30,111,224,.85);border-radius:4px}' +
       '#neMq{position:fixed;z-index:65;pointer-events:none;box-sizing:border-box;border:1.5px dashed #1e6fe0;background:rgba(30,111,224,.07);border-radius:2px}' +
       '#neBad{position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none}#neBad i{position:absolute;box-sizing:border-box;background:rgba(220,38,38,.16);border:2px solid rgba(220,38,38,.75);border-radius:5px}' +
@@ -16021,7 +16021,7 @@ const GPV_BOOST = (() => {
       '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="숫자 한 칸 지우기">⌫</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button><button type="button" class="ne-sm" data-a="stac" id="neStac" title="스타카토 — 숫자 위의 점, 짧게 끊어 침 ( T 키 )">스타카토 ˙</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="insb" title="INSERT — 이 박 앞에 새 박(쉼표)을 끼워 넣기 ( Insert 키 )">앞에 박 추가</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박(쉼표) 넣기">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
-      '<div class="ne-row ne-bar-actions"><button type="button" class="ne-sm" data-a="barins" title="이 마디 앞에 빈 마디를 끼워 넣기 — 싱크를 맞춘 합주 악보에서는 지금 파트만 ( Ctrl+Insert, 기타프로 8 과 같음 )">＋ 한 마디 삽입 (Ctrl+Insert)</button><button type="button" class="ne-sm" data-a="tieall" title="악보 전체에서, 이은 음과 같은 박에 있는 새로 치는 음을 이어지는 음으로 바꿔요 — 예: (8)/6 → (8)/(6). 앞 음과 줄·프렛이 같을 때만">⌣ 겹친 음도 잇기</button><button type="button" class="ne-sm" data-a="bardel" title="이 마디를 통째로 지우기 — 여러 마디를 범위로 골랐으면 그 마디들 모두 · 모든 트랙 ( Ctrl+Delete, 기타프로 8 과 같음 )">🗑 마디 지우기</button><button type="button" class="ne-sm ne-bar-only" data-a="copy" title="고른 마디를 통째로 복사 (Ctrl+C)">📋 마디 복사</button><button type="button" class="ne-sm ne-bar-only" data-a="paste" title="복사한 마디를 고른 첫 마디부터 붙이기 (Ctrl+V)">📌 붙이기</button><button type="button" class="ne-sm" data-a="barcancel">선택 취소</button></div>' +
+      '<div class="ne-row ne-bar-actions"><button type="button" class="ne-sm" data-a="barins" title="이 마디 앞에 빈 마디를 끼워 넣기 — 싱크를 맞춘 합주 악보에서는 지금 파트만 ( Ctrl+Insert, 기타프로 8 과 같음 )">＋ 한 마디 삽입 (Ctrl+Insert)</button><button type="button" class="ne-sm" data-a="tieall" title="악보 전체에서, 이은 음과 같은 박에 있는 새로 치는 음을 이어지는 음으로 바꿔요 — 예: (8)/6 → (8)/(6). 앞 음과 줄·프렛이 같을 때만">⌣ 겹친 음도 잇기</button><button type="button" class="ne-sm ne-bar-only" data-a="baredit">음표 수정</button><button type="button" class="ne-sm ne-bar-only" data-a="barrest">쉼표로 바꾸기</button><button type="button" class="ne-sm" data-a="bardel" title="이 마디를 통째로 지우기 — 여러 마디를 범위로 골랐으면 그 마디들 모두 · 모든 트랙 ( Ctrl+Delete, 기타프로 8 과 같음 )">🗑 마디 지우기</button><button type="button" class="ne-sm ne-bar-only" data-a="copy" title="고른 마디를 통째로 복사 (Ctrl+C)">📋 마디 복사</button><button type="button" class="ne-sm ne-bar-only" data-a="paste" title="복사한 마디를 고른 첫 마디부터 붙이기 (Ctrl+V)">📌 붙이기</button><button type="button" class="ne-sm ne-bar-only" data-a="undo">되돌리기</button><button type="button" class="ne-sm ne-bar-only" data-a="barstop">수정 그만</button><button type="button" class="ne-sm ne-bar-only" data-a="barfinish">수정 완료</button><button type="button" class="ne-sm" data-a="barcancel">선택 취소</button></div>' +
       '<div class="ne-row ne-tech"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤팅 — 소리를 죽인 음 (X 키)">✕ X 뮤팅</button><button type="button" class="ne-sm" data-a="hammer" id="neHam" title="해머링 온 · 풀링 오프 — 이 음에서 같은 줄의 다음 음으로 (H 키)">H 해머링</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로"><span class="ne-sw u">~</span>X 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로"><span class="ne-sw d">~</span>X 인 위</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">X<span class="ne-sw u">~</span> 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">X<span class="ne-sw d">~</span> 아웃 밑</button></div>' +
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
       '<div class="ne-row"><button type="button" class="ne-wide" data-a="copy" style="flex:none" title="복사 — 네모로 고른 범위나 이 박 (Ctrl+C). 마디 처음~끝을 고르면 마디째">📋 복사</button><button type="button" class="ne-wide" data-a="paste" style="flex:none" title="붙여넣기 — 이 자리부터 덮어쓰기 (Ctrl+V)">📌 붙이기</button><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"><button type="button" class="ne-wide" data-a="diagram" id="neDiagram" title="코드 다이어그램을 그리고 연주할 줄과 스트로크를 바꿉니다">운지표</button></div>' +
@@ -16038,6 +16038,15 @@ const GPV_BOOST = (() => {
     p.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'barcancel') { neSelect(null); return; }
+      if(b.dataset.a==='barrest'&&NE.barRange)return neBarStruct('del',null,'rest');
+      if(b.dataset.a==='barstop')return neMode(false);
+      if(b.dataset.a==='barfinish')return document.getElementById('btnEditOk').click();
+      if(b.dataset.a==='baredit' && NE.barRange){
+        const r=NE.barRange, i=r.tracks?r.tracks.find(Number.isInteger):r.track??neTrack();
+        const st=S.score.tracks[i]?.staves[0],bt=st?.bars[r.lo]?.voices[0]?.beats[0];
+        if(!bt)return toast('불러온 파트의 음표는 해당 파트 악보에서 수정할 수 있어요.');
+        neSelectAt(bt,bt.notes?.[0]?.string||1,st.isPercussion||!st.tuning?.length?'score':'tab');return;
+      }
       if (neMultiOn() && !/^(up|down|sup|sdn|shorter|longer|del|bardel|undo|redo|save|fix|close|copy)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }   /* copy: 📋 복사 단추가 네모로 고른 것을 먼저 풀어 버려 박 하나만 복사됐다 (2026-12-07 수호: 「마디복사 붙여넣기 했는데 저렇게 됐어」) — Ctrl+C 는 됐음 */
       if (b.dataset.d != null) { neType(b.dataset.d); return; }
       if (b.dataset.ts) { const m = b.dataset.ts.split('/'); neTimeSig(+m[0], +m[1]); return; }
@@ -16063,11 +16072,11 @@ const GPV_BOOST = (() => {
     NE.pad.classList.toggle('ne-bars', !!range);
     const del = NE.pad.querySelector('[data-a="bardel"]');
     const only = range?.track != null ? S.score?.tracks[range.track] : null, onlyName = only ? only.name || '이 파트' : '';
-    del.textContent = range ? (only ? onlyName + ' ' : range.tracks ? range.tracks.length+'개 파트 ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
+    del.textContent=range?'전체 마디 삭제':'마디 삭제';
     if (range && NE.on && S.mode !== 'doc') {
-      const after = range.hi + 2;
-      document.getElementById('neInfo').textContent = (range.hi - range.lo + 1) + '개 마디 선택 · ' +
-        (S.hasAudio || AUX.sync || AUX.bytes || range.tracks || only && (S.score.tracks.length>1 || S.partSheet?.extra?.size) ? '선택한 파트만 온마디쉼표로 바뀝니다. 다른 마디는 그대로입니다.' : after<=S.score.masterBars.length ? '삭제하면 '+after+'마디가 '+(range.lo+1)+'마디가 됩니다.' : '전체 파트에 적용됩니다.');
+      const scope=only?onlyName:range.tracks?range.tracks.length+'개 파트':'전체 파트';
+      document.getElementById('neInfo').textContent='마디 수정 · '+scope+' · '+(range.lo+1)+(range.hi>range.lo?'~'+(range.hi+1):'')+'마디 선택';
+      NE.pad.scrollTop=0;
       NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true); return;
     }
     const pad = NE.pad, cur = NE.cur, bt = neSync(), n = NE.sel;
@@ -16121,7 +16130,7 @@ const GPV_BOOST = (() => {
   // 패드 자리: 사용자가 옮겼으면 그 자리, 아니면 아래쪽(고른 숫자가 가려지면 위쪽)
   function nePadPlace(bx) {
     const pad = NE.pad, cur = NE.cur; if (!pad || pad.hidden) return;
-    if (NE.padPos) { pad.style.transform = 'none'; pad.style.left = NE.padPos.x + 'px'; pad.style.top = NE.padPos.y + 'px'; pad.style.bottom = ''; return; }
+    if(NE.padPos){pad.style.transform='none';pad.style.left=clamp(NE.padPos.x,0,Math.max(0,innerWidth-pad.offsetWidth))+'px';pad.style.top=clamp(NE.padPos.y,0,Math.max(0,innerHeight-pad.offsetHeight-8))+'px';pad.style.bottom='';return;}
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0;
     pad.style.top = ''; pad.style.bottom = (th + 8) + 'px';
     /* 고른 음이 화면 아래쪽 절반에 있으면 입력창은 위쪽 가운데 (2026-12-02 수호: 「아래 수정을 선택하면 입력창이 위에 중간에 나타나면 좋겠어」) —
@@ -17034,13 +17043,16 @@ const GPV_BOOST = (() => {
     $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
   }
   $('fillOpen').addEventListener('click',ciDialog);
-  async function neBarStruct(kind, at) {
+  async function neBarStruct(kind, at, action='delete') {
     if (NEB.busy || !S.score || (NE.barRange && !at && kind !== 'del')) return;
     const lead = kind === 'lead', push = kind === 'push' ? Math.max(1, at?.count | 0) : 0; if (lead || push) kind = 'ins';   // push = 이 악보 전체 앞에 빈 마디를 두고 음원도 같이 뒤로
     if (kind !== 'del' && !at?.quiet) S.tailOpen = S.fileName;   // 일부러 끼운 빈 마디는 감추지 않는다
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     /* 여러 마디를 골라(범위 선택) 한 번에 지우기 (2026-12-06 수호: 「왜 여러 마디를 선택해서 한 번에 안 지워지지?」) — 고른 음표들이 걸친 첫 마디부터 끝 마디까지 */
-    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && (!!range.tracks || range.track != null && (S.score.tracks.length > 1 || !!S.partSheet?.extra?.size)), whole = !part && range;   // part = 한 파트의 마디만
+    const range=kind==='del' && !at && NE.on && NE.barRange;
+    const restOnly=!!range && action==='rest';
+    const part=restOnly && (range.track!=null || !!range.tracks);
+    const whole=kind==='del' && !part;
     const locked=!!(AUX.sync||AUX.bytes||S.hasAudio||AUX.stem?.key||S.score.backingTrack?.rawAudioFile?.length);
     if(locked && kind==='ins'){if(!at?.quiet)toast('음원에 맞춘 마디는 이동할 수 없어요.');return;}
     let ra = range ? range.lo : -1, rb = range ? range.hi : -1;
@@ -17049,13 +17061,13 @@ const GPV_BOOST = (() => {
     const focus = { track: at ? at.track : neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab", quiet: !!at?.quiet };
     const affected = new Set(range?.tracks || [range?.track ?? focus.track]);
     const bi = lead || at ? 0 : ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
-    if (kind === 'del' && !part && !locked && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
+    if (kind === 'del' && !restOnly && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
     const sounds = b => !!b?.voices.some(v => v.beats.some(x => x.notes.length));
-    const K = push || 1, own = locked && kind==="del" || part || !whole && !push && tracks > 1 && (lead || !!at?.own || !!AUX.sync) && S.score.tracks.some((t, k) => k !== focus.track && t.staves.some(st => st.bars.some(sounds)));
+    const K=push||1, own=kind==='del' ? restOnly : !push && tracks>1 && (lead||!!at?.own||!!AUX.sync) && S.score.tracks.some((t,k)=>k!==focus.track&&t.staves.some(st=>st.bars.some(sounds)));
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
-    const restOnly=own && kind==='del' && !lead;
+
     if(restOnly && whole)S.score.tracks.forEach((_,i)=>affected.add(i));
     if (own && !restOnly) {
       for (const st of S.score.tracks.filter((t, k) => affected.has(k)!==lead).flatMap(t => t.staves)) st.bars.forEach((b, k) => { if (sounds(b)) lastNote = Math.max(lastNote, k); });
@@ -17067,14 +17079,17 @@ const GPV_BOOST = (() => {
     const grow = own && kind === 'ins' && lastNote === n - 1;
     /* 모든 파트에서 마디를 지울 때 그 자리 음원을 어떻게 할지 묻는다 (12-24 05:40 수호). 예 = 음원 파일은 그대로 두고 그 구간을 재생하지 않는다, 아니요 = 음원은 다 재생하고 뒤 악보만 당긴다 */
     let skip = null;
-    if(kind==='del' && !at && locked){
+    if(kind==='del' && !at && (locked || !restOnly)){
       NEB.busy = true; const score = S.score, bars = (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디';
       let v=null;
-      try { v=await viewAsk(restOnly ? bars+'에서 선택한 파트만 쉼표로 바꿉니다. 남은 악보는 그대로 진행됩니다. 이 구간의 음원은 어떻게 할까요?' : bars+'를 모든 파트에서 삭제합니다. 해당 음원도 건너뛸까요?',[
-        {label:'음원 그대로 재생',value:'keep',main:true},
-        {label:restOnly?'이 구간 음원 삭제 · 무음 처리':'이 구간 음원 삭제 · 건너뛰기',value:'skip'}
-      ],'취소'); } finally {NEB.busy=false;}
-      if(NEB.cancel){NEB.cancel=false;neMode(false);return;} if (!v || S.score !== score || S.playing) return; skip = v === 'skip';
+      const prompt=restOnly ? bars+'에서 선택한 파트만 쉼표로 바꿉니다. 음원은 어떻게 할까요?' :
+        bars+'를 드럼을 포함한 전체 파트에서 삭제합니다.'+(be2+1<n?' 기존 '+(be2+2)+'마디가 '+(bi+1)+'마디가 됩니다.':'')+(locked?' 음원은 어떻게 할까요?':'');
+      try { v=await viewAsk(prompt,locked? [
+        {label:restOnly?'음원 그대로 재생':'음원도 같은 구간 건너뛰기 · 싱크 유지',value:restOnly?'keep':'skip',main:true},
+        {label:restOnly?'이 구간 음원 삭제 · 무음 처리':'음원 전체 재생 · 이후 싱크 달라짐',value:restOnly?'skip':'keep'}
+      ]:[{label:'전체 파트에서 마디 삭제',value:'keep',main:true}],'취소'); } finally {NEB.busy=false;}
+      if(NEB.cancel){NEB.cancel=false;neMode(false);return;} if (!v || S.score !== score || S.playing) return; skip = locked ? v === 'skip' : null;
+      if(skip&&!restOnly && !(AUX.sync&&AUX.bytes&&AUX.name)){toast('음원 싱크가 연결되지 않아 구간을 건너뛸 수 없어요. 마디는 그대로 두었습니다.');return;}
     }
     try { neMultiClear(); } catch (e) { /* 무시 */ }
     NEB.finish = false; NEB.busy = true;
@@ -17163,7 +17178,7 @@ const GPV_BOOST = (() => {
       let muted=new Set(S.score.__silentBars||[]);
       if(restOnly && skip!=null)for(let j=bi;j<=be2;j++){if(skip)muted.add(j);else muted.delete(j);}
       if(!own)muted=new Set([...muted].map(shift).filter(j=>j>=0&&j<m));
-      if(restOnly || S.score.__partGrid || cuts.length || muted.size)bytes=writePartGrid(bytes,m,cuts,[...muted]);
+      if(whole || restOnly || S.score.__partGrid || cuts.length || muted.size)bytes=writePartGrid(bytes,m,cuts,[...muted]);
       if(!own && kind==='del' && mbEl.children.length!==m) throw Error('삭제 후 마디 수가 맞지 않아요');
       if (!own && kind === 'del') {
         const remaining = S.score.masterBars.filter((_,i)=>i<bi || i>be2);
@@ -17195,11 +17210,12 @@ const GPV_BOOST = (() => {
         };
         const key = auxKey(name, { masterBars: { length: m }, tracks: { length: tracks } });
         // 저장된 싱크도 같은 마디만큼 옮긴다. 완료하지 않은 싱크는 다시 연 뒤에 이어 준다
-        await LAST.putKey(key, { six:stemRefs.get(AUX.bytes), sharedHash:stemRefs.get(AUX.bytes)?.audioHash, name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: follow(syncCopy(AUX.saved || SY)), stemKey: AUX.stemKey || '', at: Date.now() });
+        const audioWritten=await LAST.putKey(key, { six:stemRefs.get(AUX.bytes), sharedHash:stemRefs.get(AUX.bytes)?.audioHash, name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: follow(syncCopy(AUX.saved || SY)), stemKey: AUX.stemKey || '', at: Date.now() });
+        if(audioWritten===false)throw Error('음원 구간 변경 실패');
         AUX.draft = syncDrafting() ? { key, name: AUX.name, size: AUX.bytes.length, sync: follow(SY) } : null;
         /* 예전 마디 수의 열쇠에 남은 소리·동영상 복사본은 비운다 — 마디를 고칠 때마다 큰 파일이 하나씩 더 쌓였다 (되돌리기는 지금 붙어 있는 소리로 다시 저장하므로 괜찮다) */
         if (!lead && !push && !own && m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null);
-      } catch (e) { console.warn('소리 넘기기', e); }
+      } catch (e) { console.warn('소리 넘기기', e); if(whole)throw e; }
       neBarKeysClear(name, tracks);
       neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
@@ -39630,8 +39646,8 @@ function guestOrder(owner,row,score,kind){
       if(op.only && !op.only.includes(kind))continue;
     if(!order){
         const g=op.guests?.find(x=>x.id===row.id && (!kind||!x.kind||x.kind===kind)) ||
-          (op.rest && kind && op.guests?.find(x=>x.kind===kind && x.m===m));
-        if(!op.rest && (g ? g.m!==m : (op.guests?.length || m!==op.n))) continue;
+          (kind && op.guests?.find(x=>x.kind===kind && x.m===m));
+        if(!op.rest && (g ? g.m!==m : m!==op.n)) continue;
         if(op.rest && (!kind || !op.only?.includes(kind)))continue;
       const offset=g?.shift||0;
       order=Array.from({length:Math.max(op.n,m+offset)},(_,i)=>i>=offset&&i-offset<m?i-offset:-1);

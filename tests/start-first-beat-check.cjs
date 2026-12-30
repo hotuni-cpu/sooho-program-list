@@ -11,7 +11,7 @@ function make(o={}){
   S.api={isReadyForPlayback:true,playerState:0,tickPosition:o.pos??S.lastTick,play(){started.push(this.tickPosition);S.playing=true;},pause(){S.playing=false;},playPause(){if(S.playing){S.playing=false;S.pauseAt=now;}else this.play();}};
   const no=()=>{},c={S,VParts:{active:()=>false},armCountStems:no,window:{event:{isTrusted:o.hand!==false}},performance:{now:()=>now},MET:{},ENS:{},NE:{},PICK:{},CLK:{},FL:{},BAND:{},BK:{},D:{},el:{btnPlay:{classList:{remove:no,add:no}}},
     ciJob:null,ciTap:null,endTimer:0,seekCheckTimer:0,clearTimeout:no,setTimeout:no,Math,
-    editHold:()=>false,cancelPlayWait:no,waitForStart:()=>false,prepGate:()=>false,entries:()=>es,isMuted:()=>!!o.mute,ready:()=>true,mediaBlocked:()=>false,prepBusy:()=>false,
+    editHold:()=>false,openHold:()=>false,cancelPlayWait:no,waitForStart:()=>false,prepGate:()=>false,entries:()=>es,isMuted:()=>!!o.mute,ready:()=>true,mediaBlocked:()=>false,prepBusy:()=>false,
     startLoopIfArmed:no,metOwn:()=>true,ciWanted:()=>true,metCountIn:()=>{started.push(S.api.tickPosition);return true;},metCtx:no,cancelReturnToStart:no,showPage:no,toast:no,clearLoop:no,applyLoop:no,loopChipText:no,drawCursor:no,updatePlayhead:no,updateTransportText:no,tryPendingSeek:no,
     silentStart:t=>started.push(t),silentStop:no,ciCancel:no,ciSet:no,ciMuteAll:async()=>{},prepS:()=>({}),busy:no,ciStartPlayback:no,ensLead:no,metCancelCount:no,countLog:no,recArm:no,drumViewTick:t=>t,clamp:(x,a,b)=>Math.min(b,Math.max(a,x)),
     ciJobFor:()=>({}),ciWatch:(job,fn)=>setImmediate(fn),

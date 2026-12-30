@@ -10,6 +10,17 @@
   // 답은 주관식: 숫자뿐 아니라 x, (7), 5h7 같은 글자도 8자까지 허용. DEL은 '숫자 아님(지우기)'
   function okLabel(l) { return typeof l === 'string' && l.length >= 1 && l.length <= 12 && !/[\u0000-\u001f<>]/.test(l); }
 
+  /* 배운 것을 기기에 적는 일은 화면이 한가할 때 한꺼번에 한다. 답 하나를 배울 때마다 쌓인 기록 전체를 다시 적어서,
+     오류 수정이나 가사를 여러 마디 저장하면 그동안 화면이 멈췄다. 배운 내용은 바로 쓰이고, 창을 닫거나 가릴 때는 남은 것을 그 자리에서 모두 적는다.
+     (2026-12-30 08:49 수호: 「지금까지 학습 때문에 대기하는 게 너무 많았어. 그것만 고치더라도 상당히 버벅거림이 빨라질 거야」) */
+  var writes = {}, writing = false;
+  function writeOne(key) { var text = writes[key]; delete writes[key]; try { localStorage.setItem(key, text()); } catch (e) { /* 저장 공간 부족 등: 이번 화면에서는 계속 사용 */ } }
+  function writeAll() { Object.keys(writes).forEach(writeOne); }
+  function whenIdle(f) { if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(f); else if (typeof setTimeout === 'function') setTimeout(f, 0); else f(); }
+  function writeNext() { var key = Object.keys(writes)[0]; if (key) writeOne(key); if (Object.keys(writes).length) whenIdle(writeNext); else writing = false; }
+  function keepSoon(key, text) { writes[key] = text; if (!writing) { writing = true; whenIdle(writeNext); } }
+  try { window.addEventListener('pagehide', writeAll); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') writeAll(); }); } catch (e) {}
+
   // ---------- 모양 정보(z: 16×24 농도 격자) 압축·복원 ----------
   function pack(z) {
     var b = new Uint8Array(DIM), s = '';
@@ -49,7 +60,7 @@
     return out;
   }
   function save() {
-    try { localStorage.setItem(KEY, exportText()); } catch (e) { /* 저장 공간 부족 등: 이번 화면에서는 계속 사용 */ }
+    keepSoon(KEY, exportText);
     listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} });
     cloudSoon();
   }
@@ -164,7 +175,7 @@
   // 그림으로 답한 것 기억: 숫자 자리 기준 상대 위치(G 단위)로 저장
   var DRKEY = 'sooho.drawLearn.v1', draws = {};
   try { draws = JSON.parse(localStorage.getItem(DRKEY) || '{}') || {}; } catch (e) { draws = {}; }
-  function drawSave() { var ks = Object.keys(draws); while (ks.length > 300) delete draws[ks.shift()]; try { localStorage.setItem(DRKEY, JSON.stringify(draws)); } catch (e) {} cloudSoon(); }
+  function drawSave() { var ks = Object.keys(draws); while (ks.length > 300) delete draws[ks.shift()]; keepSoon(DRKEY, function () { return JSON.stringify(draws); }); cloudSoon(); }
   function learnDrawing(d, G, strokesAbs) {
     var id = '\u270e' + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 36).toString(36);
     draws[id] = strokesAbs.map(function (st) { return { w: st.w, p: st.p.map(function (q) { return [Math.round((q[0] - d.x) / G * 1000) / 1000, Math.round((q[1] - d.y) / G * 1000) / 1000]; }) }; });
@@ -231,7 +242,7 @@
     if (!nb.length || !okLabel(answer) || answer === DEL || /^[@\u270e]/.test(answer)) return;
     nbStat.total++; if (nb[0].label === answer) nbStat.hit++;
     if (nbStat.total > 400) { nbStat.hit = Math.round(nbStat.hit / 2); nbStat.total = Math.round(nbStat.total / 2); }
-    try { localStorage.setItem(NBKEY, JSON.stringify(nbStat)); } catch (e) {}
+    keepSoon(NBKEY, function () { return JSON.stringify(nbStat); });
     cloudSoon();
   }
 
@@ -251,7 +262,7 @@
   // 읽은 가사와 사용자가 고친 가사를 글자끼리 맞춰, 자주 틀리는 글자(예: 늘→는)를 기억한다.
   var LYKEY = 'sooho.lyricLearn.v1', ly = { sub: {}, ok: {}, lines: 0 };
   try { var lyRaw = JSON.parse(localStorage.getItem(LYKEY) || 'null'); if (lyRaw && lyRaw.sub) ly = lyRaw; } catch (e) {}
-  function lySave() { try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {} listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} }); cloudSoon(); }
+  function lySave() { keepSoon(LYKEY, function () { return JSON.stringify(ly); }); listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} }); cloudSoon(); }
   function chars(t) { return Array.from(String(t || '').replace(/\s+/g, '')); }
   // 두 글자열을 맞춰 보기 (편집 거리 역추적) → [[읽은 글자, 맞는 글자], ...]
   function align(a, b) {
@@ -340,7 +351,7 @@
   try { songs = JSON.parse(localStorage.getItem(SGKEY) || '{}') || {}; } catch (e) { songs = {}; }
   function songKey(t) { return String(t || '').trim().toLowerCase().replace(/\s+/g, ' '); }
   function songSet(title, o) { var k = songKey(title); if (!k) return; var c = songs[k] || (songs[k] = {}); Object.keys(o).forEach(function (f) { c[f] = o[f]; }); c.t = Date.now();
-    try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} cloudSoon(); }
+    keepSoon(SGKEY, function () { return JSON.stringify(songs); }); cloudSoon(); }
   function songGet(title) { return songs[songKey(title)] || null; }
 
   // 모든 대답 기록 (날짜별로 묶어 저장)
@@ -348,18 +359,18 @@
   try { logs = JSON.parse(localStorage.getItem(LGKEY) || '{}') || {}; } catch (e) { logs = {}; }
   function day() { var d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
   var curArtist = '';
-  function setSongInfo(title, artist) { curArtist = artist || ''; var k = songKey(title); if (!k) return; var c = songs[k] || (songs[k] = {}); if (c.title === title && c.artist === artist) return; c.title = title; c.artist = artist || ''; c.t = Date.now(); try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} cloudSoon(); }
+  function setSongInfo(title, artist) { curArtist = artist || ''; var k = songKey(title); if (!k) return; var c = songs[k] || (songs[k] = {}); if (c.title === title && c.artist === artist) return; c.title = title; c.artist = artist || ''; c.t = Date.now(); keepSoon(SGKEY, function () { return JSON.stringify(songs); }); cloudSoon(); }
   function logAnswer(o) {
     if (o && o.title && o.artist == null && curArtist) o.artist = curArtist;
     var k = day(), a = logs[k] || (logs[k] = []); o.t = Date.now(); a.push(o); if (a.length > 1500) a.shift();
     var ks = Object.keys(logs).sort(); while (ks.length > 30) { delete logs[ks.shift()]; }
-    try { localStorage.setItem(LGKEY, JSON.stringify(logs)); } catch (e) {}
+    keepSoon(LGKEY, function () { return JSON.stringify(logs); });
     dirtyLog[k] = 1; cloudSoon(); notify();
   }
   // 내가 만든 기호 모음: 글자로 못 쓰는 기호(예: 베이스 슬라이드 다운)를 그림+이름(설명)으로 기억
   var SYKEY = 'sooho.symbols.v1', syms = {};
   try { syms = JSON.parse(localStorage.getItem(SYKEY) || '{}') || {}; } catch (e) { syms = {}; }
-  function symSave() { try { localStorage.setItem(SYKEY, JSON.stringify(syms)); } catch (e) {} cloudSoon(); notify(); }
+  function symSave() { keepSoon(SYKEY, function () { return JSON.stringify(syms); }); cloudSoon(); notify(); }
   function addSymbol(name, strokesNorm, z, ratio) {
     if (!name || !strokesNorm || !strokesNorm.length) return;
     var e = syms[name] || (syms[name] = { name: name, n: 0 });
@@ -459,7 +470,7 @@
   var STKEY = 'sooho.styleBook.v2', styles = {}, ST_MAX = 80, ST_PER = 4, stCache = null;
   try { styles = JSON.parse(localStorage.getItem(STKEY) || '{}') || {}; } catch (e) { styles = {}; }
   function stSave() { stCache = null; var ks = Object.keys(styles); if (ks.length > ST_MAX) { ks.sort(function (a, b) { return (styles[a].t || 0) - (styles[b].t || 0); }); while (ks.length > ST_MAX) delete styles[ks.shift()]; }
-    try { var o = {}; Object.keys(styles).forEach(function (k) { o[k] = stClean(styles[k]); }); localStorage.setItem(STKEY, JSON.stringify(o)); } catch (e) {} cloudSoon(); notify(); }
+    keepSoon(STKEY, function () { var o = {}; Object.keys(styles).forEach(function (k) { o[k] = stClean(styles[k]); }); return JSON.stringify(o); }); cloudSoon(); notify(); }
   function stKey(title) { return songKey(title) || '이름 없는 악보'; }
   function stPut(book, label, z, ratio, score) {
     var list = book.syms[label] || (book.syms[label] = []), p = prep(z), r = ratio || 1;
@@ -525,7 +536,7 @@
   }
   function styleStats() { var ks = Object.keys(styles), n = 0, by = {}; ks.forEach(function (k) { var sy = styles[k].syms || {}; Object.keys(sy).forEach(function (l) { n += sy[l].length; by[l] = (by[l] || 0) + sy[l].length; }); }); return { styles: ks.length, shapes: n, by: by }; }
   function stClean(b) { var o = { key: b.key, t: b.t || 0, n: b.n || 0, syms: {} }; Object.keys(b.syms || {}).forEach(function (l) { o.syms[l] = b.syms[l].map(function (v) { return { z: v.z, r: v.r, n: v.n, s: v.s }; }); }); return o; }
-  function stMerge(docs) { docs.forEach(function (d) { var b = d.data && d.data(); if (!b || typeof b.key !== 'string' || !b.syms) return; C.synced['styles/' + d.id] = JSON.stringify(b); var mine = styles[b.key]; if (!mine || (b.t || 0) > (mine.t || 0)) styles[b.key] = stClean(b); }); stCache = null; try { localStorage.setItem(STKEY, JSON.stringify(styles)); } catch (e) {} }
+  function stMerge(docs) { docs.forEach(function (d) { var b = d.data && d.data(); if (!b || typeof b.key !== 'string' || !b.syms) return; C.synced['styles/' + d.id] = JSON.stringify(b); var mine = styles[b.key]; if (!mine || (b.t || 0) > (mine.t || 0)) styles[b.key] = stClean(b); }); stCache = null; keepSoon(STKEY, function () { return JSON.stringify(styles); }); }
   function mergeShapes(docs) {
     var have = {}; samples.forEach(function (x) { have[(x.ai === true) + '|' + x.l + '|' + x.zs] = x; });
     docs.forEach(function (d) {
@@ -538,7 +549,7 @@
       });
     });
     trim();
-    try { localStorage.setItem(KEY, exportText()); } catch (e) {}
+    keepSoon(KEY, exportText);
   }
   function mergeLyric(b) {
     if (!b || !b.sub) return;
@@ -546,7 +557,7 @@
     Object.keys(b.sub).forEach(function (c) { var t = ly.sub[c] || (ly.sub[c] = {}); Object.keys(b.sub[c]).forEach(function (k) { t[k] = Math.max(t[k] || 0, +b.sub[c][k] || 0); }); });
     Object.keys(b.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +b.ok[c] || 0); });
     ly.lines = Math.max(ly.lines || 0, +b.lines || 0); ly.mem = ly.mem || {}; Object.keys(b.mem || {}).forEach(function (k) { if (!ly.mem[k]) ly.mem[k] = b.mem[k]; });
-    try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+    keepSoon(LYKEY, function () { return JSON.stringify(ly); });
   }
   function connect() {
     if (!(window.claude && typeof window.claude.use === 'function')) return Promise.resolve(false);
@@ -561,14 +572,14 @@
         return Promise.all([db.doc('state/lyric').get(), db.doc('state/songs').get(), db.doc('state/nb').get(), db.doc('state/draws').get(), db.doc('state/symbols').get()]);
       }).then(function (r) {
         if (r[0].exists) { mergeLyric(r[0].data()); C.synced['state/lyric'] = JSON.stringify(r[0].data()); }
-        if (r[1].exists) { var sg = (r[1].data() || {}).songs || {}; Object.keys(sg).forEach(function (k) { if (!songs[k] || (sg[k].t || 0) > (songs[k].t || 0)) songs[k] = sg[k]; }); try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} C.synced['state/songs'] = JSON.stringify(r[1].data()); }
+        if (r[1].exists) { var sg = (r[1].data() || {}).songs || {}; Object.keys(sg).forEach(function (k) { if (!songs[k] || (sg[k].t || 0) > (songs[k].t || 0)) songs[k] = sg[k]; }); keepSoon(SGKEY, function () { return JSON.stringify(songs); }); C.synced['state/songs'] = JSON.stringify(r[1].data()); }
         if (r[2].exists) { var nb = r[2].data() || {}; if ((+nb.total || 0) > nbStat.total) { nbStat = { hit: +nb.hit || 0, total: +nb.total || 0 }; } C.synced['state/nb'] = JSON.stringify(r[2].data()); }
-        if (r[3].exists) { var dw = (r[3].data() || {}).draws || {}; Object.keys(dw).forEach(function (k) { if (!draws[k]) draws[k] = dw[k]; }); try { localStorage.setItem(DRKEY, JSON.stringify(draws)); } catch (e) {} C.synced['state/draws'] = JSON.stringify(r[3].data()); }
-        if (r[4] && r[4].exists) { var sy = (r[4].data() || {}).syms || {}; Object.keys(sy).forEach(function (k) { if (!syms[k] || (sy[k].t || 0) > (syms[k].t || 0)) syms[k] = sy[k]; }); try { localStorage.setItem(SYKEY, JSON.stringify(syms)); } catch (e) {} C.synced['state/symbols'] = JSON.stringify(r[4].data()); }
+        if (r[3].exists) { var dw = (r[3].data() || {}).draws || {}; Object.keys(dw).forEach(function (k) { if (!draws[k]) draws[k] = dw[k]; }); keepSoon(DRKEY, function () { return JSON.stringify(draws); }); C.synced['state/draws'] = JSON.stringify(r[3].data()); }
+        if (r[4] && r[4].exists) { var sy = (r[4].data() || {}).syms || {}; Object.keys(sy).forEach(function (k) { if (!syms[k] || (sy[k].t || 0) > (syms[k].t || 0)) syms[k] = sy[k]; }); keepSoon(SYKEY, function () { return JSON.stringify(syms); }); C.synced['state/symbols'] = JSON.stringify(r[4].data()); }
         Object.keys(logs).forEach(function (k) { dirtyLog[k] = 1; });
         return db.collection('logs').limit(100).get().then(function (ls) {
           ls.docs.forEach(function (d) { var b = d.data && d.data(); if (!b || !b.day || !Array.isArray(b.items)) return; var mine = logs[b.day] || [], seen = {}; mine.forEach(function (x) { seen[x.t + '|' + x.k + '|' + x.v] = 1; }); b.items.forEach(function (x) { if (!seen[x.t + '|' + x.k + '|' + x.v]) mine.push(x); }); mine.sort(function (a, c) { return a.t - c.t; }); logs[b.day] = mine; });
-          try { localStorage.setItem(LGKEY, JSON.stringify(logs)); } catch (e) {}
+          keepSoon(LGKEY, function () { return JSON.stringify(logs); });
         }).catch(function () {}).then(function () { return r; });
       }).then(function (r) {
         C.db = db; C.status = 'cloud'; notify();
@@ -614,7 +625,7 @@
         Object.keys(o.lyric.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +o.lyric.ok[c] || 0); });
         ly.lines = Math.max(ly.lines, +o.lyric.lines || 0);
       });
-      try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+      keepSoon(LYKEY, function () { return JSON.stringify(ly); });
     }
     // Restore exported song, lyric and symbol memory without overwriting newer local answers.
     if (o && o.lyric && o.lyric.mem) {
@@ -622,7 +633,7 @@
       Object.keys(o.lyric.mem).forEach(function (k) {
         if (!Object.prototype.hasOwnProperty.call(ly.mem, k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && typeof o.lyric.mem[k] === 'string') ly.mem[k] = o.lyric.mem[k];
       });
-      try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+      keepSoon(LYKEY, function () { return JSON.stringify(ly); });
     }
     function mergeRecords(target, incoming, key) {
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return;
@@ -632,7 +643,7 @@
         if (!v || typeof v !== 'object' || Array.isArray(v)) return;
         if (!Object.prototype.hasOwnProperty.call(target,k) || (+v.t || 0) > (+target[k].t || 0)) target[k] = v;
       });
-      try { localStorage.setItem(key, JSON.stringify(target)); } catch (e) {}
+      keepSoon(key, function () { return JSON.stringify(target); });
     }
     if (o) { mergeRecords(songs, o.songs, SGKEY); mergeRecords(syms, o.symbols, SYKEY); }
     add2.forEach(function (s) {

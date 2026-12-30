@@ -6,7 +6,7 @@ const A=require(dist+'/alphaTab.js'),st=new A.Settings(),log=(...a)=>console.log
 const backup=process.argv.includes('--backup'), relay=[],primary='https://sooho-sound.hotuni.workers.dev';
 const isolate=s=>s.replaceAll(primary,'https://primary.invalid');
 // 90ms 동안 카운트 준비가 늦어져도 두 기기의 첫 박 예약은 같아야 한다.
-const html=isolate(fs.readFileSync('viewer.html','utf8').replace('ensCount(target, beat, num, true, e.index + 1);', '$& { const until=performance.now()+90; while(performance.now()<until) {} }').replace('    createApi();','    createApi(); window.inspectEnsemble={S,ENS,MET,NT,entries,viewBar,viewPending};').replace('restoreLast().then(ok =>','if(false)restoreLast().then(ok =>'));
+const html=isolate(fs.readFileSync('viewer.html','utf8').replace('ensCount(target, beat, num, true, e.index + 1);', '$& { const until=performance.now()+90; while(performance.now()<until) {} }').replace('    createApi();','    createApi(); window.inspectEnsemble={S,ENS,MET,NT,entries,viewBar,viewPending,run:s=>eval(s)};').replace('restoreLast().then(ok =>','if(false)restoreLast().then(ok =>'));
 const worker=fs.readFileSync('worker/sound-worker.js','utf8');
 const Room=vm.runInNewContext('('+worker.slice(worker.indexOf('export class BandRoom')+7,worker.indexOf('export const fullApi',worker.indexOf('export class BandRoom')))+')',{setTimeout,clearTimeout,URL,Response,json:o=>Response.json(o)});
 const tabs=[],wss=new Set(),events=[],reads=[],errors=[],room=new Room({getWebSockets:()=>wss});
@@ -81,6 +81,50 @@ async function init(browser,who) {
  await wait(p,backup?()=>inspectEnsemble.ENS.on&&window.SoohoFailover.bandActive()&&inspectEnsemble.NT.poll?.ok:()=>inspectEnsemble.ENS.on&&inspectEnsemble.NT.es?.readyState===1);
  return p;
 }
+// 따라오는 기기 (2026-12-30 08:57 수호: 리더는 준비가 돼야 시작, 따라오는 기기는 음원 없이 제시간에)
+async function follow(){
+ const browser=await chromium.launch({args:['--no-sandbox','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--mute-audio','--host-resolver-rules=MAP * ~NOTFOUND']});
+ try{
+ const [a,b]=await Promise.all(['AA','BB'].map(w=>init(browser,w)));
+ const E=(p,s)=>p.evaluate(s=>inspectEnsemble.run(s),s);
+ const open=(p,i)=>p.evaluate(i=>void window.__gpvShared.open({id:i.toString(16).padStart(24,'0'),title:i<3?'첫곡':'다음곡',kind:'score',at:1000+i}),i);
+ const ready=(p,n)=>wait(p,n=>inspectEnsemble.S.fileName===n&&inspectEnsemble.run('bandReady()&&!OPENING.on'),n,30000);
+ // 두 기기가 같은 순간에 어느 자리를 그리는지(ms)
+ const pos=p=>p.evaluate(()=>[inspectEnsemble.run('clkMs(clockNowTick())')-Date.now(),inspectEnsemble.S.playing]);
+ const gap=async()=>{const [x,y]=await Promise.all([a,b].map(pos));assert(x[1]&&y[1],'둘 다 가고 있어야 한다');return Math.round(Math.abs(x[0]-y[0]))};
+ const stop=async()=>{for(const p of [a,b])if((await state(p)).play)await click(p,'#btnPlay');await sleep(700)};
+ // B 기기에 무거운 음원을 붙여 둔다
+ await E(b,`(async()=>{const n=44100*60,u=new DataView(new ArrayBuffer(44+n*4)),w=(o,s)=>[...s].forEach((c,i)=>u.setUint8(o+i,c.charCodeAt()));
+  w(0,'RIFF');u.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');u.setUint32(16,16,true);u.setUint16(20,1,true);u.setUint16(22,2,true);u.setUint32(24,44100,true);u.setUint32(28,176400,true);u.setUint16(32,4,true);u.setUint16(34,16,true);w(36,'data');u.setUint32(40,n*4,true);
+  const sync={method:'t',bpm:120,scoreBpm:120,off:0,pts:Array.from({length:17},(_,i)=>i*2),nudge:0,shifts:[]};
+  await LAST.putKey(auxKey('다음곡(드럼).gp',S.score),{name:'x.wav',type:'audio/wav',blob:new Blob([u.buffer]),sync,stemKey:'',at:Date.now()})})()`);
+ await open(b,2);await ready(b,'첫곡(드럼).gp');await open(b,3);await ready(b,'다음곡(드럼).gp');
+ let s=await E(b,'({bytes:!!AUX.bytes,has:!!S.hasAudio,held:!!ENS.held,pts:S.ensTiming?.sync?.pts?.length||0})');
+ log('합주 중에 연 곡',JSON.stringify(s));assert(!s.bytes&&!s.has&&s.held&&s.pts===17,'따라오는 기기가 음원을 읽었다');
+ await click(a,'#btnCountGo');await Promise.all([a,b].map(p=>wait(p,()=>inspectEnsemble.S.playing)));await sleep(400);
+ let g=await gap();log('준비된 기기의 차이',g+'ms');assert(g<60);await stop();
+ // 느린 기기가 악보를 여는 중에 리더가 시작
+ const cdp=await b.context().newCDPSession(b);await cdp.send('Emulation.setCPUThrottlingRate',{rate:6});
+ await open(b,2);await E(a,'void countGo(0)');
+ const late=await (await wait(b,()=>inspectEnsemble.run('BAND.late')?'late':inspectEnsemble.S.playing&&'ready',null,8000)).jsonValue()==='late',t0=Date.now();await wait(b,()=>inspectEnsemble.S.playing,null,20000);
+ await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});await sleep(500);
+ g=await gap();log('여는 중에 신호를 받은 기기',JSON.stringify({late,joinedAfter:Date.now()-t0,gap:g}));assert(late&&g<60);
+ // 스스로 멈춘 기기는 끌어들이지 않는다
+ await click(b,'#btnPlay');await sleep(6500);assert(!(await state(b)).play,'멈춘 기기를 다시 끌어들였다');await stop();
+ // 합주 도중에 새로 연 기기
+ await click(a,'#btnCountGo');await wait(a,()=>inspectEnsemble.S.playing);
+ await E(b,'void ensSet(false)');await sleep(300);await E(b,'void ensSet(true)');
+ await wait(b,()=>inspectEnsemble.S.playing,null,15000);await sleep(300);g=await gap();log('도중에 들어온 기기',g+'ms');assert(g<60);await stop();
+ // 리더는 여는 중에 시작하지 못한다
+ await open(a,4);await wait(a,()=>inspectEnsemble.run('OPENING.on'));const n=events.filter(e=>e.t==='go').length;
+ await E(a,'togglePlay();countGo(0)');await sleep(300);assert.equal(events.filter(e=>e.t==='go').length,n,'리더가 준비 전에 시작했다');await ready(a,'다음곡(베이스).gp');
+ // 합주를 끄면 음원을 그때 준비한다
+ await open(b,3);await ready(b,'다음곡(드럼).gp');assert(!(await E(b,'!!AUX.bytes')));await E(b,'void ensSet(false)');
+ await wait(b,()=>inspectEnsemble.run('!!AUX.bytes&&S.hasAudio&&!OPENING.on'),null,20000);log('합주를 끈 뒤 음원 준비됨');
+ assert.deepEqual(errors,[]);log('PASS 따라오는 기기');
+ }catch(e){log('FAIL',e.stack?.slice(0,600));await report('last').catch(()=>{});process.exitCode=1}
+ finally{await browser.close()}
+}
 async function main(){
  const browser=await chromium.launch({args:['--no-sandbox','--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--mute-audio','--host-resolver-rules=MAP * ~NOTFOUND']});
  try{
@@ -146,4 +190,4 @@ async function main(){
  }catch(e){log('FAIL',e.stack?.slice(0,600));await report('last').catch(()=>{});process.exitCode=1}
  finally{await browser.close()}
 }
-main();
+process.argv.includes('--follow')?follow():main();

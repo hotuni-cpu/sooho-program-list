@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-30 01:33">
+  <meta name="sooho-upgrade" content="2026-12-30 09:09">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1086,8 +1086,9 @@ body.gpv-playing #nePad { display: none !important; }
 .play .i-pause { display: none; }
 .play.is-playing .i-play { display: none; }
 .play.is-playing .i-pause { display: block; }
-#btnPlay.play-wait svg, #btnFsPlay.play-wait svg { display:none; }
-#btnPlay.play-wait::before, #btnFsPlay.play-wait::before {
+#btnPlay:is(.play-wait,.opening) svg, #btnFsPlay:is(.play-wait,.opening) svg { display:none; }
+#btnPlay.opening, #btnFsPlay.opening { cursor:progress; }
+#btnPlay:is(.play-wait,.opening)::before, #btnFsPlay:is(.play-wait,.opening)::before {
   content:""; display:inline-block; width:15px; height:15px; border:2px solid currentColor;
   border-right-color:transparent; border-radius:50%; animation:playWaitSpin .85s linear infinite;
 }
@@ -2679,10 +2680,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
 <script src="resume.js?v=64ba405f4818"></script>
 <script src="music-study.js?v=0e055aadc5f7"></script>
-<script src="aihelp.js?v=dcb6809a776b"></script>
+<script src="aihelp.js?v=87c061072dab"></script>
 <script src="score-v3.js?v=39919a7e7ad7"></script>
-<script src="astra-link.js?v=ebc8166afe30"></script>
-<script src="drum-score.js?v=e98fd671b86b"></script>
+<script src="astra-link.js?v=f3c0a2a2166f"></script>
+<script src="drum-score.js?v=e731d420ff8a"></script>
 <script src="capture7-core.js?v=f7a33a91343c"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
@@ -2712,7 +2713,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=5c589196821a', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=f7118bb193d5', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=29125616d48d', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
@@ -4485,7 +4486,7 @@ const GPV_BOOST = (() => {
       r.presence({ band: 1 }).catch(() => { /* 무시 */ });
     }
   }
-  const ENS = { on: false, vol: 3, jumpG: 0, ch: 1 };   // vol: 스틱 소리 크기(가장 크게 — 압축기가 찢어지지 않게 눌러 줌)
+  const ENS = { on: false, vol: 3, jumpG: 0, ch: 1, soon: (() => { try { return localStorage.getItem('sooho.ensOn') === '1'; } catch (_) { return false; } })() };   // vol: 스틱 소리 크기(가장 크게 — 압축기가 찢어지지 않게 눌러 줌)
   function ensPortraitStop() {
     if (!ENS.on || !S.immersive) return;
     setTimeout(()=>{
@@ -4497,6 +4498,32 @@ const GPV_BOOST = (() => {
   function clearFillHits(){
     for(const node of MET.fillNodes||[])try{node.stop();}catch{}
     MET.fillNodes=[];
+  }
+  /* 따라오는 기기는 음원을 읽지도 풀지도 않는다 (2026-12-30 08:57 수호: 「합주 중에는 리더 빼고 … 음원을 준비하지 않아도 되니 제 시간에 꼭 따라가야 해.
+     무거운 음원을 같이 끌고 따라가면 안 돼」). 마디 시각(싱크)만 가지고 커서가 간다.
+     리더(함께 보기를 건 기기·카운트를 시작한 기기)가 되거나, 도움악기를 켜거나, 합주를 끄면 그때 음원을 준비한다 */
+  function ensLight(){return (ENS.on||ENS.soon)&&!inClaudeBand()&&!ENS.boss&&helpCfg().en!==true;}
+  function ensHold(score,file,fileName,key){
+    const bt=score.backingTrack||null;
+    ENS.held={file,fileName,bt};
+    const own=embeddedSync(score);
+    if(bt)score.backingTrack=null;
+    return LAST.getKey(key).then(r=>{
+      if(ENS.held?.file!==file||S.fileName!==fileName)return;
+      const sync=syncUsable(r?.sync)?r.sync:own?.sync, old=S.ensTiming?.key===key?S.ensTiming:null;
+      if(sync&&(!syncUsable(old?.sync)||!sync.shareAt&&sync!==own?.sync||sync.shareAt>=old.at))S.ensTiming={key,sync,at:sync.shareAt||0};
+    }).catch(()=>{});
+  }
+  function ensSound(){
+    const h=ENS.held;if(!h||ensLight())return;
+    ENS.held=null;
+    if(!S.score||S.curFiles?.[0]!==h.file||S.fileName!==h.fileName||AUX.name)return;
+    if(h.bt)S.score.backingTrack=h.bt;
+    if(S.shItem?.fileName===h.fileName)S.shItem.skipAudio=false;
+    openBegin();                       // 음원이 준비될 때까지는 리더도 시작하지 않는다
+    auxRestore(S.score,S.fileName);
+    if(h.bt)auxRerender();
+    openTick();
   }
   function ensStop() {
     clearFillHits();
@@ -4550,9 +4577,11 @@ const GPV_BOOST = (() => {
   }
   function ensSet(on, quiet) {
     if (!on) { ENS.countLeader = false; ensMetroClear(); }
+    ENS.soon=false;
     if (on && !ENS.on) window.SoohoFailover?.beginBand();
     if (!on) window.SoohoFailover?.endBand();
-    ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
+    if(!on){ENS.boss=false;BAND.late=null;BAND.follow='';}
+    ENS.on = !!on; if(!on)queueMicrotask(ensSound); try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
     setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); ntStop(); toast('합주 모드를 껐어요',1800); try{TLOG.up()}catch{} }
@@ -5386,7 +5415,7 @@ const GPV_BOOST = (() => {
   function helpPreload() { stpTick(); }
   /* 새 곡을 열면 도움악기는 모두 꺼짐(단추·악기 줄 모두, 볼륨은 그대로) (2026-12-10 06:31 수호: 「새로운 곡을 불러오면 항상 도움 악기는 다 꺼지도록 세팅」) */
   function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); helpStop(); const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
-  function helpRestartSoon() { stpTick(); }
+  function helpRestartSoon() { ensSound(); stpTick(); }
   function helpBtnSync() {
     let b = document.getElementById('btnHelp'); const ens = document.getElementById('btnEns');
     if (!b && ens) { b = document.createElement('button'); b.className = 'btn score-only'; b.id = 'btnHelp'; b.type = 'button'; b.title = '합주할 때 빠진 멤버의 악기를 음원에서 같이 연주해요(악기별로 나눈 음원)'; b.innerHTML = '<span class="btn-text">🎸 도움악기</span>'; ens.after(b);
@@ -5520,11 +5549,15 @@ const GPV_BOOST = (() => {
   // 따라가는 기기: 시작한 기기의 자리에 맞춰 고쳐 잡기
   function bandSync(d) {
     const num = v => typeof v === 'number' && isFinite(v);
-    if (!ENS.on || !CLK.silent || !BAND.follow || d.gid !== BAND.follow) return;
+    if (!ENS.on) return;
+    if (BAND.late?.d.id === d.gid) BAND.late.seen = performance.now();
+    const joining = d.gid !== BAND.follow;
+    if (joining ? !num(d.at) || !num(d.q) || d.q + tsUnc() > 200 || S.playing : !CLK.silent || !BAND.follow) return;
     const es = entries(), map = ensClockMap(); if (!es.length || !map) return;
-    let tick = clockNowTick();
+    let tick = joining ? S.lastTick : clockNowTick();
     if (d.k === bandKey() && num(d.tick)) tick = d.tick;
     else if (num(d.bar) && num(d.frac)) { const bi = Math.round(d.bar) - 1; const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, tick) : -1; if (j < 0) return; tick = es[j].start + Math.max(0, Math.min(1, d.frac)) * (es[j].end - es[j].start); }
+    if (joining && !bandJoin(d, tick, d.at - TS.off - performance.timeOrigin)) return;
     // 실제 수신 시각이 아닌 리더가 보낸 동일한 박 위치의 길이를 비교한다. 변속 마디에서 임의로 빨라지거나 느려지지 않게.
     if (num(d.qms) && d.qms > 50 && d.qms < 3000) { try { const mine = clkQ(tick), r = mine / d.qms;
       if (r > 0.5 && r < 2 && Math.abs(r - 1) > 0.002) { const now = performance.now(), cur = CLK.ms0 + (now - CLK.wall0) * ensSpeed(); S.speed = (S.speed || 1) * r; CLK.ms0 = cur; CLK.wall0 = now; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); BAND.rateFix = (BAND.rateFix || 0) + 1; } } catch (e) { /* 무시 */ } }
@@ -5551,7 +5584,8 @@ const GPV_BOOST = (() => {
     const base = { t: 'go', v: 3, ch: ENS.ch, id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: remaining(), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
     if (ENS.firstAt != null && tsUnc() < 1e6) { base.at = ENS.firstAt; base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow());
       base.atSec = +((base.at % 60000) / 1000).toFixed(3); }   // 첫 박 = 서버 시각 1분 중 몇 초(0.001초까지) — 신호에 그대로 실어 보냄   // 첫 박 = 서버 시각, 보낸 시각
-    BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
+    ENS.boss = true;   // 이다음에 여는 곡부터 음원도 준비한다. 지금은 합주가 음원 소리를 쓰지 않으니 시작을 늦추지 않는다
+    BAND.lead = id; BAND.follow = ''; BAND.late = null; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
     return id;
   }
@@ -5813,6 +5847,7 @@ const GPV_BOOST = (() => {
       return;
     }
     if (typeof d.sid !== 'string' || d.sid.length > 60 || typeof d.gid !== 'string' || d.gid.length > 40) return;
+    if (d.gid !== VIEW.lead && d.t === 'open') ENS.boss = false;
     if (VIEW.lead && VIEW.lead !== d.gid) VIEW.lead = '';   // 다른 기기가 함께 보기를 시작하면 나는 따라감
     if (VIEW.gid && VIEW.gid !== d.gid) VIEW.gid = '';
     if (typeof d.bar === 'number') VIEW.lastBar = d.bar;
@@ -5837,6 +5872,7 @@ const GPV_BOOST = (() => {
     if (VIEW.follow) viewHave('bye');
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.gid = VIEW.lead; VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; VIEW.sentSid = '';
     VIEW.calling = true; viewUI(); viewSend('open');
+    ENS.boss = true; ensSound();
     clearTimeout(VIEW.callT); VIEW.callT = setTimeout(() => { VIEW.calling = false; VIEW.lead = ''; viewUI(); }, 2000);   // 콜 끝 → 원래 단추로(받기·다시 보내기)
   }
   window.__gpvView = { lySyncApply: t => { if (!S.score.backingTrack && window.__gpvTestBt) S.score.backingTrack = {}; return lySyncApply(t); }, lyDump: () => S.score.tracks[S.trackIndex].staves[0].bars.map(b => b.voices[0].beats.map(bt => (bt.__ly || []).filter(x => String(x).trim()).join('/')).filter(Boolean).join(',')), lySyncOpen: () => lySyncOpen(), tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
@@ -5875,11 +5911,33 @@ const GPV_BOOST = (() => {
     BAND.lastFrom = { who: typeof d.who === 'string' ? d.who.slice(0, 20) : '다른 기기', how: src === 'room' ? 'Claude 연결' : src === 'nt' ? '인터넷 알림' : '공유 서버', bar: d.bar };
     bandFollow(d, rt, down);
   }
+  /* 악보를 아직 그리는 중에 시작 신호를 받으면, 다 그려진 신호에 지금 위치로 들어간다. 전에는 그 신호를 버려 혼자 서 있었다 (2026-12-30 08:57 수호: 「제 시간에 꼭 따라가야 해」) */
+  function bandReady(){return !!(S.score&&S.mode!=='doc'&&!S.readingScore&&!S.renderingSong&&!S.restoringSound&&S.layoutReady&&entries().length);}
+  function bandLate(){
+    const l=BAND.late;if(!l||!bandReady())return;
+    BAND.late=null;
+    // 리더가 아직 가고 있다는 소식이 끊긴 지 오래면 들어가지 않는다. 아직 가고 있으면 다음 맞춤 신호에 들어간다(bandSync)
+    if(!ENS.on||S.playing||MET.counting||performance.now()-l.seen>12000)return;
+    BAND.lastFrom=l.from;bandFollow(l.d,l.rt,l.down);
+  }
+  for(const k of ['sooho-score-ready','sooho-restore-settled'])window.addEventListener(k,()=>queueMicrotask(bandLate));
+  // 합주 도중에 들어온 기기(늦게 켜거나 새로 연 기기): 리더의 맞춤 신호에 지금 위치로 들어간다. 따라가다 스스로 멈춘 기기는 끌어들이지 않는다
+  function bandJoin(d,tick,at){
+    if(!bandReady()||S.playing||MET.counting||NE.on||document.hidden||BAND.lead===d.gid)return false;
+    ensStop();ENS.clock=ensBuildClock();
+    if(S.fsImmersive&&!pcMode())try{S.fsImmersive()}catch(_){}
+    ENS.boss=false;BAND.follow=d.gid;BAND.lead='';BAND.late=null;BAND.how='join';BAND.startAt=performance.now();BAND.startBar=Math.round(d.bar);
+    seekTick(tick,false);silentStartAt(tick,at);ensJump(clockNowTick());ensJumpLater(tick);
+    toastOff('🥁 합주 중간에 '+Math.round(d.bar)+'마디부터 들어왔어요',2500);
+    return true;
+  }
   // 다른 기기가 카운트인을 시작함: 그 마디로 옮겨, 시작한 사람의 빠르기로, 그 첫 박에 커서 출발
   function bandFollow(d, rt, down) {
     const num = v => typeof v === 'number' && isFinite(v);
     if (!num(d.dt) || !num(d.beat) || !num(d.bar) || d.dt < 0 || d.dt > 15 || d.beat <= 0.05 || d.beat > 3) return;
-    if (!S.score || S.mode === 'doc') return;
+    if (!ENS.on) return;
+    if (!bandReady()) { if (OPENING.on || S.score && S.mode !== 'doc') BAND.late = { d, rt, down, seen: rt, from: BAND.lastFrom }; return; }
+    BAND.late = null; ENS.boss = false;
     if (rt - BAND.lastGo < 300) return;
     // 이미 같은 시작을 다른 길(소리 ↔ 인터넷)로 받아 출발했거나 출발할 참이면 건너뜀
     if (BAND.startAt && rt - BAND.startAt < 2500 && Math.round(d.bar) === BAND.startBar) return;
@@ -6942,6 +7000,7 @@ const GPV_BOOST = (() => {
     }
     mediaHold(); discardInstrument();
     S.readingScore = 0; S.connecting = 0; S.renderingSong = true;
+    if (!isSample) openBegin();
     // 공용 악보의 조표가 드럼 오선으로 복사돼도 다른 파트의 조표는 그대로 둔다.
     for(const track of score.tracks)for(const st of track.staves)if(st.isPercussion){
       for(const bar of st.bars){bar.keySignature=0;bar.keySignatureType=0;}
@@ -9208,6 +9267,7 @@ const GPV_BOOST = (() => {
       if(S.playWait.score || (S.playWait.read && !(fromShared && read===S.playWait.read))) cancelPlayWait();
       else S.playWait.read=rev;
     }
+    openBegin();
     busy('파일을 여는 중…');
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -9240,7 +9300,7 @@ const GPV_BOOST = (() => {
       console.error(e);
       busy(null);
       toast('"' + file.name + '" 파일을 열 수 없어요. Guitar Pro(gp, gp3~gp8, gpx), MusicXML, PDF, 이미지 파일인지 확인해 주세요.', 5000);
-    } finally { if (S.readingScore === rev) S.readingScore = 0; }
+    } finally { if (S.readingScore === rev) S.readingScore = 0; openTick(); }
   }
 
 /* 악보 이미지에서 줄(시스템)과 마디를 찾는다. 입력: 회색조 픽셀(0=검정,255=흰색), 너비, 높이.
@@ -14590,6 +14650,7 @@ const GPV_BOOST = (() => {
     if (editHold()) return;
     cancelPlayWait();
     if (!S.score || S.mode === 'doc') return;
+    if (openHold()) return;
     // 함께 보기 대기 중에는 카운트 준비나 첫 마디 이동 전에 멈춘다.
     if (ENS.on && !NE.on && !viewCanStart()) return;
     if(S.pendingSeek) S.pendingSeek.play=false;
@@ -14879,9 +14940,52 @@ const GPV_BOOST = (() => {
     return S.score && S.layoutReady && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length &&
       (isMuted() || CLK.silent || (ready() && !prepBusy()));
   }
+  /* 악보를 여는 동안에는 재생을 눌러도 시작하지 않는다 (2026-12-30 08:56 수호: 「악보를 여는 동안 재생을 눌러도 재생되지 않게 해. 밀린 작업이 있으면 프로그램이 완벽히 준비가 되면 재생이 돼도 돼」)
+     파일 읽기·그리기·음원 연결·소리 준비가 모두 끝났다는 신호를 받으면 재생 단추가 살아난다. 여는 중에 누른 것은 기억하지 않는다.
+     학습 기록 쓰기처럼 소리와 상관없는 일은 기다리지 않는다. */
+  const OPENING={on:false,ctl:null,limit:0,title:''};
+  function openReady(){
+    if(!S.score||!S.layoutReady||S.resumeParts||S.partsLoading?.()||mediaBlocked()||!entries().length)return false;
+    if(isMuted()||CLK.silent||ENS.on)return true;
+    if(!ready()||prepBusy())return false;
+    if(S.sound==='midi')return true;
+    const ae=stpAe();
+    if(S.hasAudio&&ae&&(ae.seeking||ae.readyState<3&&ae.networkState===2))return false;   // 받는 중일 때만. 누르기 전에는 음원을 받지 않는 브라우저도 있다
+    if(S.vol.audio>0&&hasSix(AUX.stem)&&STP.loading&&STP.failed!==AUX.stem.key)return false;
+    return !(S.sound==='mix'&&S.vol.synth>0&&!S.mixReady);
+  }
+  function openEnd(){
+    if(!OPENING.on)return;
+    OPENING.on=false;OPENING.ctl.abort();clearTimeout(OPENING.limit);OPENING.limit=0;
+    const b=el.btnPlay;b.classList.remove('opening');b.removeAttribute('aria-disabled');b.title=OPENING.title;
+  }
+  function openTick(){
+    if(!OPENING.on)return;
+    if((S.mode==='doc'||!S.score)&&!S.readingScore&&!S.renderingSong||openReady()){openEnd();return;}   // 악보를 못 열었으면 여는 표시도 끝낸다
+    // 소리 준비가 끝내 답하지 않아도 재생이 영영 막히지 않게 빠져나오는 제한 시간. 그 뒤에는 누를 때 준비를 이어서 한다
+    if(S.layoutReady&&!mediaBlocked()&&!OPENING.limit)OPENING.limit=setTimeout(openEnd,30000);
+  }
+  function openBegin(){
+    cancelPlayWait();ciCancel();
+    if(OPENING.on){clearTimeout(OPENING.limit);OPENING.limit=0;return;}
+    OPENING.on=true;OPENING.title=el.btnPlay.title;
+    const b=el.btnPlay;b.classList.add('opening');b.setAttribute('aria-disabled','true');b.title='악보를 여는 중';
+    const {signal}=OPENING.ctl=new AbortController();
+    listenForSound(()=>queueMicrotask(openTick),signal);
+    for(const k of ['sooho-restore-settled','sooho-mix-ready','sooho-stopped'])window.addEventListener(k,()=>queueMicrotask(openTick),{signal});
+    partChanges.addEventListener('change',()=>queueMicrotask(openTick),{signal});
+  }
+  // 재생·카운트·마디 누르기가 시작 전에 묻는다. true = 아직 여는 중이라 시작하지 않는다
+  function openHold(){
+    openTick();if(!OPENING.on)return false;
+    // 휴대폰은 손가락으로 누른 순간에만 소리 길을 열 수 있어서 그것만 미리 열어 둔다
+    try{S.api?.player?.output?.activate?.();metCtx()?.resume()?.catch(()=>{});}catch(_){}
+    toast('악보를 여는 중이에요. 준비가 끝나면 재생 단추가 켜져요.',1800);
+    return true;
+  }
   let soundQueued=false;
   function soundChanged(){
-    if(soundQueued||(!S.playWait&&!MET.pendingAudio&&!ciJob))return;
+    if(soundQueued||(!S.playWait&&!OPENING.on&&!MET.pendingAudio&&!ciJob))return;
     soundQueued=true;
     queueMicrotask(()=>{soundQueued=false;window.dispatchEvent(new Event('sooho-audio-ready'));});
   }
@@ -14889,6 +14993,7 @@ const GPV_BOOST = (() => {
     const bound=new WeakSet();
     const failed=()=>{
       if(signal.aborted)return;
+      if(OPENING.ctl?.signal===signal){if(S.readingScore)return;openEnd();return;}   // 새 악보를 못 열었으면 있던 악보를 그대로 재생할 수 있게
       if(ciJob?.controller.signal===signal){ciCancel();el.btnPlay.classList.remove('is-playing');updateTransportText();}
       if(MET.pendingAudio?.signal===signal)metCancelCount();
       if(S.playWait?.controller.signal===signal)cancelPlayWait();
@@ -14948,6 +15053,7 @@ const GPV_BOOST = (() => {
     if (PICK.from) pickNote(null);
     if (ciJob || ciTap!==null) {ciCancel();if(!S.playing && !MET.counting){el.btnPlay.classList.remove('is-playing');updateTransportText();return;}}
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
+    if (!S.playing && !MET.counting && openHold()) return;
     if (!S.playing && !MET.counting && !ENS.on) {
       if (S.playWait) { cancelPlayWait(); return; }
       if (waitForStart()) { S.playHand = hand; return; }
@@ -15193,7 +15299,7 @@ const GPV_BOOST = (() => {
     if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호, 12-18 「짚은 음에서 재생」을 바꿈)
     if (!S.playing && !MET.counting && !ENS.on && !NE.on) {
       cancelPlayWait();
-      if (waitForStart({barIndex,offset})) return;
+      if (openHold() || waitForStart({barIndex,offset})) return;
     }
     const es = entries();
     if (!es.length) return;
@@ -17173,7 +17279,15 @@ const GPV_BOOST = (() => {
      자습 예약 작업이 GitHub 릴리스에서 이 파일들을 받아 읽는다. 공개 저장소라 가사 글자는 빼고(고쳤다는 표시만) 올린다. 실패하면 다음 고침 때 다시 */
   function fixDevId() { try { let v = localStorage.getItem('gpv.fixDev'); if (!/^[0-9a-f]{24}$/.test(v || '')) { const a = new Uint8Array(12); crypto.getRandomValues(a); v = [...a].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gpv.fixDev', v); } return v; } catch (e) { return null; } }
   let fixUpT = 0;
-  function fixUpSoon() { clearTimeout(fixUpT); fixUpT = setTimeout(() => fixUpload(true), 3000); }
+  /* 기록을 올리려면 악보 전체를 GP로 다시 만들어야 해서 화면이 잠깐 멈춘다. 연주하거나 고치는 동안에는 하지 않고, 둘 다 끝난 신호를 받아 한가할 때 한다 (2026-12-30 08:49 수호: 「학습 때문에 대기하는 게 너무 많았어」) */
+  let fixQuiet = null;
+  function fixWhenQuiet(files) {
+    if (fixQuiet) { fixQuiet.files = fixQuiet.files || files; return; }
+    const job = fixQuiet = { files }, free = () => !deviceBusy() && !NE.on;
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 0));
+    whenFree(free, () => true).then(ok => { if (ok) idle(() => { fixQuiet = null; if (free()) fixUpload(job.files); else fixWhenQuiet(job.files); }); else { fixQuiet = null; try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (e) { /* 무시 */ } } });
+  }
+  function fixUpSoon() { clearTimeout(fixUpT); fixUpT = setTimeout(() => fixWhenQuiet(true), 3000); }
   /* 「올리지 않아도 기록에 남기는 게 중요해」(2026-12-05 수호) — 🛠 오류 수정을 하면 공유악보에 따로 올리지 않아도, 그 곡의 원본(PDF·사진, 처음 한 번)과
      고친 뒤 악보(.gp, 기기·곡마다 한 파일 덮어씀)를 같은 서버에 기록으로 남긴다(목록에 안 나옴). 자습이 원본과 엔진 결과·수호의 정답을 함께 본다.
      Claude 안에서도(공유악보 커넥터로) 보낸다. 실패하면 다음 고침 때 다시 */
@@ -17249,7 +17363,7 @@ const GPV_BOOST = (() => {
     const ks = Object.keys(m).sort((a, b) => (m[a].t || 0) - (m[b].t || 0)); while (ks.length > 60) delete m[ks.shift()];
     try { localStorage.setItem('sooho.opencheck.v1', JSON.stringify(m)); } catch (e) { /* 무시 */ }
     try { const L = window.ScoreLearn; if (L && L.logAnswer) L.logAnswer({ kind: 'open-check', src: 'viewer', file: rec.file, engine, badN: rec.badN, advice }); } catch (e) { /* 무시 */ }
-    if (bad.length || ng.length) fixUpload(true); else fixUpload(false);
+    fixWhenQuiet(!!(bad.length || ng.length));
     window.__gpvOpenCheck = rec;
   }
   function neFixLog(list) {
@@ -17261,7 +17375,7 @@ const GPV_BOOST = (() => {
       try { L?.tabFeedback?.record(list, track, bars); } catch (e) { console.warn('기기 프렛 학습 기록 생략', e); }
       const go = () => { const up = cloud(); save(up); fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
       if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
-    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=3ca1c9a85b02'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=9ceb5619fde3'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* ---------- 수정 기록·복구 (2026-12-02 수호: 「수정한 걸 기록하는 게 젤 중요」「수정 복구 = 고친 마디 목록 → 그 마디로 가서 되돌리기」「순서대로 복구 = 마지막 고친 것부터 한 마디씩 통째로」)
    * 마디를 고칠 때마다 「고치기 전 모습」을 곡별로 기기에 남긴다(같은 마디를 1분 30초 안에 이어 고치면 하나로). 날짜가 지나도 남아 있다. */
@@ -18683,7 +18797,7 @@ const GPV_BOOST = (() => {
         if (keys.length) { NE.lySongSaved = song; if (L.logAnswer) L.logAnswer({ kind: 'user-song-lyric', title: keys[0], v: song.slice(0, 4000), src: 'viewer' }); }
       } catch (e) { /* 무시 */ } } todo.forEach(q => { try { if (L.lyricLearn) L.lyricLearn(q.a, q.b, [S.fileName || S.score?.title || '', q.bi]); if (L.lyricRemember) L.lyricRemember(q.a, q.b); if (L.logAnswer) L.logAnswer({ kind: 'user-lyric', k: q.a, v: q.b, title: (S.score && S.score.title) || '', src: 'viewer' }); q.r.learned = q.b; n++; } catch (e) { /* 무시 */ } }); NE.lyLearned = (NE.lyLearned || 0) + n; if (n) setTimeout(() => toastOff('고친 가사 ' + n + '마디를 인식 학습에 넣었어요.', 3000), 1200); };
     if (window.ScoreLearn) run();
-    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=3ca1c9a85b02'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=9ceb5619fde3'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* 가사가 뭉치지 않게(2026-12-01 수호: 「가사는 왜 뭉치지? 중앙으로 해보니까 잘 분리되던데」): 악보를 열 때, 사용자가 자리를 정하지 않은 마디 가운데
      낱말이 길거나 많아 음마다 놓으면 서로 겹칠 마디는 그 마디 가사를 한 줄로 이어 가운데 음에 가운데 맞춤으로 놓는다. 저장된 자리(수정 목록)는 건드리지 않는다. */
@@ -20397,6 +20511,21 @@ const GPV_BOOST = (() => {
      사람이 손으로 옮긴 싱크·「싱크 완료」한 싱크는 건드리지 않는다. 느린 기기도 끝까지 계산한다(30분을 넘길 때만 그만둠). */
   const DBT = { key: '', data: null };
   function dbKey(whole) { const sk = whole ? [] : skipsOf(AUX.sync); return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0) + '|f0' + (sk.length ? '|' + JSON.stringify(sk) : '')); }   // '|f0' = 큰 모델(final0)로 다시 찾게 예전(작은 모델) 결과와 열쇠를 가름 (12-08)
+  /* 다른 기기에서 배운 첫 박자·싱크 완료 기록은 음원을 연결한 순간 미리 부른다. 전에는 계산이 끝난 뒤에야 하나씩 불러서 3초와 4초까지 더 기다렸다 (2026-12-30 08:49 수호: 「학습 때문에 대기하는 게 너무 많았어」) */
+  const LEARNT = new Map();
+  function learntDoc(path) {
+    let p = LEARNT.get(path); if (p) return p;
+    const H = window.AIHelp; if (!H || !H.docGet) return Promise.resolve(null);
+    p = Promise.resolve(H.docGet(path)).catch(() => null); LEARNT.set(path, p);
+    p.then(o => { if (!o) LEARNT.delete(path); });   // 없던 기록은 다음에 다시 본다
+    while (LEARNT.size > 8) LEARNT.delete(LEARNT.keys().next().value);
+    return p;
+  }
+  function learntAhead() {
+    try { if (!AUX.bytes || !S.score) return; const k = dbKey(true), r = recKey();
+      if (!localStorage.getItem('gpv.dbeat.' + k)) learntDoc('dbeat/' + k);
+      if (!localStorage.getItem('gpv.syncOk.' + r)) learntDoc('syncOk/' + r); } catch (e) { /* 미리 부르기라 없어도 된다 */ }
+  }
   function dbOk(o) { return !!(o && Array.isArray(o.downs) && o.downs.length >= 8 && Array.isArray(o.beats)); }
   function dbSharp(o, a) { try { return Object.assign({}, window.Downbeat.sharpen(o, a.mono, a.sr), { v: 2 }); } catch (e) { console.warn('박 시각 다듬기', e); return o; } }
   function dbKeep(k, o) { try { localStorage.setItem('gpv.dbeat.' + k, JSON.stringify(o)); } catch (e) { /* 무시 */ } try { const H = window.AIHelp; if (H && H.docSet) H.docSet('dbeat/' + k, o).catch(() => {}); } catch (e) { /* 무시 */ } }
@@ -20415,7 +20544,7 @@ const GPV_BOOST = (() => {
     /* 다시 기억해 두고 씀 (12-15 01:35 수호: 「기억해 두고 써야지, 내가 처음부터 다시 하란 건 싱크를 찾을 때야, 다 해'」 — 화면 01:32: 열 때마다 「마디 첫 박자를 찾는 중」 게이지).
        첫 박자는 음원만 듣고 찾는 것(악보·싱크와 상관없음)이라 같은 음원이면 답이 같다 → 이 기기(gpv.dbeat.<음원>)·기록(dbeat/<음원>)에 둔 결과를 쓴다. 싱크 찾기는 전처럼 늘 새로 */
     try { o = JSON.parse(localStorage.getItem(lk) || 'null'); } catch (e) { o = null; } if (!dbOk(o)) o = null;
-    if (!o) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
+    if (!o) { o = null; try { o = await Promise.race([learntDoc('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
       if (dbOk(o)) { try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } } else o = null; }
     if (!o) {
       if (!getMono) return null;
@@ -20936,7 +21065,7 @@ const GPV_BOOST = (() => {
       if (stale()) return;
       if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm }, auxAnalyze(E.env, E.dur, T));
       if (AUX.freshSync || AUX.name !== file.name || AUX.bytes?.length !== bytes.length || AUX.saved?.pts && AUX.saved.pts.length !== S.score.masterBars.length + 1) AUX.saved = null; AUX.mark = null;   // 같은 음원을 다시 연결한 것이면 저장된 싱크는 그대로 둔다
-      stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = sync;
+      stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = sync; learntAhead();
       /* 싱크 연구 1 (2026-12-07 수호: 「싱크가 완벽하게 맞아지지 않아서 고민이야, 여러 번 해도 자동으로 못 맞추네, 인식률 올릴 수 있는 방법을 연구해보자」).
          진짜 Kiss Me 음원으로 돌려 보니: 처음 자동 맞춤(DTW)은 음원 ♩=69.45·첫 마디 −10.25초(확신 1.4)로 크게 틀렸고, 「다른 싱크 추천」의 1번 후보(악보 빠르기 그대로)가 수호가 「싱크 완료」한 정답(♩=100·10.93초, 확신 2.9)이었다.
          → 처음 맞춤이 확실하지 않거나(확신 1.6 아래) 악보 빠르기와 20% 넘게 다르면 추천 후보를 바로 계산해, 1번이 뚜렷이 더 확실할 때(확신 2 이상·0.6 넘게 높음) 그것으로 시작한다. 처음 맞춤은 「틀린 싱크」로 적지 않는다 */
@@ -20974,7 +21103,7 @@ const GPV_BOOST = (() => {
       toastOff((videoSync ? '영상 마디 경계 '+sync.videoMarks+'곳'+(sync.drumMatch?.score>=.1?' · 드럼 타격 보정':'') : isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + (recAuto ? ' · 처음 맞춤이 확실하지 않아 더 확실한 「' + recAuto + '」 싱크로 맞췄어요. 들어 보고 틀리면 「다른 싱크 추천」을 눌러 주세요.' : AUX.sync.conf < 1.6 && !AUX.sync.grid ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       painted().then(() => { if (stale()) return; auxPanel(true); stemLook(true); });
     } catch (e) { if (stale()) return; console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
-    finally { AUX.busy = false; if (S.connecting === rev) S.connecting = 0; }
+    finally { AUX.busy = false; if (S.connecting === rev) S.connecting = 0; openTick(); }
   }
   /* ---------- 공유 악보 올리기·열기 (2026-12-04 수호) ----------
      「공유악보 → 폴더 → 올리기」: 악보(GP)·음원·악기별 음원·싱크·보기 옵션(가사 옵션 포함)·음향 옵션을 함께 올린다.
@@ -21576,7 +21705,7 @@ const GPV_BOOST = (() => {
   const syncUsable = y => !!y && (Array.isArray(y.pts) || Number.isFinite(parseFloat(y.off)));
   // 공유에서 연 곡인데 이 기기에 쓸 수 있는 소리가 없을 때(합주 중에 열어 음원을 건너뛴 곡, 싱크가 오기 전에 받은 곡) 공유 음원과 싱크를 가져온다
   async function sharedSound(aKey, fileName, local, wanted) {
-    if (ENS.on && !inClaudeBand()) return null;
+    if (ensLight()) return null;
     const link = (S.shItem?.fileName === fileName && S.shItem) || S.partResumeLink;
     if (!link?.id) return null;
     let d = (await BOX.get(link.id).catch(() => null))?.meta;
@@ -21763,6 +21892,7 @@ const GPV_BOOST = (() => {
     try { window.__gpvSongLeave(); } catch (e) { /* 무시 */ }   // 여는 동안 그전 곡 가사를 숨김
     PCF.root(true).catch(() => {});   // 클로드 데스크톱 앱은 파일 권한을 누른 이때만 물을 수 있다
     const rev = S.readingScore = songSelectionHold();
+    openBegin();
     busy('공유 악보를 여는 중…');
     try {
       let rec = null; try { rec = await BOX.get(it.id); } catch (e) { rec = null; }
@@ -21798,7 +21928,7 @@ const GPV_BOOST = (() => {
       /* 합주 모드에서는 공유 서버에서 음원을 받지 않는다 (2026-12-08 수호: 「합주 모드에서는 공유 폴더에서 음원은 받지 않도록, 내 보관함은 받아도 좋아」) — 이 기기에 있는 음원은 그대로 씀 */
       /* Claude 버전(수호 — 합주의 리더)은 합주 모드에서도 음원까지 모두 받는다 (2026-12-10 07:23 수호: 「클로드 버전은 음원까지 모두 받아야 해, 리더거든」) */
       if (d.hasAudio && d.key && ENS.on && (CLK.silent||isMuted()||S.vol.audio===0))audioSkip=true;
-      if (d.hasAudio && d.key && ENS.on && !inClaudeBand() && (pend?.audio || !(await BOX.hasAudio(d.key)))) audioSkip = true;
+      if (d.hasAudio && d.key && ensLight()) audioSkip = true;
       if (d.hasAudio && d.key && !audioSkip) try {
         await prepareSharedSound(it.id,d,pend,await LAST.getKey(d.key),busy);
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; audioError = String(e?.message || e); }   // 음원을 못 받아도 악보는 연다
@@ -21837,7 +21967,7 @@ const GPV_BOOST = (() => {
       if (audioFail && !audioSkip) toast('「' + (d.title || name) + '」의 음원을 받지 못했어요' + (audioError ? ': ' + audioError : ''), 5500);
       return true;
     } catch (e) { busy(null); dlbEnd(); console.error(e); if (!lib) toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); return false; }
-    finally { if (S.readingScore === rev) S.readingScore = 0; }
+    finally { if (S.readingScore === rev) S.readingScore = 0; openTick(); }
   }
   /* 내 악보함 새로고침으로 공유 곡의 새 판을 받았을 때 이 기기 보관함도 새 판으로 — 음원·싱크가 바뀐 것은 표시(pend)해 두고 다음에 열 때 적용 (shDiff 참고) */
   async function shFresh(id, d, gp) {
@@ -22918,6 +23048,15 @@ const GPV_BOOST = (() => {
   }
   // 정확히 이 작업에서 만든 파일에만 음원과 마디 시각을 이어 준다.
   const partAudio=new WeakMap();
+  // GP 안에 든 음원의 마디 시각. 음원 자체는 읽지 않는다
+  function embeddedSync(score){
+    if(!score.backingTrack?.rawAudioFile?.length)return null;
+    const flat=score.exportFlatSyncPoints?.()||[],count=score.masterBars.length, pts=flat.map(p=>p.millisecondOffset/1000);
+    if(!(count>0&&flat.length===count+1&&flat.every((p,i)=>!p.barOccurence&&
+      p.barIndex===Math.min(i,count-1)&&p.barPosition===(i===count?1:0)&&isFinite(pts[i])&&(!i||pts[i]>pts[i-1]))))return null;
+    const T=auxScoreTimes(score,0);
+    return {dur:pts[count],sync:{method:'embedded-gp',bpm:T.bpm*T.endSec/(pts[count]-pts[0]),scoreBpm:T.bpm,off:pts[0],pts,nudge:0,shifts:[]}};
+  }
   function auxRestore(score, fileName) {
     startMenu=null;
     const file=S.curFiles?.[0], handoff=workScores.get(file);
@@ -22981,6 +23120,8 @@ const GPV_BOOST = (() => {
       applyRestored(carry.audio).catch(e=>console.warn('파트 음원 복원',e)).finally(restored);
       return;
     }
+    ENS.held=null;
+    if(ensLight()){ensHold(score,file,fileName,aKey).finally(restored);return;}
     LAST.getKey(aKey).then(async got0 => {
       if(handoff){
         const active=()=>current() && !ENS.on;
@@ -23011,14 +23152,11 @@ const GPV_BOOST = (() => {
       if (!(got && got.blob && got.sync)) { try { got = await LAST.getKey(auxKeyOld(fileName, score)); } catch (e) { got = null; } }
       // 동명의 다른 편곡에서 음원을 가져오기 전에 GP에 들어 있는 마디 시각을 확인한다.
       if(current() && !got?.sync && score.backingTrack?.rawAudioFile?.length){
-        const flat=score.exportFlatSyncPoints?.()||[],count=score.masterBars.length;
-        const pts=flat.map(p=>p.millisecondOffset/1000);
-        if(count>0 && flat.length===count+1 && flat.every((p,i)=>!p.barOccurence &&
-          p.barIndex===Math.min(i,count-1) && p.barPosition===(i===count?1:0) && isFinite(pts[i]) && (!i || pts[i]>pts[i-1]))){
-          const T=auxScoreTimes(score,0);
+        const own=embeddedSync(score);
+        if(own){
           AUX.bytes=score.backingTrack.rawAudioFile;AUX.type=AUX.bytes[0]===82?'audio/wav':'audio/mpeg';
-          AUX.name='GP 내장 음원';AUX.fromVideo=false;AUX.stemKey='';AUX.dur=pts[count];
-          AUX.sync={method:'embedded-gp',bpm:T.bpm*T.endSec/(pts[count]-pts[0]),scoreBpm:T.bpm,off:pts[0],pts,nudge:0,shifts:[]};AUX.saved=syncCopy(AUX.sync);
+          AUX.name='GP 내장 음원';AUX.fromVideo=false;AUX.stemKey='';AUX.dur=own.dur;
+          AUX.sync=own.sync;AUX.saved=syncCopy(AUX.sync);
           auxLabel();return;
         }
       }
@@ -26298,7 +26436,7 @@ const GPV_BOOST = (() => {
       // 이 기기에 완료 기록을 저장한 뒤 제안한다. 서버 응답은 기다리지 않는다.
       if (offer) offerStemAfterSync().catch(e=>console.warn('음원 분리 제안',e));
       let saved = false; const H = window.AIHelp;
-      try { if (H && H.docSet) saved = await H.docSet('syncOk/' + recKey(), rec); } catch (e) { saved = false; }
+      try { if (H && H.docSet) { LEARNT.delete('syncOk/' + recKey()); saved = await H.docSet('syncOk/' + recKey(), rec); } } catch (e) { saved = false; }
       try { if (H) H.record('sync-ok', { title: rec.title, audio: rec.audio, method: m, by: rec.by, label: rec.label, off: AUX.sync.off, nudge: AUX.sync.nudge || 0, bpm: AUX.sync.bpm, scoreBpm: rec.scoreBpm, conf: AUX.sync.conf || 0, tried: bad.length, sig }); } catch (e) { /* 무시 */ }
       if (AUX.pad && !AUX.pad.hidden) auxPanel(true);   // 아래 줄에서 눌렀을 때는 소리 창을 다시 열지 않는다(악보를 가리지 않게)
       toastOff('싱크 완료로 기록했어요' + (bad.length ? ' (틀린 싱크 ' + bad.length + '개 뒤에 맞음)' : '') + '. 같은 곡·같은 음원을 다시 연결하면 이 싱크를 그대로 써요' + (saved ? ' (다른 기기에서도).' : ' (이 기기에서).'), 6000);
@@ -26310,7 +26448,7 @@ const GPV_BOOST = (() => {
     try {
       const k = recKey(), n = S.score.masterBars.length; let rec = null;
       try { rec = JSON.parse(localStorage.getItem('gpv.syncOk.' + k) || 'null'); } catch (e) { rec = null; }
-      if (!rec) { const H = window.AIHelp; if (H && H.docGet) rec = await Promise.race([H.docGet('syncOk/' + k), new Promise(r => setTimeout(() => r(null), 4000))]); }
+      if (!rec) rec = await Promise.race([learntDoc('syncOk/' + k), new Promise(r => setTimeout(() => r(null), 4000))]);
       // 다른 파트는 reviewNewSync의 마디별 후보로만 쓴다. 직접 확정한 같은 악보만 복원한다.
       if (rec?.ident && window.crypto?.subtle && rec.ident!==await reviewAudioId(AUX.bytes)) return null;
       if (rec?.meter && rec.meter!==reviewMeter(S.score))return null;
@@ -33316,7 +33454,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -33418,7 +33556,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -34431,7 +34569,8 @@ const GPV_BOOST = (() => {
       fsPlay.classList.toggle('is-playing', on);
       el.app.classList.toggle('is-playing', on);
       fsPlay.classList.toggle('play-wait',!!S.playWait);
-      fsPlay.setAttribute('aria-label', S.playWait ? '재생 준비 중 · 다시 누르면 취소' : on ? '일시정지 (스페이스)' : '재생 (스페이스)');
+      fsPlay.classList.toggle('opening',OPENING.on);
+      fsPlay.setAttribute('aria-label', OPENING.on ? '악보를 여는 중' : S.playWait ? '재생 준비 중 · 다시 누르면 취소' : on ? '일시정지 (스페이스)' : '재생 (스페이스)');
     };
     new MutationObserver(syncPlay).observe(el.btnPlay, { attributes: true, attributeFilter: ['class'] });
     syncPlay();
@@ -36680,7 +36819,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; if (NEB.busy) { NEB.finish = true; return; } SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -38029,7 +38168,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -40109,7 +40248,7 @@ const GPV_BOOST = (() => {
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
             if(!live())return;
             let result,hidden=false;
             try{
@@ -40195,7 +40334,7 @@ const GPV_BOOST = (() => {
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -40631,7 +40770,7 @@ const GPV_BOOST = (() => {
     }
     WORK.boot.then(()=>S.resume4?.()).catch(e=>console.warn('이어하기',e));
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=c83140bc9c69','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

@@ -63,7 +63,7 @@ async function controls(){
   const S={score:{masterBars:[{},{}]},api:{isReadyForPlayback:true,play(){plays++;return true}},lastTick:0,leaveFullscreen(){exits++}};
   const MET={ciVol:1,ciNodes:[]},ENS={},CLK={},TORCH={native:true,ok:true,lead:60,ws:{readyState:1,send:s=>sent.push(s)}},sent=[];
   const c={S,MET,ENS,CLK,TORCH,NE:{},BAND:{},el:{btnPlay:$('play'),posBar:{}},$,window:new EventTarget(),AbortController,Event,queueMicrotask,
-    editHold:()=>false,cancelPlayWait(){},STP:{},firstHitReady:()=>true,sixReady:()=>true,
+    editHold:()=>false,openHold:()=>false,cancelPlayWait(){},STP:{},firstHitReady:()=>true,sixReady:()=>true,
     soundChanged:()=>queueMicrotask(()=>c.window.dispatchEvent(new Event('sooho-audio-ready'))),
     listenForSound:(fn,signal)=>c.window.addEventListener('sooho-audio-ready',fn,{signal}),localStorage:{getItem:()=>null,setItem(){}},
     startLoopIfArmed(){},metCtx:()=>({state:'running',currentTime:0}),metClick(){clicks++},spd:()=>1,CI_K:.3,metMs:t=>t/2,

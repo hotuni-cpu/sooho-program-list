@@ -903,7 +903,7 @@ async function openReview(job){
   }
   return {tab:job.tab,part:job.part,bytes:job.bytes,multi:job.multi,canvases,models};
 }
-function reviewQuestion(title,lines,actions){
+function reviewQuestion(title,lines,actions,later){
   return new Promise(resolve=>{
     const d=document.createElement('dialog');d.dataset.npSkip='';d.className='guitarContinue';
     d.style.cssText='box-sizing:border-box;width:min(465px,93vw);max-height:90dvh;overflow:auto;border:1px solid #b7d896;border-radius:18px;box-shadow:0 12px 52px #142d2d44;background:#fff;color:#183529;padding:22px;text-align:left;font:14px/1.55 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere';
@@ -911,6 +911,7 @@ function reviewQuestion(title,lines,actions){
     heading.style.fontSize='19px';heading.textContent=title;d.setAttribute('aria-label',title);
     box.style.cssText='margin:14px 0;padding:14px;background:#f2fbe6;border-radius:12px;white-space:pre-line';
     box.textContent=lines.join('\n');
+    later?.then(t=>{if(t)box.textContent+='\n'+t;});
     row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
     for(const [key,label,main] of actions){
       const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.action=key;
@@ -2095,12 +2096,13 @@ await retryOnClick();
     if(pending)await markFinished(pending,made.bytes).catch(console.warn);
     pending=null;chosenDraft=made.bytes;
     status('AI가 적은 악보 '+made.count+'마디 · GP로 만들었습니다','done');d.close('draft');
-    const saved=await (root.ProofLearning?.pair?.(source.jobTitle||tab.title,files,made.bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'}));
+    // 학습 자료 올리기는 기다리지 않는다. 원본을 다 올릴 때까지 완성된 악보를 못 받았다 (2026-12-30 08:49 수호: 「학습 때문에 대기하는 게 너무 많았어」). 못 올렸으면 창에 줄을 더한다.
+    const saved=(root.ProofLearning?.pair?.(source.jobTitle||tab.title,files,made.bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'})).catch(e=>({ok:false,why:e.message}));
     const pick=await reviewQuestion('AI가 만든 악보입니다',[
       SoohoAstra.name(reply.model)+'이 원본 '+pages.length+'쪽을 통째로 보고 적은 '+made.count+'마디입니다. 프로그램이 읽은 음표는 섞지 않았습니다.',
       made.words?'프로그램과 AI가 센 마디 수가 달라 가사는 옮기지 못했습니다.':'',
       made.empty.length?'AI가 읽지 못해 비워 둔 마디 · '+made.empty.map(i=>i+1).join(', '):'',
-      saved.ok?'':'학습 데이터를 올리지 못했습니다 · '+saved.why].filter(Boolean),[['ok','닫기'],['gp','GP 파일 받기',true]]);
+      ].filter(Boolean),[['ok','닫기'],['gp','GP 파일 받기',true]],saved.then(r=>r.ok?'':'학습 데이터를 올리지 못했습니다 · '+r.why));
     if(pick==='gp')saveGP(made.bytes,name+' '+part+' (AI)');
   }
   async function wholeReview(version,session,canReadMeter){

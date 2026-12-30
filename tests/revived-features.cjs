@@ -41,6 +41,11 @@ const again=async()=>{const S=__E('S'),U=__E('SUG'),L=__E('LIVE'),F=__E('FL'),o=
  let r=0;const f0=__E('sugModelSet'),g0=__E('sugMark');window.__f0=f0;window.__g0=g0;window.__r=()=>r++;__E('sugModelSet=function(v){if(!v)window.__r()}');__E('sugMark=function(){}');U.pvOn=true;S.playing=true;ev('sooho-play-state');await W(50);S.playing=false;ev('sooho-stopped');await W(100);o.sug=r;U.pvOn=false;__E('sugModelSet=window.__f0');__E('sugMark=window.__g0');
  const au=new Audio(URL.createObjectURL(wav(20)));au.loop=true;await au.play();__E('liveStart')(au,()=>0,()=>0);L.ran=true;ev('sooho-stopped');await W(50);o.live=[au.paused,L.on];
  window.__out=[];__E('bandOut=function(m){window.__out.push(m)}');const E=__E('ENS'),B=__E('BAND');E.on=true;E.ch=1;__E('countGo')(0);await until(()=>__E('CLK').silent,9000);B.lead='g1';B.follow='';__E('bandBeat')();await until(()=>__out.some(m=>m.t==='sync'),12000);o.sync=__out.find(m=>m.t==='sync');__E('ensStop')();return o;};
+// 악보를 여는 동안에는 어느 길로 눌러도 시작하지 않고, 준비가 끝나면 눌러야 시작한다 (2026-12-30 08:56 수호)
+const opening=async()=>{const S=__E('S'),O=__E('OPENING'),AT=__E('AT'),o={n:0,bad:0};const sc=AT.importer.ScoreLoader.loadAlphaTex('\\title "T" . '+Array(120).fill(':4 3.3 5.3 3.3 5.3').join(' | ')),f=new File([new AT.exporter.Gp7Exporter().export(sc,S.api.settings)],'open.gp');
+ __E('openFiles')([f]);const ways=[()=>btnPlay.click(),()=>__E('togglePlay')(),()=>__E('countGo')(0),()=>__E('playFromBar')(3)];
+ await until(()=>{if(!O.on)return o.n>0;ways[o.n++%4]();if(S.playing||S.playWait||__E('MET').counting)o.bad++;},20000);await W(1200);o.later=S.playing;o.cls=btnPlay.classList.contains('opening');btnPlay.click();o.start=await until(()=>S.playing,8000);await W(600);btnPlay.click();
+ await __E('openFiles')([new File(['xx'],'bad.gp')]);await W(500);o.stuck=O.on;return o;};
 (async()=>{
  const only=process.argv[2],go=k=>!only||only===k;
  const page=async f=>{const {p,errs,close}=await H.open();
@@ -53,6 +58,7 @@ const again=async()=>{const S=__E('S'),U=__E('SUG'),L=__E('LIVE'),F=__E('FL'),o=
   try{await f(step,p);assert.deepEqual(errs.filter(e=>!/^C /.test(e)),[]);}finally{await close();}};
  const jobs=[];
  if(go('metro'))jobs.push(page(async step=>{const m=await step('메트로놈',metro),d=m.ck.slice(1).map((t,i)=>t-m.ck[i]);assert.ok(m.ck.length>=6,'메트로놈 '+m.ck.length);assert.ok(d.every(x=>Math.abs(x-.5)<.06),'간격 '+d);assert.ok(m.after<=1,'멈춘 뒤에도 침');console.log('PASS 메트로놈 '+m.ck.length+'번');}));
+ if(go('open'))jobs.push(page(async step=>{const o=await step('여는 중',opening);assert.ok(o.n>=3&&!o.bad&&!o.later&&!o.cls&&o.start>=0&&!o.stuck,JSON.stringify(o));console.log('PASS 여는 중에는 재생 안 함');}));
  if(go('rec'))jobs.push(page(async step=>{await step('악보',()=>mk(4));const r=await step('녹음',rec);assert.ok(r.on>=0&&r.halt>=0&&r.off>=0,'저절로 끝나지 않음 '+JSON.stringify(r));assert.ok(r.n>10,'시간표 '+r.n);assert.ok(r.lab.length>4,'시간 표시 '+r.lab);
   const q=await step('녹음 재생',play);assert.ok(q.au&&q.play>=0&&q.pz>=0&&q.rs>=0&&q.endd>=0,JSON.stringify(q));assert.ok(q.r[1]>q.p[1],'악보가 안 따라감');console.log('PASS 녹음·녹음 재생');}));
  if(go('prac'))jobs.push(page(async step=>{await step('악보',()=>mk(4));const r=await step('연습',prac,60000);assert.ok(r.seen>=0&&r.end>=0&&r.fin,JSON.stringify(r));assert.ok(r.bars.length>=1,'마디 점수 없음');console.log('PASS 연습 채점');}));

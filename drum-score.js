@@ -2170,7 +2170,8 @@ async function runDrums(m,options){
 // 붙인 뒤에 결과를 알리고, 한 번에 모드면 학습 자료를 올린다. 창이 닫혀도 끝까지 올라가게 원본은 내용으로 받는다.
 async function onceDone(m,originals,bytes,verb='붙였습니다'){
   const {mode,kept,blank,style}=m.once,n=m.bars.length;
-  const saved=mode!=='once'?null:await (root.ProofLearning?.pair?.(m.title+' 드럼',originals.map(f=>new File([f.data],f.name,{type:f.type})),bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'})).catch(e=>({ok:false,why:e.message}));
+  // 완성된 악보를 먼저 보이고 학습 자료는 뒤에서 올린다 (2026-12-30 08:49 수호: 「학습 때문에 대기하는 게 너무 많았어」)
+  const saved=mode!=='once'?null:(root.ProofLearning?.pair?.(m.title+' 드럼',originals.map(f=>new File([f.data],f.name,{type:f.type})),bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'})).catch(e=>({ok:false,why:e.message}));
   const list=a=>a.slice(0,30).join(', ')+(a.length>30?' 외 '+(a.length-30)+'곳':'');
   const d=document.createElement('dialog');d.className='drumOnce';
   d.style.cssText='border:1px solid #b7d896;border-radius:16px;padding:20px;width:min(465px,88vw);background:#fff;color:#18391f;font:14px/1.6 system-ui';
@@ -2183,7 +2184,12 @@ async function onceDone(m,originals,bytes,verb='붙였습니다'){
     blank.length?'프로그램은 타격을 읽었는데 AI는 빈 마디라고 한 곳 · '+list(blank):'',
     style?'이 악보에서 배운 것 · '+style+' (다른 곡에서도 같게 나오면 다음부터 프로그램이 바로 읽습니다)':'',
     mode==='device'?'':'GP는 이 프로그램이 AI의 답으로 썼습니다. AI의 답 원본은 1번 메인 메뉴 「AI가 만든 GP 받기」에 있습니다.',
-    saved?saved.ok?'학습 데이터 · 원본과 만든 GP를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why:''].filter(Boolean).join('\n');
+    ].filter(Boolean).join('\n');
+  if(saved){
+    const text=d.querySelector('p'),body=text.textContent;
+    text.textContent=body+'\n학습 데이터 · 올리는 중입니다. 창을 닫아도 계속 올립니다.';
+    saved.then(r=>{text.textContent=body+'\n'+(r.ok?'학습 데이터 · 원본과 만든 GP를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+r.why);});
+  }
   d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();
   if(mode==='once'){const get=d.querySelector('button').cloneNode();get.textContent='GP 파일 받기';get.className='getGp';get.style.marginLeft='8px';get.style.fontWeight='700';get.onclick=()=>root.UploadProof.saveGP(bytes,m.title+' 드럼 (AI)');d.append(get);}
   document.body.append(d);d.showModal();

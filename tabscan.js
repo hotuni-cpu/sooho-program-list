@@ -34,7 +34,7 @@
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=39919a7e7ad7').then(() => need('ScoreV4','score-v4.js?v=9e3a25b0e9ad'));
     const jobs = [score, need('TabGP','tabgp.js?v=e698160b46f4'),
-      need('ScoreLearn','learn.js?v=3ca1c9a85b02').catch(() => null),
+      need('ScoreLearn','learn.js?v=9ceb5619fde3').catch(() => null),
       need('NoteBeat','notebeat.js?v=d9dbc822ec95').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
       const failed = results.find(result => result.status === 'rejected');

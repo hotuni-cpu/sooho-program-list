@@ -254,12 +254,15 @@
   }
 
   // ---------- 기록 ----------
-  function localPush(o) {
-    try { const a = JSON.parse(localStorage.getItem(LOCAL) || '[]'); a.push(o); while (a.length > 300) a.shift(); localStorage.setItem(LOCAL, JSON.stringify(a)); } catch (e) { /* 무시 */ }
-  }
-  function localGptPush(o) {
-    try { const a=JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]');a.push(o);let raw=JSON.stringify(a);
-      while(a.length>1&&(a.length>100||raw.length>1000000)){a.shift();raw=JSON.stringify(a);}
+  /* 기록을 하나 남길 때마다 쌓인 300개를 읽고 다시 적지 않는다. 화면이 한가할 때 모인 것을 한 번에 적고, 창을 닫거나 가릴 때는 바로 적는다 (2026-12-30 08:49 수호: 「학습 때문에 대기하는 게 너무 많았어」) */
+  const held = { local: [], gpt: [] }; let holding = false;
+  function heldWrite() {
+    holding = false;
+    const l = held.local.splice(0), g = held.gpt.splice(0);
+    if (l.length) try { const a = JSON.parse(localStorage.getItem(LOCAL) || '[]'); a.push(...l); localStorage.setItem(LOCAL, JSON.stringify(a.slice(-300))); } catch (e) { /* 무시 */ }
+    if (!g.length) return;
+    try { const a=JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]');a.push(...g);if(a.length>100)a.splice(0,a.length-100);let raw=JSON.stringify(a);
+      while(a.length>1&&raw.length>1000000){a.shift();raw=JSON.stringify(a);}
       if(raw.length<=1200000){
         while(true){
           try{localStorage.setItem(GPT_LOCAL,raw);return;}
@@ -269,6 +272,9 @@
       S.privateWriteFailed=true;
     }catch(e){S.privateWriteFailed=true;}
   }
+  function hold(kind, o) { held[kind].push(o); if (holding) return; holding = true; if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(heldWrite); else setTimeout(heldWrite, 0); }
+  const localPush = o => hold('local', o), localGptPush = o => hold('gpt', o);
+  if (root.addEventListener) { root.addEventListener('pagehide', heldWrite); root.document?.addEventListener?.('visibilitychange', () => { if (root.document.hidden) heldWrite(); }); }
   /** kind: 'ai-digits' | 'ai-lyrics' | 'pending' | 'owner-fix' | 'user-fix' | 'note' | 'review' | 'request' */
   function record(kind, data) {
     if (kind === 'owner-fix' && S.owner && data && data.answer) rememberOwnerEdit(data.answer);
@@ -1250,6 +1256,7 @@
   // ---------- 기록 내보내기·가져오기 (GitHub 웹사이트·ChatGPT 기록을 claude.ai 쪽으로) ----------
   function exportLocal() {
     const readRecords=k=>{try{const rows=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(rows)?rows:[];}catch(e){return [];}};
+    heldWrite();   // 아직 적지 않은 것까지
     let a=readRecords(LOCAL);
     if(S.owner)a=a.concat(readRecords(GPT_LOCAL));
     else a=a.filter(o=>o && o.who!=='수호' && !['owner-verdict','owner-fix','owner-confirmed-reuse','gpt-proposal','measure-pending'].includes(o.kind));

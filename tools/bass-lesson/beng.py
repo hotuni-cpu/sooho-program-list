@@ -398,7 +398,7 @@ def play_static(p,page):
             for mm in (z['m'],z.get('m2')):
                 if mm is None: continue
                 yy=Y(mm); cl=col(mm,ch); l='' if z.get('tie') else ko(mm); fw=xb-xa; sz=min(36,fw/(max(1,len(l))*.95))
-                if hd: c.set_source_rgba(1,1,1,.13); rr(c,xa,y0+h0-52,fw,40,20); c.fill(); text(c,'?',(xa+xb)/2,y0+h0-20,30,WHITE,'c','Black',.7)
+                if hd: c.set_source_rgba(1,1,1,.13); qy=y0+h0-52-(44 if p.get('sl') else 0); rr(c,xa,qy,fw,40,20); c.fill(); text(c,'?',(xa+xb)/2,qy+32,30,WHITE,'c','Black',.7)
                 else: c.set_source_rgba(*cl,.26); rr(c,xa,yy-hh/2,xb-xa,hh,hh/2); c.fill(); c.set_source_rgba(*cl,.75); c.set_line_width(2.5); rr(c,xa,yy-hh/2,xb-xa,hh,hh/2); c.stroke(); text(c,l,(xa+xb)/2,yy+sz*.36,sz,WHITE,'c','Black')
                 boxes.append((z,xa,xb,yy,cl,l))
         if any(z.get('h')==2 for z in p['ns'] if z['i']==i): text(c,'♪',x+w/2,y0+h0/2+66,130,WALK,'c','Black',.9)

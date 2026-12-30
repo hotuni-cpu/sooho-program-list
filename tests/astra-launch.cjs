@@ -45,7 +45,7 @@ const read=name=>fs.readFileSync(require('node:path').join(__dirname,'..',name),
           if(!state.base)return route.abort();
           if(r.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
           const p=new URL(u).pathname;
-          if(p==='/hello')return json({app:'sooho-helper',paired:true});
+          if(p==='/hello')return json({app:'sooho-helper',paired:true,outputEvents:true});
           if(p==='/home')return json({home:'C:\\Users\\me'});
           if(p==='/spawn'){log.spawn.push(r.postDataJSON());if(state.works)state.astra=true;return json({id:'1'});}
           if(p==='/proc')return json({out:'',err:'',code:state.works?0:1});

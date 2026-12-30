@@ -1103,7 +1103,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        LINE.set()   # 이 PC에서 프로그램을 열었다는 신호. 끊긴 폰 연결이 있으면 지금 다시 잇는다
+        if NOW['state']!='on':
+            LINE.set()   # 이 PC에서 프로그램을 열었다는 신호. 끊긴 폰 연결이 있으면 지금 다시 잇는다
+        if self.path=='/log' and self.headers.get('Host')==f'{HOST}:{PORT}' and self.headers.get('Origin')==ORIGIN:
+            return self.reply(200,{'line':NOW['state'],'log':[x.rstrip('\n') for x in log_tail()]})
         if (self.path!='/ready' or self.headers.get('Host')!=f'{HOST}:{PORT}'
                 or self.headers.get('Origin')!=ORIGIN):
             return self.reply(403,{})
@@ -1113,7 +1116,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Sooho-Astra','ready')
         if HOME_ID:
             self.send_header('X-Sooho-Home',HOME_ID)
-            self.send_header('Access-Control-Expose-Headers','X-Sooho-Home')
+            self.send_header('X-Sooho-Line',NOW['state'])
+            self.send_header('Access-Control-Expose-Headers','X-Sooho-Home, X-Sooho-Line')
         self.send_header('Content-Length','5')
         self.end_headers()
         self.wfile.write(b'ready')
@@ -1231,7 +1235,45 @@ def serve(path,key,body,wait=False):
 HOME='https://sooho-sound.hotuni.workers.dev/home-pc/'
 HOME_PATHS=('status','review','sync','score-review','song-review')
 QUIET=240   # 조용한 연결을 공유기와 서버가 끊지 않게 4분마다 빈 신호를 보낸다. 일을 묻는 것이 아니라 시간 자체가 목적이다
-LINE=threading.Event()   # 끊긴 연결을 다시 이을 때가 됐다는 신호: 네트워크가 바뀜 · 이 PC에서 도우미를 씀
+LINE=threading.Event()   # 끊긴 연결을 다시 이을 때가 됐다는 신호: 네트워크가 바뀜 · 절전에서 깨어남 · 이 PC에서 도우미를 씀
+BACK=threading.Event()   # 연결이 새로 이어졌다는 신호. 보내지 못한 결과가 이것을 기다린다
+NOW={'line':None,'state':'off','working':'none'}   # 지금 연결 · 상태(on, off, unregistered) · 붙들고 있는 일
+KINDS={'status':'AI 확인','review':'마디 대조','sync':'싱크 검토','score-review':'악보 읽기','song-review':'곡 정보 찾기'}
+
+
+def log_path():
+    return os.path.join(os.getenv('LOCALAPPDATA') or os.path.expanduser('~'),'Sooho','Astra','helper-log.txt')
+
+
+def note(text):
+    """무엇을 했고 어디서 멈췄는지 남긴다. 열쇠, 곡 이름, 악보 내용, AI의 답은 적지 않는다 (2026-12-30 15:48 수호: 「자세한 피드백을 받을 수 있도록」)."""
+    line=time.strftime('%m-%d %H:%M:%S ')+text
+    try:
+        print(line,flush=True)
+    except (OSError,ValueError,AttributeError):   # 창 없이 켜졌을 때
+        pass
+    try:
+        path=log_path()
+        os.makedirs(os.path.dirname(path),exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path)>200_000:
+            os.replace(path,path+'.old')
+        with open(path,'a',encoding='utf8') as f:
+            f.write(line+'\n')
+    except OSError:
+        pass
+
+
+def log_tail(n=80):
+    try:
+        with open(log_path(),encoding='utf8') as f:
+            return f.readlines()[-n:]
+    except OSError:
+        return []
+
+
+def spent(t):
+    s=round(time.monotonic()-t)
+    return f'{s//60}분 {s%60}초' if s>=60 else f'{s}초'
 
 
 def home_key():
@@ -1265,14 +1307,21 @@ def home_post(op,key,data):
 def home_jobs(key):
     """맡긴 일을 남김없이 한다. 신호 하나에 일이 여럿이어도 다 가져온다."""
     while True:
-        lease,job=home_post('pull',key,{})
+        NOW['working']='pull'
+        try:
+            lease,job=home_post('pull',key,{})
+        except BaseException:
+            NOW['working']='none'
+            raise
+        NOW['working']=lease or 'none'
         if not lease:
             return
+        t=time.monotonic()
         path=job.get('path') if isinstance(job,dict) else None
         if path not in HOME_PATHS:
             status,data=400,{'error':'요청 형식 오류'}
         else:
-            print('폰에서 맡긴 일을 시작합니다.',flush=True)
+            note('폰에서 맡긴 일 시작 · '+KINDS[path])
             try:
                 ai=job.get('ai')
                 status,data=serve('/'+path,'connect' if path=='status' else TOKEN+':'+(ai if ai in MODELS else 'astra'),job.get('body'),True)
@@ -1280,13 +1329,49 @@ def home_jobs(key):
                 status,data=503,{'error':'PC 도우미가 요청을 처리하지 못했습니다.'}
         if 'session' in data:
             data=dict(data,session='relay:'+data['session'].rpartition(':')[2])   # 이 PC 안에서만 쓰는 열쇠는 밖으로 보내지 않는다
+        kind=KINDS.get(path,'알 수 없는 일')
+        note(f'{kind} 끝 · {spent(t)} · '+('잘 됨' if status==200 else f"안 됨({status}) · {str(data.get('error') or '')[:120]}"))
+        try:
+            home_finish(key,lease,status,data)
+        finally:
+            NOW['working']='none'
+
+
+def home_finish(key,lease,status,data):
+    """결과를 보낸다. 인터넷이 끊겨 있으면 연결이 새로 이어진 신호를 받고 다시 보낸다. 몇 분 걸려 만든 답을 버리지 않는다."""
+    for last in (False,False,True):
+        BACK.clear()
         try:
             home_post('finish',key,{'lease':lease,'result':{'status':status,'data':data}})
+            return
         except urllib.error.HTTPError as e:
-            if e.code==413:
-                home_post('finish',key,{'lease':lease,'result':{'status':503,'data':{'error':'결과가 너무 커서 보내지 못했습니다.'}}})
-            elif e.code!=409:   # 409 = 폰에서 이미 취소함
-                raise
+            if e.code==409:
+                note('결과를 보내지 않음 · 폰에서 취소했거나 너무 오래 끊겨 있었습니다')
+                return
+            if e.code==413 and status==200:
+                status,data=503,{'error':'결과가 너무 커서 보내지 못했습니다.'}
+                continue
+            why=f'서버 답 {e.code}'
+        except OSError as e:
+            why=type(e).__name__
+        if last:
+            break
+        note('결과를 보내지 못함 · '+why+' · 다시 이어지면 보냅니다')
+        wake()   # 지금 연결이 살아 있는지 새로 이어 확인한다. 이어진 순간 BACK 이 온다
+        if not BACK.wait(1200):   # 서버가 일을 붙들어 주는 시간보다 오래 기다릴 까닭이 없다
+            break
+    note('결과를 보내지 못하고 그만둠 · 폰에서 다시 시도하세요')
+
+
+def wake():
+    """네트워크가 바뀌거나 PC가 깨어나면 옛 연결은 죽어 있어도 조용하다. 끊고 바로 새로 잇는다."""
+    LINE.set()
+    line=NOW['line']
+    if line:
+        try:
+            line.sock.shutdown(2)
+        except OSError:
+            pass
 
 
 class HomeLine:
@@ -1303,7 +1388,7 @@ class HomeLine:
             web.set_tunnel(u.hostname,u.port or (443 if u.scheme=='https' else 80))
         nonce=base64.b64encode(secrets.token_bytes(16)).decode()
         web.request('GET',u.path+'pc',headers={'Upgrade':'websocket','Connection':'Upgrade','Sec-WebSocket-Version':'13',
-            'Sec-WebSocket-Key':nonce,'Authorization':'Bearer '+key,'User-Agent':'sooho-pc-helper'})
+            'Sec-WebSocket-Key':nonce,'Authorization':'Bearer '+key,'User-Agent':'sooho-pc-helper','X-Working':NOW['working']})
         self.web,self.sock=web,web.sock
         r=web.getresponse()
         good=base64.b64encode(hashlib.sha1((nonce+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
@@ -1379,7 +1464,36 @@ def network_changes():
     """Windows 가 네트워크가 바뀐 순간 깨워 준다. 그때까지 운영체제 안에서 잔다."""
     import ctypes
     while ctypes.windll.iphlpapi.NotifyAddrChange(None,None)==0:
-        LINE.set()
+        wake()
+
+
+HELD=[]   # Windows 가 부를 함수들. 버려지면 안 된다
+
+
+def windows_signals():
+    """공유기 너머의 인터넷이 돌아온 것과 절전에서 깨어난 것도 Windows 가 알려 준다. 없는 Windows 에서는 조용히 넘어간다."""
+    import ctypes
+    from ctypes import c_void_p,c_ulong,byref
+    try:   # Windows 10 2004부터. 받은 값은 보지 않고 바뀌었다는 것만 쓴다
+        hint=ctypes.WINFUNCTYPE(None,c_void_p,c_void_p)(lambda *_:wake())
+        handle=c_void_p()
+        if ctypes.windll.iphlpapi.NotifyNetworkConnectivityHintChange(hint,None,ctypes.c_ubyte(0),byref(handle))==0:
+            HELD.append((hint,handle))
+    except (AttributeError,OSError):
+        pass
+    try:
+        def power(_,kind,__):
+            if kind==18:   # PBT_APMRESUMEAUTOMATIC: 깨어남
+                wake()
+            return 0
+        call=ctypes.WINFUNCTYPE(c_ulong,c_void_p,c_ulong,c_void_p)(power)
+        class Listen(ctypes.Structure):
+            _fields_=[('call',c_void_p),('context',c_void_p)]
+        listen,handle=Listen(ctypes.cast(call,c_void_p),None),c_void_p()
+        if ctypes.windll.powrprof.PowerRegisterSuspendResumeNotification(c_ulong(2),byref(listen),byref(handle))==0:
+            HELD.append((call,listen,handle))
+    except (AttributeError,OSError):
+        pass
 
 
 def home_loop(key,alive=lambda: True):
@@ -1390,36 +1504,41 @@ def home_loop(key,alive=lambda: True):
             work.clear()
             try:
                 home_jobs(key)
-            except (OSError,ValueError):
-                print('폰에서 맡긴 일을 주고받지 못했습니다. 폰에서 다시 시도하세요.',flush=True)
+            except (OSError,ValueError) as e:
+                note('폰에서 맡긴 일을 받지 못함 · '+type(e).__name__)
     threading.Thread(target=worker,daemon=True).start()
     fresh=False   # 방금까지 이어져 있었으면 한 번은 바로 다시 잇는다
     while alive():
         LINE.clear()
         line=None
-        note=''
+        say=''
         try:
             line=HomeLine(key)
+            NOW.update(line=line,state='on')
             fresh=True
+            BACK.set()
             if shown!='폰에서 맡기기 준비됨':
                 shown='폰에서 맡기기 준비됨'
-                print(shown,flush=True)
+                note(shown)
             for word in line.words():
                 if word=='job':
                     work.set()
         except PermissionError:
-            note,fresh='폰에서 맡기기 · 아직 이 PC가 등록되지 않았습니다. 이 PC에서 1번을 한 번 열어 주세요.',False
-        except OSError:
-            note='폰에서 맡기기 · 연결이 끊겼습니다. 인터넷이 이어지면 다시 연결합니다.'
+            say,fresh='폰에서 맡기기 · 이 PC가 등록되지 않았습니다. 이 PC에서 공유악보에 관리자 암호로 로그인한 뒤 프로그램 목록을 한 번 열어 주세요.',False
+            NOW['state']='unregistered'
+        except (OSError,ValueError,AttributeError) as e:   # 끊긴 순간의 어떤 오류도 다시 잇기를 멈추게 하지 않는다
+            say='폰에서 맡기기 · 연결이 끊겼습니다. 인터넷이 이어지면 다시 연결합니다. ('+type(e).__name__+')'
+            NOW['state']='off'
         finally:
+            NOW['line']=None
             if line:
                 line.close()
         if fresh:
             fresh=False
             continue
-        if note!=shown:
-            shown=note
-            print(note,flush=True)
+        if say!=shown:
+            shown=say
+            note(say)
         # 네트워크가 이어졌거나 이 PC에서 도우미를 쓴 순간 다시 잇는다. 서버만 잠깐 멈춘 때는 아무 신호도 없어 10분 뒤에 한 번 본다.
         LINE.wait(600)
 
@@ -1429,11 +1548,12 @@ def home_start():
     try:
         key=home_key()
     except OSError:
-        print('폰에서 맡기기 준비 실패 · 이 PC에서는 그대로 쓸 수 있습니다.',flush=True)
+        note('폰에서 맡기기 준비 실패 · 이 PC에서는 그대로 쓸 수 있습니다.')
         return
     HOME_ID=hashlib.sha256(key.encode()).hexdigest()
     if os.name=='nt':
         threading.Thread(target=network_changes,daemon=True).start()
+        windows_signals()
     threading.Thread(target=home_loop,args=(key,),daemon=True).start()
 
 
@@ -1453,6 +1573,7 @@ if __name__=='__main__':
         if handle:
             kernel.SetEvent(ctypes.c_void_p(handle))
             kernel.CloseHandle(ctypes.c_void_p(handle))
+    note('도우미 켜짐')
     home_start()
     import score4
     score4.recover(score4.BASE,run_score4)

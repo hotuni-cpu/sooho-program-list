@@ -4274,6 +4274,16 @@ const GPV_BOOST = (() => {
     }
   }
   const CI_K = 0.3;   // 카운트 소리를 70% 줄임 (2026-12-02 수호: 「카운터 소리가 너무커 70프로 줄여주고」) — 크기 막대 값에 곱함
+  let recBackingScale = 1;
+  function setRecBackingScale(k) {
+    if (recBackingScale === k) return;
+    recBackingScale = k;
+    if (MET.recGain) MET.recGain.gain.value = k;
+    const v = backingMaster();
+    if (S.swapBusy) S.swapV0 = v;
+    if (STP.mode === 'link') stpPost({vol:v});
+    SYN.apply();
+  }
   const MET = { snd: 'beep', vol: 1, ciVol: 1, acc: 1, beat: 1, ctx: null, out: null, timer: 0, beats: null, beatsRef: null, model: undefined, modelRef: null,
     aMs: 0, aWall: 0, lastTick: -1, moving: false, next: 0, counting: false, ciTimer: 0, ciNodes: [] };
   try {
@@ -4329,7 +4339,9 @@ const GPV_BOOST = (() => {
       let ctx = null; try { ctx = new AC({ sampleRate: 44100 }); } catch (e) { ctx = null; } if (!ctx) ctx = new AC();
       const c = ctx.createDynamicsCompressor();   // 크게 키워도 찢어지지 않게
       c.threshold.value = -2; c.knee.value = 2; c.ratio.value = 20; c.attack.value = 0.001; c.release.value = 0.05;
-      c.connect(ctx.destination);
+      MET.recGain = ctx.createGain();
+      MET.recGain.gain.value = recBackingScale;
+      c.connect(MET.recGain); MET.recGain.connect(ctx.destination);
       MET.ctx = ctx; MET.out = c;
     }
     if (MET.ctx.state === 'suspended' || MET.ctx.state === 'interrupted') MET.ctx.resume().catch(() => {});
@@ -31929,9 +31941,9 @@ const GPV_BOOST = (() => {
   // 악기 소리 크기: alphaTab 자체 볼륨도 2배. 이 기기에서 증폭기가 붙지 못했으면(소리 길이 다름) 4배로 직접 키운다.
   /* 소리 다듬기 길(GPV_BOOST)에 악기 소리가 물리지 않은 기기에서는 단계 막대가 전혀 듣지 않아 1단계도 6배로 났다(2026-12-01 수호: 「소리 1인데 왜 이렇게 커」).
      그럴 때는 악기 소리 크기 자체에 단계를 곱한다. */
-  const synthMaster = () => S.vol.synth * (GPV_BOOST.attached() ? 3 : 6 * GPV_BOOST.outGain());
+  const synthMaster = () => recBackingScale * S.vol.synth * (GPV_BOOST.attached() ? 3 : 6 * GPV_BOOST.outGain());
   // 분리 음원과 일반 음원의 0%는 모두 완전한 음소거다. 재생 위치나 빠르기는 바꾸지 않는다.
-  function backingMaster(scale = 1) {
+  function backingMaster(scale = recBackingScale) {
     if (S.vol.audio === 0 || GPV_BOOST.level === 'mute' || S.liveMute) return 0;
     return clamp(S.vol.audio * GPV_BOOST.outGain() * scale, 0, 1);
   }
@@ -32637,7 +32649,7 @@ const GPV_BOOST = (() => {
       if (S.synthL && (SYN.key === cur() || (SYN.nx && SYN.nx.key === cur()))) { S.synthL = null; S.synthR = null; }   // ④ 만든 자료는 버림(저사양 메모리)
       SYN.off = noSynth; SYN.apply();
       S.mixReady = true; S.mixAudioOff = stpMixAudioOff(); S.mixAudioAsk = null;queueMicrotask(()=>window.dispatchEvent(new Event('sooho-mix-ready')));
-      try { if (S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) { const v = backingMaster(); if (+S.api.masterVolume !== v) S.api.masterVolume = v; } } catch (e) { /* 무시 */ }   // 음원 크기만 — playbackSpeed 를 다시 넣으면 alphaTab 이 음원 자리를 다시 잡아 0.4초 되돌아가 끊겼다(시험: 끄는 순간 음원 -388ms)
+      try { if (S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) { const v = backingMaster(); if (v === 0 ? +S.api.masterVolume !== 0 : Math.abs((+S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } } catch (e) { /* 무시 */ }   // 음원 크기만 — playbackSpeed 를 다시 넣으면 alphaTab 이 음원 자리를 다시 잡아 0.4초 되돌아가 끊겼다(시험: 끄는 순간 음원 -388ms)
       setMixStatus('', null);
     } catch (e) {
       console.error(e);
@@ -32725,7 +32737,7 @@ const GPV_BOOST = (() => {
       n.el.play().then(align, fin);
 
     },
-    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
+    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return recBackingScale * Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
     apply() { if(VParts.active()){VParts.levels();return;} const el = this.el; if (!el) return; const v = this.vol(); if (!this.fadeT || !this.nx) { el.volume = v * Math.max(0.001, this.gain); el.muted = v <= 0; } this.sync(true); },
     bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae;
       if (!ae.__synBound) { ae.__synBound = true; ['play', 'playing', 'pause', 'seeked', 'ratechange', 'ended'].forEach(n => ae.addEventListener(n, () => { if (me.ae !== ae) return; if (n === 'seeked' && !ae.paused && me.el && Math.abs(me.el.currentTime - ae.currentTime) > 0.04) { me.hush(); } me.sync(n === 'seeked' || n === 'play'); })); } this.sync(true); },
@@ -37407,7 +37419,7 @@ const GPV_BOOST = (() => {
          소리 판(Web Audio)에서 키운다: 핸드폰은 연주 볼륨 50% = 4배, 100% = 8배(PC 는 그 절반), 넘치지 않게 끝에 리미터 */
       const REC_BOOST = 1;   /* 12-15 04:33 수호 「증폭은 싫어」: 4배·8배 키우기 없앰 */
       const recAmp = { ctx: null, g: null, src: null, el: null };
-      const recVolSet = () => { const v = REC_BOOST * recVol(); if (recAmp.g && recAmp.el === REC.audio) { try { recAmp.g.gain.setTargetAtTime(v, recAmp.ctx.currentTime, 0.02); } catch (e) { recAmp.g.gain.value = v; } if (REC.audio) REC.audio.volume = 1; } else if (REC.audio) REC.audio.volume = Math.min(1, REC_GAIN * recVol()); };
+      const recVolSet = () => { if (REC.audio) REC.audio.muted = recVol() === 0; const v = REC_BOOST * recVol(); if (recAmp.g && recAmp.el === REC.audio) { try { recAmp.g.gain.setTargetAtTime(v, recAmp.ctx.currentTime, 0.02); } catch (e) { recAmp.g.gain.value = v; } if (REC.audio) REC.audio.volume = 1; } else if (REC.audio) REC.audio.volume = Math.min(1, REC_GAIN * recVol()); };
       const recAmpOn = a => { try {
           const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
           if (!recAmp.ctx || recAmp.ctx.state === 'closed') { recAmp.ctx = new AC({ latencyHint: 'playback' }); const lm = recAmp.ctx.createDynamicsCompressor(); lm.threshold.value = -2; lm.knee.value = 2; lm.ratio.value = 20; lm.attack.value = 0.002; lm.release.value = 0.12; recAmp.g = recAmp.ctx.createGain(); recAmp.g.connect(lm); lm.connect(recAmp.ctx.destination); }
@@ -37420,7 +37432,16 @@ const GPV_BOOST = (() => {
          전에는 기기 이름표(UA)만 봐서, 데스크톱 사이트로 여는 T70 크롬이 PC 로 셈됐다. 음원 볼륨만 — 녹음 크기·연주 볼륨은 그대로 */
       const songMobile = () => { const t = window.GPV_PHONE && window.GPV_PHONE.type; return t === 'tablet' || t === 'phone' ? true : t === 'pc' ? false : recMobile(); };
       /* 12-15 04:33 수호 「그냥 다 기본으로, 증폭은 싫어」: 음원 볼륨 100% = 평소 재생과 같은 크기, 내리기만(기기 구분·2배 키우기·1/4 줄이기 모두 없앰) */
-      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { void songMobile; void songVolMobile; const k = songVol(), v = S.sound === 'midi' ? synthMaster() * k : backingMaster(k); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
+      const songVolApply = () => {
+        if (!REC.withScore) return;
+        try {
+          setRecBackingScale(songVol());
+          if (!S.api) return;
+          const v = GPV_BOOST.level === 'mute' || S.liveMute ? 0 :
+            S.sound === 'midi' ? synthMaster() : backingMaster();
+          if (+S.api.masterVolume !== v) S.api.masterVolume = v;
+        } catch (e) { console.warn('녹음 반주 볼륨', e); }
+      };
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
       /* 이어폰 늦음 재기: 딱딱 소리에 맞춰 화면을 두드리면, 소리를 낸 때와 두드린 때의 차이(가운데값)가 「들리는 늦음」.
          블루투스 이어폰은 0.15~0.3초 늦게 들려, 그 소리에 맞춰 친 연주가 그만큼 늦게 녹음된다 → 녹음 시각표(lat)에 넣는다. 이 기기에만(sooho.recLat) */
@@ -37724,7 +37745,7 @@ const GPV_BOOST = (() => {
         AUX.mix.m[b.t] = b.m; AUX.mix.s = b.s; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0); }
       function stopPlay(keepStem) { S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
-        if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
+        if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { setRecBackingScale(1); } catch (e) { console.warn(e); } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
         if (!keepStem && REC.listenGo) { REC.listenGo = false; setTimeout(() => { try { S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); }
         REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
@@ -37784,7 +37805,7 @@ const GPV_BOOST = (() => {
         const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
-          const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
+          const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; songVolApply(); REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
           const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }

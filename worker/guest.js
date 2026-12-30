@@ -255,7 +255,10 @@ async function videoRoute(env, request, name, CORS, json) {
   if (name === 'move' && m === 'POST' && two) return filmMove(env, request, all, json);
   const f = VIDEO.exec(name || ''), film = f && filmStore(all, f[1]); if (!f) throw new No(404, '없어요'); if (!two) throw new No(503, '영상 저장소가 아직 연결되지 않았어요');
   if (m === 'GET' || m === 'HEAD') {
-    const range = request.headers.get('range'), from = c => s3(c, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null); const first = film ? await from(film) : null; let r = first && (first.ok || first.status === 416) ? first : await from(two); if (r.status === 404 && first && first.status !== 404) r = first; if (r.status === 404) r = (await film2(env, m, 'video/' + name, range)) || r;
+    const range = request.headers.get('range'), from = c => s3(c, m, 'video/' + name, {}, undefined, '', null, range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : null); let first = film ? await from(film) : null;
+    // Backblaze 는 붐빌 때 503 을 주고 다시 물으라고 한다(2026-12-30 옮기는 동안 실제로 겪음). R2 원본이 없으니 이때만 기다리지 않고 두 번까지 바로 다시 묻는다. 그 밖의 반복은 없다
+    for (let i = 0; i < 2 && first && first.status >= 500; i++) first = await from(film);
+    let r = first && (first.ok || first.status === 416) ? first : await from(two); if (r.status === 404 && first && first.status !== 404) r = first; if (r.status === 404) r = (await film2(env, m, 'video/' + name, range)) || r;
     if (r.status === 416) return new Response(null, { status: 416, headers: Object.assign({}, CORS) }); if (!r.ok) throw new No(r.status === 404 ? 404 : 502, r.status === 404 ? '없어요' : '영상을 받지 못했어요 (' + r.status + ')');
     const h = Object.assign({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800', 'X-Content-Type-Options': 'nosniff' }, CORS); for (const k of ['content-length', 'content-range', 'etag']) { const v = r.headers.get(k); if (v) h[k] = v; } h['X-Film-Store'] = r === first ? 'b2' : 'r2';   // R2 원본을 지우기 전에, 정말 Backblaze 에서 나온 것인지 가려 본다
     return new Response(m === 'HEAD' ? null : r.body, { status: r.status, headers: h });

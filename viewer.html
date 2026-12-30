@@ -6445,6 +6445,11 @@ const GPV_BOOST = (() => {
   }
   // 합친 소리는 악보의 빈 마디 길이까지 만들어져 있다. 노래와 악보가 모두 끝났으면 조용한 뒤를 기다리지 않는다.
   function songSeconds() {   // 연결한 음원의 실제 길이(합쳐 늘어난 길이가 아님). 건너뛰는 구간은 뺀다
+    if(AUX.sync?.skips?.length && S.score){
+      const n=audioEditBars(AUX.sync,S.score.masterBars.length);
+      const end=AUX.sync.pts?.[n];
+      if(end>0)return end;
+    }
     if (AUX.dur > 0) return AUX.dur;
     if (AUX.bytes && AUD.src !== AUX.bytes) {
       const src = AUD.src = AUX.bytes; AUD.dur = 0;
@@ -6456,10 +6461,13 @@ const GPV_BOOST = (() => {
   }
   function silentTail() {
     const last = S.score ? songTail() : -1, es = entries();
-    if (last < 0 || last >= S.score.masterBars.length - 1 || !es.length || !S.playing || S.pendingSeek || S.loop?.active || ENS.on || S.api.actualPlayerMode !== PM.EnabledBackingTrack) return;
+    if (last < 0 || (last >= S.score.masterBars.length - 1 && !AUX.sync?.skips?.length) || !es.length || !S.playing || S.pendingSeek || S.loop?.active || ENS.on || S.api.actualPlayerMode !== PM.EnabledBackingTrack) return;
     const A = S.api.player?.output?.audioElement, end = songEnd(es);
     const sec = songSeconds();
-    if (!A || S.lastTick < end || !(sec > 0) || A.currentTime < sec) return;
+    if(!A)return;
+    const editEnd=AUX.sync?.skips?.length && stpPlan()?.editEnd;
+    if(editEnd>0){if(A.currentTime<editEnd/(stpPlan().cal||1))return;}
+    else if(S.lastTick < end || !(sec>0) || A.currentTime<sec)return;
     if (S.recFinishSong?.()) return;
     if (S.repeatAll) { seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
     try { S.api.pause(); } catch (e) { /* 무시 */ }
@@ -17282,6 +17290,8 @@ const GPV_BOOST = (() => {
             if(slide){
               // 공통 악보 끝에 남는 빈 칸은 음원을 재사용하지 않는다.
               const last=pts.length-1;
+              const prior=audioEditBars(SY,n);
+              next.audioEditBars=prior-Math.max(0,Math.min(end,prior)-bi);
               const span=last>0?pts[last]-pts[last-1]:len/cnt;
               while(pts.length<n+1)pts.push(pts.at(-1)+span);
               for(const key of ['beats','barBpm','grid','clear'])if(Array.isArray(next[key])){
@@ -20742,6 +20752,10 @@ const GPV_BOOST = (() => {
       }
     }
     if (plan && !warped) auxWarpBuild(plan, src);
+    if(plan?.skips?.length&&!warped){
+      score.backingTrack=null;
+      return 0;
+    }
     const useOutputClock=warped||!!plan?.fillPreview;
     const at = i => useOutputClock ? plan.outT[i] : auxBarAt(sync, T, i);
     const heard = !useOutputClock && skipsOf(sync).length ? (t, before) => skipFull(sync, t, before) : t => t;   // 건너뛴 소리를 만드는 동안은 원래 음원의 자리로
@@ -20967,7 +20981,7 @@ const GPV_BOOST = (() => {
     const list = skipsOf(sync).map(x => [Math.round(x[0] * sr), Math.min(ch.length, Math.round(x[1] * sr))]).filter(x => x[1] > x[0]); if (!list.length) return ch;
     const out = new Float32Array(ch.length - list.reduce((n, x) => n + x[1] - x[0], 0)); let at = 0, o = 0;
     for (const [a, b] of list) { out.set(ch.subarray(at, a), o); o += a - at; at = b;
-      const f = Math.min(Math.round(sr * 0.008), a, o); for (let i = 1; i <= f; i++) { const u = b < ch.length ? 1 - (i - 1) / f : 0, w = i / f; out[o - i] = b < ch.length ? out[o - i] * (1 - u) + ch[b - i] * u : out[o - i] * w; } }
+      const f = Math.min(Math.round(sr * 0.002), a, o); for(let i=1;i<=f;i++)out[o-i]*=i/f; }
     out.set(ch.subarray(at), o); return out; }
   async function syncStem(engine, key, name) { const m = await engine.stemMono(key, name); return m && m.length ? skipCut(m, engine.SR, AUX.sync) : m; }
   function auxWarpNeeded(sync) { return !!(sync && (auxLead(sync) || skipsOf(sync).length || sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply))); }   // 마디마다의 싱크(pts)가 없어도 됨 — 첫 마디 시각 + 같은 빠르기로 계산 (12-07)
@@ -21155,8 +21169,23 @@ const GPV_BOOST = (() => {
         o[j] = ((c3 * u + c2) * u + c1) * u + y1; }
       return o; });
   }
+  function audioEditBars(sync,n){
+    if(Number.isInteger(sync?.audioEditBars))return clamp(sync.audioEditBars,0,n);
+    // 이전 버전에서 부분 삭제 후 붙인 빈 칸만 구분한다.
+    if(skipsOf(sync).length && sync.barBpm?.length===n && sync.pts?.length===n+1){
+      let j=n;while(j>0&&sync.barBpm[j-1]===0)j--;
+      if(j>0&&j<n&&skipsOf(sync).some(([a,b])=>Math.abs(skipHeard(sync,a)-sync.pts[j-1])<.005))return j;
+    }
+    return n;
+  }
   function auxWarpPlan(score, sync) {
     const p = auxWarpPlanAt(score, sync);
+    if(p.skips?.length){
+      const n=score.masterBars.length,limit=audioEditBars(sync,n);
+      p.audioBars=limit;
+      if(limit>0&&p.outT[limit]>0)p.editEnd=p.outT[limit];
+      p.sig=JSON.stringify(['cut-audio-v2',p.editEnd,p.sig]);
+    }
     if(fillActive()&&score===S.score){
       p.fillPreview=true;
       p.fillClicks=fillView.add&&(S.sound==='audio'||fillView.i<0);
@@ -21274,6 +21303,10 @@ const GPV_BOOST = (() => {
       }
       return o; }); }
     await calm();
+    if(plan.editEnd>0){
+      const frames=Math.round(plan.editEnd*buf.sampleRate/cal);
+      out=out.map(c=>c.subarray(0,frames));
+    }
     return auxWav({ sampleRate: buf.sampleRate, length: out[0].length, numberOfChannels: out.length, getChannelData: c => out[c] });
   }
   /* ---------- 한 번 만든 소리 저장 (2026-12-09 ② 수호: 「모두 다 적용하자」) ----------

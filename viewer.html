@@ -15936,11 +15936,11 @@ const GPV_BOOST = (() => {
     NE.pad.classList.toggle('ne-bars', !!range);
     const del = NE.pad.querySelector('[data-a="bardel"]');
     const only = range?.track != null ? S.score?.tracks[range.track] : null, onlyName = only ? only.name || '이 파트' : '';
-    del.textContent = range ? (only ? onlyName + ' ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
+    del.textContent = range ? (only ? onlyName + ' ' : range.tracks ? range.tracks.length+'개 파트 ' : '전체 파트 ') + (range.lo + 1) + (range.hi > range.lo ? '~' + (range.hi + 1) : '') + '마디 삭제' : '🗑 마디 지우기';
     if (range && NE.on && S.mode !== 'doc') {
       const after = range.hi + 2;
       document.getElementById('neInfo').textContent = (range.hi - range.lo + 1) + '개 마디 선택 · ' +
-        (only && S.score.tracks.length < 2 ? '삭제하면 뒤 마디가 앞으로 당겨집니다.' : only ? '삭제하면 ' + onlyName + ' 악보만 앞으로 당겨지고 다른 파트는 그대로예요.' : after <= S.score.masterBars.length ? '삭제하면 ' + after + '마디가 ' + (range.lo + 1) + '마디가 됩니다.' : '전체 파트에 적용됩니다.');
+        (range.tracks ? '선택한 '+range.tracks.length+'개 파트만 앞으로 당겨집니다.' : only && S.score.tracks.length < 2 ? '삭제하면 뒤 마디가 앞으로 당겨집니다.' : only ? '삭제하면 ' + onlyName + ' 악보만 앞으로 당겨지고 다른 파트는 그대로예요.' : after <= S.score.masterBars.length ? '삭제하면 ' + after + '마디가 ' + (range.lo + 1) + '마디가 됩니다.' : '전체 파트에 적용됩니다.');
       NE.cur.hidden = true; NE.pad.hidden = false; nePadPlace(true); return;
     }
     const pad = NE.pad, cur = NE.cur, bt = neSync(), n = NE.sel;
@@ -16015,6 +16015,14 @@ const GPV_BOOST = (() => {
     const ns = NE.multi ? NE.multi.size : 0, bs = neMultiBeatsAll(), bis = bs.map(b => b.voice.bar.index), lo = Math.min(...bis) + 1, hi = Math.max(...bis) + 1;
     return (ns ? '음 ' + ns + '개' : '박 ' + bs.length + '개') + ' 고름 · ' + (lo === hi ? lo + '마디' : lo + '~' + hi + '마디') + ' — ▲▼·줄↑·줄↓·짧게·길게가 모두에 적용돼요';
   }
+  function neMeasureTrack(track){
+    const i=S.score.tracks.indexOf(track);
+    if(i>=0)return i;
+    const sheet=S.partSheet;
+    if(sheet?.owner!==S.score)return -1;
+    const src=sheet.sourceTracks?.[sheet.score.tracks.indexOf(track)];
+    return Number.isInteger(src)&&S.score.tracks[src]?src:-1;
+  }
   function* neVisibleMeasures(lo,hi) {
     for(const sy of S.systems || []) {
       for(const b of sy.barBounds || []) {
@@ -16034,9 +16042,11 @@ const GPV_BOOST = (() => {
     box.textContent = '';
     if (NE.barRange) {
       const {lo, hi, track} = NE.barRange;
+      const selectedTracks=NE.barRange.tracks;
       const visible = track == null ? Array.from(neVisibleMeasures(lo,hi)) : [];
       for (const b of visible.length ? visible : NE.barsB) {
         if (b.bi < lo || b.bi > hi || track != null && b.staff?.track !== S.score.tracks[track]) continue;
+        if(selectedTracks && !selectedTracks.includes(neMeasureTrack(b.track||b.staff?.track))) continue;
         const mark = document.createElement('i');
         mark.dataset.bar = b.bi;
         Object.assign(mark.style, {left:b.x+'px',top:(b.y+neDy(b)-5)+'px',width:b.w+'px',height:(b.h+10)+'px',background:'rgba(28,111,236,.15)',border:'2px solid #216ce5'});
@@ -16067,13 +16077,17 @@ const GPV_BOOST = (() => {
       if(b.track) parts.add(b.track);
       selectedBars.add(b.bi);
     }
-    if (parts.size>1 || new Set(hits.map(b=>b.staff.track)).size > 1) {
+    const hitParts=parts.size>1 ? parts : new Set(hits.map(b=>b.staff.track));
+    if (hitParts.size>1) {
+      const chosen=Array.from(new Set(Array.from(hitParts,neMeasureTrack)));
+      if(chosen.some(i=>i<0)){neMultiClear();neShow();toast('외부 파트는 해당 악보에서 수정해 주세요.');return;}
       const ids = (parts.size>1 ? [...selectedBars] : [...new Set(hits.map(b=>b.bi))]).sort((a,b)=>a-b);
       const lo=ids[0], hi=ids[ids.length-1];
       neMultiClear();
       if (hi-lo+1 !== ids.length) { neSelect(null); toast('연속된 마디만 선택해 주세요.'); return; }
       lyClose(); closePanels();
-      NE.barRange={lo,hi}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
+      neUseTrack(chosen[0]);
+      NE.barRange=chosen.length===S.score.tracks.length ? {lo,hi} : {lo,hi,tracks:chosen}; NE.sel=null; NE.typed=''; NE.at={bi:lo,bx:0,str:1};
       neShow(); neMultiDraw(); return;
     }
     /* 한 파트의 마디째 고르기: 쉬는 마디(2026-12-24 05:12 수호: 「이렇게 아래 4마디가 선택이 안되」)와, 음을 하나씩 고르지 않는 드럼·보컬 악보의 마디(05:34 수호: 「마디선택이 되게 해달라고 마디전체를 복사해야돼」).
@@ -16204,10 +16218,15 @@ const GPV_BOOST = (() => {
   window.addEventListener('pointerdown', e => { if (!NE.on || !window.SoohoChat || !e.target.closest) return; if (el.paper.contains(e.target) || e.target.closest('#nePad')) try { const box = document.getElementById('soohoChat'); if (box && !box.hidden) { window.SoohoChat.close(); box.hidden = true; } } catch (x) { /* 무시 */ } }, true);
   function neCopy() {
     if (!S.score || !NE.on) return;
-    if (NE.barRange) {   // 고른 마디째: 한 파트면 그 파트, 여러 파트를 감쌌으면 모든 파트
+    if (NE.barRange) {
       const { lo, hi, track } = NE.barRange, keep = neTrack();
       if (track != null) NE.clip = { bars: neClipBars(lo, hi), perc: nePerc() };
-      else { const all = []; try { S.score.tracks.forEach((_, i) => { neUseTrack(i); all.push({ perc: nePerc(), bars: neClipBars(lo, hi) }); }); } finally { neUseTrack(keep); } NE.clip = { all }; }
+      else {
+        const tracks=NE.barRange.tracks, all=[];
+        try { for(const i of tracks || S.score.tracks.keys()) {neUseTrack(i);all.push({perc:nePerc(),bars:neClipBars(lo,hi)});} }
+        finally {neUseTrack(keep);}
+        NE.clip={all,tracks};
+      }
       try { localStorage.setItem('gpv.neClip', JSON.stringify(NE.clip)); } catch (e) { /* 무시 */ }
       toast('마디 ' + (hi - lo + 1) + '개 복사했어요 (' + (lo + 1) + (hi > lo ? '~' + (hi + 1) : '') + '마디) — 붙일 마디를 끌거나 누르고 「붙이기」 또는 Ctrl+V', 3200);
       return;
@@ -16242,11 +16261,16 @@ const GPV_BOOST = (() => {
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     const nb = S.score.masterBars.length, grp = (NE.grpSeq = (NE.grpSeq || 0) + 1), start = Object.assign({}, NE.at), range = NE.barRange;
     if (c.perc != null && c.perc !== nePerc()) { toast(c.perc ? '드럼 마디는 드럼 악보에만 붙일 수 있어요.' : '드럼 악보에는 드럼 마디만 붙일 수 있어요.'); return; }
-    if (c.all && (c.all.length !== S.score.tracks.length || c.all.some((p, i) => p.perc !== !!(S.score.tracks[i].staves[0].isPercussion || S.score.tracks[i].isPercussion)))) { toast('복사한 악보와 파트가 달라 붙일 수 없어요.'); return; }
+    const targets=c.all && (range?.tracks || (range?.track!=null?[range.track]:c.tracks) || S.score.tracks.map((_,i)=>i));
+    if(c.all && (!Array.isArray(targets)||targets.length!==c.all.length||new Set(targets).size!==targets.length||
+      targets.some((idx,i)=>{const t=S.score.tracks[idx];return !Number.isInteger(idx)||!t||!!(t.staves[0].isPercussion||t.isPercussion)!==c.all[i].perc;}))){
+      toast('복사한 파트 수와 악기 종류에 맞게 선택해 주세요.');return;
+    }
+    if(range?.tracks&&!c.all){toast('붙일 파트를 하나만 골라 주세요.');return;}
     neMultiClear(); let done = 0, left = 0, miss = 0;
     if (c.all) {   // 모든 파트의 마디
       const keep = neTrack();
-      try { c.all.forEach((p, i) => { neUseTrack(i); left = 0; pasteBars(p.bars); }); } finally { neUseTrack(keep); }
+      try { c.all.forEach((p, i) => { neUseTrack(targets[i]); left = 0; pasteBars(p.bars); }); } finally { neUseTrack(keep); }
       done = Math.min(c.all[0].bars.length, nb - start.bi);
     } else if (c.bars) pasteBars(c.bars);
     function pasteBars(list) {
@@ -16260,7 +16284,7 @@ const GPV_BOOST = (() => {
     }
     if (!c.beats) {
       NE.at = { bi: start.bi, bx: 0, str: start.str };
-      if (range || c.all || c.perc) NE.barRange = c.all ? { lo: start.bi, hi: start.bi + done - 1 } : { lo: start.bi, hi: start.bi + done - 1, track: neTrack() };   // 붙인 마디를 고른 채로 둔다
+      if (range || c.all || c.perc) NE.barRange = c.all ? { tracks:targets.length<S.score.tracks.length?targets.slice():undefined, lo: start.bi, hi: start.bi + done - 1 } : { lo: start.bi, hi: start.bi + done - 1, track: neTrack() };   // 붙인 마디를 고른 채로 둔다
       if (miss) toast('이 드럼 악보에 없는 북 소리 ' + miss + '개는 못 붙였어요 (되돌리기 Z)', 3600);
       else if (left) toast('마디 ' + done + '개 붙여 넣었어요' + (left ? ' — 악보 끝이라 ' + left + '마디는 못 붙였어요' : '') + ' (되돌리기 Z)', 3000);
     } else {
@@ -16876,11 +16900,12 @@ const GPV_BOOST = (() => {
     if (kind !== 'del' && !at?.quiet) S.tailOpen = S.fileName;   // 일부러 끼운 빈 마디는 감추지 않는다
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     /* 여러 마디를 골라(범위 선택) 한 번에 지우기 (2026-12-06 수호: 「왜 여러 마디를 선택해서 한 번에 안 지워지지?」) — 고른 음표들이 걸친 첫 마디부터 끝 마디까지 */
-    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && range.track != null && S.score.tracks.length > 1, whole = !part && range;   // part = 한 파트의 마디만
+    const range = kind === 'del' && !at && NE.on && NE.barRange, part = !!range && (range.track != null || !!range.tracks) && S.score.tracks.length > 1, whole = !part && range;   // part = 한 파트의 마디만
     let ra = range ? range.lo : -1, rb = range ? range.hi : -1;
     if (!at && !range && kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
     if (!at && !NE.at && ra < 0) { toast('먼저 고칠 마디의 음표를 눌러 주세요.'); return; }
     const focus = { track: at ? at.track : neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab", quiet: !!at?.quiet };
+    const affected = new Set(range?.tracks || [range?.track ?? focus.track]);
     const bi = lead || at ? 0 : ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
     if (kind === 'del' && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
@@ -16889,7 +16914,7 @@ const GPV_BOOST = (() => {
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
     if (own) {
-      for (const st of S.score.tracks.filter((t, k) => lead ? k !== focus.track : k === focus.track).flatMap(t => t.staves)) st.bars.forEach((b, k) => { if (sounds(b)) lastNote = Math.max(lastNote, k); });
+      for (const st of S.score.tracks.filter((t, k) => affected.has(k)!==lead).flatMap(t => t.staves)) st.bars.forEach((b, k) => { if (sounds(b)) lastNote = Math.max(lastNote, k); });
       const mb = S.score.masterBars, end = Math.min(n - 1, kind === 'ins' ? lastNote + 1 : lastNote);
       for (let k = bi + 1; k <= end; k++) if (mb[k].timeSignatureNumerator !== mb[bi].timeSignatureNumerator || mb[k].timeSignatureDenominator !== mb[bi].timeSignatureDenominator) {
         toast('뒤쪽 ' + (k + 1) + '마디의 박자표가 달라 이 파트만 옮길 수 없어요. 다른 파트의 싱크는 그대로예요.', 5000); return;
@@ -16924,14 +16949,14 @@ const GPV_BOOST = (() => {
           if (ve) ve.textContent = ve.textContent.trim().split(/\s+/).map((_, vi) => { if (vi) return '-1'; const v = doc.createElement('Voice'), bb = doc.createElement('Beats'); v.setAttribute('id', String(nv)); bb.textContent = String(bid); v.appendChild(bb); voicesEl.appendChild(v); return String(nv++); }).join(' ');
           barsEl.appendChild(b); return String(nb++); };
         const rows = MBs.map(mb => kid(mb, 'Bars').textContent.trim().split(/\s+/)), counts = S.score.tracks.map(t => t.staves.length);
-        const from = counts.slice(0, focus.track).reduce((a, b) => a + b, 0), to = from + counts[focus.track], width = counts.reduce((a, b) => a + b, 0);
+        const columns=counts.flatMap((count,i)=>Array(count).fill(affected.has(i))), width=columns.length;
         if (rows.some(x => x.length !== width)) throw new Error('파트 수가 맞지 않아요');
         if (grow) {
           const mb = MBs[n - 1].cloneNode(true); ['Repeat', 'AlternateEndings', 'Directions', 'Fermatas', 'DoubleBar', 'FreeTime', 'Section'].forEach(t => { const x = kid(mb, t); if (x) mb.removeChild(x); });
           mbEl.appendChild(mb); MBs.push(mb); rows.push(rows[n - 1].map(blank));
         }
         for (let c = 0; c < width; c++) {
-          if ((c >= from && c < to) === lead) continue;
+          if(columns[c]===lead)continue;
           const col = rows.map(x => x[c]);
           if (kind === 'ins') { col.splice(bi, 0, blank(col[bi])); col.pop(); }
           else { const gone = col.splice(bi, cnt); gone.forEach(id => col.push(blank(id))); }
@@ -16975,7 +17000,7 @@ const GPV_BOOST = (() => {
       const made = { id: Date.now().toString(36), t: Date.now(), tracks, own: own && !grow && !lead, audio: nebAudio(), bytes: before, name, n, bi, kind, focus, hist: hist0, green: green0, sync: SY ? syncCopy(SY) : null, saved: SY ? syncCopy(AUX.saved || SY) : null };
       NEB.undo.push(made); if (NEB.undo.length > 12) NEB.undo.shift();
       /* 수정 기록·초록 표시의 마디 번호 옮기기 */
-      try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { if (own && ((e.tr ?? focus.track) === focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
+      try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { if (own && affected.has(e.tr ?? focus.track) === lead) return e; const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
       try { if (green0 && !own) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, ...new Array(K).fill(0)); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
       /* 소리 싱크: 마디마다의 시각으로 바꿔 새 마디 수의 열쇠로 넘긴다 */
       const cuts=(S.score.__partCuts||[]).slice();
@@ -16983,7 +17008,7 @@ const GPV_BOOST = (() => {
         const guests=S.score.__guestOrigins || [];
         cuts.push({bi,cnt,n,guests});
       } else if(!own && kind==='ins' && cuts.length) cuts.push({bi,insert:K,n});
-      if(S.score.__partGrid || cuts.length) bytes=writePartGrid(bytes,m,cuts);
+      if(part || S.score.__partGrid || cuts.length) bytes=writePartGrid(bytes,m,cuts);
       if(!own && kind==='del' && mbEl.children.length!==m) throw Error('삭제 후 마디 수가 맞지 않아요');
       if (!own && kind === 'del') {
         const remaining = S.score.masterBars.filter((_,i)=>i<bi || i>be2);
@@ -17021,7 +17046,7 @@ const GPV_BOOST = (() => {
         if (!lead && !push && !own && m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null);
       } catch (e) { console.warn('소리 넘기기', e); }
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? S.score.tracks[focus.track].name + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 지웠어요.') + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : own ? (range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 지웠어요.') + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {

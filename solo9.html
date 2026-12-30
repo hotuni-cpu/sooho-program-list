@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-30 12:41">
+<meta name="sooho-upgrade" content="2026-12-30 13:19">
 <meta name="theme-color" content="#12170a">
 <title>일렉 솔로 레슨</title>
 <!-- 9번 일렉 솔로 레슨 (2026-12-28 수호): 앉아서 보고 듣기만 하는 발표 영상. 영상은 기타 레슨 Backblaze 저장소의 video/ 에 있고(2026-12-30 수호, 전에는 R2) 서버 sooho-guest 의 /g/v 로 본다.
@@ -16,6 +16,7 @@ header{grid-area:top;display:flex;align-items:center;gap:16px;padding:0 16px}
 h1{margin:0;font-size:21px;font-weight:800}
 #btnHome{flex:none;display:grid;place-items:center;height:44px;padding:0 16px;border-radius:12px;background:var(--lime);color:#12170a;text-decoration:none;font-weight:800}
 main{grid-area:film;min-width:0;min-height:0;padding:0 0 16px 16px}
+#store{margin-left:auto;height:44px;padding:0 14px;border:1px solid var(--soft);border-radius:12px;background:transparent;color:var(--ink);font:inherit;font-size:15px;white-space:nowrap;cursor:pointer}#store[hidden]{display:none}
 video{display:block;width:100%;height:100%;background:#000;border-radius:14px;object-fit:contain}
 nav{grid-area:list;min-height:0;overflow-y:auto;padding:0 16px 16px}
 nav button{display:block;width:100%;margin:0 0 12px;padding:0 0 12px;border:3px solid transparent;border-radius:14px;overflow:hidden;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -29,7 +30,7 @@ nav span{display:block;padding:2px 14px 0;color:var(--soft);font-size:15px}
 </style>
 <script src="noprog.js?v=1"></script>
 </head><body>
-<header><a id="btnHome" href="index.html">🏠 홈</a><h1>일렉 솔로 레슨</h1></header>
+<header><a id="btnHome" href="index.html">🏠 홈</a><h1>일렉 솔로 레슨</h1><button id="store" type="button" hidden>영상 저장소 연결</button></header>
 <main><video id="film" controls playsinline preload="metadata"></video></main>
 <nav id="list" aria-label="영상 목록"><p id="msg"></p></nav>
 <script>
@@ -48,7 +49,11 @@ nav span{display:block;padding:2px 14px 0;color:var(--soft);font-size:15px}
   var last = 0; film.addEventListener('timeupdate', function () { if (now < 0 || Math.abs(film.currentTime - last) < 4) return; last = film.currentTime; saved[items[now].id] = Math.floor(last); keep(); });
   film.addEventListener('ended', function () { saved[items[now].id] = 0; keep(); if (now + 1 < items.length) open(now + 1, true); });
   function say(t) { list.textContent = ''; var p = document.createElement('p'); p.id = 'msg'; p.textContent = t; list.appendChild(p); }
+  /* 연결하기 전이거나 수호의 기기일 때만 보인다. 창은 누를 때 받는다 */
+  var store = document.getElementById('store'); function shop(on) { var mine = false; try { mine = !!localStorage.getItem('sooho.shKey'); } catch (e) { mine = false; } store.hidden = on && !mine; store.textContent = on ? '영상 저장소 연결됨' : '영상 저장소 연결'; }
+  store.onclick = function () { function go() { window.filmStore('solo', '기타 레슨', function () { shop(true); }); } if (window.filmStore) return go(); store.disabled = true; var s = document.createElement('script'); s.src = 'film-store.js?v=1'; s.onload = function () { store.disabled = false; go(); }; s.onerror = function () { store.disabled = false; s.remove(); store.textContent = '받지 못했어요. 다시 누르세요'; }; document.head.appendChild(s); };
   fetch(HOST, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+    shop(!!(j.films && j.films.solo));
     items = (j.items || []).filter(function (x) { return /^solo-\d+$/.test(x.id); }).sort(function (a, b) { return a.id.slice(5) - b.id.slice(5); }); /* 올린 순서가 바뀌어도 편 번호대로 보여 준다 */ if (!items.length) { say('아직 올라온 영상이 없습니다.'); return; }
     list.textContent = ''; items.forEach(function (x, i) {
       var b = document.createElement('button'), g = document.createElement('img'), t = document.createElement('b'), s = document.createElement('span'), m = Math.round(x.dur / 60);

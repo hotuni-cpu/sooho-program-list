@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2026-12-30 12:41">
+<meta name="sooho-upgrade" content="2026-12-30 13:19">
 <meta name="theme-color" content="#111214">
 <title>수호 뮤직</title>
 <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("sooho.m5.theme")) || "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
@@ -592,16 +592,14 @@ async function members(o) {
     el('button', { cls: 'cta' + (u.wait ? '' : ' dark'), on: () => members({ action: u.off || u.wait ? 'on' : 'off', uid: u.uid }) }, u.wait ? '허락하기' : u.off ? '다시 열기' : '막기'), el('button', { cls: 'cta dark', on: () => { d.close(); dialog(u.id + ' 새 비밀번호', [{ label: '6자 이상. 정한 뒤 멤버에게 알려 주세요.' }], async ([p]) => { if (p.length < 6) return toast('비밀번호는 6자 이상이어야 해요.'); members({ action: 'pw', uid: u.uid, pw: await C.secret(u.id, p) }); }); } }, '새 비밀번호'));
   fill(box, g.stores.length ? g.stores.map((s, i) => el('p', { style: 'margin:4px 0' }, el('b', {}, '게스트 저장소 ' + (i + 1)), el('span', { cls: 'soft' }, ' ' + GB(s.used) + ' 사용 · ' + GB(Math.max(0, g.limit - s.used)) + ' 남음 · 다른 밴드 ' + GB(s.band))))  : el('p', { cls: 'soft' }, '아직 연결한 저장소가 없어요. 연결하기 전에도 멤버는 들어와서 수호의 노래를 들을 수 있어요.'),
     el('button', { cls: 'cta' + (g.stores.length ? ' dark' : ''), style: wide5, on: () => linkB2() }, g.stores.length ? '게스트 저장소 하나 더 연결' : 'Backblaze 연결'), hr(),
-    el('b', {}, '레슨 영상 저장소'), Object.entries(LESSON).map(([k, t]) => el('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 0' }, el('span', { style: 'flex:1' }, t, el('br'), el('span', { cls: 'soft sm' }, g.films && g.films[k] ? g.films[k] + ' 연결됨' : '아직 연결하지 않았어요')), el('button', { cls: 'cta' + (g.films && g.films[k] ? ' dark' : ''), on: () => linkB2(k) }, g.films && g.films[k] ? '열쇠 바꾸기' : '연결'))), hr(),
     el('label', {}, '가입', (() => { const s = el('select', {}, el('option', { value: 'open' }, '입장 번호를 알면 바로'), el('option', { value: 'ask' }, '수호가 허락한 사람만')); s.value = g.mode; s.onchange = () => members({ action: 'mode', mode: s.value }); return s; })()),
     el('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 0' }, el('span', { style: 'flex:1' }, el('b', {}, '입장 번호'), el('br'), el('span', { cls: 'soft sm' }, g.code ? '수호가 정한 번호를 물어요.' : '공유악보를 여는 번호와 같아요.')), el('button', { cls: 'cta dark', on: () => { d.close(); dialog('새 입장 번호', [{ label: '4자 이상. 바꾸면 이미 가입한 멤버도 새 번호를 넣어야 들어올 수 있어요. 1번 공유악보의 번호는 바뀌지 않아요.' }], async ([p]) => { if (p.trim().length < 4) return toast('입장 번호는 4자 이상이어야 해요.'); await members({ action: 'code', code: p.trim() }); }); } }, '바꾸기')),
     el('label', {}, '한 사람이 쓸 수 있는 양', (() => { const s = el('select', {}, [250, 500, 1000, 2000].map(n => el('option', { value: n * 1e6 }, (n < 1000 ? n + 'MB' : n / 1000 + 'GB') + ' (약 ' + n / 20 + '곡)'))); s.value = g.cap; s.onchange = () => members({ action: 'cap', cap: +s.value }); return s; })()), hr(), el('b', {}, '멤버 ' + g.members.length + '명'), g.members.sort((a, b) => b.wait - a.wait || b.at - a.at).map(row));
 }
-const LESSON = { solo: '9번 기타 레슨', bass: '12번 베이스 레슨' };
-function linkB2(film) {   // film: 레슨 영상 저장소(기타·베이스가 서로 다른 Backblaze 계정). 없으면 게스트 저장소
-  const d = $('dlg'), msg = el('p', { cls: 'soft', role: 'status' }), F = [['Endpoint', 's3.us-west-004.backblazeb2.com'], ['버킷 이름', film ? 'sooho-' + film + '-' : 'sooho-guest-'], ['keyID', ''], ['applicationKey', '']].map(([t, p], i) => [t, el('input', { type: i === 3 ? 'password' : 'text', placeholder: p, autocomplete: 'off', spellcheck: 'false' })]);
-  const go = el('button', { cls: 'cta', on: async () => { const [url, bucket, id, secret] = F.map(f => f[1].value = f[1].value.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')); go.disabled = true; msg.textContent = '연결해 보는 중'; try { await C.admin({ action: 'keys', film, guest: { url, bucket, id, secret } }); toast(film ? LESSON[film] + ' 저장소를 연결했어요.' : '게스트 저장소를 연결했어요.'); members(); farList(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, '연결');
-  fill(d, el('h2', {}, film ? LESSON[film] + ' 저장소' : 'Backblaze 연결'), el('p', { cls: 'soft' }, 'Backblaze의 버킷과 열쇠 화면에 나온 것을 그대로 넣으세요. 열쇠는 잠가서 서버에만 둬요.'), F.map(([t, i]) => el('label', {}, t, i)), msg, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => members() }, '뒤로'), go)); F[0][1].focus();
+function linkB2() {
+  const d = $('dlg'), msg = el('p', { cls: 'soft', role: 'status' }), F = [['Endpoint', 's3.us-west-004.backblazeb2.com'], ['버킷 이름', 'sooho-guest-'], ['keyID', ''], ['applicationKey', '']].map(([t, p], i) => [t, el('input', { type: i === 3 ? 'password' : 'text', placeholder: p, autocomplete: 'off', spellcheck: 'false' })]);
+  const go = el('button', { cls: 'cta', on: async () => { const [url, bucket, id, secret] = F.map(f => f[1].value = f[1].value.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '')); go.disabled = true; msg.textContent = '연결해 보는 중'; try { await C.admin({ action: 'keys', guest: { url, bucket, id, secret } }); toast('게스트 저장소를 연결했어요.'); members(); farList(); } catch (e) { msg.textContent = e.message; go.disabled = false; } } }, '연결');
+  fill(d, el('h2', {}, 'Backblaze 연결'), el('p', { cls: 'soft' }, 'Backblaze의 버킷과 열쇠 화면에 나온 것을 그대로 넣으세요. 열쇠는 잠가서 서버에만 둬요.'), F.map(([t, i]) => el('label', {}, t, i)), msg, el('div', { cls: 'ft' }, el('button', { cls: 'cta dark', on: () => members() }, '뒤로'), go)); F[0][1].focus();
 }
 async function moveTo(m, n) { try { busy(m.key, '옮기기', 0); await C.move(m.cloud, n, f => busy(m.key, '옮기기', f)); busy(m.key); toast(STORE[n] + '로 옮겼어요.'); } catch (e) { console.warn(e); busy(m.key); toast(e.full ? e.message : '옮기지 못했어요. ' + (e.message || ''), 6000); } farList(); }
 async function upload(k, quiet) {

@@ -251,7 +251,7 @@ async function film2(env, m, name, range) {   // 둘째 영상 저장소에서 �
 }
 async function videoRoute(env, request, name, CORS, json) {
   const m = request.method, all = await stores(env), two = all.two;
-  if (!name && m === 'GET') { const v = (await read(env, 'videos')) || { items: [] }; return json({ ready: !!two, items: v.items }); }
+  if (!name && m === 'GET') { const v = (await read(env, 'videos')) || { items: [] }; return json({ ready: !!two, films: Object.fromEntries(FILMS.map(k => [k, !!(all.films && all.films[k])])), items: v.items }); }
   if (name === 'move' && m === 'POST' && two) return filmMove(env, request, all, json);
   const f = VIDEO.exec(name || ''), film = f && filmStore(all, f[1]); if (!f) throw new No(404, '없어요'); if (!two) throw new No(503, '영상 저장소가 아직 연결되지 않았어요');
   if (m === 'GET' || m === 'HEAD') {

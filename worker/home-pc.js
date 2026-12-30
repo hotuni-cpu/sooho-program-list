@@ -3,11 +3,11 @@
    「연결을 계속 열어 두지 않는다」(2026-12-28)에서 이 연결 하나만 예외다(2026-12-30 08:37 수호: 「그렇게 해.」).
    연결은 쉬는 동안 Durable Object 가 잠들게(hibernation) 받아서 사용료가 들지 않는다. 연결로는 신호만 가고 악보와 결과는 POST 로만 오간다. */
 const SITE='https://hotuni-cpu.github.io';
-const TTL=30*60_000, LEASE=25*60_000, PICKUP=30_000, MAX=24*1024*1024, RESULT=1_500_000, CHUNK=1_000_000;
+const TTL=30*60_000, LEASE=25*60_000, PICKUP=30_000, BACK=3*60_000, MAX=24*1024*1024, RESULT=1_500_000, CHUNK=1_000_000;
 const headers={'Access-Control-Allow-Origin':SITE,'Access-Control-Allow-Headers':'Authorization, Content-Type, X-Job-Key',
   'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'86400','Cache-Control':'no-store'};
 const reply=(obj,status=200)=>Response.json(obj,{status,headers});
-const no=status=>reply({error:'request unavailable'},status);
+const no=(status,why)=>reply({error:'request unavailable',why},status);   // why: 폰 화면에 까닭을 알리는 짧은 말
 const HEX=/^[a-f0-9]{64}$/;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,'0')).join('');
 const PHONE=new Set(['state','register','submit','status','cancel']),PC=new Set(['pull','finish']);
@@ -23,7 +23,7 @@ export async function homePc(request,env,roleOf,bearer){
     // 브라우저 연결은 머리글을 붙일 수 없어 첫 말로 로그인과 일 열쇠를 받는다.
     const id=op==='pc'?await hash(bearer(request)||''):'';
     if(op==='pc'?origin!==null:origin!==SITE)return no(403);
-    return room.fetch('https://internal/'+op,{headers:{Upgrade:'websocket','X-Id':id}});
+    return room.fetch('https://internal/'+op,{headers:{Upgrade:'websocket','X-Id':id,'X-Working':(request.headers.get('X-Working')||'').slice(0,80)}});
   }
   if(request.method!=='POST'||!PHONE.has(op)&&!PC.has(op))return no(405);
   let id;
@@ -51,12 +51,17 @@ export class HomePc{
     this.q('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, created INTEGER, due INTEGER, state TEXT, lease TEXT, result TEXT)');
     this.q('CREATE TABLE IF NOT EXISTS chunks(id TEXT, n INTEGER, data BLOB, PRIMARY KEY(id,n))');
   }
+  // 지금 열려 있는 PC 연결. 닫히는 중인 옛 연결은 세지 않는다
+  pcs(not){return this.ctx.getWebSockets('pc').filter(ws=>ws!==not&&ws.readyState===1);}
   tell(tag,word){let n=0;for(const ws of this.ctx.getWebSockets(tag))try{ws.send(word);n++;}catch(_){}return n;}
   end(id,state,result=null){
     this.q('UPDATE jobs SET state=?,result=?,lease=NULL,due=created+? WHERE id=?',state,result,TTL,id);
     this.q('DELETE FROM chunks WHERE id=?',id);
-    for(const ws of this.ctx.getWebSockets('wait'))try{if(ws.deserializeAttachment()?.job===id)ws.send(state);}catch(_){}
+    this.word(id,state);
+    // 앞의 일이 끝났으니 줄 선 일은 이제부터 PC가 받아 갈 시간을 잰다
+    if(!this.q("SELECT count(*) AS n FROM jobs WHERE state='running'")[0].n)this.q("UPDATE jobs SET due=? WHERE state='queued'",Date.now()+PICKUP);
   }
+  word(id,state){for(const ws of this.ctx.getWebSockets('wait'))try{if(ws.deserializeAttachment()?.job===id)ws.send(state);}catch(_){}}
   // 되묻는 것이 아니다: PC가 받아 가지 않거나 끝내지 못한 일을 한 번 정리하는 제한 시간
   async plan(){
     const next=this.q('SELECT MIN(due) AS t FROM jobs')[0]?.t;
@@ -65,7 +70,7 @@ export class HomePc{
   async alarm(){
     const now=Date.now();
     for(const j of this.q('SELECT id,state FROM jobs WHERE due<=?',now)){
-      if(j.state==='queued'||j.state==='running')this.end(j.id,'failed');
+      if(j.state==='queued'||j.state==='running')this.end(j.id,'failed',JSON.stringify({why:this.pcs().length?'slow':'offline'}));
       else this.q('DELETE FROM jobs WHERE id=?',j.id);
     }
     await this.plan();
@@ -80,6 +85,14 @@ export class HomePc{
       const pair=new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1],[op]);
       pair[1].serializeAttachment({pc:op==='pc'});
+      if(op==='pc'){
+        // PC가 지금 붙들고 있는 일만 살린다. 도우미가 꺼졌다 켜져 잃어버린 일은 폰이 바로 알게 끝낸다. (예전 도우미는 이 말을 하지 않는다)
+        const held=req.headers.get('X-Working')||'';
+        if(!held||held==='pull')this.q("UPDATE jobs SET due=? WHERE state='running'",now+LEASE);
+        else for(const j of this.q("SELECT id,lease FROM jobs WHERE state='running'"))
+          if(j.lease===held)this.q('UPDATE jobs SET due=? WHERE id=?',now+LEASE,j.id);else this.end(j.id,'failed','{"why":"restart"}');
+        await this.plan();
+      }
       if(op==='pc')for(const _ of this.q("SELECT id FROM jobs WHERE state='queued'"))pair[1].send('job');   // 끊긴 사이에 올라온 일
       return new Response(null,{status:101,webSocket:pair[0]});
     }
@@ -91,6 +104,8 @@ export class HomePc{
       const lease=crypto.randomUUID(),body=new Blob(this.q('SELECT data FROM chunks WHERE id=? ORDER BY n',j.id).map(x=>x.data));
       this.q("UPDATE jobs SET state='running',lease=?,due=? WHERE id=?",lease,now+LEASE,j.id);
       this.q('DELETE FROM chunks WHERE id=?',j.id);
+      this.q("UPDATE jobs SET due=? WHERE state='queued'",now+LEASE);   // 줄 선 일은 이 일이 끝날 때까지 기다린다
+      this.word(j.id,'running');
       await this.plan();
       return new Response(body,{headers:{'Content-Type':'application/json','X-Lease':lease,'Cache-Control':'no-store'}});
     }
@@ -103,7 +118,7 @@ export class HomePc{
       await this.plan();
       return reply({ok:true});
     }
-    if(op==='state')return reply({paired:!!pc,online:this.ctx.getWebSockets('pc').length>0});
+    if(op==='state')return reply({paired:!!pc,online:this.pcs().length>0});
     if(op==='register'){
       let a;try{a=JSON.parse(new TextDecoder().decode(raw));}catch(_){return no(400);}
       if(!HEX.test(a?.id||''))return no(400);
@@ -121,12 +136,13 @@ export class HomePc{
     }
     if(!raw.byteLength)return no(400);
     if(this.q("SELECT count(*) AS n FROM jobs WHERE state IN ('queued','running')")[0].n>=8)return no(429);
-    if(!pc||!this.ctx.getWebSockets('pc').length)return no(503);
+    if(!pc)return no(503,'unpaired');
+    if(!this.pcs().length)return no(503,'offline');
     this.ctx.storage.transactionSync(()=>{
-      this.q("INSERT INTO jobs VALUES(?,?,?,'queued',NULL,NULL)",id,now,now+PICKUP);
+      this.q("INSERT INTO jobs VALUES(?,?,?,'queued',NULL,NULL)",id,now,now+(this.q("SELECT count(*) AS n FROM jobs WHERE state='running'")[0].n?LEASE:PICKUP));   // 앞의 일을 하는 중이면 그 일이 끝날 때까지 줄을 선다
       for(let n=0,i=0;i<raw.byteLength;n++,i+=CHUNK)this.q('INSERT INTO chunks VALUES(?,?,?)',id,n,raw.slice(i,i+CHUNK));
     });
-    if(!this.tell('pc','job')){this.q('DELETE FROM jobs WHERE id=?',id);this.q('DELETE FROM chunks WHERE id=?',id);return no(503);}
+    if(!this.tell('pc','job')){this.q('DELETE FROM jobs WHERE id=?',id);this.q('DELETE FROM chunks WHERE id=?',id);return no(503,'offline');}
     await this.plan();
     return reply({state:'queued'});
   }
@@ -140,6 +156,12 @@ export class HomePc{
     ws.serializeAttachment({job:id});
     ws.send(this.q('SELECT state FROM jobs WHERE id=?',id)[0]?.state||'gone');
   }
-  webSocketClose(ws,code){try{ws.close(code===1005||code===1006?1000:code);}catch(_){}}
-  webSocketError(){}
+  async webSocketClose(ws,code){try{ws.close(code===1005||code===1006?1000:code);}catch(_){}await this.gone(ws);}
+  async webSocketError(ws){await this.gone(ws);}
+  // PC 연결이 끊겼다. 하던 일은 인터넷이 잠깐 끊긴 것일 수 있어 3분만 기다려 주고, 그 안에 돌아오지 않으면 폰에 알린다
+  async gone(ws){
+    if(!ws.deserializeAttachment()?.pc||this.pcs(ws).length)return;
+    this.q("UPDATE jobs SET due=MIN(due,?) WHERE state='running'",Date.now()+BACK);
+    await this.plan();
+  }
 }

@@ -28,7 +28,7 @@ def events(b):
 # ---------- 악보 그리기 (영상과 PDF 가 같이 쓴다) ----------
 def layout(s,x0,w,first=True):
     """길이에 따라 벌리되, 이웃한 숫자가 붙지 않을 만큼은 꼭 띄운다. 그래도 모자라면 숫자를 줄인다(fs)"""
-    lx=x0+64; pad=30; av=x0+w-lx-16-2*pad*len(s['bars']); W0=[]; M0=[]; tw=lambda e:23.0*max([len(str(z['f'])) for z in e['n']],default=1)
+    lx=x0+64; pad=30; av=x0+w-lx-16-2*pad*len(s['bars']); W0=[]; M0=[]; tw=lambda e:430.0 if e.get('free') else 110.0 if not e['n'] and 1.4<e['d']<4 else 23.0*max([len(str(z['f'])) for z in e['n']],default=1)
     for b in s['bars']:
         for i,e in enumerate(b): W0.append(max(.55,e['d']**.62)); M0.append(tw(e)/2+(tw(b[i+1])/2+9 if i+1<len(b) else 6)+(12 if i+1<len(b) and any(z['sl'] for z in b[i+1]['n']) else 0))
     f=min(1,av/sum(M0)); s['fs']=f; M0=[m*f for m in M0]; fix=set()

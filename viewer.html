@@ -6678,7 +6678,7 @@ const GPV_BOOST = (() => {
       S.updateStaffLabel?.();
       for(const t of score.tracks){
         // 곡 전체에 음표가 없는 보컬만 가사 줄로 줄인다. 간주와 전주의 쉼표는 보존한다.
-        if(!NE.on && Math.floor(partRank(t))===0 && !hasPartNotes(t)) lyricRows.add(t);
+        if(Math.floor(partRank(t))===0 && !hasPartNotes(t)) lyricRows.add(t);
         else lyricRows.delete(t);
         if(all)allPartStaff(t);
       }
@@ -7232,6 +7232,11 @@ const GPV_BOOST = (() => {
       S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
       S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); barLengthUI(); } } catch (e) { /* 무시 */ }
     S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
+    if(barEdit&&!barEdit.quiet&&score.masterBars.length){
+      const target=clamp(barEdit.bi,0,score.masterBars.length-1);
+      S.restoreTick=S.lastTick=score.masterBars[target].start;
+      NE.keep=null;
+    }
     S.loop = null; { const lc = document.getElementById('loopChip'); if (lc) lc.hidden = true; }
     try { if (S.api) { S.api.isLooping = !!S.repeatAll; S.api.playbackRange = null; } } catch (e) { /* ignore */ }
     clearPartMenu();
@@ -15845,7 +15850,7 @@ const GPV_BOOST = (() => {
         list.forEach((bb, k) => {
           const staffOf=b=>b.bar?.staff || b.beats?.[0]?.beat?.voice.bar.staff;
           const staff=staffOf(bb);
-          if(staff && (staff.track===editRow?.track || NE.on&&!S.score.tracks.includes(staff.track)))return;   // 맨 위 가사 줄은 고르는 악보가 아니다
+          if(staff && (lyricRows.has(staff.track)||staff.track===editRow?.track || NE.on&&!S.score.tracks.includes(staff.track)))return;   // 맨 위 가사 줄은 고르는 악보가 아니다
           // 같은 악기의 오선·TAB 쌍만 묶는다. 맨 위의 단독 TAB도 숫자이다.
           const paired=staff && list.slice(k+1).some(b=>staffOf(b)===staff);
           const kind=paired || !staff?.tuning?.length || staff.isPercussion || staff.showTablature===false ? 'score' : 'tab';
@@ -16752,12 +16757,20 @@ const GPV_BOOST = (() => {
     return u && S.score === score && !NEB.busy && nebSame(u) ? u : null;
   }
   function neBarKeysClear(name, tracks) { const h = neHash(String(name || '') + '|' + tracks); ['gpvne2.', 'gpvne2.draft.'].forEach(p => { try { editMemory.removeItem(p + h); } catch (e) { /* 무시 */ } }); return h; }
+  function neVisibleEditBar(bi,count,systems){
+    const target=clamp(bi,0,count-1);
+    const visible=(systems||[]).flatMap(s=>s.bars||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<count);
+    if(!visible.length||visible.includes(target))return target;
+    return visible.reduce((a,b)=>Math.abs(b-target)<Math.abs(a-target)?b:a);
+  }
   function neBarReopen(bytes, name, focus, bi, msg, made) {
     /* 다시 열면 악보가 맨 위(첫 쪽)로 가므로, 고치던 자리를 기억했다가 그 자리로 돌아간다 (2026-12-06 수호: 「뒷마디를 지웠는데 왜 처음으로 이동하지?」) */
     let top0 = 0; try { top0 = el.stage.scrollTop; } catch (e) { /* 무시 */ }
     const previous = S.score;
     const file = new File([bytes], name, { type: 'application/octet-stream' });
-    NEB.reopen = {file,rebuild:S.partSheet?.owner===S.score?S.partSheet.rebuild:null,track:S.trackIndex,editTrack:neTrack(),mode:localStorage.getItem('gpv.myInst') || ''};
+    const oldBox=NE.barsB?.find(o=>o.bi===bi&&o.staff?.track===previous.tracks[focus.track]);
+    const left0=oldBox&&S.hz?neScale().r.left+oldBox.x*neScale().k-el.paper.getBoundingClientRect().left:null;
+    NEB.reopen = {file,bi,quiet:focus.quiet,rebuild:S.partSheet?.owner===S.score?S.partSheet.rebuild:null,track:S.trackIndex,editTrack:neTrack(),mode:localStorage.getItem('gpv.myInst') || ''};
     NEB.focus.set(file, focus);
     S.keepPartViewFile = file;
     openFiles([file]);
@@ -16772,17 +16785,31 @@ const GPV_BOOST = (() => {
         document.getElementById('btnEditOk').click();
         return;
       }
-      if(S.trackIndex!==focus.track)return;
+      if(!S.score.tracks[focus.track]||(!allPartsOn()&&S.trackIndex!==focus.track))return;
       if (focus.quiet && !NE.on) { if (msg) toast(msg, 6000); return; }
       if (!NE.on) neMode(true);
       const st = S.score.tracks[focus.track].staves[0];
-      const b = Math.max(0, Math.min(st.bars.length - 1, bi));
+      const b = neVisibleEditBar(bi,st.bars.length,S.systems);
       const bt = st.bars[b]?.voices[0]?.beats[0];
+      const tick=entries().find(e=>e.index===b)?.start??S.score.masterBars[b].start;
+      S.restoreTick=null;
+      S.pendingSeek=ready()?null:{tick,play:false};
+      seekTick(tick,false);
       if (isFlow()) flowScroll(top0, 'instant');
       else {
         const pg = S.barToPage?.get(b);
         if (pg != null && pg !== S.page) showPage(pg, true);
         el.stage.scrollTop = top0;
+      }
+      if(S.hz){
+        hzHoldPosition();
+        const box=NE.barsB?.find(o=>o.bi===b&&o.staff?.track===st.track)||NE.barsB?.find(o=>o.bi===b);
+        if(box){
+          const sc=neScale(),p=el.paper,vw=p.clientWidth;
+          const target=left0!=null&&left0>=0&&left0<vw*.82?left0:vw*.2;
+          p.scrollLeft=clamp(p.scrollLeft+(sc.r.left+box.x*sc.k-p.getBoundingClientRect().left-target)/sc.k,0,Math.max(0,p.scrollWidth-vw));
+          S.hzSelf=p.scrollLeft;
+        }
       }
       if (bt) neSelectAt(bt, focus.str, focus.kind);
       if (msg) toast(msg, 4500);

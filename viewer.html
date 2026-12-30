@@ -4275,7 +4275,28 @@ const GPV_BOOST = (() => {
   }
   const CI_K = 0.3;   // 카운트 소리를 70% 줄임 (2026-12-02 수호: 「카운터 소리가 너무커 70프로 줄여주고」) — 크기 막대 값에 곱함
   let recBackingScale = 1;
+  const recMediaGains=new WeakMap();
+  let recMediaCtx;
+  function recMediaBoost(a,k){
+    if(!a) return;
+    let g=recMediaGains.get(a);
+    if(!g && k<=1) return;
+    try {
+      if(!g){
+        const ctx=recMediaCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+        g=ctx.createGain();
+        g.connect(ctx.destination);
+        ctx.createMediaElementSource(a).connect(g);
+        recMediaGains.set(a,g);
+      }
+      g.gain.value=Math.max(1,k);
+      if(g.context.state==='suspended') g.context.resume().catch(()=>{});
+    } catch(e){console.warn('음원 증폭',e);}
+  }
   function setRecBackingScale(k) {
+    if(STP.recOut) STP.recOut.gain.value=Math.max(1,k);
+    recMediaBoost(S.api?.player?.output?.audioElement,STP.mode==='link'?1:k);
+    recMediaBoost(SYN.el,k);
     if (recBackingScale === k) return;
     recBackingScale = k;
     if (MET.recGain) MET.recGain.gain.value = k;
@@ -5248,7 +5269,7 @@ const GPV_BOOST = (() => {
           else if(d?.pos!=null)STP.info=Object.assign({},STP.info,{pos:d.pos,diff:d.diff});
         };
       });
-      const out = ctx.createGain(); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
+      const out = ctx.createGain(); STP.recOut=out; out.gain.value=Math.max(1,recBackingScale); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
       await ready; STP.node = node; return node;
     })();
     try { return await STP.mk; } finally { STP.mk = null; }
@@ -16039,14 +16060,14 @@ const GPV_BOOST = (() => {
     // 여러 악기를 가로지른 네모는 음표 대신 보표의 마디 중심으로 판정한다.
     // 쉼표나 빈 마디도 포함하며 경계선을 살짝 넘은 다음 마디는 제외한다.
     const hits = NE.barsB.filter(b => b.staff && inR(sc.r.left+(b.x+b.w/2)*sc.k, sc.r.top+(b.y+neDy(b)+b.h/2)*sc.k));
-    const parts=new Set(), selected=new Set();
+    const parts=new Set(), selectedBars=new Set();
     for(const b of neVisibleMeasures(-Infinity,Infinity)) {
       if(!inR(sc.r.left+(b.x+b.w/2)*sc.k,sc.r.top+(b.y+b.h/2)*sc.k)) continue;
       if(b.track) parts.add(b.track);
-      selected.add(b.bi);
+      selectedBars.add(b.bi);
     }
     if (parts.size>1 || new Set(hits.map(b=>b.staff.track)).size > 1) {
-      const ids = (parts.size>1 ? [...selected] : [...new Set(hits.map(b=>b.bi))]).sort((a,b)=>a-b);
+      const ids = (parts.size>1 ? [...selectedBars] : [...new Set(hits.map(b=>b.bi))]).sort((a,b)=>a-b);
       const lo=ids[0], hi=ids[ids.length-1];
       neMultiClear();
       if (hi-lo+1 !== ids.length) { neSelect(null); toast('연속된 마디만 선택해 주세요.'); return; }
@@ -31998,7 +32019,7 @@ const GPV_BOOST = (() => {
   // 분리 음원과 일반 음원의 0%는 모두 완전한 음소거다. 재생 위치나 빠르기는 바꾸지 않는다.
   function backingMaster(scale = recBackingScale) {
     if (S.vol.audio === 0 || GPV_BOOST.level === 'mute' || S.liveMute) return 0;
-    return clamp(S.vol.audio * GPV_BOOST.outGain() * scale, 0, 1);
+    return clamp(S.vol.audio * GPV_BOOST.outGain() * Math.min(scale,1), 0, 1);
   }
   function applyPlayerExtras() {
     const api = S.api;
@@ -32790,7 +32811,7 @@ const GPV_BOOST = (() => {
       n.el.play().then(align, fin);
 
     },
-    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return recBackingScale * Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
+    vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return (VParts.active()?recBackingScale:Math.min(1,recBackingScale)) * Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
     apply() { if(VParts.active()){VParts.levels();return;} const el = this.el; if (!el) return; const v = this.vol(); if (!this.fadeT || !this.nx) { el.volume = v * Math.max(0.001, this.gain); el.muted = v <= 0; } this.sync(true); },
     bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae;
       if (!ae.__synBound) { ae.__synBound = true; ['play', 'playing', 'pause', 'seeked', 'ratechange', 'ended'].forEach(n => ae.addEventListener(n, () => { if (me.ae !== ae) return; if (n === 'seeked' && !ae.paused && me.el && Math.abs(me.el.currentTime - ae.currentTime) > 0.04) { me.hush(); } me.sync(n === 'seeked' || n === 'play'); })); } this.sync(true); },
@@ -37483,9 +37504,9 @@ const GPV_BOOST = (() => {
           if (latMode() === 'pc') lat = 0;
           if (latMode() === 'custom') lat = btm / 1000;
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
-          // 100% = unity, 200% = +6.02 dB.
+          // 100% = unity, 300% = +9.54 dB.
           { const g=R.createGain();
-            try { g.gain.value=Math.max(0, Math.min(2, JSON.parse(localStorage.getItem('gpv.recVol3') || '{}').in ?? 1)); } catch { g.gain.value=1; }
+            try { g.gain.value=Math.max(0, Math.min(3, JSON.parse(localStorage.getItem('gpv.recVol3') || '{}').in ?? 1)); } catch { g.gain.value=1; }
             REC.inG=g; if(g.gain.value===0) toast('녹음 볼륨이 0%여서 소리가 저장되지 않아요. 녹음 볼륨을 올려 주세요.',6000);
             if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
             g.connect(out);   /* 12-15 04:33: 압축·리미터를 거치지 않음 */
@@ -37543,10 +37564,10 @@ const GPV_BOOST = (() => {
       }
       /* 녹음 들을 때의 볼륨 둘 다 퍼센트(소리 크기 그대로의 비율) (2026-12-09 07:22 수호: 「음원 볼륨·연주 볼륨 둘 다 퍼센트로 바꿔 주고 둘 다 볼륨 줄여 줘」)
          음원 볼륨은 이제 전체 소리 단계(1~10)와 따로 — 녹음을 들을 때만 음원 크기를 이 비율로. 처음 값은 둘 다 50% (예전 저장 gpv.recVol 은 안 씀) */
-      /* 12-15 04:33 수호 「증폭은 싫어」: 세 볼륨 모두 100% = 그대로(기본), 내리기만. 예전 값(gpv.recVol2 — 50% 가 기준이고 100% 는 키우기)은 안 씀 */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const vols = (() => { try { return JSON.parse(localStorage.getItem('gpv.recVol3') || '{}') || {}; } catch (e) { return {}; } })();
-      const recVol = () => Math.max(0, Math.min(2, vols.rec == null ? 1 : vols.rec));
-      const songVol = () => Math.max(0, Math.min(1, vols.song == null ? 1 : vols.song));
+      const recVol = () => Math.max(0, Math.min(3, vols.rec == null ? 1 : vols.rec));
+      const songVol = () => Math.max(0, Math.min(3, vols.song == null ? 1 : vols.song));
       const volSave = () => { try { localStorage.setItem('gpv.recVol3', JSON.stringify(vols)); } catch (e) { /* 무시 */ } };
       /* 녹음 들을 때 소리가 너무 큼 (2026-12-09 07:42 수호: 「여기 볼륨이 너무 커, 50% 줄여」) → 음원·연주 둘 다 실제 크기를 게이지 값의 절반으로(게이지 숫자는 그대로) */
       /* 핸드폰은 소리가 작다 (2026-12-09 21:51 수호, 노란 앱·블루투스 이어폰: 「녹음 재생에 음원 볼륨 7 했는데도 작게 나와, 더 크게」) — 위의 줄임은 PC 에서 크다고 해서 한 것이라
@@ -37589,7 +37610,7 @@ const GPV_BOOST = (() => {
       /* 음원 볼륨 셈은 「화면 버전」을 따른다 (12-15 04:01 수호 T70: 「100프로일 때 별로 안 커」 → 04:06 「ㄴ」): 태블릿·핸드폰이면 핸드폰·태블릿 셈(50% = 평소 재생 크기), PC 면 PC 셈(평소의 1/4).
          전에는 기기 이름표(UA)만 봐서, 데스크톱 사이트로 여는 T70 크롬이 PC 로 셈됐다. 음원 볼륨만 — 녹음 크기·연주 볼륨은 그대로 */
       const songMobile = () => { const t = window.GPV_PHONE && window.GPV_PHONE.type; return t === 'tablet' || t === 'phone' ? true : t === 'pc' ? false : recMobile(); };
-      /* 12-15 04:33 수호 「그냥 다 기본으로, 증폭은 싫어」: 음원 볼륨 100% = 평소 재생과 같은 크기, 내리기만(기기 구분·2배 키우기·1/4 줄이기 모두 없앰) */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const songVolApply = () => {
         if (!REC.withScore) return;
         try {
@@ -38059,10 +38080,10 @@ const GPV_BOOST = (() => {
       box.innerHTML = '<div class="rl-h">🎙 녹음 목록<span style="flex:1"></span><button type="button" class="btn rl-x" style="min-height:36px;background:#d32f2f;color:#fff;border-color:transparent">✕ 닫기</button></div>' +
         '<div class="rl-row">폴더: <b class="rl-dir">(아직 안 고름)</b><button type="button" class="btn rl-pick" style="min-height:34px">📁 폴더 바꾸기</button></div>' +
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="200" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
-        /* 녹음 볼륨 (12-15 01:16 수호: 「여기 밑에 녹음볼륨 넣어 줘'」) — 녹음할 때 마이크 소리를 담는 크기. 100% = 받은 그대로(12-15 04:33부터 키우기 없음), 내리기만. 녹음 중에 바꾸면 그때부터 바뀜 */
-        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="200" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="300" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="300" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
+        '<div class="rl-row" style="flex-wrap:nowrap">⏺ 녹음 볼륨 <input type="range" class="rl-vi" min="0" max="300" step="5" style="flex:1" aria-label="녹음 볼륨"><b class="rl-viv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row rl-sync" role="group" aria-label="녹음 싱크" style="display:grid;grid-template-columns:32% 1fr auto 1fr;gap:2px;align-items:center;white-space:nowrap;width:100%"><select class="rl-lm" style="min-width:0;width:100%;padding:0 1px;height:36px;font-size:12px" aria-label="소리 나오는 곳">' + LAT_MODES.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select><button type="button" class="btn rl-sm" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>◀ 당기기</button><b style="min-width:4em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums" aria-live="polite">0ms</b><button type="button" class="btn rl-sp" style="min-width:0;min-height:36px;padding:0 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap" disabled>늦추기 ▶</button></div>' +
         '<details class="rl-advanced"><summary style="cursor:pointer;font-size:12px;padding:5px 0">싱크 고급 설정</summary>' +
         '<div class="rl-row" style="flex-wrap:wrap"> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><span class="rl-lcw" hidden><input type="number" class="rl-lc" min="-1500" max="1500" step="5" style="width:5.5em;font-size:18px" aria-label="늦음 직접 적기(ms)"> ms <button type="button" class="btn rl-lcm" style="min-height:36px;min-width:44px">−</button><button type="button" class="btn rl-lcp" style="min-height:36px;min-width:44px">+</button></span><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
@@ -38144,9 +38165,9 @@ const GPV_BOOST = (() => {
       }
       bindSyncHold(box.querySelector('.rl-sm'), 1);
       bindSyncHold(box.querySelector('.rl-sp'), -1);
-      /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
+      // 음원·연주·녹음 0~300%, 100%는 기본 크기.
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; const vi0 = box.querySelector('.rl-vi'); if (vi0) { vi0.value = Math.round((vols.in == null ? 1 : vols.in) * 100); box.querySelector('.rl-viv').textContent = vi0.value + '%'; } };
-      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(2, vols.in)); } catch (e) { /* 무시 */ } });
+      box.querySelector('.rl-vi').addEventListener('input', ev => { vols.in = +ev.target.value / 100; volSave(); box.querySelector('.rl-viv').textContent = ev.target.value + '%'; try { if (REC.inG) REC.inG.gain.value = Math.max(0, Math.min(3, vols.in)); } catch (e) { /* 무시 */ } });
       vp.addEventListener('input', () => { vols.song = +vp.value / 100; volSave(); songVolApply(); box.querySelector('.rl-vpv').textContent = vp.value + '%'; });
       vr.addEventListener('input', () => { vols.rec = +vr.value / 100; volSave(); recVolSet(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
       box.querySelector('.rl-pick').addEventListener('click', async e => {

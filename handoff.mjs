@@ -111,6 +111,7 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-29 Claude | 9번 「타브 연습」 30편(solo-61~90) 배포, solo9.html 목록을 편 번호 순서로 표시. video-pass 는 9번과 12번이 함께 쓰므로 같은 때에 올리지 말 것. 귀·실기기 확인은 안 함.
 // 2026-12-30 Claude | 9번 타브 연습 31~90(solo-91~150) 배포, 77·90편 목소리 읽기 고침. 귀·실기기 확인은 안 함.
 // 2026-12-30 Claude | 9번 타브 연습 91~140(solo-151~200) 배포(B2). 새 번호는 첫 PUT 뒤 확인이 실패하므로 같은 표로 한 번 더 올린다. 귀·실기기 확인은 안 함.
+// 2026-12-30 Claude | Solo lesson 201-215 uploaded in three batches; 216-220 have scores and posters only, video still to render (tools/solo-lesson/t4.py)
 // 2026-12-28 ChatGPT | Added Eum conversation guidance and latest-session pointer. No private transcript included.
 
 // 2026-12-28 KST ~11:46 | ChatGPT | SRT partial overlap and replay tested. No live capture or private transcript upload. Historical source scanned, not fully reviewed.

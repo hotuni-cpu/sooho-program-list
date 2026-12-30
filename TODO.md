@@ -62,6 +62,13 @@
 - 실제 PC에서 원곡 재생, Guitar Pro 8, 설치형 HOMR, 기기 간 합주, 탭 공유 및 두 안드로이드 앱은 수호가 직접 확인한다. 실행 시험을 자동으로 시작하지 않는다.
 
 ### 다 한 것
+- **2026-12-30 12시 작업 · [Claude] 만든 것 없음 · 깃허브 main 새로고침 · 판 2026-12-30 11:54(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 만든 것 없음.
+  - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 다시 받아 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 learned.json·learned-fixes.json 은 그대로 둠.
+  - 올린 것(main·sooho-work): 뮤직런 music-study.js·admin/gpt-review.html(12-29 낮 자습: 같은 ID 에 부모·종류가 엇갈리면 대조 보류, 목록 끝은 null 일 때만) — main 의 「주기적 재시도 없앰」 고침과 자습 고침을 둘 다 살려 합침. study-reports.json(4건 더해 50건), 자습 진단 시험 4개(tests/music-study-index-conflict-holdout.cjs, bass-early-merge-evidence.cjs, bass-mute-merge-evidence.cjs, bass-row-continuity-evidence.cjs). viewer.html 의 music-study.js 캐시 열쇠를 새 내용으로 바꾸고 판을 찍음.
+  - 그대로 둔 것: learn.js·aihelp.js·tabscan.js 는 main 쪽이 더 새것(어제 옮긴 자습 + 오늘 새벽 main 고침)이라 main 것을 둠.
+  - 클로드 창(아티팩트)은 AGENTS.md 12-27 09:11 수호 최신 지시(「GitHub판만 수정·배포」)에 따라 올리지 않음.
+  - 확인: bench 바꾸기 전 main 과 결과 똑같음, gpbench 4(1133/1133) 통과, event-waits·no-periodic-retries 통과, 뮤직런 자습 시험 8개 통과, 머리 없는 크롬으로 viewer·관리자 화면을 띄워 바꾸기 전과 같은 상태 확인. 문법 검사의 history-minus-one.js 와 tests/music-study-check.mjs 는 main 에서 원래 실패하던 것. 베이스 진단 시험 3개는 이 작업 컴퓨터에 Open Sans·Noto Sans 글꼴이 없어 돌리지 못함(인식 엔진은 안 바뀜).
+  - 물어볼 것: sooho-work 에만 있는 화면 고침 2개(12-27 커서 100ms 앞당김, 친구에게 보내기 QR)를 main 에 넣을지.
 - **2026-12-29 12시 작업 · [Claude] 만든 것 없음 · 깃허브 main 새로고침 · 판 2026-12-29 11:53(viewer)** — 「오늘 할 것」 첫 줄(오프라인 악보 인식 학습)은 수호의 「만들어」를 기다리고, 나머지 줄도 수호 결정·실제 기기·GPT 열쇠 대기라 그대로 둠. 물어볼 것은 전과 같음.
   - 학습 모으기: db 의 모양 66·고친 답 320·상태 7 문서를 다시 받아 만들었으나 새로 늘어난 모양 0개·고친 답 0개라 learned.json·learned-fixes.json 은 그대로 둠.
   - 올린 것(main·sooho-work): sooho-work 의 자습 결과만 파일째 옮김 — tabscan.js·aihelp.js(12-28 18시·12-29 0시·6시 자습: 베이스 같은 기둥 숫자 검수 표시·길이 제안 보류·이어 붙임 추적), 뮤직런 admin/gpt-review.html(12-28 낮 자습), study-reports.json, 자습 시험 5개, AGENTS.md 자습 3줄, 일지 4건. 판독기 판 번호가 바뀌어 viewer·capture7·13·14·index 를 stamp 로 맞춤(helplog.js 도 다시 만들어짐).

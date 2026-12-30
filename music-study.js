@@ -6,7 +6,7 @@
  const hash=async text=>[...new Uint8Array(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(b=>b.toString(16).padStart(2,'0')).join('');
  const stringify=o=>JSON.stringify(o), copy=o=>JSON.parse(stringify(o));
  function client({key,owner,busy=()=>false,status=()=>{},review}){
-   let running=false,timer,again=false,delay=3500,lastError='',checked=0,auth='',scope='',reviewing=false;
+   let running=false,timer,again=false,deferred=false,lastError='',checked=0,auth='',scope='',reviewing=false;
    const storage=root.localStorage;
    const ready=()=>!!key()&&key()===auth&&scope&&owner();
    const set=(msg='')=>{lastError=msg;status(state());};
@@ -32,9 +32,9 @@
      if(scope!==pre){todoReview.clear();checked=0;lastError='';}
      scope=pre;auth=k;wake();return true;
    }
-   function wake(ms=1300){
+   function wake(){
      if(running){again=true;return;}
-     root.clearTimeout(timer);timer=root.setTimeout(()=>flush().catch(()=>{}),ms);
+     root.clearTimeout(timer);timer=root.setTimeout(()=>flush().catch(()=>{}),1300);
    }
    async function list(kind){
      const out=[],pre=scope,seenCursors=new Set();let cursor='';
@@ -140,40 +140,40 @@
    }
    async function flush(){
      if(running||!ready())return;
-     if(busy()||root.navigator?.onLine===false){if(keys().length)wake(15000);return;}
-     running=true;again=false;let failed=false;
+     if(busy()||root.navigator?.onLine===false){deferred=keys().length>0;return;}
+     running=true;again=false;deferred=false;
      const pre=scope;
      try{
-       for(const name of keys().slice(0,8)){
-         if(!ready()||pre!==scope||busy())break;
+       for(const name of keys()){
+         if(!ready()||pre!==scope||busy()){deferred=true;break;}
          const body=storage.getItem(name);if(!body)continue;
          let o;
          const id=name.slice(-64);
          if(await hash(body)!==id){set('손상된 대기 기록 보존');continue;}
          try{o=JSON.parse(body);}catch(_){continue;}
          if(!/^(owner|review|candidate|verdict)$/.test(o.kind))continue;
-         if(!ready()||pre!==scope||busy())break;
+         if(!ready()||pre!==scope||busy()){deferred=true;break;}
          const ack=await api(o.kind+'/'+id,'PUT',body);
          if(ack.id!==id||ack.verified!==true)throw Error('저장 확인 대기');
          if(pre!==scope||!ready())throw Error('계정 변경');
          const back=await read(o.kind,id);
          if(stringify(back)!==body||pre!==scope||!ready())throw Error('저장 대조 실패');
          if(storage.getItem(name)===body)storage.removeItem(name);
-         checked++;delay=3500;set();
+         checked++;set();
          if(o.kind==='owner'&&review)tryReview(id,o.data);
        }
-     }catch(e){failed=true;delay=Math.min(300000,delay*2);set('재전송 대기 · '+e.message);}
-     finally{running=false;if(again||keys().length)wake(failed?delay:2500);}
+     }catch(e){set('기기에 보관 · '+e.message);}
+     finally{running=false;if(again)wake();}
    }
    const todoReview=new Map();
    async function tryReview(id,data){
      if(id&&ready()&&!storage.getItem(scope+'checked.'+id))todoReview.set(id,data);
      if(!review||reviewing||!ready()||!todoReview.size)return;
-     if(busy()){root.setTimeout(()=>tryReview(),15000);return;}
+     if(busy())return;
      const pre=scope;reviewing=true;
      try{
        for(const [parent,input] of todoReview){
-         if(!ready()||scope!==pre)break;if(busy()){root.setTimeout(()=>tryReview(),15000);break;}
+         if(!ready()||scope!==pre)break;if(busy())break;
          const result=await review(input);
          if(!ready()||scope!==pre)break;
          if(!result){todoReview.clear();break;}
@@ -183,6 +183,10 @@
        }
      }catch(_){/* the original remains in R2, still pending */}finally{reviewing=false;}
    }
+   root.addEventListener?.('sooho-stopped',()=>{
+     if(deferred)wake();
+     if(todoReview.size)tryReview();
+   });
    root.addEventListener?.('online',()=>wake());
    root.addEventListener?.('pageshow',()=>wake());
    return {start,state,connected:()=>!!ready(),enqueue,flush,list,ownerQueue,read,tryReview,api,reviewQueued:id=>ready()&&!!storage.getItem(scope+'checked.'+id)};

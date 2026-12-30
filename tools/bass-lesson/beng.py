@@ -192,7 +192,7 @@ def _back(t,bt,sty,at,me,fill=False,k0=0):
     if fill:
         for i,(b,n) in enumerate(((2+sw,38),(3,48),(3+sw,45))): D(n,b,60+i*4)
     if k0==0: D(49,0,40)
-def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=None,keep=.7,leadfrom=0,nob=False,wide=False,fill4=True,blank=False,once=False,tone='bass',fmap=None):
+def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=None,keep=.7,leadfrom=0,nob=False,wide=False,fill4=True,blank=False,once=False,tone='bass',fmap=None,ring=()):
     """따라 치기. s='C C G, G, | ...' ch='C Am F:G G' reps=((빠르기,자막[,베이스 크기]),..) 대문자 한 박, 소문자 반 박. h 해머링 < 슬라이드 ! 세게 _ 여리게 s 짧게 X 고스트"""
     global T
     BB=bars(s); fmap=fmap or ('high' if '=' in s else None); me=me or MEB.get(sty,4); cs=ch.split(); n=len(BB)
@@ -220,7 +220,7 @@ def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=
                 elif N=='~':      # 새로 치지 않고 앞 음을 끈다(당김음)
                     k=ns[-1]; d=(z-a)*bt*.97; ns.append(dict(i=i,p=a,q=z,t=t0+(i*me+a)*bt,d=d,s=k['s'],f=k['f'],m=k['m'],fx='',tie=1)); j=max(j for j,x in enumerate(M) if x[0].rstrip('h<') in BASSK); x=M[j]; M[j]=(x[0],x[1],x[2],t0+(i*me+z)*bt-x[2]-.03*bt,x[4])
                 elif N!='R':
-                    N,_,N2=N.partition('&'); st,fr=POS[N]; m=pit(N); d=(z-a)*bt*(.42 if 's' in f else .97); ns.append(dict(i=i,p=a,q=z if 's' not in f else a+(z-a)*.5,t=t0+(i*me+a)*bt,d=d,s=st,f=fr,m=m,fx=f)); N2 and (ns[-1].update(s2=POS[N2][0],f2=POS[N2][1],m2=pit(N2)),M.append((kd,pit(N2),t0+(i*me+a)*bt+.012,d,int(84*bv)))); M.append((kd+('h' if 'h' in f else '<' if '<' in f else ''),m,t0+(i*me+a)*bt,d,int(min(120,98*(1.18 if '!' in f else .72 if '_' in f else 1))*bv)))
+                    N,_,N2=N.partition('&'); st,fr=POS[N]; m=pit(N); d=(z-a)*bt*(.42 if 's' in f else .97); ns.append(dict(i=i,p=a,q=z if 's' not in f else a+(z-a)*.5,t=t0+(i*me+a)*bt,d=d,s=st,f=fr,m=m,fx=f,hm=N[0]=='H')); N2 and (ns[-1].update(s2=POS[N2][0],f2=POS[N2][1],m2=pit(N2)),M.append((kd,pit(N2),t0+(i*me+a)*bt+.012,d,int(84*bv)))); M.append((kd+('h' if 'h' in f else '<' if '<' in f else ''),m,t0+(i*me+a)*bt,d,int(min(120,98*(1.18 if '!' in f else .72 if '_' in f else 1))*bv))); ns[-1]['mi']=len(M)-1
                 p+=l
             if LB and ri>=leadfrom:
                 p=0
@@ -229,6 +229,7 @@ def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=
                     if N!='R': st,fr=POS[N]; M.append(('lead',OPEN[st]+fr+24,t0+(i*me+a)*bt,(z-a)*bt*.97,84))
                     p+=l
             if i not in o.get('drop',()): back(t0+i*me*bt,bt,sty,at[i],me,fill=fill4 and me==4 and sty not in('click','ballad','reggae','funk','half','double','two4','one1','stop','solo','drums') and i%4==3 and n>=4,k0=i%8 if n>=4 and sty!='waltz' else 1)
+        if NUM>=151: RING(ns,t0,me*bt,range(n) if ring is True else ring)
         T=t0+n*me*bt; last=ri==len(reps)-1 or (reps[ri+1][0] or STY[sty])!=bpm
         if last and sty!='click':
             c=at[-1](me-.1); c0=at[0](0)
@@ -240,6 +241,19 @@ def P(s,ch,sty='pop',reps=((None,''),),title='',lead=None,rh=False,fing=True,me=
             if z['i'] in o.get('ear',()): z['h']=2      # 귀로만 듣는 마디
         SC.append(dict(kind='play',t0=t00,cnt=t0-t00,beg=t0,bt=bt,me=me,n=n,ns=ns,cs=cs,title=title,cap=cap,rh=rh,fing=fing,end=t0+n*me*bt,hi=int(max([5]+[max(x['f'] or 0,x.get('f2') or 0) for x in ns])),lead=bool(LB and ri>=leadfrom),bpm=bpm,sw=sty in SWING,soft=max(bvs)<.8,mute=(nob or blank) and bv==0,blank=blank and bv==0,fmap=fmap,sl=any(f in 'tp' for z in ns for f in z.get('fx') or ''),roles=o.get('roles'),level=o.get('level'),cards=o.get('cards'),drop=o.get('drop',()),bv=max(bvs)))      # blank: 악보 없이 코드 이름과 지금 코드의 식구 자리만 보여 준다(61편부터)
         if last: T+=keep
+def RING(ns,t0,L,bars_):
+    """혼자 치는 고개(151편부터): 떼지 않은 음은 이어서 울린다. 바닥(두 음 가운데 낮은 음, 누르지 않은 줄, 하모닉스)과 bars_ 마디의 모든 음이
+    같은 줄을 다시 치거나, 손이 네 칸 넘게 옮겨 가거나, 마디가 끝날 때까지 남는다. 「떼지 않으면 쌓인다」고 말하면서 소리가 끊기면 안 된다"""
+    for j,z in enumerate(ns):
+        if 'mi' not in z or any(c in (z.get('fx') or '') for c in 'stp'): continue
+        for k,s_,f_,ok in [(z['mi'],z['s'],z['f'],'s2' in z or z['f']==0 or z['f']!=int(z['f']) or z.get('hm') or z['i'] in bars_)]+([(z['mi']-1,z['s2'],z['f2'],z['i'] in bars_)] if 's2' in z else []):
+            if not ok: continue
+            e=t0+(z['i']+1)*L; hm=z.get('hm')
+            for y in ns[j+1:]:
+                if y['i']!=z['i']: break
+                Y=[(y['s'],y['f'])]+([(y['s2'],y['f2'])] if 's2' in y else [])
+                if any(a==s_ for a,_ in Y) or (f_ and not hm and not y.get('hm') and any(b and abs(b-f_)>4 for _,b in Y)): e=y['t']; break
+            x=M[k]; M[k]=(x[0],x[1],x[2],max(x[3],e-x[2]-.02),x[4])
 BASSK={'bass','slap','pop','harm','pick','pm','dark','bright'}
 def hidden(ns,k,me):
     """지워지는 악보(81편부터): 외우기 쉬운 약한 박부터 지우고 첫 박을 끝까지 남긴다. 치고 나면 다시 보여서 맞았는지 안다"""

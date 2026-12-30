@@ -85,7 +85,7 @@ def collect(n,G):
     """n편에서 따라 치기만 뽑는다. 81편 앞의 대본도 같은 길로 읽는다"""
     out=[]; no=lambda *a,**k:0; env=dict(G); env.update({k:no for k in ('say','S','INTRO','WARM','REC','FIN','B','BIG','ST','TL','tap','chord','gap','bg','scene','TK','EAR','ECHO','CARDS','DROP','CHEER','MISSION','STAR','TICKS','snd','ding','bass')}); env['NUM']=n
     def P(s,ch,sty='pop',reps=((None,''),),title='',**k):
-        if not k.get('blank') and not k.get('once') and not any(x in title for x in SKIPT) and all(s!=y['s'] for y in out): out.append(dict(s=s,ch=ch,sty=sty,reps=[tuple(r) for r in reps],title=title,k={a:b for a,b in k.items() if a in('lead','me','fill4','tone','fmap')},n=n))
+        if not k.get('blank') and not k.get('once') and not any(x in title for x in SKIPT) and all(s!=y['s'] for y in out): out.append(dict(s=s,ch=ch,sty=sty,reps=[tuple(r) for r in reps],title=title,k={a:b for a,b in k.items() if a in('lead','me','fill4','tone','fmap','ring')},n=n))
     env['P']=P; env['VANISH']=lambda s,ch,sty='pop',bpm=None,title='',steps=0,last=0,**k:P(s,ch,sty,[(bpm,'')],title,**k); env['LADDER']=lambda s,ch,sty='pop',bpms=(72,90),title='',**k:P(s,ch,sty,[(b,'') for b in bpms],title,**k)
     exec(compile(open(G['HERE']+f'ep/b{n:02d}.py',encoding='utf8').read(),f'b{n:02d}','exec'),env); return out
 # ---- 귀 맞히기 문제. (이 편부터, 만드는 함수). 새로 배운 것이 먼저 나온다

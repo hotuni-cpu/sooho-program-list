@@ -5408,7 +5408,7 @@ const GPV_BOOST = (() => {
       try { window.__soohoRecLog && window.__soohoRecLog('stp-load', n + '악기 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
       try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms' + ' · 소리 판 ' + metCtx().sampleRate); } catch (e) { /* 무시 */ }
     } catch (e) { failed(e);
-    } finally { if (STP.bank===bank) { STP.loading = ''; stpTick(); } }
+    } finally { if (STP.bank===bank) { STP.loading = ''; stpTick(); window.dispatchEvent(new Event('sooho-rec-stems-ready')); } }
   }
   /* 도움악기 볼륨(꺼졌으면 0) — 도움악기 단추가 꺼졌거나 그 악기를 껐으면 0 */
   function helpLevels(o = helpCfg()) { const E = STEM(), g = {}; if (!E) return g; E.SOURCES.forEach(n => { g[n] = (o.en === true && o.on[n]) ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; }); return g; }
@@ -37735,10 +37735,12 @@ const GPV_BOOST = (() => {
         if (!AUX.stem) { let meta = null; try { meta = await E.find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { meta = null; } if (!meta) return; AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); }
         if (!AUX.mix) return; let g = null; try { g = E.effGains(AUX.mix); } catch (e) { g = null; }
         if (!g || !(t in g) || g[t] < 0.005) return;   // 그 악기 줄기가 없거나(4줄기로 나눈 곡의 기타 등) 이미 꺼져 있음
-        const before = S.origAudio; REC.rmBack = { t, m: !!AUX.mix.m[t], s: JSON.parse(JSON.stringify(AUX.mix.s || {})) };
+        const key = AUX.stem.key; REC.rmBack = { t, m: !!AUX.mix.m[t], s: JSON.parse(JSON.stringify(AUX.mix.s || {})) };
         AUX.mix.m[t] = true; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0);
-        busy('녹음과 같이 들으려고 음원에서 ' + (STEM().SHORT && STEM().SHORT[t] || t) + ' 소리를 빼는 중…');
-        await recSoundReady(() => S.origAudio !== before && !WARP.busy && ready() && (S.sound !== 'mix' || S.mixReady), 12000);
+        // stemRemix updates live gains without replacing S.origAudio.
+        if (STP.loading !== key || S.sound === 'midi' || !S.vol.audio || !songVol()) return;
+        busy('녹음과 함께 재생할 악기 소리를 불러오는 중…');
+        await recSoundReady(() => STP.loading !== key || STP.failed === key || !REC.withScore, 12000);
         busy(''); }
 
       function recStemBack() { const b = REC.rmBack; REC.rmBack = null; const E = STEM(); if (!b || !E || !AUX.stem || !AUX.mix) return;
@@ -37783,7 +37785,7 @@ const GPV_BOOST = (() => {
       const recSoundReady = (ok, limit) => new Promise(r => {
         const ctl = new AbortController(), end = v => { if (ctl.signal.aborted) return; ctl.abort(); clearTimeout(t); r(v); }, t = setTimeout(() => end(false), limit), see = () => { if (ok()) end(true); };
         listenForSound(see, ctl.signal);
-        for (const k of ['sooho-mix-ready', 'sooho-stopped', 'sooho-warp-idle']) window.addEventListener(k, see, { signal: ctl.signal });
+        for (const k of ['sooho-mix-ready', 'sooho-stopped', 'sooho-warp-idle', 'sooho-rec-stems-ready']) window.addEventListener(k, see, { signal: ctl.signal });
         see();
       });
       async function playItem(it) {

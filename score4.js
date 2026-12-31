@@ -687,6 +687,7 @@ window.Score4={movie4,snapshots4,reuseVideo,outputs,wake:()=>scheduleGP(),
   },providers,name,registered,part,start,formats,thumb)
 };
 if(bridge){
+  $('viewer4').hidden=true;
   const back=$('return4');back.title='1번으로 돌아가기 · 작업 계속';
   $('home4').onclick=e=>{e.preventDefault();bridge.close();parent.document.getElementById('btnHome').click();};
   back.onclick=e=>{e.preventDefault();bridge.close();};

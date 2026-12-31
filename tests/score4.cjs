@@ -169,6 +169,15 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  await standalone.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
  await standalone.goto('http://127.0.0.1:47777/score4.html');
  await standalone.locator('#target4').filter({hasText:'연습.gp'}).waitFor();
+ assert.equal(await standalone.locator('#viewer4').getAttribute('href'),'viewer.html');
+ for(const width of [360,1200]){
+   await standalone.setViewportSize({width,height:540});
+   await standalone.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   for(const id of ['home4','viewer4','return4']){
+     const r=await standalone.locator('#'+id).boundingBox();
+     assert(r&&r.y>=0&&r.y<60&&r.x>=0&&r.x+r.width<=width);
+   }
+ }
  const toggles=standalone.locator('.group4').first().locator('.apply4');
  for(let i=0;i<await toggles.count();i++){
    if((await toggles.nth(i).getAttribute('aria-pressed')==='true')!==(i===0))await toggles.nth(i).click();

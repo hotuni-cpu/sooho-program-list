@@ -18,6 +18,18 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  await p.locator('#openScore4').click();
  const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
  await f.waitForFunction(()=>window.Score4);
+ const formats=()=>f.evaluate(()=>Score4.outputs());
+ assert.deepEqual(await formats(),['pdf','gp']);
+ await f.click('#formats4 input[value=gp]');
+ await f.evaluate(()=>location.reload());
+ await f.waitForFunction(()=>window.Score4);
+ assert.deepEqual(await formats(),['pdf']);
+ await f.click('#formats4 input[value=pdf]');
+ assert.deepEqual(await formats(),['pdf']);
+ await f.click('#formats4 input[value=gp]');
+ await f.click('#formats4 input[value=pdf]');
+ assert.deepEqual(await formats(),['gp']);
+ await f.click('#formats4 input[value=pdf]');
  assert(!await f.locator('#history4').isVisible());
  await f.locator('#fold4').click();
  assert(await f.locator('#history4').isVisible());

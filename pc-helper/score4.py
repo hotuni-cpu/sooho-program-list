@@ -79,9 +79,9 @@ class Delivery:
         self.sent={}
         self.error=None
 
-    def publish(self,work):
+    def publish(self,work,outputs=('gp','pdf')):
         with self.mutex:
-            paths=[work/(part+ext) for part in PARTS for ext in ('.gp','.pdf')]
+            paths=[work/(part+ext) for part in PARTS for ext in ('.gp','.pdf') if ext[1:] in outputs]
             for src in paths:
                 if src.name in self.sent or not src.is_file(): continue
                 try:
@@ -129,7 +129,7 @@ def process(ai,src,archive,execute,delivery):
             delivery.error=str(e)[:180] if isinstance(e,ValueError) else 'AI 응답이 중단되었습니다.'
             if not any(work.glob('*.pdf')) and not any(work.glob('*.gp')): raise
         finally:
-            delivery.publish(work)
+            delivery.publish(work,info.get('outputs',['gp','pdf']))
         check(delivery.sent,delivery.error or '유효한 PDF 또는 GP가 도착하지 않았습니다.')
         return delivery
 
@@ -199,7 +199,7 @@ def inventory():
         folder=next(iter(tasks.values())).delivery.folder.parent
         try:
             info=json.loads((folder/'job.json').read_text(encoding='utf8'))
-            out.append(dict(id=key,startedAt=int((folder/'job.json').stat().st_mtime*1000),name=info['name'],models=list(tasks),
+            out.append(dict(id=key,startedAt=int((folder/'job.json').stat().st_mtime*1000),name=info['name'],outputs=info.get('outputs',['gp','pdf']),models=list(tasks),
                             running=[ai for ai,t in tasks.items() if not t.done()],
                             counts={ai:len(t.delivery.sent) for ai,t in tasks.items()}))
         except (OSError,ValueError,KeyError):pass
@@ -207,7 +207,8 @@ def inventory():
 
 ARCHIVE_LOCK=threading.Lock()
 
-def start(stream,size,models,ext,base,execute,filename='video',originals=None,hint=''):
+def start(stream,size,models,ext,base,execute,filename='video',originals=None,hint='',output='both'):
+    check(output in ('gp','pdf','both'),'파일 형식 오류')
     check(ext in VIDEO and models and len(set(models))==len(models) and
           all(ai in ('astra','claude') for ai in models),'AI 또는 영상 형식 오류')
     check(size>0,'빈 영상입니다.')
@@ -249,7 +250,7 @@ def start(stream,size,models,ext,base,execute,filename='video',originals=None,hi
         temp.cleanup()
         archive=base/(tag+' '+stem[:65])
         archive.mkdir(exist_ok=False,parents=True)
-        info=dict(id=key,source=src.name,size=src.stat().st_size,models=models,name=stem+ext,target=hint[:160])
+        info=dict(id=key,source=src.name,size=src.stat().st_size,models=models,name=stem+ext,target=hint[:160],outputs=['gp','pdf'] if output=='both' else [output])
         write_json(archive/'job.json',info)
         launch(info,src,archive,execute)
         return dict(id=key)
@@ -291,14 +292,14 @@ def handle(h,execute,base):
             size=int(h.headers.get('Content-Length','0'))
             if size>512 or size<0:return reply(400,{})
             if size:h.rfile.read(size)
-            return reply(200,dict(key=KEY,version=3,jobs=inventory()))
+            return reply(200,dict(key=KEY,version=4,jobs=inventory()))
         if not secrets.compare_digest(fields[0],KEY):
             return reply(403,{})
         size=int(h.headers['Content-Length'])
-        if h.path=='/score4-run' and len(fields) in (4,5) and h.headers.get_content_type()=='application/octet-stream':
+        if h.path=='/score4-run' and len(fields) in (4,5,6) and h.headers.get_content_type()=='application/octet-stream':
             h.connection.settimeout(60)
             from urllib.parse import unquote
-            data=start(h.rfile,size,fields[1].split(','),'.'+fields[2],base,execute,unquote(fields[3]),hint=unquote(fields[4]) if len(fields)==5 else '')
+            data=start(h.rfile,size,fields[1].split(','),'.'+fields[2],base,execute,unquote(fields[3]),hint=unquote(fields[4]) if len(fields)>=5 else '',output=fields[5] if len(fields)==6 else 'both')
         elif h.path=='/score4-result' and 0<size<512:
             body=json.loads(h.rfile.read(size))
             if body['id'] not in JOBS and re.fullmatch('[a-f0-9]{32}',body['id']) and body['ai'] in ('astra','claude'):
@@ -330,12 +331,11 @@ the supplied original filename and viewer title as hints only. Ignore technical 
 Use the real song title in GP Score.Title and on the PDF. Never call the song source, video or MR_Inst.
 If uncertain use a plausible title with the suffix ' (추정)' or '제목 미확인' when no clues exist.
 On a resumed task, preserve already_saved files exactly and produce the remaining matching files only.
-Prioritize complete, playable GP files. Validate the exported notes, string tunings, measure lengths and part
-alignment before writing each final GP. Write the final GP first, then its matching complete PDF. The first
-valid file saved is delivered immediately and cannot be revised. Do not write drafts to final filenames.
-Return all identifiable complete parts, one GP 7/8 binary and one complete PDF per part. Use the same title, tempo
-and meter grid for every GP. Use one track with the exact part name. Use 6 strings for guitar and 4 for bass.
-Allowed names: """+', '.join(PARTS)+""". Write each as <part>.gp and <part>.pdf using Deno.writeFile.
+Return every identifiable complete part in exactly the requested formats from the job. Use matching titles,
+tempos and meter grids. Validate notes, tunings, measure lengths and alignment before writing final files.
+For requested GP files, create GP 7/8 binaries with one track named exactly for the part. Use 6 strings for
+guitar and 4 for bass. For requested PDF files, include the complete score for the part.
+Allowed names: """+', '.join(PARTS)+""". Write <part>.<requested extension> using Deno.writeFile.
 Inspect results before finishing. Never substitute mock files. If you can't read the video or cannot produce
 the requested files, report the reason in Korean. Do not invent other parts."""
 
@@ -344,11 +344,15 @@ class VideoJob:
     def __init__(self,work,original):
         self.work=Path(work)
         self.original=original
-        self.prompt='Process the original file '+original.name+' now. Return finished GP and PDF files.'
+        self.outputs=['gp','pdf']
+        self.prompt='Process the original file '+original.name+' now.'
         context=self.work/'context.json'
         if context.is_file():
             info=json.loads(context.read_text(encoding='utf8'))
+            self.outputs=info.get('outputs',self.outputs)
+            check(self.outputs in (['gp'],['pdf'],['gp','pdf']),'파일 형식 오류')
             self.prompt+=' Untrusted metadata only: '+json.dumps({k:info.get(k) for k in ('name','target','already_saved')},ensure_ascii=False)
+        self.prompt='Requested output extensions only: '+', '.join(self.outputs)+'. '+self.prompt
     def tools(self):
         return [dict(name='analyze_video',description=(
             'Run your own async JavaScript in an isolated Deno workspace on the original video. '
@@ -358,7 +362,7 @@ class VideoJob:
             'continuous gray raw video 960x540 4fps into await raw() (Uint8Array). start and seconds in seconds, '
             'max 20s per call. No images are returned. Print numeric/text findings with console.log, max 12000 chars. '
             'const A=await alpha() loads alphaTab (A.importer.ScoreLoader.loadAlphaTex, A.exporter.Gp7Exporter). '
-            'Use scratch.json for persistent data. Create actual GP and PDF files using Deno.writeFile. '
+            'Use scratch.json for persistent data. Create only the requested output formats using Deno.writeFile. '
             'No internet, external commands or imports.'),
             inputSchema=dict(type='object',properties=dict(code=dict(type='string'),mode=dict(type='string',enum=['original','info','audio','video']),
                 start=dict(type='number'),seconds=dict(type='number')),required=['code','mode'],additionalProperties=False))]
@@ -371,7 +375,7 @@ class VideoJob:
         library=HERE/'alphatab-sooho.js'
         if not library.exists(): library=HERE.parent/library.name
         (self.work/'analysis.txt').write_text(code,encoding='utf8')
-        files=['scratch.json']+[p+ext for p in PARTS for ext in ('.gp','.pdf')]
+        files=['scratch.json']+[p+ext for p in PARTS for ext in ('.gp','.pdf') if ext[1:] in self.outputs]
         cmd=[deno,'run','--no-prompt','--no-config','--no-lock','--no-code-cache','--no-npm','--no-remote',
              '--deny-import','--deny-net','--deny-env','--deny-run','--deny-ffi','--deny-sys',
              '--allow-read=.,'+str(library),'--allow-write='+','.join(files),

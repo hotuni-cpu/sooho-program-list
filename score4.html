@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2027-01-01 02:06">
+<meta name="sooho-upgrade" content="2027-01-01 02:19">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -125,9 +125,9 @@
   .task4>div{min-width:0}.task4 button{flex:none}.task4 strong{display:block;margin-bottom:4px}
   #audioStart4 audio{display:block;width:100%;height:40px;margin:8px 0}
   #drop4{border:2px dashed #69904c;border-radius:14px;padding:14px;background:#f4fbe9;color:#274722;font-weight:bold}
-  #models4{border:1px solid var(--line);padding:10px 14px;border-radius:12px}
-  #models4 label{display:flex;align-items:center;gap:7px;min-height:38px;cursor:pointer}
-  #models4 input{width:20px;height:20px;accent-color:#366740}
+  #formats4,#models4{border:1px solid var(--line);padding:10px 14px;border-radius:12px}
+  #formats4 label,#models4 label{display:flex;align-items:center;gap:7px;min-height:38px;cursor:pointer}
+  #formats4 input,#models4 input{width:20px;height:20px;accent-color:#366740}
   .fold4{width:100%;border:1px solid var(--line);padding:16px;background:white;color:var(--green);border-radius:15px;font-weight:700;font-size:17px}
   #foldText4{margin-left:auto;font-size:14px}
   #state4,#target4{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
@@ -203,6 +203,12 @@
         <button class="go" id="addJob4" type="button" title="영상 준비부터 선택한 AI의 PDF·GP 생성까지 진행합니다">작업 추가</button>
       </div>
     </div>
+    <fieldset id="formats4" class="input4">
+      <legend>받을 악보 파일 · 선택 자동 저장</legend>
+      <label><input type="checkbox" value="pdf" checked> PDF</label>
+      <label><input type="checkbox" value="gp" checked> GP</label>
+      <small id="formatHint4" role="status"></small>
+    </fieldset>
     <fieldset id="models4" class="input4">
       <legend>영상을 보낼 AI · 선택 시 자동 저장</legend>
       <label><input type="checkbox" value="claude"> 클로드 오푸스 5.6</label>
@@ -275,8 +281,8 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=b4d2c47ff378"></script>
-<script src="score4.js?v=multi-review-50"></script>
+<script src="score4-ai.js?v=output-52"></script>
+<script src="score4.js?v=output-52"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -340,7 +346,7 @@
   const formats={mp4:"MP4",audio:"MP3",m4a:"M4A",app:"앱",file:"파일"};
   const validId=id=>typeof id==="string" && /^[\w-]{11}$/.test(id);
   let rows=[],filter="all";
-  const localFiles=new Map();
+  const localFiles=new Map(),imported4=new WeakMap();
   try{
     const saved=JSON.parse(localStorage.getItem(key)||"[]");
     if(Array.isArray(saved))rows=saved.filter(r=>r && Object.hasOwn(labels,r.state) && Object.hasOwn(formats,r.kind) && Number.isFinite(r.time));
@@ -468,7 +474,7 @@
         if(picker.dataset.ready){picker.click();return;}
         download.disabled=saveCopy.disabled=true;tell("이 기기에서 찾는 중…");
         try{
-          const stored=await savedFile(r).catch(()=>null),file=stored||await fromShelf(r.file);
+          const stored=await savedFile(r).catch(()=>null),file=stored||imported4.get(r)||await fromShelf(r.file);
           if(!file){picker.dataset.ready="1";tell("기록에 파일이 없습니다. 버튼을 한 번 더 눌러 원본을 선택하세요.");return;}
           await use(file,!!stored);
         }catch{tell("저장 공간이나 파일 권한을 확인하세요.");}
@@ -570,6 +576,11 @@
           };
           actions.append(retry);
         }
+        if(imported4.has(r)){
+          const retry=node('button','AI 작업 추가');
+          retry.onclick=()=>addVideo4('',imported4.get(r));
+          actions.append(retry);
+        }
         addHistoryActions(r,line,actions);
         const token=localFiles.get(recordKey(r));
         const remove=node("button",token?"파일 삭제":"기록 삭제");
@@ -621,7 +632,7 @@
         const old=rows.find(r=>r.file===file && (r.helperTime===time || (r.note==="PC 도우미" && r.time===time)));
         const remember=r=>{if(item.deleteKey)localFiles.set(recordKey(r),item.deleteKey);};
         if(old){remember(old);continue;}
-        const local=rows.find(r=>r.file===file && r.state==="done" && !r.helperTime && r.note!=="PC 도우미" && time>=r.time-2000);
+        const local=rows.find(r=>!r.imported4 && r.file===file && r.state==="done" && !r.helperTime && r.note!=="PC 도우미" && time>=r.time-2000);
         if(local){local.helperTime=time;remember(local);continue;}
         const pending=rows.find(r=>id && r.id===id && r.kind===fmt && ["active","unknown"].includes(r.state) && time>=r.time-2000);
         if(pending)Object.assign(pending,{state:"done",file,helperTime:time,note:""});
@@ -693,6 +704,7 @@
   const prefix4='score4.pendingDownload.';
   function forget4(id){try{localStorage.removeItem(prefix4+id);}catch{}}
   async function videoJob4(url,models,previous,part=previous?.part||'',newTask=false){
+    const outputs=previous?.outputs||Score4.outputs();
     if(!models.length)return show('err','AI를 한 명 이상 선택하세요.');
     const video=url&&videoId(url),ctl=new AbortController();
     if(video)url='https://youtu.be/'+video;
@@ -707,7 +719,7 @@
     ui.state.textContent='영상 다운로드 중';
     try{
       if(!id){
-        if(video){
+        if(video&&outputs.length===2){
           ui.state.textContent='저장된 GP와 진행 중인 작업 확인 중';
           const msg=await Score4.reuseVideo(video,ctl.signal,part,newTask,models);
           if(cancelled)return;
@@ -717,7 +729,7 @@
         id=(await helper('/dl',{url,source:4,kind:'video',reuse:true,quality:$('q').value})).id;
         if(!id)throw Error('작업 번호가 없습니다.');
         if(cancelled)return;
-        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,part,start,workspace:bridge4?.workspace}));}catch{}
+        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,part,start,outputs,workspace:bridge4?.workspace}));}catch{}
       }
       {
         if(cancelled)return;
@@ -737,7 +749,7 @@
         ui.finish();ui.row.remove();
         show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();
-        await Score4.completed(id,state.file,models,()=>forget4(id),part,start);
+        await Score4.completed(id,state.file,models,()=>forget4(id),part,start,outputs);
         return;
       }
     }catch(e){show('err',e.message);}
@@ -764,24 +776,29 @@
   }
   displayAudio4(bridge4?.audio);
   window.Score4.clearAudio=()=>displayAudio4(null);
-  let localLink4='';
-  function clearLocal4(){
-    if(localLink4)URL.revokeObjectURL(localLink4);
-    localLink4='';
+  // 받은 목록에는 정보만 보관하고 원본 File은 열려 있는 동안에만 사용한다.
+
+  function registerMp4(file){
+    const previous=rows.find(r=>r.imported4&&!r.hidden&&r.file===file.name&&r.size===file.size&&r.modified===file.lastModified);
+    const row=previous||{id:'',source:4,kind:'mp4',state:'done',imported4:true,
+      file:file.name,size:file.size,modified:file.lastModified,note:'기기에서 추가한 영상'};
+    if(previous)rows.splice(rows.indexOf(previous),1);
+    row.time=Math.max(Date.now(),...rows.map(r=>r.time+1));
+    imported4.set(row,file);
+    rows.unshift(row);filter='all';save();
+    if($('history4').hidden)$('fold4').click();
   }
-  bridge4?.signal?.addEventListener('abort',clearLocal4,{once:true});
   function addVideo4(url,file,part=''){
     const id=videoId(url);
     if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
-    clearLocal4();
+
     if(id){$('url').value='https://youtu.be/'+id;preview();}
     if(file&&/\.mp4$/i.test(file.name)){
       part='';
-      localLink4=URL.createObjectURL(file);
-      $('url').value=localLink4;
-      const link=node('a',file.name);
-      link.href=localLink4;link.target='_blank';link.rel='noopener';
-      $('preview').replaceChildren(link);
+      if(!file.size)return show('err','빈 MP4 파일입니다.');
+      registerMp4(file);
+      $('url').value='';
+      $('preview').replaceChildren(node('strong',file.name));
       $('drop4').textContent='영상의 모든 파트를 인식합니다. 결과를 확인하고 최종 적용을 눌러 주세요.';
     }
     const providers=Score4.models();
@@ -794,9 +811,9 @@
   }
   Score4.addVideo=addVideo4;
   if(bridge4?.localVideo)addVideo4('',bridge4.localVideo,bridge4.requestedPart);
-  if(bridge4?.receiveLocal)$('local4').addEventListener('change',e=>{
+  $('local4').addEventListener('change',e=>{
     const f=e.target.files[0];
-    if(f&&/\.mp[34]$/i.test(f.name)){e.stopImmediatePropagation();e.target.value='';bridge4.receiveLocal(f);}
+    if(f&&/\.mp[34]$/i.test(f.name)&&(bridge4?.receiveLocal||/\.mp4$/i.test(f.name))){e.stopImmediatePropagation();e.target.value='';return bridge4?.receiveLocal?bridge4.receiveLocal(f):addVideo4('',f);}
   },true);
   window.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';});
   window.addEventListener('drop',e=>{

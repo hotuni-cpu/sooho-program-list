@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
- const p=await viewerPage(b,false,page=>page.route('**/score4.html*',r=>r.fulfill({contentType:'text/html',body:require('fs').readFileSync('score4.html','utf8').replace('  Score4.addVideo=addVideo4;',"  window.realRun=Score4.run; Score4.run=async(get,models,title,registered,part)=>{window.last4=[(await get()).name,part];}; Score4.addVideo=addVideo4;")})));
+ const p=await viewerPage(b,false,page=>page.route('**/score4.html*',r=>r.fulfill({contentType:'text/html',body:require('fs').readFileSync('score4.html','utf8').replace('  Score4.addVideo=addVideo4;',"  window.realRun=Score4.run; Score4.run=async(get,models,title,registered,part)=>{const first=document.querySelector('#list .entry strong')?.textContent;window.last4=[(await get()).name,part,first];}; Score4.addVideo=addVideo4;")})));
  p.setDefaultTimeout(6000);
  p.on('pageerror',e=>console.error(e.message));
  const result=await p.evaluate(()=>{
@@ -64,7 +64,7 @@ const assert=require('node:assert/strict');
  const sent=async(name,part='')=>{
    await p.waitForFunction(([n,r])=>{
      const f=document.querySelector('#score4Window[open] iframe');
-     return f?.contentWindow.last4?.[0]===n&&f.contentWindow.last4[1]===r;
+     return f?.contentWindow.last4?.[0]===n&&f.contentWindow.last4[1]===r&&f.contentWindow.last4[2]===n;
    },[name,part]);
    assert.deepEqual(await p.evaluate(()=>{const f=document.querySelector('#score4Window iframe');return [f.score4.isNew(),viewerTest.AUX.name,!!document.querySelector('#coverVideo')]}),[false,'a.wav',false]);
    await p.evaluate(()=>document.querySelector('#score4Window iframe').score4.close());
@@ -82,8 +82,8 @@ const assert=require('node:assert/strict');
    const bridge=frameElement.score4,{AT,S}=parent.viewerTest;
    window.appliedTest=[];
    bridge.apply=async ids=>{appliedTest.push(ids);return true;};
-   const link=document.querySelector('#url').value;
-   const size=await (await fetch(link)).blob();
+   const record=JSON.parse(localStorage.getItem('sooho11.history.v1'))[0];
+   const listed=!document.querySelector('#history4').hidden&&record.kind==='mp4'&&record.file===bridge.localVideo.name&&last4[2]===record.file;
    const gp=new Blob([new AT.exporter.Gp7Exporter().export(AT.importer.ScoreLoader.loadAlphaTex(':4 3.3 3.3 3.3 3.3',S.api.settings),S.api.settings)]);
    const meta={id:'duo',ai:'astra',label:'test',folder:'test'};
    let locked=false;
@@ -95,13 +95,13 @@ const assert=require('node:assert/strict');
      }
    };
    await realRun(()=>bridge.localVideo,['astra'],'duo');
-   return [link.startsWith('blob:'),size.size===bridge.localVideo.size,locked,appliedTest.length,document.querySelector('#results4 .finish4').textContent];
+   return [listed,record.size===bridge.localVideo.size,locked,appliedTest.length,document.querySelector('#results4 .finish4').textContent];
  });
  assert.deepEqual(seen,[true,true,true,0,'최종 적용 (2)']);
  await multi.locator('#results4 .finish4').first().click();
  await p.waitForFunction(()=>!document.querySelector('#score4Window[open]'));
  assert.deepEqual(await multi.evaluate(()=>appliedTest.map(row=>row.sort())),[['duo-astra:일렉기타 1','duo-astra:일렉기타 2']]);
- console.log('MP4 링크와 두 파트 최종 확인 통과');
+ console.log('MP4 목록 등록 후 AI 작업 추가와 두 파트 최종 확인 통과');
  await p.evaluate(()=>simDrop(document.querySelector('#btnSheetUp'),['sound.MP3']));
  await p.waitForFunction(()=>viewerTest.AUX.name==='sound.MP3');
  assert.equal(await p.locator('#viewAsk,#score4Window[open]').count(),0);

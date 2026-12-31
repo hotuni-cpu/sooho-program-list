@@ -26,7 +26,7 @@ function pause(ms,signal){
     signal.addEventListener('abort',cancel,{once:true});
   });
 }
-async function send(file,{models,signal,say,receive,hint,registered}){
+async function send(file,{outputs=['pdf','gp'],models,signal,say,receive,hint,registered}){
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['mp4','webm','mkv','m4v','mov'].includes(ext))throw Error('MP4, WebM, MKV, M4V, MOV 영상을 선택하세요.');
   const {key,version,jobs}=await request('open','connect',{},signal);
@@ -36,6 +36,10 @@ async function send(file,{models,signal,say,receive,hint,registered}){
   if(!key)throw Error('AI 도우미를 업데이트하세요.');
   const fields=[key,models.join(','),ext,encodeURIComponent(file.name.replace(/\.[^.]+$/,''))];
   if(version>=2)fields.push(encodeURIComponent(hint||''));
+  if(!file.resume&&outputs.length===1){
+    if(!(version>=4))throw Error('한 가지 형식만 받으려면 PC AI 도우미를 업데이트해 주세요.');
+    fields.push(outputs[0]);
+  }
   let id=file.resume?file.id:null;
   if(!id){
     const result=await request('run',fields.join(':'),file,signal);

@@ -10,6 +10,22 @@ const busy=()=>!!bridge?.lyricsBusy?.()||jobs.size>0||downloads.size>0||applying
 const queue=$('queue4');
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
+const outputBoxes=[...$('formats4').querySelectorAll('input')],outputKey='score4.outputs.v1';
+const outputs=()=>outputBoxes.filter(b=>b.checked).map(b=>b.value);
+try{
+  const saved=JSON.parse(localStorage.getItem(outputKey));
+  if(Array.isArray(saved)&&outputBoxes.some(b=>saved.includes(b.value)))
+    for(const b of outputBoxes)b.checked=saved.includes(b.value);
+}catch{}
+function outputHint(){
+  $('formatHint4').textContent=outputs().includes('gp')?'GP는 최종 확인 후 악보에 적용할 수 있습니다.':'PDF만 받으면 1번 악보는 바뀌지 않습니다.';
+}
+outputHint();
+$('formats4').onchange=e=>{
+  if(!outputs().length){e.target.checked=true;$('formatHint4').textContent='한 가지 이상 선택하세요.';return;}
+  outputHint();
+  try{localStorage.setItem(outputKey,JSON.stringify(outputs()));}catch{say('파일 형식을 저장하지 못했습니다.',true);}
+};
 const modelKey='score4.models.v1';
 function restoreModels(){
   let saved;
@@ -350,6 +366,7 @@ async function draw(arrived){
       }
       finish.textContent=(chosen().some(i=>i.appliedAt||applied.has(i.id))?'다시 적용':'최종 적용')+' ('+n+')';
       save.disabled=!n;
+      finish.hidden=group.every(i=>i.formats?.length===1&&i.formats[0]==='pdf');
       finish.disabled=waiting||!n||chosen().some(i=>!i.gp);
       if(waiting)finish.textContent='분석 완료 대기';else if(n&&finish.disabled)finish.textContent='GP 도착 후 적용';
       save.textContent='저장만 ('+n+')';
@@ -357,7 +374,7 @@ async function draw(arrived){
     actions.append(feedback,save,finish);
     for(const item of group){
       const row=node('div','','part4'),title=node('strong',item.part);
-      title.append(node('small',(item.gp?.name||'GP 미도착')+' · '+(item.pdf?.name||'PDF 미도착')));
+      title.append(node('small',(item.formats||['gp','pdf']).map(ext=>item[ext]?.name||ext.toUpperCase()+' 미도착').join(' · ')));
       const stamp=ms=>new Date(ms).toLocaleString('ko-KR',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
       const times=['gp','pdf'].filter(ext=>item[ext]).map(ext=>({ext,time:item[ext+'At']||item.at}));
       title.append(node('small',times.sort((a,b)=>b.time-a.time).map(t=>t.ext.toUpperCase()+' 도착 '+stamp(t.time)).join(' · '),'time4'));
@@ -390,7 +407,7 @@ async function draw(arrived){
   }
   if(!groups.size)results.append(node('div','받은 파일이 여기에 파트별로 표시됩니다.','empty'));
 }
-async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
+async function store(file,parts,signal,{ai,label,folder,id,startedAt,formats}){
   if(!Array.isArray(parts)||!parts.length)throw Error('AI에서 반환한 악보 파일이 없습니다.');
   const batch=id+'-'+ai,items=[],arrivals=[],seen=new Set();
   const at=lastArrival=Math.max(Date.now(),lastArrival+1);
@@ -408,12 +425,12 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
     const gpAt=gpTime||prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=pdfTime||prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
-    items.push({...prev,finalOnly:!!prev?.finalOnly||reviewVideos.has(id),sourceName:file.name,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
+    items.push({...prev,formats:formats||prev?.formats,finalOnly:!!prev?.finalOnly||reviewVideos.has(id),sourceName:file.name,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
   signal.throwIfAborted();
   await CoverFiles.putBatch(items);
-  for(const item of items)if(item.finalOnly&&item.gp?.size&&!seenGP.has(item.id)&&!item.appliedAt){
+  for(const item of items)if(item.finalOnly&&(item.gp?.size||item.formats?.length===1&&item.formats[0]==='pdf')&&!seenGP.has(item.id)&&!item.appliedAt){
     seenGP.add(item.id);selected.add(item.id);
   }
   if(reviewVideos.has(id)){remember();target();}
@@ -440,7 +457,7 @@ function taskRow(title,cancel,start=Date.now()){
   info.append(name,clock,state,files);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
   return {row,name,state,files,reset(t){start=t;tick();},finish(){clearInterval(timer);tick();}};
 }
-async function run(getFile,providers=models(),title='영상 준비 중',registered,part='',start=Date.now()){
+async function run(getFile,providers=models(),title='영상 준비 중',registered,part='',start=Date.now(),formats=outputs()){
   if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
   const ctl=new AbortController(),{signal}=ctl;
   let activeId;
@@ -448,7 +465,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
   const received=new Map();
   function renderFiles(done=false){
     ui.files.replaceChildren();
-    for(const ext of ['pdf','gp']){
+    for(const ext of formats){
       const entries=[...received.values()].filter(i=>i[ext]);
       if(!entries.length)ui.files.append(node('span',ext.toUpperCase()+(done?' 미수신　':' 대기　')));
       for(const i of entries)ui.files.append(button(i.label+' · '+i.part+' '+ext.toUpperCase()+' 저장',()=>CoverFiles.download(i[ext],status),'home'));
@@ -472,7 +489,8 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
     const finalOnly=!part&&/\.mp4$/i.test(file.name||'');
     if(file.resume&&finalOnly)reviewVideos.add(file.id);
-    await Score4AI.send(file,{models:providers,signal,say:report,hint,
+    if(file.resume)formats=file.outputs||['pdf','gp'];
+    await Score4AI.send(file,{outputs:formats,models:providers,signal,say:report,hint,
       registered:async id=>{
         if(!file.resume){
           try{localStorage.setItem('score4.start.'+id,String(start));}catch{}
@@ -484,7 +502,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
         }
         await registered?.(id);
       },receive:async(parts,meta)=>{
-        for(const item of await store(file,parts,signal,meta))received.set(item.id,namedItem(item));
+        for(const item of await store(file,parts,signal,{...meta,formats}))received.set(item.id,namedItem(item));
         renderFiles();
       }});
     say(ui.state.textContent);
@@ -548,19 +566,19 @@ async function reuseVideo(video,signal,part='',newTask=false,providers=models())
   }
   promoted='';
 }
-window.Score4={reuseVideo,wake:()=>scheduleGP(),
+window.Score4={reuseVideo,outputs,wake:()=>scheduleGP(),
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
     pendingGP.length=0;requestedParts.clear();reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
-  completed:(id,name,providers,registered,part,start)=>run(async signal=>{
+  completed:(id,name,providers,registered,part,start,formats)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:id})});
     if(!r.ok||!r.headers.get('Content-Type')?.startsWith('video/'))throw Error('PC 도우미에서 원본을 받지 못했습니다. 내 영상 선택으로 불러오세요.');
     const blob=await r.blob();
     return new File([blob],name||'영상.mp4',{type:blob.type});
-  },providers,name,registered,part,start)
+  },providers,name,registered,part,start,formats)
 };
 if(bridge){
   const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';

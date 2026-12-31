@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 22:53">
+  <meta name="sooho-upgrade" content="2026-12-31 23:06">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1543,6 +1543,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       </button>
       <!-- ⚡ 자동완성 (12-13 01:25 수호: 「자동으로 모든 작업을 다 하는 키, 소리 연결됨 앞에 자동완성」) -->
       <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
+      <button class="btn score-only" type="button" id="restoreOutput" hidden style="background:#ffe6ad;color:#663900">소리 켜기</button>
       <button class="btn score-only" id="btnAux" type="button" title="음원연결 · 이 악보에 음원 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
         <span id="btnAuxText">🎵 음원연결</span>
       </button>
@@ -5560,7 +5561,7 @@ const GPV_BOOST = (() => {
       else if (S.sound === 'mix' && S.mixAudioOff) { link = true; STP.sticky = key; }   // 오디오+악기는 한 번 바꾼 뒤 그대로(다시 만들기 없이 바로 끄고 켜기)
     }
     // 일꾼이 멈췄거나 켠 줄기의 실제 소리가 없을 때 원래 음원까지 끄지 않는다.
-    if (link && allPartsOn() && !hasSix(AUX.stem)) {
+    if (link && !hasSix(AUX.stem)) {
       const gains = levels || E.effGains(AUX.mix || {});
       link = !!STP.ctx && (!STP.ctx.state || STP.ctx.state === 'running') &&
         (STP.loaded || E.SOURCES).some(k => gains[k] > 0);
@@ -15539,7 +15540,14 @@ const GPV_BOOST = (() => {
     b.removeAttribute('aria-busy'); b.title=job.title;
     b.setAttribute('aria-label',S.playing?'일시정지 (스페이스)':'재생 (스페이스)');
   }
+  function wakePlaybackOutput(){
+    if(ENS.on||CLK.silent||isMuted())return;
+    if(S.liveMute&&!LIVE.on&&!LIVE.au&&!PIN.on&&!S.pendingSeek?.before)S.liveMute=false;
+    if(recMediaCtx&&['suspended','interrupted'].includes(recMediaCtx.state))recMediaCtx.resume().catch(()=>{});
+    if(!S.liveMute&&!S.swapBusy&&S.api?.masterVolume===0)applyPlayerExtras();
+  }
   function waitForStart(point=null,onReady=null) {
+    wakePlaybackOutput();
     if(!ENS.on && (S.vol.audio>0||S.sound==='mix') && !isMuted() && S.sound!=='midi'){
       try{metCtx()?.resume()?.catch(()=>{});stpTick();}catch(_){}
     }
@@ -23322,6 +23330,54 @@ const GPV_BOOST = (() => {
     v.setUint16(34,8,true);str(36,'data');v.setUint32(40,n,true);b.fill(128,44);
     return b;
   }
+  // A rendered GP may contain only the 8 kHz timing track used by the stem player.
+  function isStemClock(bytes){
+    if(!bytes||bytes.length<=44||bytes[0]!==82||bytes[34]!==8)return false;
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    return v.getUint32(0)===0x52494646&&v.getUint32(8)===0x57415645&&
+      v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===8000&&
+      v.getUint32(36)===0x64617461&&v.getUint32(40,true)===bytes.length-44&&bytes.subarray(44).every(x=>x===128);
+  }
+  function partSoundRecord(record,bytes){
+    const six=stemRefs.get(bytes);
+    return {...record,...(six?{six,sharedHash:six.audioHash}:{}),blob:new Blob([bytes],{type:record.type}),at:Date.now()};
+  }
+  async function recoverClock(file,score,key,shared,record,choose){
+    const db=await LAST.open(),hits=new Map();
+    let detached=false;
+    const root=key.split('|')[0];
+    await new Promise((resolve,reject)=>{
+      const q=db.transaction('kv').objectStore('kv').openCursor(IDBKeyRange.bound('aud:','aud:\uffff'));
+      q.onerror=()=>reject(q.error);
+      q.onsuccess=()=>{
+        const c=q.result;if(!c)return resolve();
+        const r=c.value;
+        if(c.key===key&&r===null){detached=true;return resolve();}
+        if(r?.six&&r.blob?.size&&syncUsable(r.sync)){
+          const hash=r.six.audioHash||r.sharedHash;
+          const sameKey=record?.stemKey&&r.stemKey===record.stemKey;
+          const sameHash=shared?.audioHash&&shared.audioHash===hash;
+          if((!record?.stemKey||sameKey)&&(!shared?.audioHash||sameHash)&&
+            (sameKey||sameHash||c.key.startsWith(root+'|')||audioTitleMatch(file,score,c.key.slice(4).split('|')[0]))){
+            const id=hash||r.stemKey||c.key;
+            if(!hits.has(id)||hits.get(id).at<r.at)hits.set(id,{key:c.key,name:r.name,size:r.blob.size,at:r.at,seconds:r.sync.pts?.at(-1)});
+          }
+        }
+        c.continue();
+      };
+    });
+    if(detached)return {detached:true};
+    if(hits.size){
+      const hit=hits.size===1?[...hits.values()][0]:await choose([...hits.values()]);
+      if(!hit)return null;
+      return LAST.getKey(hit.key);
+    }
+    if(record?.stemKey?.startsWith('six-')){
+      const meta=await STEM()?.find({key:record.stemKey});
+      if(await sixReadyOnDisk(meta))return {...record,six:{audioHash:record.sharedHash||'',name:record.name}};
+    }
+    return audioByTitle(file,score,key,shared,()=>{},choose);
+  }
   const hasSix=(m)=>!!m&&STEM()?.SOURCES.every(n=>Object.hasOwn(m.peaks||{},n));
   async function sixReadyOnDisk(meta){
     const engine=STEM();
@@ -24969,7 +25025,7 @@ const GPV_BOOST = (() => {
       window.dispatchEvent(new Event('sooho-restore-settled'));
       if(S.curFiles?.[0]!==file||seq!==AUX.restoreSeq)return;
       const shared=S.shItem?.fileName===fileName?S.shItem:null;
-      if(!silent&&!ensLight()&&!file?.isCover&&!S.isSample&&!shared?.skipAudio&&(failed||!AUX.name)){
+      if(!silent&&!ensLight()&&(!file?.isCover||isStemClock(score.backingTrack?.rawAudioFile))&&!S.isSample&&!shared?.skipAudio&&(failed||!AUX.name)){
         audioNotice(reason||'같은 제목으로 연결할 수 있는 음원 기록을 찾지 못했습니다.',!reason);
       }else auxLabel();
       if(!failed&&AUX.bytes&&AUX.sync){
@@ -25039,8 +25095,25 @@ const GPV_BOOST = (() => {
         if(base?.blob)got={...base,sync:syncCopy(score.__audioEdit)};
       }
       if (!(got && got.blob && got.sync)) { try { got = await LAST.getKey(auxKeyOld(fileName, score)); } catch (e) { got = null; } }
+      const clockOnly=isStemClock(score.backingTrack?.rawAudioFile);
+      if(current()&&!got?.six&&!shared?.skipAudio&&(
+          (!got?.blob&&clockOnly)||(got?.blob&&got.stemKey?.startsWith('six-')&&isStemClock(new Uint8Array(await got.blob.arrayBuffer()))))){
+        if(!current())return;
+        const fixed=await recoverClock(fileName,score,aKey,shared,got,chooseAudio);
+        if(!current()||cancelled)return;
+        if(fixed?.detached){report('직접 해제한 연결입니다.',true);return;}
+        if(fixed?.blob&&(fixed.six||!isStemClock(new Uint8Array(await fixed.blob.arrayBuffer())))){
+          if(!current())return;
+          got={...fixed,sync:got?.sync||score.__audioEdit||embeddedSync(score)?.sync||fixed.sync};
+          await LAST.putKey(aKey,got);
+        }else{
+          got=null;
+          report('GP에는 무음 시간표만 있습니다. 음원 연결에서 원본을 선택하세요.');
+        }
+      }
+      if(!current())return;
       // 동명의 다른 편곡에서 음원을 가져오기 전에 GP에 들어 있는 마디 시각을 확인한다.
-      if(current() && !got?.sync && score.backingTrack?.rawAudioFile?.length){
+      if(current() && !clockOnly && !got?.sync && score.backingTrack?.rawAudioFile?.length){
         const own=score.__audioEdit?{sync:syncCopy(score.__audioEdit),dur:0}:embeddedSync(score);
         if(own){
           AUX.bytes=score.backingTrack.rawAudioFile;AUX.type=AUX.bytes[0]===82?'audio/wav':'audio/mpeg';
@@ -25066,7 +25139,7 @@ const GPV_BOOST = (() => {
         if (filled) { rec = filled; LAST.putKey(aKey, rec); }
       }
       if (!rec) {
-        if(file?.isCover||handoff)return;
+        if((file?.isCover||handoff)&&!clockOnly)return;
         // 같은 곡을 다시 열면 조회와 대체 경로를 함께 공유한다. 저장은 마지막 요청만 한다.
         const wanted = () => AUX.restoreKey === aKey && songKey(S.fileName) === songKey(fileName) && !AUX.name;
         try {
@@ -36098,6 +36171,23 @@ const GPV_BOOST = (() => {
       }
     };
     S.restoreVolume = () => setBoost(GPV_BOOST.step);
+    const restoreOutput=$('restoreOutput');
+    const outputLabel=()=>{
+      const off=isMuted()||(S.hasAudio?masterOff('audio')&&masterOff('synth'):S.vol.synth===0);
+      restoreOutput.hidden=!off;
+      restoreOutput.textContent=isMuted()?'전체 음소거 해제':'소리 켜기';
+    };
+    restoreOutput.onclick=()=>{
+      if(isMuted())S.restoreVolume();
+      if(S.hasAudio&&masterOff('audio')&&masterOff('synth')){
+        if(S.vol.audio===0)writeMaster('audio',false);
+        if(routeOff('audio'))setSoundKeep('mix');
+      }else if(!S.hasAudio&&S.vol.synth===0)writeMaster('synth',false);
+      wakePlaybackOutput();stpTick();outputLabel();
+    };
+    for(const e of ['sooho-play-state','sooho-score-ready','sooho-audio-ready'])window.addEventListener(e,outputLabel);
+    for(const el of [masterControls.audio.range,masterControls.synth.range,$('rngVol'),vb,...boostBtns])for(const e of ['click','input'])el?.addEventListener(e,()=>queueMicrotask(outputLabel));
+    outputLabel();
     markBoost();
     boostBtns.forEach(b => b.addEventListener('click', () => setBoost(b.dataset.boost)));
     // 커서 버튼: 노란 마디 칠 켜기·끄기 (기억해 둔다)
@@ -41309,7 +41399,7 @@ const GPV_BOOST = (() => {
         if(transfer && AUX.bytes===transfer.audio.bytes && AUX.sync===transfer.audio.sync){
           const {bytes,saved,...record}=transfer.audio;record.sync=saved;
           try{
-            const ok=await LAST.putKey(transfer.key,{...record,blob:new Blob([bytes],{type:record.type}),at:Date.now()});
+            const ok=await LAST.putKey(transfer.key,partSoundRecord(record,bytes));
             if(ok===false)throw Error('기기 저장 공간을 확인해 주세요.');
           }catch(e){console.warn('파트 음원 저장',e);toast('현재 음원은 연결됐지만 다시 열 때 쓸 연결 정보를 저장하지 못했어요.',7000);}
           if(S.curFiles?.[0]!==file)return;
@@ -41976,7 +42066,7 @@ function guestOrder(owner,row,score,kind){
               if(carry){
                 const {bytes:audioBytes,saved,...rec}=carry.audio;
                 if(AUX.bytes!==audioBytes)throw Error('기존 음원 연결을 복원하지 못했습니다.');
-                const stored=await LAST.putKey(carry.key,{...rec,sync:saved,blob:new Blob([audioBytes],{type:rec.type}),at:Date.now()});
+                const stored=await LAST.putKey(carry.key,partSoundRecord({...rec,sync:saved},audioBytes));
                 if(!stored)throw Error('음원 싱크 저장 공간이 부족합니다.');
                 if(S.curFiles?.[0]!==opened)return;
               }

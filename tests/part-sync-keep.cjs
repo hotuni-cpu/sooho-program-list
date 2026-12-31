@@ -86,7 +86,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       await page.evaluate(async()=>{
        const {AT,S,openFiles}=viewerTest;
        window.makeGP=(label,instrument,notes)=>{
-       const score=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . \\track "'+label+'" \\staff '+instrument+' '+Array(8).fill(notes).join(' | '),S.api.settings);
+       const score=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . \\track "'+label+'" \\staff '+instrument+' '+Array(label==='베이스'?10:8).fill(notes).join(' | '),S.api.settings);
        return new AT.exporter.Gp7Exporter().export(score,S.api.settings)};
        window.guitar=n=>makeGP('일렉기타 1','{tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 29',':4 '+n+'.3 5.2 5.1 4.2');
        await openFiles([new File([guitar(3)],'테스트(통기타).gp')]);
@@ -116,6 +116,7 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       await page.waitForFunction(()=>viewerTest.S.score.__removedParts?.includes('일렉기타 1')&&viewerTest.S.layoutReady&&!viewerTest.part.busy);
       const removed=await state();
       assert.deepEqual(removed.guitars,[]);
+      assert.equal(await page.evaluate(()=>viewerTest.S.score.masterBars.length),10);
       assert(removed.shown.includes('베이스'));
       console.log('기타 삭제 후',removed);
       await page.evaluate(async()=>{const {S,openFiles}=viewerTest;await openFiles([new File([guitar(4)],'다른곡.gp')])});

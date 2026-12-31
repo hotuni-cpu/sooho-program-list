@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 00:39">
+  <meta name="sooho-upgrade" content="2027-01-01 00:45">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -40519,7 +40519,7 @@ const GPV_BOOST = (() => {
       if(!keep.length)return toast('마지막 파트는 남겨 주세요.');
       const map=keep.map(i=>base===owner?i:S.partSheet.sourceTracks[i]);
       if(!await viewAsk('현재 악보에서 '+name+' 파트를 삭제할까요?',[{label:'삭제',value:true,main:true}],'취소'))return;
-      if(S.score!==owner || sheet!==partSheet(owner) || PART.busy)return;
+      if(S.score!==owner || sheet!==partSheet(owner) || PART.busy)return toast('악보가 바뀌어 삭제를 중단했습니다. 파트를 다시 선택해 주세요.',6000);
       const fileName=S.fileName,source=S.curFiles?.[0],audio=AUX.bytes;
       let opened,backup,done=false;
       PART.busy=true;
@@ -40538,7 +40538,7 @@ const GPV_BOOST = (() => {
         const previous={...owner.__previousParts};delete previous[part];
         data=writeScoreRecord(data,{removed,previous},partEditFile);
         const checked=AT.importer.ScoreLoader.loadScoreFromBytes(data,S.api.settings);
-        if(checked.tracks.length!==keep.length || checked.masterBars.length!==owner.masterBars.length ||
+        if(checked.tracks.length!==keep.length || checked.masterBars.length!==base.masterBars.length ||
            keep.some((i,k)=>checked.tracks[k].name!==base.tracks[i].name))throw Error('남은 파트와 마디를 확인하지 못했습니다.');
         opened=await pack(data);
         if(S.score!==owner||source!==S.curFiles?.[0]||audio!==AUX.bytes)return;
@@ -40554,7 +40554,7 @@ const GPV_BOOST = (() => {
         S.keepPartViewFile=opened;
         const ok=await openEditScore(opened,true);
         if(S.curFiles?.[0]!==opened)return;
-        if(!ok||S.score===owner||S.score.tracks.length!==keep.length||!S.score.__removedParts?.includes(part)||
+        if(!ok||S.score===owner||S.score.masterBars.length!==checked.masterBars.length||S.score.tracks.length!==keep.length||!S.score.__removedParts?.includes(part)||
            (audio && (audio!==AUX.bytes || !AUX.sync)))throw Error('삭제 결과를 확인하지 못했습니다.');
         if(transfer){
           const {bytes,saved,...rec}=transfer.audio;
@@ -40569,7 +40569,7 @@ const GPV_BOOST = (() => {
         toast(name+' 파트를 삭제했습니다.');
       }catch(e){
         if(!done&&opened&&backup&&S.curFiles?.[0]===opened){
-          S.keepPartViewFile=backup;await openFiles([backup],false,true);
+          S.keepPartViewFile=backup;await openEditScore(backup,true);
         }
         toast('파트 삭제 · '+e.message,6000);
       }finally{PART.busy=false;}

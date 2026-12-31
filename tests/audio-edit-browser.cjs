@@ -63,8 +63,12 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
         const a=S.api.player.output.audioElement;
         if(!a)throw Error('missing backing player '+S.sound);
         const played=new Promise(resolve=>a.addEventListener('playing',()=>resolve(a.duration),{once:true}));
+        const original=S.api.play;let atPlay;
+        S.api.play=function(...args){atPlay={seeking:a.seeking,ready:a.readyState,mix:S.sound!=="mix"||!S.vol.synth||S.mixReady};return original.apply(this,args)};
         seekTick(S.score.masterBars[start].start,true);
         const dur=await played;
+        S.api.play=original;
+        if(!atPlay||atPlay.seeking||atPlay.ready<3||!atPlay.mix)throw Error("재생 직전 준비 미완료 "+JSON.stringify(atPlay));
         const raw=new Uint8Array(await (await fetch(a.currentSrc)).arrayBuffer());
         if(raw.length!==S.origAudio.length||raw.some((b,i)=>b!==S.origAudio[i]))throw Error('wrong playback source');
         return dur;
@@ -91,10 +95,11 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
     await page.reload();await page.waitForFunction(()=>window.viewerTest?.S.layoutReady);
     await page.evaluate(([name,bytes,src])=>{
       window.src0=Uint8Array.from(src);
+      window.previousScore=viewerTest.S.score;
       viewerTest.openFiles([new File([Uint8Array.from(bytes)],name)]);
     },snapshot);
     await ready(N);
-    await page.waitForFunction(()=>!viewerTest.S.restoringSound&&viewerTest.AUX.sync&&viewerTest.S.origAudio?.length&&viewerTest.S.origAudio.length!==src0.length);
+    await page.waitForFunction(()=>viewerTest.S.score!==previousScore&&!viewerTest.S.readingScore&&!viewerTest.S.renderingSong&&!viewerTest.S.restoringSound&&viewerTest.AUX.sync&&viewerTest.S.origAudio?.length&&viewerTest.S.origAudio.length!==src0.length);
     assert.deepEqual(await page.evaluate(()=>viewerTest.AUX.sync.skips),[[12.5,22.5]]);
    }
    const h=await heard();await playTwice();

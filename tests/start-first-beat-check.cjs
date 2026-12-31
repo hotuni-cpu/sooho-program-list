@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict');
 const src=fs.readFileSync(process.argv[2]||path.join(__dirname,'../viewer.html'),'utf8').replace(/\r\n/g,'\n');
 const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i,a);return src.slice(i,j);};
-const code=take('  function resumeBarStart(hand)','  // ⏱ 카운트: 첫 마디로 가서')+take('  function togglePlay() {','  function selectBarStart(')+
+const code=take('  function startAtPreparedPosition(go)','  function seekTick(tick, play)')+take('  function firstPlaybackEntry(es)','  // ⏱ 카운트: 첫 마디로 가서')+take('  function togglePlay() {','  function selectBarStart(')+
   take('  function playFromBar(barIndex','\n  }\n')+'\n  }\n'+take('  function countGo(barIndex','  // 세는 사이 음원이 다시');
 const es=[0,1,2,3].map(i=>({index:i,start:i*3840,end:(i+1)*3840}));
 function make(o={}){

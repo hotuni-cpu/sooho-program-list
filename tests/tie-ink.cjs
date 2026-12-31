@@ -7,7 +7,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const {AT,S,graceStyle}=viewerTest;
  viewerTest.protoProbe();
  const st=S.api.settings,imp=new AT.importer.AlphaTexImporter();
- imp.initFromString('\\track "기타"\\staff {tabs} :1 (1.1 2.2 3.3 1.4) | (-.1 -.2 -.3 -.4)',st);
+ imp.initFromString('\\track "기타"\\staff {tabs} :1 (1.1 2.2 3.3 1.4 2.5 3.6) | (-.1 -.2 -.3 -.4 -.5 -.6)',st);
  const sc=imp.readScore();
  st.core.engine='svg';st.display.staveProfile=AT.StaveProfile.Tab;
  const r=new AT.rendering.ScoreRenderer(st);r.width=800;
@@ -23,13 +23,15 @@ const {chromium,viewerPage}=require('./viewer-browser');
    });
    wrapper.remove();return styles;
  },svg);
- assert.deepEqual(ink,Array(4).fill(['1px','crispedges']));
+ assert.deepEqual(ink,Array(6).fill(['1px','geometricprecision']));
  const curves=svg.match(/<path [^>]*d="[^"]* C[^"]*"[^>]*>/g)||[];
- assert.equal(curves.length,4);
- for(const c of curves){
+ assert.equal(curves.length,6);
+ for(const [idx,c] of curves.entries()){
    assert.equal(c.split(' C').length,2);
    assert(c.includes('fill: none')&&!c.includes('stroke-width="0.85"'));
-   const [,y,,cy]=c.match(/[0-9.]+/g).map(Number);assert(Math.abs(cy-y)<3);
+   const [,y,,cy]=c.match(/[0-9.]+/g).map(Number);assert(Math.abs(cy-y)<4);
+   const line=111.015-idx*11.52;
+   assert(y-line>3&&cy-line<8,'tie stays clear of both adjacent strings');
  }
  const size=await p.evaluate(()=>{
    const {AT,S}=viewerTest, cv=AT.Environment.getRenderEngineFactory('html5').createCanvas();

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 18:03">
+  <meta name="sooho-upgrade" content="2026-12-31 18:11">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -581,7 +581,7 @@ button { cursor: pointer; }
 #ciDialog .fill-options button{flex:1 1 44%;padding:6px 2px;font-size:14px}
 #ciDialog .fill-options small{width:100%;margin:3px 0 0;font-weight:700;color:#12579b}
 #at svg path[stroke]{shape-rendering:geometricPrecision;stroke-linejoin:round}
-#at svg path.tab-tie{shape-rendering:crispEdges;stroke-linecap:butt}
+#at svg path.tab-tie{shape-rendering:geometricPrecision;stroke-linecap:round}
 #drumPatterns{padding:0;width:min(96vw,1220px);max-height:88dvh;border:1px solid #aac6df;border-radius:16px;color:#163853;background:white;box-shadow:0 16px 65px #001f4140}
 #drumPatterns::backdrop{background:#0b29484f}
 #drumPatterns header{position:sticky;top:0;background:white;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #d9e4ef}
@@ -8390,13 +8390,15 @@ const GPV_BOOST = (() => {
           const b = this.startNote?.beat || this.startBeat;
           const gap=this.renderer?.lineSpacing;
           if(TTIE_PROTO.isPrototypeOf(this)&&this.startNote?.string>0&&this.startNote.string===this.endNote?.string&&gap>0){
-            const prior=canvas.__tabTieGap;
+            const prior=canvas.__tabTieGap,priorY=canvas.__tabTieLine;
             canvas.__tabTieGap=gap;
+            const note=this.startNote.beat.voice.bar===this.renderer.bar?this.startNote:this.endNote;
+            canvas.__tabTieLine=y+this.renderer.y+this.renderer.getNoteY(note,2); // 줄 중심
             const ink=canvas.color;
             try{
               if(b?.__backGray||b?.graceType||b?.__restGray)canvas.color=graceColor();
               return drawTie.apply(this,arguments);
-            }finally{canvas.__tabTieGap=prior;canvas.color=ink;}
+            }finally{canvas.__tabTieLine=priorY;canvas.__tabTieGap=prior;canvas.color=ink;}
           }
           if (!(b?.__backGray || b?.graceType || b?.__restGray)) return drawTie.apply(this,arguments);
           const prev = canvas.color;
@@ -8408,17 +8410,23 @@ const GPV_BOOST = (() => {
             if (Math.abs(x2 - x1) >= 1) {
               let cap = 0; try { cap = S.api.settings.display.resources.engravingSettings.tieHeight; } catch (e) { /* 무시 */ }
               if (cap > 0 && Math.abs(offset) > cap) offset = Math.sign(offset) * cap;
-              if(canvas.__tabTieGap && Math.abs(y1-y2)<1)
-                offset=Math.sign(offset)*Math.min(Math.abs(offset),canvas.__tabTieGap*.21);
               if(x2<x1){[x1,x2]=[x2,x1];[y1,y2]=[y2,y1];}
+              // 줄 사이 가운데에 곡선을 배치하고 양끝은 프렛 숫자와 괄호 밖에서 시작한다.
+              const gap=canvas.__tabTieGap,line=canvas.__tabTieLine;
+              if(gap && Math.abs(y1-y2)<1 && Math.abs(y1-line)<gap*1.2){
+                const inset=Math.min((x2-x1)*.16,gap*.66);
+                x1+=inset;x2-=inset;
+                y1=y2=line+(down?1:-1)*gap*.32;
+                offset=Math.min(gap*.32,(x2-x1)*.075)/scale;
+              }
               const dx=x2-x1,dy=y2-y1,k=(down?1:-1)*offset*scale/Math.hypot(dx,dy);
               const old=canvas.lineWidth;
               try{
-                // 긴 타브 이음줄은 한 화면 화소에 맞춰 주변 반투명 잔선을 없앤다.
+
                 const zoom=canvas.settings?.display?.scale||1;
                 const tab=canvas.__tabTieGap&&Math.abs(dy)<1&&dx*zoom>48;
                 const pixel=1/(window.devicePixelRatio||1);
-                canvas.lineWidth=tab?Math.max(pixel/zoom,Math.round(.85*zoom/pixel)*pixel/zoom):Math.max(.85,pixel/zoom);
+                canvas.lineWidth=Math.max(.85,pixel/zoom);
                 const mark=tab&&typeof canvas.buffer==='string'?canvas.buffer.length:-1;
                 canvas.beginPath();canvas.moveTo(x1,y1);
                 canvas.bezierCurveTo(x1+dx*.25-dy*k,y1+dy*.25+dx*k,x1+dx*.75-dy*k,y1+dy*.75+dx*k,x2,y2);

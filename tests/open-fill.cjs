@@ -46,9 +46,17 @@ const {chromium,viewerPage}=require('./viewer-browser');
     viewerTest.auxApply(tempoScore,y);
     check(tempoScore.masterBars.map(b=>b.tempoAutomations[0]?.value).join()==='80,60','actual tempo map');
     chooseFill('add');check(S.score===score,'no extra bar');
-    chooseFill('hide');check(S.score.masterBars.length===2,'one removed');
-    check(S.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret===2,'second retained');
-    chooseFill('add');check(S.score===score,'restore');
+    const es=[0,1,2].map(index=>({index,start:index*3840,end:(index+1)*3840}));
+    const {firstPlaybackEntry,fillStartTick,AUX}=viewerTest;
+    const sync=AUX.sync,token=S.mixToken,audio=S.origAudio;
+    for(let i=0;i<4;i++){
+      chooseFill('hide');
+      check(firstPlaybackEntry(es)===es[1]&&fillStartTick(0,es)===3840,'skip first');
+      check(fillStartTick(8000,es)===8000,'later seek');
+      chooseFill('add');
+      check(firstPlaybackEntry(es)===es[0],'play fill');
+      check(S.score===score&&AUX.sync===sync&&token===S.mixToken&&S.origAudio===audio,'no rebuild');
+    }
     return 'open/fill passed';
   }));
  }finally{await b.close()}

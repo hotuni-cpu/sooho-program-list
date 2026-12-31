@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 14:07">
+  <meta name="sooho-upgrade" content="2026-12-31 14:15">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -4460,7 +4460,7 @@ const GPV_BOOST = (() => {
     clearInterval(MET.timer); MET.timer = 0;
     MET.moving = false; MET.lastTick = -1;
     if(!ENS.on)clearFillHits();
-    if(on&&!ENS.on&&fillActive()&&fillView.add&&fillView.i<0&&S.sound==='midi'&&(S.lastTick||0)<60){
+    if(on&&!ENS.on&&!omitOpeningFill.has(S.score)&&fillActive()&&fillView.add&&fillView.i<0&&S.sound==='midi'&&(S.lastTick||0)<60){
       const ctx=metCtx();
       if(ctx)for(let j=0;j<4;j++)playVoice(ctx,MET.out,ctx.currentTime+.01+j*60/(S.score.tempo||120)/spd(),false,1,'hat',MET.fillNodes);
     }
@@ -5136,7 +5136,7 @@ const GPV_BOOST = (() => {
     ensStop();
     ENS.clock = ensBuildClock();   // 카운트부터 연주 끝까지 같은 시간표를 고정
     try { workCheckpoint(); } catch (x) { /* 무시 */ }   // 고친 싱크가 아직 안 올라갔으면 시작 전에 바로 올린다 (2026-12-12)
-    const e = es[Core.findEntry(es, tick)]; tick = e.start; // 한 마디 카운트 뒤에는 선택한 마디 첫 박에서 출발
+    const e = es[Core.findEntry(es, fillStartTick(tick,es))]; tick = e.start; // 한 마디 카운트 뒤에는 선택한 마디 첫 박에서 출발
     seekTick(tick, false); ensJump(tick); S.playStart = tick;
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
     const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
@@ -5146,7 +5146,7 @@ const GPV_BOOST = (() => {
     MET.counting = true; MET.ciNodes = [];
     const target = performance.now() + dt * 1000;
     ensAtSet(tsUnc() < 1e6 ? Math.round(performance.timeOrigin + target + TS.off) : null, '내 시계');
-    if(e.index===0&&ctx&&(fillActive()?fillView.add:fillPref().mode==='add'&&fillInfo().has)){
+    if(e.index===0&&ctx&&!omitOpeningFill.has(S.score)&&(fillActive()?fillView.add:fillPref().mode==='add'&&fillInfo().has)){
       for(let j=0;j<4;j++)playVoice(ctx,MET.out,ctx.currentTime+dt-outLat+j*beat,false,1,'hat',MET.fillNodes);
     }
     ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
@@ -6249,7 +6249,8 @@ const GPV_BOOST = (() => {
     const map = silentClockMap();
     if (!map) { toast('악보를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     const es = entries();
-    if (es.length && tick >= songEnd(es) - 10) tick = es[0].start;   // 끝에서 누르면 처음부터
+    if (es.length && tick >= songEnd(es) - 10) tick = es[0].start;
+    tick=fillStartTick(tick,es);   // 끝에서 누르면 처음부터
     CLK.silent = true;
     cancelReturnToStart();
     setPlayUI(true);
@@ -6320,7 +6321,7 @@ const GPV_BOOST = (() => {
       const R = S.loop && S.loop.active ? api && api.playbackRange : null;
       if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }
       const end = songEnd(es);
-      if (tick >= end && S.repeatAll && !R) { clockAnchor(es[0].start); tick = es[0].start; }   // 전체 반복: 처음으로
+      if (tick >= end && S.repeatAll && !R) { tick=fillStartTick(es[0].start,es); clockAnchor(tick); }   // 전체 반복: 처음으로
       if (tick >= end) { S.lastTick = end - 1; silentStop(); scheduleReturnToStart(); return; }
       S.lastTick = tick;
       if (ENS.on) ensBeat(tick, now, map);
@@ -6471,7 +6472,7 @@ const GPV_BOOST = (() => {
         if (S.playing && !playerStalled()) return;   // 이미 처음부터 다시 돌고 있음
         const es = entries(); if (!es.length) return;
         try { if (typeof liveEnd === 'function') liveEnd(); } catch (e) { /* 무시 */ }
-        cancelReturnToStart(); seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start);
+        cancelReturnToStart(); seekTick(fillStartTick(es[0].start,es), false); showPage(0, true); playerRestart(fillStartTick(es[0].start,es));
       } catch (e) { /* 무시 */ }
     }, 700);
   }
@@ -6498,7 +6499,7 @@ const GPV_BOOST = (() => {
     const sec = songSeconds();
     if(!A || S.lastTick < end || !(sec>0) || A.currentTime<sec)return;
     if (S.recFinishSong?.()) return;
-    if (S.repeatAll) { seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
+    if (S.repeatAll) { seekTick(fillStartTick(es[0].start,es), false); showPage(0, true); playerRestart(fillStartTick(es[0].start,es)); return; }
     try { S.api.pause(); } catch (e) { /* 무시 */ }
     S.lastTick = end - 1; scheduleReturnToStart();
   }
@@ -6512,7 +6513,7 @@ const GPV_BOOST = (() => {
     /* 재현함 (2026-12-08): 음원이 악보 끝보다 먼저 끝나면 연주기는 「재생 중」인데 <audio> 만 서 버리고 「끝남」 알림도 오지 않는다.
        그사이 커서 시계(전체 반복)가 이미 1마디로 돌아가 있을 수 있다(수호 화면: 1마디·0:00). → 전체 반복이면 커서가 어디 있든 처음부터 다시 튼다 */
     if ((nearEnd || S.api?.player?.output?.audioElement?.ended) && S.recFinishSong?.()) return;
-    if (S.repeatAll && !(S.loop && S.loop.active)) { cancelReturnToStart(); if (restartLoop(es)) { try { S.api.pause(); } catch (e) { /* 무시 */ } return; } seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
+    if (S.repeatAll && !(S.loop && S.loop.active)) { cancelReturnToStart(); if (restartLoop(es)) { try { S.api.pause(); } catch (e) { /* 무시 */ } return; } seekTick(fillStartTick(es[0].start,es), false); showPage(0, true); playerRestart(fillStartTick(es[0].start,es)); return; }
     const R = S.loop && S.loop.active ? S.api.playbackRange : null;
     if (R) { playerRestart(R.startTick); return; }   // 구간 반복 중이면 구간 처음부터
     try { S.api.pause(); } catch (e) { /* 무시 */ }
@@ -14363,7 +14364,15 @@ const GPV_BOOST = (() => {
     const api = S.api;
     if (!api) return null;
     try {
-      if (!S.loop || !S.loop.active) { api.isLooping = !!S.repeatAll; api.playbackRange = null; return null; }
+      if (!S.loop || !S.loop.active) {
+        const es=entries(),first=afterFill(es);
+        api.isLooping=!!S.repeatAll;
+        if(!first){api.playbackRange=null;return null;}
+        const range=AT.synth?.PlaybackRange?new AT.synth.PlaybackRange():{};
+        range.startTick=first.start;range.endTick=es.at(-1).end;
+        api.playbackRange=range;
+        return range;
+      }
       const es = entries();
       if (!es.length) return;
       const i = Core.pickOccurrence(es, S.loop.a, S.lastTick);
@@ -14375,7 +14384,8 @@ const GPV_BOOST = (() => {
         if (es[k].index === S.loop.b) break;
       }
       const R = AT.synth && AT.synth.PlaybackRange ? new AT.synth.PlaybackRange() : {};
-      R.startTick = es[i].start; R.endTick = es[j].end;
+      R.startTick = fillStartTick(es[i].start,es); R.endTick = es[j].end;
+      if(R.endTick<=R.startTick){api.playbackRange=null;api.isLooping=false;return null;}
       api.playbackRange = R;
       api.isLooping = true;
       return R;
@@ -14383,6 +14393,7 @@ const GPV_BOOST = (() => {
   }
   // 재생을 시작할 때: 정해 둔 반복 구간이 있으면 그 구간을 반복하도록 켜고, 구간 밖이면 구간 처음부터
   function startLoopIfArmed() {
+    if(omitOpeningFill.has(S.score)&&!S.loop&&!ENS.on)applyLoop();
     if (!S.loop || ENS.on) return;
     S.loop.active = true;
     const R = applyLoop();
@@ -14812,6 +14823,7 @@ const GPV_BOOST = (() => {
     hzFinish();
     S.seekT = performance.now();
     if (play && editHold()) play = false;
+    if(play||S.playing)tick=fillStartTick(tick);
     if (play) S.playStart = tick;   // 백스페이스: 방금 시작한 곳   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
     if (S.mode === 'doc') { if (flReady()) flSeek(0); else showDoc(0); return; }
     const api = S.api;
@@ -14866,7 +14878,18 @@ const GPV_BOOST = (() => {
   // 사람이 누른 재생은 멈춘 지 얼마 안 됐어도 마디 첫 박부터 (2026-12-25 19:01 수호: 「일시정지 이후 재생시 마디첫박부터''」 — 전에는 0.5초 안에 다시 누르면 멈춘 자리부터였다)
   /* 시작은 무조건 마디 첫 박 (2026-12-25 23:06 수호: 「시작할때 무조건 마디 첫박부터 시작하도록해」) — 처음 재생, 멈춘 뒤 다시, 자리를 옮긴 뒤 모두.
      전에는 처음 재생이거나 멈춘 뒤 자리를 옮겼으면 마디 중간에서 시작했다. 프로그램이 스스로 0.5초 안에 멈췄다 잇는 것만 그대로 */
+  // 필인 포함 상태의 악보·싱크·악기 버퍼를 공유한다. 제외는 재생 시작점만 바꾼다.
+  const omitOpeningFill=new WeakSet();
+  function afterFill(es){
+    return es.length>1&&omitOpeningFill.has(S.score)&&es[0].index===0?es[1]:null;
+  }
+  function fillStartTick(tick,es=entries()){
+    const start=afterFill(es);
+    return start&&tick<start.start?start.start:tick;
+  }
   function firstPlaybackEntry(es){
+    const start=afterFill(es);
+    if(start)return start;
     const first=S.systems?.[0]?.bars?.[0]??0;
     if(first>0&&allPartsOn()&&!ENS.on&&!S.loop?.active)return es.find(e=>e.index===first)||es[0];
     return es[0];
@@ -14941,6 +14964,8 @@ const GPV_BOOST = (() => {
     if(!ENS.on&&!isMuted()&&typeof fillActive==='function'&&fillActive()&&
        waitForStart(null,()=>countGo(barIndex,offset)))return;
     if(!ENS.on&&!isMuted())try{metCtx();S.api?.player?.output?.activate?.();}catch{}
+    const first=afterFill(entries());
+    if(first&&barIndex!=null&&barIndex<first.index){barIndex=first.index;offset=null;}
     const job=ciJobFor(S.score);
     if (S.recArming && S.recArming()) {
       const after=()=>{if(ciJob===job && S.score===job.score)countGo(barIndex, offset);};
@@ -15391,7 +15416,7 @@ const GPV_BOOST = (() => {
     if (endTimer && !S.playing && !CLK.silent) {   // 곡이 끝난 뒤 다시 재생하면 처음부터
       cancelReturnToStart();
       const es0 = entries();
-      if (es0.length) { seekTick(es0[0].start, false); showPage(0, true); }
+      if (es0.length) { seekTick(firstPlaybackEntry(es0).start, false); showPage(0, true); }
     }
     if (isMuted() || CLK.silent) {
       if (CLK.silent) silentStop();
@@ -17198,6 +17223,7 @@ const GPV_BOOST = (() => {
     }
     if(S.score!==state.preview)return;
     S.score=state.score;S.partSheet=state.sheet;AUX.sync=state.sync;AUX.saved=state.saved;
+    if(omitOpeningFill.delete(state.preview)&&render)applyLoop();
     S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
     if(render)drawFillView();
   }
@@ -17287,11 +17313,24 @@ const GPV_BOOST = (() => {
     row.querySelector('small').textContent=(lock?'모든 곡에 고정':'현재 곡만')+' · '+({add:'필인 넣기',hide:'필인 빼기',original:'원본 보기'})[mode]+' · 원본 유지';
   }
   function runFillOption(){
-    if(!S.score||S.mode==='doc'||S.isSample||fillActive())return;
+    if(!S.score||S.mode==='doc'||S.isSample)return;
     const {score,i,has}=fillInfo(),{mode}=fillPref();
     fillSeen.add(score);
-    if(mode==='original'||(mode==='add')===has)return;
-    try{fillPreview(mode==='add',i);}catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
+    if(mode==='original'&&fillActive()){fillReset();return;}
+    if(mode==='add'&&!has&&!fillActive()){
+      try{fillPreview(true,i);}catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
+      return;
+    }
+    const current=S.score,hide=mode==='hide'&&(has||fillActive()&&fillView.add);
+    if(omitOpeningFill.has(current)===hide)return;
+    if(hide)omitOpeningFill.add(current);else omitOpeningFill.delete(current);
+    const es=entries();
+    if(!es.length)return;
+    applyLoop();
+    if(S.lastTick<=(es[1]?.start??0)&&!S.playing&&!MET.counting&&S.layoutReady){
+      seekTick(hide?firstPlaybackEntry(es).start:es[0].start,false);
+    }
+    toast(hide?'필인 한 마디를 건너뛰고 재생합니다.':'필인부터 재생합니다.');
   }
   function scheduleFillOption(){
     fillWait?.abort();fillWait=null;
@@ -17303,8 +17342,6 @@ const GPV_BOOST = (() => {
       if(sc!==S.score||fillSeen.has(sc))return ctl.abort();
       if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.())return;
       ctl.abort();
-      // 확정된 악보를 다시 열 때 자동으로 앞 마디를 삽입하지 않는다.
-      if(syncIsOk(AUX.sync)&&fillPref().mode==='add'&&!fillInfo().has)return;
       runFillOption();
     };
     // 음원 복원이나 재생이 끝난 신호마다 한 번 본다. 0.25초 뒤 한 번만 보면 음원이 늦게 붙은 곡은 필인이 적용되지 않았다.
@@ -17323,7 +17360,6 @@ const GPV_BOOST = (() => {
         else {localStorage.setItem(fillLockKey,mode==='original'?(fillInfo().has?'add':'hide'):mode);localStorage.removeItem(fillKey());}
       }else{
         localStorage.setItem(lock?fillLockKey:fillKey(),action);
-        if(fillActive())fillReset();
         if(AUX.pad)AUX.pad.hidden=true;
         runFillOption();
       }

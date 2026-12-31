@@ -25,6 +25,16 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
    const added=S.score,more=S.partSheet;
    if(partSheet(added)?.tracks.length!==4||more.score.masterBars.length!==3||added.tracks[1].staves[0].bars[0].voices[0].beats.filter(b=>b.notes.length).length!==4||AUX.sync.pts.join()!=='-2,0,2,4')throw Error('add');
    const projected=AUX.sync;
+   const es=added.masterBars.map((_,index)=>({index,start:index*3840,end:(index+1)*3840}));
+   const token=S.mixToken,raw=S.origAudio;
+   for(let j=0;j<3;j++){
+     for(const mode of ['hide','add']){
+       viewerTest.chooseFill(mode);
+       if(viewerTest.firstPlaybackEntry(es)!==es[mode==='hide'?1:0])throw Error('fill start '+mode);
+       if(S.score!==added||S.partSheet!==more||AUX.sync!==projected||S.mixToken!==token||S.origAudio!==raw)throw Error('rebuilt '+mode);
+     }
+   }
+   viewerTest.chooseFill('original');
    fillReset();
    if(S.partSheet!==sheet||S.score!==owner||AUX.sync!==sync||owner.masterBars.length!==2)throw Error('restore');
    S.score=added;S.partSheet=more;AUX.sync=projected;

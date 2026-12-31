@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 17:28">
+  <meta name="sooho-upgrade" content="2026-12-31 17:44">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -580,6 +580,21 @@ button { cursor: pointer; }
 #ciDialog .fill-options{flex-wrap:wrap;gap:8px}
 #ciDialog .fill-options button{flex:1 1 44%;padding:6px 2px;font-size:14px}
 #ciDialog .fill-options small{width:100%;margin:3px 0 0;font-weight:700;color:#12579b}
+#at svg path[stroke]{shape-rendering:geometricPrecision;stroke-linejoin:round}
+#drumPatterns{padding:0;width:min(94vw,990px);max-height:88dvh;border:1px solid #aac6df;border-radius:16px;color:#163853;background:white;box-shadow:0 16px 65px #001f4140}
+#drumPatterns::backdrop{background:#0b29484f}
+#drumPatterns header{position:sticky;top:0;background:white;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #d9e4ef}
+#drumPatterns button{border:1px solid #c6d8e7;border-radius:9px;padding:9px;background:#f6faff;color:inherit;cursor:pointer}
+#drumPatterns button:is(:hover,:focus-visible){background:#e0f1ff;border-color:#1572c6}
+#drumPatterns button:disabled{opacity:.5}
+.drumChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px}
+.drumChoices button{text-align:left;white-space:normal;font-size:13px}
+.drumChoices span{display:flex;margin-top:8px;color:#89510a}
+.drumChoices i{font:600 12px sans-serif;min-width:0;text-align:center}
+.drumChoices i[data-key=S]{color:#bf3737}
+.drumChoices i[data-key=K]{color:#175cbd}
+@media(max-width:900px){.drumChoices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.drumChoices{padding:5px;gap:4px}.drumChoices i{font-size:9px}#drumPatterns .drumChoices button{padding:5px}}
 #ciDialog .ci-done{width:100%;background:#1266c3;color:white;border:0}
 #btnCountGo.ci-on { background: #ffd54a; border-color: #e0a800; color: #3a2a00; box-shadow: 0 0 0 2px rgba(245,196,0,.45), 0 0 10px rgba(245,196,0,.6); }   /* 카운트 모드 불 */   /* 공유 악보에서 받은 파일 (2026-12-08 수호: 「공유 악보에서 받은 파일은 아이콘에 노란색 테두리」) */
 .gd-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3684,9 +3699,15 @@ const GPV_BOOST = (() => {
         if (en === 'html5' && pr.beginRender) {
           const begin = pr.beginRender;
           pr.beginRender = function (w, h) {
-            const dpr = AT.Environment.highDpiFactor || 1;
+            const prev = AT.Environment.highDpiFactor;
+            const dpr = Math.max(prev || 1, window.devicePixelRatio || 1, Math.min(2, Math.sqrt(4000000 / Math.max(1,w*h)),8192/Math.max(1,w,h)));
             if (this.settings?.display.layoutMode === AT.LayoutMode.Horizontal) w = Math.ceil(w * dpr) / dpr;
-            return begin.call(this, w, h);
+            try {
+              AT.Environment.highDpiFactor = dpr;
+              const result=begin.call(this,w,h);
+              if(this._context)this._context.lineJoin='round';
+              return result;
+            } finally { AT.Environment.highDpiFactor=prev; }
           };
         }
         // 빠르기 표시(♩ = 120)는 그 자리의 음이 회색이어도 검은색
@@ -8392,7 +8413,7 @@ const GPV_BOOST = (() => {
               const dx=x2-x1,dy=y2-y1,k=(down?1:-1)*offset*scale/Math.hypot(dx,dy);
               const old=canvas.lineWidth;
               try{
-                canvas.lineWidth=.85;
+                canvas.lineWidth=.85/Math.max(.72,Math.min(1,(canvas.settings?.display?.scale||1)*(window.devicePixelRatio||1)));
                 canvas.beginPath();canvas.moveTo(x1,y1);
                 canvas.bezierCurveTo(x1+dx*.25-dy*k,y1+dy*.25+dx*k,x1+dx*.75-dy*k,y1+dy*.75+dx*k,x2,y2);
                 canvas.stroke();return;
@@ -17519,7 +17540,117 @@ const GPV_BOOST = (() => {
     fillControls(document.querySelector('#ciDialog .fill-options'));
     $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
   }
-  $('fillOpen').addEventListener('click',ciDialog);
+  // 수정 중 빈 드럼 마디에만 쓰는 리듬 선택기. 재생용 앞마디·음원 설정과 분리한다.
+  const drumSeeds=[
+    ['딱 딱 딱 딱','H H H H'],['스틱 네 번','R R R R'],['스네어 네 번','S S S S'],['킥과 스네어','K S K S'],
+    ['하이햇 두 번씩','HH HH HH HH'],['끝에 두 번','H H H SS'],['끝에 네 번','H H H SSSS'],['두 번씩 내려가기','SS TT MM FF'],
+    ['스네어 여덟 번','SS SS SS SS'],['탐 한 번씩','S T M F'],['스네어와 킥','K SS K SS'],['스네어에서 탐으로','S S TT FF'],
+    ['뒤 두 박만','- - SS TF'],['마지막 박만','- - - STMF'],['킥으로 마무리','S TT MF K'],['심벌로 마무리','S SS TF C'],
+    ['스네어 굴리기','SS SS SSSS SSSS'],['탐 돌리기','SSSS TTTT MMMM FFFF'],['스네어와 탐 교대','ST SM ST SF'],['한 박 쉬고 몰아치기','- SS TT MF']
+  ];
+  const drumKeys={H:[42,44],R:[37,31],S:[38,40],K:[36,35],T:[48,50],M:[47,45],F:[41,43],C:[49,57]};
+  const drumNames={H:'하이햇',R:'스틱',S:'스네어',K:'킥',T:'하이 탐',M:'미들 탐',F:'플로어 탐',C:'심벌','-':'쉼'};
+  function drumPatterns(st,bar){
+    const m=bar.masterBar,n=m.timeSignatureNumerator,d=m.timeSignatureDenominator;
+    const kit=st.track.percussionArticulations||[],ids={},symbols=new Map();
+    for(const [key,pitches] of Object.entries(drumKeys)){
+      let id=-1;
+      for(const pitch of pitches){
+        const at=kit.findIndex(a=>a?.outputMidiNumber===pitch);
+        if(at>=0){id=at;break;}
+      }
+      if(id<0)id=pitches.find(p=>p>=kit.length)??-1;
+      ids[key]=id;
+      if(id>=0)symbols.set(id,key);
+    }
+    const unit=d>=8&&n%2===0?d/2:d,count=n*unit/d;
+    const items=[],seen=new Map();
+    function add(name,steps,source){
+      const key=steps.map(([ch,len])=>ch+len).join(',');
+      if(seen.has(key)){if(source)seen.get(key).source??=source;return;}
+      const item={name,steps,source};items.push(item);seen.set(key,item);
+    }
+    for(const [label,seed] of drumSeeds){
+      const groups=seed.split(' '),steps=[];
+      for(let i=0;i<count;i++){
+        const group=groups[Math.max(0,4-count+i)];
+        const hits=[...group].slice(0,Math.max(1,128/unit));
+        for(const ch of hits)steps.push([ch,unit*hits.length]);
+      }
+      add(count===4?label:label.replace('네 번',count+'번').replace('여덟 번',count*2+'번').replace('딱 딱 딱 딱','기본 카운트'),steps);
+    }
+    // 현 악보의 카운트·탐 패턴 중 같은 박자에서 그대로 사용할 수 있는 단선 리듬.
+    let found=0;
+    for(const b of st.bars){
+      if(b===bar||b.masterBar.timeSignatureNumerator!==n||b.masterBar.timeSignatureDenominator!==d)continue;
+      const voices=b.voices.filter(v=>v.beats.some(bt=>bt.notes.length));
+      if(voices.length!==1)continue;
+      const beats=voices[0].beats;
+      if(beats.some(x=>x.dots||x.graceType||x.notes.length>1||x.hasTuplet||x.isEmpty||x.notes.some(q=>!symbols.has(q.percussionArticulation)||q.isTieDestination)))continue;
+      const steps=beats.map(x=>[x.isRest?'-':symbols.get(x.notes[0]?.percussionArticulation),x.duration]);
+      const hits=steps.filter(([ch])=>ch!=='-');
+      if(hits.length<2||Math.abs(steps.reduce((a,x)=>a+1/x[1],0)-n/d)>1e-6)continue;
+      if(!hits.some(([ch])=>'TMF'.includes(ch))&&!hits.every(([ch])=>ch===hits[0][0]&&'HRS'.includes(ch)))continue;
+      const before=items.length;add('악보 리듬',steps,b.index+1);
+      if(items.length>before&&++found===4)break;
+    }
+    if(found)items.splice(Math.max(0,20-found),Math.max(0,items.length-20));
+    // 짧은 박자에서 같은 모양으로 줄어든 패턴은 다른 기본 연습 리듬으로 채운다.
+    for(const a of 'HSRTMKFC')for(const b of 'STMFHKRC'){
+      if(items.length>=20)break;
+      const seq=Array.from({length:count*2},(_,i)=>[i%2?b:a,unit*2]);
+      add(drumNames[a]+' · '+drumNames[b],seq);
+    }
+    return {items:items.slice(0,20),ids};
+  }
+  function drumPatternPicker(){
+    if(!NE.on||!NE.at||NE.barRange||neMultiOn()||!neCurBeat()||!neStaff().isPercussion)return false;
+    const st=neStaff(),bi=NE.at.bi,bar=st.bars[bi],owner=S.score;
+    const empty=()=>bar.voices.every(v=>v.beats.every(b=>!b.notes.length));
+    if(!empty())return false;
+    const {items,ids}=drumPatterns(st,bar),m=bar.masterBar;
+    const dialog=document.createElement('dialog');dialog.id='drumPatterns';
+    dialog.setAttribute('aria-labelledby','drumPatternsTitle');
+    dialog.innerHTML='<header><strong id="drumPatternsTitle">'+(bi+1)+'마디 · 드럼 필인　'+m.timeSignatureNumerator+'/'+m.timeSignatureDenominator+'</strong><button type="button">닫기</button></header><div class="drumChoices"></div>';
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.addEventListener('keydown',e=>e.stopPropagation());
+    const grid=dialog.lastElementChild;
+    items.forEach(({name,steps,source},i)=>{
+      const btn=document.createElement('button');btn.type='button';
+      const line=document.createElement('b'),row=document.createElement('span');
+      line.textContent=String(i+1).padStart(2,'0')+'　'+name+(source?' · '+source+'마디':'');
+      btn.append(line,row);grid.append(btn);
+      const missing=steps.find(([ch])=>ch!=='-'&&ids[ch]<0);
+      for(const [ch,len] of steps){
+        const el=document.createElement('i');el.textContent=ch==='-'?'·':({H:'×',R:'딱',S:'스',K:'킥',T:'고',M:'중',F:'저',C:'✳'})[ch];
+        el.style.flex=String(128/len);el.title=drumNames[ch];el.dataset.key=ch;row.appendChild(el);
+      }
+      btn.title=steps.map(([ch])=>drumNames[ch]).join(' · ');
+      if(missing){btn.disabled=true;line.textContent+=' · '+drumNames[missing[0]]+' 없음';}
+      btn.onclick=()=>{
+        if(S.score!==owner||!NE.on||NE.at?.bi!==bi||neStaff()!==st||st.bars[bi]!==bar||!empty()){dialog.close();return;}
+        const rec=neBarRec(bi),old=rec.b;
+        const segments=new Map();let pos=0;
+        bar.voices[0].beats.forEach((bt,j)=>{segments.set(pos,old[j]);pos+=neTicks(bt);});
+        pos=0;
+        const beats=steps.map(([ch,duration])=>{
+          const src=segments.get(pos),p={duration,isEmpty:false};
+          pos+=3840/duration;
+          if(src?.p?.text)p.text=src.p.text;
+          if(src?.p?.chordId!=null)p.chordId=src.p.chordId;
+          return {...src,p,n:ch==='-'?[]:[{p:{percussionArticulation:ids[ch]}}]};
+        });
+        if(neEdit(bi,()=>{
+          neBarApplyOf(owner,bi,{b:beats},true);
+          NE.at={bi,bx:0,str:-1};NE.typed='';NE.kind='score';
+        })){dialog.close();neRender();}
+      };
+    });
+    document.body.appendChild(dialog);dialog.showModal();return true;
+  }
+  $('fillOpen').addEventListener('click',()=>{if(!drumPatternPicker())ciDialog();});
+
   async function neBarStruct(kind, at, action='delete') {
     if(NEB.busy||!S.score)return;
     if(NE.barRange&&!at&&kind!=='del'&&kind!=='ins'){

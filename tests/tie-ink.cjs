@@ -22,6 +22,15 @@ const {chromium,viewerPage}=require('./viewer-browser');
    assert(c.includes('stroke-width="0.85"')&&c.includes('fill: none'));
    const [,y,,cy]=c.match(/[0-9.]+/g).map(Number);assert(Math.abs(cy-y)<3);
  }
+ const size=await p.evaluate(()=>{
+   const {AT,S}=viewerTest, cv=AT.Environment.getRenderEngineFactory('html5').createCanvas();
+   cv.settings=S.api.settings;
+   const old=AT.Environment.highDpiFactor;
+   cv.beginRender(400,200);
+   const el=cv.endRender();
+   return [el.width,el.height,el.style.width,el.getContext('2d').lineJoin,old===AT.Environment.highDpiFactor];
+ });
+ assert.deepEqual(size,[800,400,'400px','round',true]);
  console.log('single thin tab curves PASS');
  }finally{await browser.close()}
 })();

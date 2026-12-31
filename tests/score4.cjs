@@ -2,9 +2,10 @@
 const {chromium,viewerPage}=require('./viewer-browser.js');
 const {execFileSync}=require('node:child_process'),assert=require('node:assert/strict');
 const parts=['일렉기타 1','일렉기타 2','베이스'];
-const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.cjs'],{input:JSON.stringify({
-  title:'연습',part,bpm:120,artist:'',tuning:i===2?[43,38,33,28]:[64,59,55,50,45,40],bars:[[4,4,[1,0,[1,i+1,0]]]]
-})}).toString('base64'));
+const makeGP=(part,i,title)=>execFileSync(process.execPath,['pc-helper/pdf-gp.cjs'],{input:JSON.stringify({
+  title,part,bpm:120,artist:'',tuning:i===2?[43,38,33,28]:[64,59,55,50,45,40],bars:[[4,4,[1,0,[1,i+1,0]]]]
+})}).toString('base64');
+const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
@@ -78,7 +79,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  await f.waitForFunction(()=>document.querySelector('#state4').textContent.includes('먼저'));
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
  await f.locator('#return4').click();
- await p.evaluate(gp=>viewerTest.openFiles([new File([Uint8Array.from(atob(gp),c=>c.charCodeAt(0))],'연습.gp')]),gps[0]);
+ await p.evaluate(gp=>viewerTest.openFiles([new File([Uint8Array.from(atob(gp),c=>c.charCodeAt(0))],'연습.gp')]),makeGP(parts[0],0,'다른 제목 - 가수'));
  await p.waitForFunction(()=>viewerTest.S.fileName==='연습.gp'&&viewerTest.S.layoutReady&&!viewerTest.S.readingScore);
  if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').click();
@@ -88,6 +89,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  assert.equal(await p.evaluate(()=>viewerTest.S.score.tracks.length),1);
  await g.locator('.finish4').click();
  await p.locator('#score4Window').waitFor({state:'hidden'});
+ assert.equal(await p.evaluate(()=>viewerTest.S.score.title),'다른 제목 - 가수');
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),parts);
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.map(t=>t.part)),parts);
  second=true;

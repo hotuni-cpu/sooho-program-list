@@ -36,7 +36,7 @@ const entries=cases.map(([name,patch,expect],i)=>({name,expect,id:put('verdict',
 const memory=new Map(),localStorage={get length(){return memory.size;},key:i=>[...memory.keys()][i],getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
 const clientCtx=vm.createContext({localStorage,crypto:webcrypto,TextEncoder,AbortSignal,navigator:{onLine:true},clearTimeout(){},setTimeout(){return 1;},addEventListener(){},
  fetch:async(url,options)=>{assert.equal(options.method,'GET');const u=new URL(url);assert.equal(u.pathname.startsWith('/study/'),true);const key=u.pathname.slice(7);requests.push(key);
-  if(key==='verdict')return{ok:true,json:async()=>({items:entries.map(e=>({id:e.id,at:'2026-01-01'})),cursor:null})};
+  if(key==='verdict')return{ok:true,json:async()=>({items:entries.map(e=>{const {parent,parentKind}=docs.get('verdict/'+e.id).data;return {id:e.id,at:'2026-01-01',parent,parentKind};}),cursor:null})};
   const doc=docs.get(key);return{ok:!!doc,status:doc?200:404,json:async()=>structuredClone(doc)};
  }});
 vm.runInContext(read('music-study.js'),clientCtx);

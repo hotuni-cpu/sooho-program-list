@@ -294,28 +294,53 @@ function validSourceBody(section,o){
     [d.engine,d.issue,d.finding,d.evidence,d.next].every(v=>typeof v==='string'&&v.length>0&&v.length<3000)&&
     d.origin==='chatgpt-study'&&d.groundTruth===false;
 }
+// Standalone review/verdict lists must use the same linkage caution as the
+// owner queue. Identical retry overlaps collapse; an ID with two different
+// parent claims is held before reading its body, even across page boundaries.
+function sourceIndexRows(section,listed){
+  const distinct=new Map(),linked=section==='review'||section==='verdict';
+  for(const row of listed){
+    const prev=distinct.get(row.id);
+    if(!prev)distinct.set(row.id,linked?{...row,linkConflict:false}:row);
+    else if(linked&&((prev.parent??null)!==(row.parent??null)||(prev.parentKind??null)!==(row.parentKind??null)))prev.linkConflict=true;
+  }
+  return [...distinct.values()];
+}
+function sourceIndexAgrees(section,row,o){
+  if(section!=='review'&&section!=='verdict')return true;
+  const p=row.parent??null,k=row.parentKind??null,d=o.data;
+  // Old untyped verdicts have no trustworthy index link. Keep as historical
+  // judgments only; never infer a typed link from their arbitrary parent ID.
+  if(d.parentKind==null)return section==='verdict'&&p===null&&k===null;
+  return recordIdOk(p)&&['owner','candidate'].includes(k)&&p===d.parent&&k===d.parentKind;
+}
 async function loadSourcePage(current,section,rows,active){
   const records=[],verifiedSources=new Set();
   const labels={candidate:'추측 후보',review:'AI 검수',verdict:'연구실 판단',study:'ChatGPT 자습'};
-  let checked=0,held=0;
+  let checked=0,held=0,linkHeld=0;
   for(const row of rows){
     if(!active())return null;
+    let linkFailure='';
     try{
+      if((section==='review'||section==='verdict')&&row.linkConflict){linkFailure='목록 연결 충돌';throw Error(linkFailure);}
       const o=await current.read(section,row.id);
       if(!active())return null;
       if(!validSourceBody(section,o))throw Error('본문 형식 대조 실패');
+      if(!sourceIndexAgrees(section,row,o)){linkFailure='목록·본문 연결 대조 실패';throw Error(linkFailure);}
       const item=showRemote(o,row.id);
+      if(section==='verdict'&&o.data.parentKind==null)
+        item.info='비공개 연구실 옛 판단 · 출처 연결 없음 · 원본 대조 보류';
       if(section==='verdict'&&await verifiedVerdictSource(current,row.id,item))verifiedSources.add(row.id);
       if(!active())return null;
       records.push(item);checked++;
     }catch(_){
       if(!active())return null;
       records.push({kind:'reference',recordKind:section,recordId:recordIdOk(row.id)?row.id:null,heldSource:true,
-        title:labels[section]+' 기록 대조 보류',answer:{type:'재조회 필요',info:'출처 '+labels[section]+' · 본문 대조 실패 · 원본 및 정답 미확정 · 이번 검수에서 제외'}});
-      held++;
+        title:labels[section]+' 기록 대조 보류',answer:{type:'재조회 필요',info:'출처 '+labels[section]+' · '+(linkFailure||'본문 대조 실패')+' · 원본 및 정답 미확정 · 이번 검수에서 제외'}});
+      held++;if(linkFailure)linkHeld++;
     }
   }
-  return {records,verifiedSources,checked,held};
+  return {records,verifiedSources,checked,held,linkHeld};
 }
 async function loadRemote(){
   if(!lab||loading||busy)return;
@@ -326,8 +351,7 @@ async function loadRemote(){
     const listed=section==='owner'?await current.ownerQueue():await current.list(section);
     // Content-addressed IDs can repeat at an overlapping cursor boundary.
     // Deduplicate before slicing so a retry never consumes another page slot.
-    const distinct=new Map();for(const row of listed)if(!distinct.has(row.id))distinct.set(row.id,row);
-    const all=[...distinct.values()];
+    const all=sourceIndexRows(section,listed);
     const active=()=>lab===current&&current.connected();
     if(!active())return;
     const rows=all.slice(page*8,page*8+8);let records=[],verifiedSources=new Set(),ownerPage=null,sourcePage=null;
@@ -348,7 +372,8 @@ async function loadRemote(){
     labStatus('관리자 연결됨 · 판단 저장 시 R2에 자동 전송'+(ownerPage?
       ' · 현재 페이지 확정 기록 대조 '+ownerPage.ownerChecked+'건, 보류 '+ownerPage.ownerHeld+'건 (원본 정답 대조 아님)'+
       ' · 연결 대조 '+ownerPage.linkChecked+'건, 보류 '+ownerPage.linkHeld+'건 · 출처 목록 대조 보류 '+ownerPage.indexHeld+'건':
-      sourcePage?' · 현재 페이지 본문 대조 '+sourcePage.checked+'건, 보류 '+sourcePage.held+'건 (원본 정답 대조 아님)':''));
+      sourcePage?' · 현재 페이지 본문 대조 '+sourcePage.checked+'건, 보류 '+sourcePage.held+'건 (원본 정답 대조 아님)'+
+        (sourcePage.linkHeld?' · 목록 연결 보류 '+sourcePage.linkHeld+'건':''):''));
   }catch(e){if(lab===current)labStatus('불러오기 실패 · 이전 화면 유지 · '+e.message);}
   finally{loading=false;$('labRead').disabled=false;$('labKind').disabled=false;}
 }

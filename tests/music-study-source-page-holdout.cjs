@@ -15,7 +15,7 @@ function spec(kind,data,expect='valid',mode=''){
  const id=add(kind,data,mode==='invalid-wrapper'?{t:0}:{});
  if(mode==='missing')docs.delete(kind+'/'+id);
  if(mode==='corrupt')docs.set(kind+'/'+id,{...docs.get(kind+'/'+id),data:{...data,title:'UNVERIFIED BODY'}});
- return {id,expect};
+ return {id,expect,meta:data.parentKind?{parent:data.parent,parentKind:data.parentKind}:{}};
 }
 const candidateData=i=>({kind:'pending',title:'fixture '+i,digits:[{guess:String(i),proposal:String(i+1),source:null}]});
 const cand=[...Array.from({length:7},(_,i)=>spec('candidate',candidateData(i))),
@@ -40,7 +40,7 @@ const stu=[spec('study',studyData(0),'held','missing'),spec('study',studyData(1)
  spec('study',{...studyData(2),evidence:'',issue:'UNVERIFIED BODY'},'held'),
  spec('study',studyData(3)),spec('study',studyData(4),'held','corrupt')];
 for(const [kind,list] of Object.entries({candidate:cand,review:rev,verdict:ver,study:stu})){
- cases.set(kind,list);indexes.set(kind,list.map((x,i)=>({id:x.id,at:new Date(Date.UTC(2026,11,25-i)).toISOString()})));
+ cases.set(kind,list);indexes.set(kind,list.map((x,i)=>({id:x.id,...x.meta,at:new Date(Date.UTC(2026,11,25-i)).toISOString()})));
 }
 let calls=[],timers=0,connected=true,readSwitch=false,indexFail=false,duplicate=true;
 const storage=new Map();
@@ -93,7 +93,7 @@ const checks=[],check=(n,ok)=>checks.push([n,!!ok]);
   if(kind==='study')check('full finding, evidence, engine and next retained',output.some(x=>x.id===stu[1].id&&x.guess.endsWith('-end-f')&&x.proposal.endsWith('-end-v')&&x.info.includes('-end-e')&&x.info.endsWith('-end-n')));
  }
  // Duplicate-only healthy list: no extra body fetch, no timer or write.
- const valid=cand.filter(x=>x.expect==='valid');indexes.set('candidate',valid.map((x,i)=>({id:x.id,at:new Date(Date.UTC(2026,11,25-i)).toISOString()})));
+ const valid=cand.filter(x=>x.expect==='valid');indexes.set('candidate',valid.map((x,i)=>({id:x.id,...x.meta,at:new Date(Date.UTC(2026,11,25-i)).toISOString()})));
  const current=lab();current.el('labKind').value='candidate';calls=[];await current.js('loadRemote()');
  const healthy={requests:calls.length,bodies:calls.filter(x=>x[1]).length,shown:current.state().length};
  check('healthy overlapping pages retain seven unique candidates',healthy.shown===7&&new Set(current.state().map(x=>x.id)).size===7);

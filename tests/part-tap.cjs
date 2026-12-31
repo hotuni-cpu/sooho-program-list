@@ -1,7 +1,7 @@
 // Shared parts after editing the current GP. Offline only.
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST;
-const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={neVisibleMeasures,neScale,guestKeys,S,AT,NE,NEB,sharedPartSelections,neMode,neBarStruct,LAST,gpExportBytes,loadScore};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
+const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={neLoad,neVisibleMeasures,neScale,guestKeys,S,AT,NE,NEB,sharedPartSelections,neMode,neBarStruct,LAST,gpExportBytes,loadScore};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
  for(const hz of ['0','1']){const c=await b.newContext({hasTouch:true,viewport:{width:900,height:900},serviceWorkers:'block'}),p=await c.newPage();
   await c.routeWebSocket('**/*',w=>w.close());
@@ -80,6 +80,12 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
     assert.deepEqual(frets,[3,6]);
     await p.keyboard.press('Escape');
     assert(!await p.locator('#nePad').isVisible());
+    assert.deepEqual(await p.evaluate(async()=>{
+      const {S,AT,neLoad}=T;document.getElementById("btnEditOk").click();
+      const original=AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await S.curFiles[0].arrayBuffer()),S.api.settings);
+      neLoad(original,S.fileName);
+      return original.tracks.map(t=>t.staves[0].bars[0].voices[0].beats[0].notes[0].fret);
+    }),[3,6]);
     console.log('guest note edit and export PASS');
   }
   assert.deepEqual(errors,[]);await c.close();

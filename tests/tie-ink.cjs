@@ -15,11 +15,20 @@ const {chromium,viewerPage}=require('./viewer-browser');
  return svg;
  });
  const assert=require('node:assert/strict');
- const curves=svg.match(/<path d="[^"]* C[^"]*"[^>]*>/g)||[];
+ const ink=await p.evaluate(svg=>{
+   const wrapper=document.createElement('div');wrapper.innerHTML=svg;
+   document.getElementById('at').appendChild(wrapper);
+   const styles=[...wrapper.querySelectorAll('path.tab-tie')].map(el=>{
+     const css=getComputedStyle(el);return [css.strokeWidth,css.shapeRendering];
+   });
+   wrapper.remove();return styles;
+ },svg);
+ assert.deepEqual(ink,Array(4).fill(['1px','crispedges']));
+ const curves=svg.match(/<path [^>]*d="[^"]* C[^"]*"[^>]*>/g)||[];
  assert.equal(curves.length,4);
  for(const c of curves){
    assert.equal(c.split(' C').length,2);
-   assert(c.includes('stroke-width="0.85"')&&c.includes('fill: none'));
+   assert(c.includes('fill: none')&&!c.includes('stroke-width="0.85"'));
    const [,y,,cy]=c.match(/[0-9.]+/g).map(Number);assert(Math.abs(cy-y)<3);
  }
  const size=await p.evaluate(()=>{

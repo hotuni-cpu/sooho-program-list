@@ -30,14 +30,14 @@ const assert=require('node:assert/strict');
   }return [window.tsDraws,window.ksBefore,window.ksAfter];
  });assert.deepEqual(keys[0],[[0,3,4],[0,6,8]]);assert.equal(keys[1].length,5);assert.deepEqual(keys[2],keys[1].map(x=>x*.7));
  const output=await p.evaluate(()=>{
-  const {S,NE,neSelectAt,finishScoreEdit,recMeter,recProject,recMeterMidi,entries}=viewerTest;
+  const {S,NE,neSelectAt,finishScoreEdit,recMeter,recProject,recMeterRate,entries}=viewerTest;
   neSelectAt(S.score.tracks[1].staves[0].bars[1].voices[0].beats[0],1,'tab');
   const edit=[NE.at.bi,document.querySelectorAll('#neBad i').length];
   finishScoreEdit(true);
   const grid=recMeter({file:S.fileName},S.score);
   const pts=recProject([[0,0],[2,3840],[3.4,6528],[3.6,6912],[5.5,10560]],grid,entries());
-  return {edit,grid,pts,parts:S.score.tracks.map(t=>t.staves[0].bars[1].masterBar.timeSignatureNumerator),midi:recMeterMidi(S.score,grid)};
+  return {edit,grid,pts,parts:S.score.tracks.map(t=>t.staves[0].bars[1].masterBar.timeSignatureNumerator),rates:[3840,7680].map(t=>recMeterRate(grid,entries(),t))};
  });
- console.log(output);assert.deepEqual(output.parts,[4,4]);assert.deepEqual(output.edit,[1,2]);assert.ok(output.pts.some(([t,k])=>t===3.5&&k===7680));
+ console.log(output);assert.deepEqual(output.rates,[.75,1]);assert.deepEqual(output.parts,[4,4]);assert.deepEqual(output.edit,[1,2]);assert.ok(output.pts.some(([t,k])=>t===3.5&&k===7680));
  }finally{await browser.close()}
 })();

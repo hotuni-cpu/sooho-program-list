@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 13:02">
+  <meta name="sooho-upgrade" content="2026-12-31 13:16">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -16148,7 +16148,7 @@ const GPV_BOOST = (() => {
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
       '<div class="ne-row"><button type="button" class="ne-wide" data-a="copy" style="flex:none" title="복사 — 네모로 고른 범위나 이 박 (Ctrl+C). 마디 처음~끝을 고르면 마디째">📋 복사</button><button type="button" class="ne-wide" data-a="paste" style="flex:none" title="붙여넣기 — 이 자리부터 덮어쓰기 (Ctrl+V)">📌 붙이기</button><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"><button type="button" class="ne-wide" data-a="diagram" id="neDiagram" title="코드 다이어그램을 그리고 연주할 줄과 스트로크를 바꿉니다">운지표</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="listen" title="선택한 줄만 듣기">한 음 듣기</button><div class="ne-len" id="neLen" aria-live="polite"></div><button type="button" class="ne-sm" data-a="together" title="이 파트에서 같은 박에 누르는 모든 줄 듣기">같이 듣기</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="barlead" title="지금 고치는 파트(예: 드럼 필인)가 한 마디 먼저 시작하게 — 나머지 파트를 모두 한 마디 뒤로 옮겨요. 음원 싱크는 그대로 ( Ctrl+Z 로 되돌리기 )">⇥ 이 파트만 한 마디 먼저 · 다른 파트는 한 마디 뒤로</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-sm" data-a="barlead" title="이 파트는 그대로 두고 다른 파트 맨 앞에 빈 마디를 넣습니다. 음원도 한 마디 뒤에 시작합니다.">← 이 파트 한 마디 앞으로 · 음원과 다른 파트 한 마디 뒤로</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-wide" data-a="undo" title="되돌리기 (Z)">↶ 되돌리기</button><button type="button" class="ne-wide" data-a="redo" id="neRedo" title="다시 하기 — 되돌린 것을 다시 (Y)">↷ 다시</button><button type="button" class="ne-wide" data-a="fix" id="neFix" title="인식이 틀린 것을 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" class="ne-wide ne-done" data-a="done" title="수정 끝 — 고친 것은 저절로 저장돼요">✓ 완료</button></div>';
     document.body.appendChild(p); NE.pad = p;
     p.addEventListener('pointerdown', e => e.stopPropagation()); padScrollThrough(p);
@@ -16918,7 +16918,13 @@ const GPV_BOOST = (() => {
     const oldBox=NE.barsB?.find(o=>o.bi===bi&&o.staff?.track===previous.tracks[focus.track]);
     const left0=oldBox&&S.hz?neScale().r.left+oldBox.x*neScale().k-el.paper.getBoundingClientRect().left:null;
     NEB.reopen = {file,bi,quiet:focus.quiet,rebuild:S.partSheet?.owner===S.score?S.partSheet.rebuild:null,track:S.trackIndex,editTrack:neTrack(),mode:localStorage.getItem('gpv.myInst') || ''};
-    if(transfer)partAudio.set(file,transfer);
+    if(transfer){
+      const a=transfer.audio;
+      if(a.bytes===AUX.bytes){
+        Object.assign(a,{stem:AUX.stem,mix:AUX.mix,mixBytes:AUX.mixBytes,dur:AUX.dur});
+      }
+      partAudio.set(file,transfer);
+    }
     NEB.focus.set(file, focus);
     S.keepPartViewFile = file;
     openFiles([file]);
@@ -16973,12 +16979,27 @@ const GPV_BOOST = (() => {
       const bs = T.barSec.concat([T.endSec]), k = Math.min(n - 1, sk + (SY.headCut ? 1 : 0)), rate = (P[n] - P[k]) / (bs[n] - bs[k]);
       for (let i = 0; i < k; i++) P[i] = P[k] - (bs[k] - bs[i]) * rate;
     }
-    const front = p => { const d = p[1] - p[0], q = [...Array.from({ length: H }, (_, k) => p[0] - (H - k) * d), ...p]; while (q.length < N + 1) q.push(q[q.length - 1] * 2 - q[q.length - 2]); return q.slice(0, N + 1).map(r3); };
+    const front = p => {
+      const d=p[1]-p[0],q=[...Array.from({length:H},(_,k)=>r3(p[0]-(H-k)*d)),...p];
+      while(q.length<N+1)q.push(q.at(-1)*2-q.at(-2));
+      return q.slice(0,N+1);
+    };
     const pad = a => { if (!Array.isArray(a) || a.length !== n) return null; const q = [...new Array(H).fill(null), ...a]; while (q.length < N) q.push(null); return q.slice(0, N); };
     const pts = front(P), sync = { ...SY, pts, off: pts[0], nudge: 0, shifts: [] };
     if (sk || SY.headCut) { delete sync.skipHead; delete sync.headCut; }
     delete sync.bars; delete sync.okSig; delete sync.barBpm;
     for (const k of ['beats', 'grid']) if (sync[k]) { const v = pad(sync[k]); if (v) sync[k] = v; else delete sync[k]; }
+    if(Array.isArray(SY.barBpm)&&SY.barBpm.length===n)sync.barBpm=pad(SY.barBpm).map(v=>v??0);
+    if(Number.isInteger(SY.audioEditBars))sync.audioEditBars=Math.min(N,SY.audioEditBars+H);
+    if(SY.partClocks){
+      sync.partClocks={};
+      for(const [id,p] of Object.entries(SY.partClocks)){
+        if(p.pts?.length!==n+1)continue;
+        const fixed=+id===own,pts=fixed?sync.pts.slice():front(p.pts);
+        const grid=Array.isArray(p.grid)?(fixed?Array.from({length:N},(_,j)=>p.grid[j]?.map(v=>v-p.pts[j]+pts[j])||null):pad(p.grid)):undefined;
+        sync.partClocks[id]={...p,pts,grid,introBars:0};
+      }
+    }
     if (Array.isArray(sync.secs)) sync.secs = sync.secs.map(x => ({ ...x, a: x.a ? x.a + H : 0, b: x.b >= n - 1 ? N - 1 : Math.min(N - 1, x.b + H) }));
     cleanCommonSync(sync);
     return sync;
@@ -17229,7 +17250,13 @@ const GPV_BOOST = (() => {
   }
   $('fillOpen').addEventListener('click',ciDialog);
   async function neBarStruct(kind, at, action='delete') {
-    if (NEB.busy || !S.score || (NE.barRange && !at && kind !== 'del')) return;
+    if(NEB.busy||!S.score)return;
+    if(NE.barRange&&!at&&kind!=='del'){
+      if(kind!=='lead')return;
+      const ids=NE.barRange.tracks||[NE.barRange.track??neTrack()];
+      if(ids.length!==1||!S.score.tracks[ids[0]])return toast('먼저 연주할 파트 하나를 선택해 주세요.');
+      at={track:ids[0]};
+    }
     const lead = kind === 'lead', push = kind === 'push' ? Math.max(1, at?.count | 0) : 0; if (lead || push) kind = 'ins';   // push = 이 악보 전체 앞에 빈 마디를 두고 음원도 같이 뒤로
     if (kind !== 'del' && !at?.quiet) S.tailOpen = S.fileName;   // 일부러 끼운 빈 마디는 감추지 않는다
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
@@ -17249,7 +17276,8 @@ const GPV_BOOST = (() => {
     const part=restOnly && (range.track!=null || !!range.tracks);
     const whole=kind==='del' && !part;
     const locked=!!(AUX.sync||AUX.bytes||S.hasAudio||AUX.stem?.key||S.score.backingTrack?.rawAudioFile?.length);
-    if(locked && kind==='ins'){if(!at?.quiet)toast('음원에 맞춘 마디는 이동할 수 없어요.');return;}
+    if(lead&&(S.restoringSound||S.connecting||locked&&(!AUX.sync||!AUX.bytes||!AUX.name))){toast('음원 연결이 준비되면 다시 눌러 주세요.');return;}
+    if(locked && kind==='ins'&&!lead){if(!at?.quiet)toast('음원에 맞춘 마디는 이동할 수 없어요.');return;}
     let ra = range ? range.lo : -1, rb = range ? range.hi : -1;
     if (!at && !range && kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
     if (!at && !NE.at && ra < 0) { toast('먼저 고칠 마디의 음표를 눌러 주세요.'); return; }
@@ -17259,7 +17287,7 @@ const GPV_BOOST = (() => {
     if (kind === 'del' && !restOnly && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     // 싱크를 맞춘 합주 악보에서는 고르는 파트의 음만 옮긴다. 다른 파트의 음과 마디 시각은 바꾸지 않는다.
     const sounds = b => !!b?.voices.some(v => v.beats.some(x => x.notes.length));
-    const K=push||1, own=kind==='del' ? restOnly : !push && tracks>1 && (lead||!!at?.own||!!AUX.sync) && S.score.tracks.some((t,k)=>k!==focus.track&&t.staves.some(st=>st.bars.some(sounds)));
+    const K=push||1, own=kind==='del' ? restOnly : lead ? !!(multiPart||locked) : !push && tracks>1 && (!!at?.own||!!AUX.sync) && S.score.tracks.some((t,k)=>k!==focus.track&&t.staves.some(st=>st.bars.some(sounds)));
     let lastNote = -1;
     if (lead && !own) { toast('다른 파트가 있어야 옮길 수 있어요.'); return; }
 
@@ -17271,7 +17299,7 @@ const GPV_BOOST = (() => {
         toast('뒤쪽 ' + (k + 1) + '마디의 박자표가 달라 이 파트만 옮길 수 없어요. 다른 파트의 싱크는 그대로예요.', 5000); return;
       }
     }
-    const grow = own && kind === 'ins' && lastNote === n - 1;
+    const grow = own && kind === 'ins' && (lead||lastNote === n - 1);
     /* 모든 파트에서 마디를 지울 때 그 자리 음원을 어떻게 할지 묻는다 (12-24 05:40 수호). 예 = 음원 파일은 그대로 두고 그 구간을 재생하지 않는다, 아니요 = 음원은 다 재생하고 뒤 악보만 당긴다 */
     let skip = null;
     if(kind==='del' && !at && locked){
@@ -17372,11 +17400,13 @@ const GPV_BOOST = (() => {
       if(!own && kind==='del' && (whole || allPartsOn())) {
         const guests=S.score.__guestOrigins || [];
         cuts.push({bi,cnt,n,guests});
+      } else if(lead){
+        cuts.push({bi:0,insert:1,n,guests:S.score.__guestOrigins||[]});
       } else if(!own && kind==='ins' && cuts.length) cuts.push({bi,insert:K,n});
       let muted=new Set(S.score.__silentBars||[]);
       if(restOnly&&!slide&&skip)for(let j=bi;j<=be2;j++)muted.add(j);
       if(slide&&skip)muted=new Set([...muted].map(shift).filter(i=>i>=0));
-      if(!own)muted=new Set([...muted].map(shift).filter(j=>j>=0&&j<m));
+      if(!own||lead)muted=new Set([...muted].map(shift).filter(j=>j>=0&&j<m));
       let audioEdit=S.score.__audioEdit;
       if(!own && kind==='del' && mbEl.children.length!==m) throw Error('삭제 후 마디 수가 맞지 않아요');
       if (!own && kind === 'del') {
@@ -17462,11 +17492,11 @@ const GPV_BOOST = (() => {
         AUX.draft = syncDrafting() ? { key, name: AUX.name, size: AUX.bytes.length, sync: activeSync } : null;
         transfer={key,audio:{bytes:AUX.bytes,name:AUX.name,type:AUX.type,fromVideo:!!AUX.fromVideo,stemKey:AUX.stemKey||'',sync:activeSync,saved:savedSync}};
         // 편집본과 원본은 서로 다른 악보다. 원본의 연결 기록도 보존한다.
-      } catch (e) { console.warn('소리 넘기기', e); if(whole||slide)throw e; }
+      } catch (e) { console.warn('소리 넘기기', e); throw e; }
       if(whole || restOnly || S.score.__partGrid || cuts.length || muted.size || audioEdit)
         bytes=writePartGrid(bytes,m,cuts,[...muted],audioEdit);
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 1마디는 그대로예요. 다른 악보는 모두 1마디를 빈 마디로 넣었어요. 되돌리기는 수정 창에 있어요.' : slide ? '선택한 파트만 '+cnt+'마디 당겼어요.'+(skip?' 음원도 해당 구간을 뺐어요.':'') : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made, transfer);
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), push ? '먼저 시작하는 악기가 있어서 이 악보와 음원을 ' + K + '마디 뒤로 밀었어요.' : lead ? S.score.tracks[focus.track].name + ' 파트는 그대로 두고 다른 파트와 음원을 한 마디 뒤로 옮겼어요. 되돌리기는 수정 창에 있어요.' : slide ? '선택한 파트만 '+cnt+'마디 당겼어요.'+(skip?' 음원도 해당 구간을 뺐어요.':'') : own ? (whole ? "전체 파트" : range?.tracks ? affected.size+"개 파트" : S.score.tracks[focus.track].name) + ' ' + (kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요.' : (bi + 1) + (cnt > 1 ? '~' + (be2 + 1) : '') + '마디를 쉼표로 바꿨어요.'+(skip?' 이 구간 음원은 무음입니다.':'')) + ' 다른 파트와 싱크는 그대로예요.' : kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디).' + (skip ? ' 음원도 그 부분은 건너뛰어요.' : skip === false ? ' 음원은 그대로 다 나와요.' : '') + ' 되돌리기로 취소할 수 있어요.', made, transfer);
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {
@@ -23918,7 +23948,14 @@ const GPV_BOOST = (() => {
     startMenu=null;
     const file=S.curFiles?.[0], handoff=workScores.get(file);
     const carry=partAudio.get(file);
+    const continuing=carry?.key===auxKey(fileName,score)&&carry.audio.bytes===AUX.bytes;
+    if(continuing){
+      // 같은 음원을 쓰는 편집본은 재생 시간표만 교체한다.
+      AUX.mark=null;
+      Object.assign(AUX,carry.audio);
+    }else{
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.saved = null; AUX.mark = null; AUX.env = null; AUX.dur = 0; AUX.feat = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
+    }
     /* 파일 안에 오디오가 들어 있어도(「오디오 트랙 포함」) 이 곡에 연결해 둔 소리가 있으면 그것으로 다시 시작한다 — 없을 때만 파일의 오디오
        (2026-12-05 수호: 「그전에 소리 연결해 뒀는데 다시 시작하니 해제돼 있어, 그전 연결 상태로 시작하는 거야」 — 오디오가 든 .gp 는 예전에 아예 건너뛰었다) */
     const aKey = auxKey(fileName, score), seq = AUX.restoreSeq = (AUX.restoreSeq || 0) + 1;
@@ -23976,7 +24013,15 @@ const GPV_BOOST = (() => {
       partAudio.delete(S.curFiles[0]);
       Object.assign(AUX,carry.audio);
       auxLabel();
-      applyRestored(carry.audio).catch(e=>console.warn('파트 음원 복원',e)).finally(restored);
+      async function restoreCarry(){
+        if(!AUX.stem&&carry.audio.stemKey&&stemRefs.has(carry.audio.bytes)){
+          const meta=await STEM().find({key:carry.audio.stemKey});
+          if(seq!==AUX.restoreSeq||file!==S.curFiles?.[0])return;
+          if(hasSix(meta)){AUX.stem=meta;AUX.mix=STEM().getMix(meta.key);}
+        }
+        await applyRestored(carry.audio);
+      }
+      restoreCarry().catch(e=>console.warn('파트 음원 복원',e)).finally(restored);
       return;
     }
     ENS.held=null;

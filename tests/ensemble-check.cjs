@@ -77,8 +77,19 @@ async function init(browser,who) {
  const buttons=p.getByRole('button',{name:name+' 열기',exact:true});
  await buttons.nth(who==='AA'?0:1).click();
  await wait(p,()=>{const q=inspectEnsemble;return q.S.shItem&&q.S.layoutReady&&q.entries().length},null,30000);
+ await p.evaluate(()=>localStorage.setItem('gpv.tempoMode','audio'));
  await click(p,'#btnEns');
  await wait(p,backup?()=>inspectEnsemble.ENS.on&&window.SoohoFailover.bandActive()&&inspectEnsemble.NT.poll?.ok:()=>inspectEnsemble.ENS.on&&inspectEnsemble.NT.es?.readyState===1);
+ assert.equal(await p.evaluate(()=>inspectEnsemble.S.tempoMode()),'score');
+ assert(await p.evaluate(()=>inspectEnsemble.run(`(()=>{
+   const old=S.ensTiming,prev=ENS.timing,clock=ENS.clock;
+   try{
+     S.ensTiming={key:auxKey(S.fileName,S.score),sync:{pts:Array.from({length:S.score.masterBars.length+1},(_,i)=>i*3)}};
+     ENS.clock=ensBuildClock();
+     const e=entries()[0],rate={value:1},sec=helpTickSec((e.start+e.end)/2,rate);
+     return ENS.clock===clockMap()&&Math.abs(sec-1.5)<.001&&Math.abs(rate.value-1.5)<.001;
+   }finally{S.ensTiming=old;ENS.timing=prev;ENS.clock=clock;}
+ })()`)));
  return p;
 }
 // 따라오는 기기 (2026-12-30 08:57 수호: 리더는 준비가 돼야 시작, 따라오는 기기는 음원 없이 제시간에)
@@ -173,6 +184,7 @@ async function main(){
  await wait(b,()=>inspectEnsemble.S.fileName==='첫곡(드럼).gp'&&inspectEnsemble.S.layoutReady);
  await wait(a,()=>!inspectEnsemble.viewPending().length);
  await report('selected');
+ for(const p of [a,b])assert.equal(await p.evaluate(()=>inspectEnsemble.S.tempoMode()),'score');
  for(const p of [a,b]){
    const s=await state(p);
    assert.equal(s.bar,3);
@@ -200,6 +212,12 @@ async function main(){
    await sleep(550);
  }
  assert.deepEqual(errors,[]);
+ for(const p of [a,b]){
+   assert(await p.locator('#tempoSeg [data-tm=audio]').isDisabled());
+   assert.equal(await p.locator('#tempoSeg [data-tm=score]').getAttribute('aria-pressed'),'true');
+   await p.evaluate(()=>inspectEnsemble.run('ensSet(false,true)'));
+   assert(await p.evaluate(()=>!inspectEnsemble.S.tmForce&&localStorage.getItem('gpv.tempoMode')==='audio'));
+ }
  assert.equal(!!relay.length,backup);
  log(backup?'예비 서버 모의':'BandRoom 모의','PASS 함께 보기, 대기, 양방향 3마디 카운트, 개별 정지');
  }catch(e){log('FAIL',e.stack?.slice(0,600));await report('last').catch(()=>{});process.exitCode=1}

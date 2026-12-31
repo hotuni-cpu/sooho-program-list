@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 23:18">
+  <meta name="sooho-upgrade" content="2026-12-31 23:33">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2891,6 +2891,30 @@ const GPV_BOOST = (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const AT = window.alphaTab;
+  function readPartFile(bytes,name){
+    const cfg=S.api.settings,load=()=>AT.importer.ScoreLoader.loadScoreFromBytes(bytes,cfg);
+    if(!/\.gp5$/i.test(name))return {score:load(),bytes};
+    // GP5에서 보조 성부가 없는 마디는 alphaTab이 음표를 연결하기 전에 보충한다.
+    const proto=AT.model.Score.prototype,finish=proto.finish;
+    let repaired=false,score;
+    try{
+      proto.finish=function(...args){
+        for(const t of this.tracks)for(const st of t.staves){
+          if(!st.bars.some(b=>b.voices.length===2))continue;
+          for(const b of st.bars)if(b.voices.length===1){
+            const v=new AT.model.Voice(),r=new AT.model.Beat();
+            r.isEmpty=true;r.duration=AT.model.Duration.Whole;
+            b.addVoice(v);v.addBeat(r);repaired=true;
+          }
+        }
+        return finish.apply(this,args);
+      };
+      score=load();
+    }finally{proto.finish=finish;}
+    if(repaired)bytes=new AT.exporter.Gp7Exporter().export(score,cfg);
+    return {score,bytes};
+  }
+
   const CDN = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/';
   const SR = 44100;
   /* ---------- 트랙별 EQ · FX · 카포 (2026-12-01 수호: 「트랙과 악기에서 M, S 옆에 EQ 버튼을 넣어서 EQ 를 조정하게 해 주고,
@@ -9646,7 +9670,7 @@ const GPV_BOOST = (() => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (S.readingScore !== rev) return;
-      const score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings);
+      const score = readPartFile(bytes,file.name).score;
       readWordClock(bytes, score);
       readNarrations(bytes,score.masterBars);
       // 합친 악보는 무음 마디도 음원과 파트의 공통 시간축이다. 파일과 마디 수가 맞을 때만 보존한다.
@@ -24942,6 +24966,9 @@ const GPV_BOOST = (() => {
     const file=S.curFiles?.[0], handoff=workScores.get(file);
     audioNotice("",false,false);
     const carry=partAudio.get(file);
+    // 편집된 마디 정보까지 반영한 실제 파일의 키로 연결을 넘긴다.
+    if(carry?.partMerge && file.name===fileName && carry.bars===score.masterBars.length &&
+       carry.tracks===score.tracks.length)carry.key=auxKey(fileName,score);
     const continuing=carry?.key===auxKey(fileName,score)&&carry.audio.bytes===AUX.bytes;
     if(continuing){
       // 같은 음원을 쓰는 편집본은 재생 시간표만 교체한다.
@@ -25001,7 +25028,7 @@ const GPV_BOOST = (() => {
         const details=[x.key.slice(4).split('|')[0],x.seconds>0?Math.floor(x.seconds/60)+':'+String(Math.floor(x.seconds%60)).padStart(2,'0'):'',(x.size/1048576).toFixed(2)+' MB',x.at?new Date(x.at).toLocaleString('ko-KR'):''].filter(Boolean);
         return {label:(i+1)+'. '+x.name+'\n'+details.join(' · '),value:x};
       });
-      const prompt=viewAsk((score.title||fileName)+' · 연결할 음원을 선택하세요',options.concat({label:'기기에서 다른 파일 선택',value:'file'}));
+      const prompt=viewAsk((score.title&&!score.title.includes('�')?score.title:fileName)+' · 연결할 음원을 선택하세요',options.concat({label:'기기에서 다른 파일 선택',value:'file'}));
       const dialog=document.getElementById('viewAsk');
       dialog.querySelectorAll('button').forEach(b=>{b.style.height='auto';b.style.flexShrink='0';b.style.overflowWrap='anywhere'});
       const dismiss=()=>dialog.finishAsk(null);
@@ -35829,11 +35856,22 @@ const GPV_BOOST = (() => {
       NE.wantOn = true;
       convertToGp(fs, false).then(() => { setTimeout(() => { if (NE.wantOn && S.mode === 'doc') NE.wantOn = false; }, 4000); });
     });
+    async function openDeviceScore(files){
+      const file=files[0],score=S.score,audio=AUX.bytes;
+      if(files.length!==1 || !/\.gp[345x]?$/i.test(file?.name) || !score || S.isSample ||
+         S.mode==='doc' || !audio || !AUX.name || !S.addLinkedGP)return openFiles(files);
+      try {
+        const incoming=readPartFile(new Uint8Array(await file.arrayBuffer()),file.name).score;
+        if(score!==S.score || audio!==AUX.bytes)return;
+        if(await S.addLinkedGP(file,score,incoming))return;
+        if(score===S.score && audio===AUX.bytes)return openFiles(files);
+      } catch(e){toast('GP 확인 실패 · 기존 악보와 음원을 유지합니다. '+e.message);}
+    }
     el.fileInput.addEventListener('change', () => {
       const fs = Array.from(el.fileInput.files || []);
       el.fileInput.value = '';
       if (fs.length) $('bigdlBack').hidden = true;
-      openFiles(fs);
+      openDeviceScore(fs);
     });
     /* 폴더 열기 (2026-12-03): 폴더를 한 번 고르면 같은 곡 이름의 파일들을 묶어 보여 주고, 고른 곡의 악보를 연다.
        옵션(.옵션.json)은 악보를 열기 전에 적용. 음원·줄기는 다음 단계에서 자동으로 붙인다. 파일 선택을 지원하지 않는 브라우저에서는 단추를 숨김. */
@@ -36410,7 +36448,7 @@ const GPV_BOOST = (() => {
         }
         auxAttach(files[0]);return;
       }
-      openFiles(e.dataTransfer.files);
+      openDeviceScore(files);
     });
 
     // resize: keep a whole page on screen
@@ -41069,9 +41107,13 @@ const GPV_BOOST = (() => {
       if(!score)return true;
       const current=S.isSample?[]:[score.title,S.fileName].map(uploadTitle).filter(Boolean);
       const titles=[name,ns?.title].map(uploadTitle).filter(Boolean);
-      const matches=titles.some(t=>current.includes(t));
+      const sameLinkedTitle=directGP && AUX.bytes && AUX.sync && [S.fileName,score.title,AUX.name].some(v=>{
+        const key=uploadTitle(String(v||'').split(/\s+[-–—]\s+/)[0]);
+        return key.length>=2 && key===uploadTitle(name.replace(/[_ -]+(?:guitar|기타)\s*\d+(?:\+\d+)*(?=\.gp[345x]?$)/i,''));
+      });
+      const matches=sameLinkedTitle||titles.some(t=>current.includes(t));
       const partial=titles.some(t=>current.some(c=>Math.min(c.length,t.length)>=2&&(t.includes(c)||c.includes(t))));
-      const conflict=matches&&titles.some(t=>!current.some(c=>t.includes(c)||c.includes(t)));
+      const conflict=!sameLinkedTitle&&matches&&titles.some(t=>!current.some(c=>t.includes(c)||c.includes(t)));
       const speedGap=tempo>0&&score.tempo>0&&Math.abs(tempo-score.tempo)>=score.tempo*.2;
       const known=!!(current.length&&titles.length);
       const n=score.masterBars.length,m=ns?.masterBars?.length;
@@ -41172,7 +41214,7 @@ const GPV_BOOST = (() => {
         let nt = Number.isInteger(opt?.sourceIndex) ? ns.tracks[opt.sourceIndex] : ns.tracks.length === 1 ? ns.tracks[0] : ns.tracks[partSame(part, ns)];
         if (vocal) { const vs = partVocalStrip(ns, opt.redo); nt = vs.track; log.words = vs.words; }
         if (!nt) throw new Error('올린 악보에서 「' + part + '」 트랙을 찾지 못했어요');
-        const newBpm=vocal||opt?.plan?0:partTempo(scoreAtStart,ns,opt);
+        const newBpm=vocal||opt?.plan||(opt?.directGP&&AUX.bytes&&AUX.sync)?0:partTempo(scoreAtStart,ns,opt);
         if(!vocal && (scoreAtStart!==S.score||!opt?.plan&&!await checkUpload(srcName,part,ns,nt,null,false,newBpm,opt?.directGP && opt.selectedPart===part)||scoreAtStart!==S.score))return;
         if(!vocal && opt?.selectedPart && partBase(part)!=='드럼' && (nt.isPercussion||nt.staves.some(st=>st.isPercussion)))
           throw new Error('선택한 '+part+' 파트에 드럼 트랙을 넣을 수 없어요.');
@@ -41379,7 +41421,7 @@ const GPV_BOOST = (() => {
             return keepCompletion(SY,sync,placed); };
             const audio={name:AUX.name,type:AUX.type,fromVideo:!!AUX.fromVideo,bytes:AUX.bytes,stemKey:AUX.stemKey||'',sync:AUX.sync,saved:syncCopy(syncSaved())};
             partAudio.set(rollbackFile,{key:kOld,audio});
-            transfer={key:kNew,audio:{...audio,sync:follow(AUX.sync),saved:syncCopy(follow(syncCopy(syncSaved())))}};
+            transfer={key:kNew,partMerge:true,bars:N,tracks:tracks1,audio:{...audio,sync:follow(AUX.sync),saved:syncCopy(follow(syncCopy(syncSaved())))}};
           } catch (e) { console.warn('악보 올리기: 소리 넘기기',e);throw Error('음원 연결을 유지할 수 없어 기존 악보를 유지합니다.'); } }
         try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e) { /* 무시 */ }
         if (S.score !== scoreAtStart) return;
@@ -42943,6 +42985,23 @@ function guestOrder(owner,row,score,kind){
           PART.target = null;
           return importSheet(k,fl,target);
         }));
+        S.addLinkedGP=async(file,score,incoming)=>{
+          // 파일명에 붙은 파트 번호와 곡명 뒤의 가수 표기를 분리한다.
+          const titles=value=>{
+            const raw=String(value||'').replace(/\.(?:gp[345x]?|m4a|mp3|wav|flac|ogg)$/i,'')
+              .replace(/[_ -]+(?:guitar|기타)\s*\d+(?:\+\d+)*$/i,'');
+            return [raw,raw.split(/\s+[-–—]\s+/)[0]].map(uploadTitle).filter(x=>x.length>=2);
+          };
+          const current=[S.fileName,score.title,AUX.name].flatMap(titles);
+          if(![file.name,incoming.title].flatMap(titles).some(t=>current.includes(t)))return false;
+          const played=incoming.tracks.filter(t=>hasPartNotes(t));
+          if(!played.length || !played.every(t=>gpInstrument(t,file.name).includes('기타')))return false;
+          if(PART.busy||PART.reading||PART.cover||AUX.busy||!AUX.sync){
+            toast('음원과 악보 준비가 끝난 뒤 다시 넣어 주세요.');return true;
+          }
+          await importSheet('gp',[file],{score,part:'',source:'gp',linked: AUX.bytes});
+          return true;
+        };
         async function importSheet(k,fl,target){
           if (!fl.length || PART.busy || PART.reading || target.score !== S.score) {recoverView(target.score);return;}
           PART.reading = true;
@@ -42957,9 +43016,15 @@ function guestOrder(owner,row,score,kind){
               return added;
             };
             if (k === 'gp'){
-              const bytes=new Uint8Array(await fl[0].arrayBuffer());
+              const {score:incoming,bytes}=readPartFile(new Uint8Array(await fl[0].arrayBuffer()),fl[0].name);
               if(target.score!==S.score)return;
-              const choice=await gpUploadChoice(AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings),fl[0].name,target.part);
+              const choice=await gpUploadChoice(incoming,fl[0].name,target.part);
+              if(target.linked && choice){
+                if(target.linked!==AUX.bytes || !AUX.sync || S.score!==target.score)return;
+                if(partSame(choice.part)>=0 && !await viewAsk('기존 '+choice.part+' 파트를 교체할까요?',
+                  [{label:'파트 교체',value:true}],'취소'))return;
+                if(target.linked!==AUX.bytes || S.score!==target.score)return;
+              }
               if(choice)await add(bytes,'',choice.part,{sourceIndex:choice.sourceIndex,tempoFromGP:true,directGP:true});
               return;
             }

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 22:49">
+  <meta name="sooho-upgrade" content="2026-12-31 22:53">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -7324,7 +7324,9 @@ const GPV_BOOST = (() => {
     try { el.paper.classList.remove('no-part'); } catch (e) { /* 무시 */ }   // 다른 곡을 열면 비운 악보 칸은 다시 보임 (12-15 07:28)
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
-    try { neLoad(score, fileName, barEdit); } catch (e) { console.warn('저장한 수정', e); }
+    try { neLoad(score, fileName, barEdit);
+      if(shSongs.parse(score.title||fileName).base==='뭐라할까')score.title='뭐라할까';
+    } catch (e) { console.warn('저장한 수정', e); }
     try { reconvCheck(fileName); } catch (e) { /* 무시 */ }
     try { auxRestore(score, fileName); } catch (e) { /* 무시 */ }
     try { if (!WORK.applying) {restoreMixVolume();shoptOnLoad(score, fileName);} } catch (e) { /* 무시 */ }
@@ -13159,11 +13161,13 @@ const GPV_BOOST = (() => {
   function renderHeader() {
     const sc = S.score;
     const title = (sc.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '제목 없음';
-    el.title.textContent = title;
+    const info=shSongs.parse(title);
+    const shortPart=info.base==='뭐라할까'&&(info.part||shSongs.parse(S.fileName).part||(sc.tracks.length===1?sc.tracks[0].name:'모든 파트'));
+    el.title.textContent = shortPart?shSongs.full(info.base,shortPart):title;
     const parts = [];
     if (sc.artist) parts.push(sc.artist);
     if (S.isSample) parts.push('예시 악보 · 파일 열기로 내 악보를 불러오세요');
-    else if (S.fileName) parts.push(S.fileName);
+    else if (S.fileName&&info.base!=='뭐라할까') parts.push(S.fileName);
     if (S.hasAudio) parts.push('오디오 트랙 포함');
     /* 이 곡 싱크를 맞춘 방법 번호 (12-14 23:28 수호: 「메인메뉴 제목 뒤 설명에도 싱크 알고리즘 버전 몇 번인지 적어 놔 줘」) — 싱크 1~10 고르기로 맞춘 때만 */
     try { const a = AUX.sync && AUX.sync.algo && algoAll().find(x => x.k === AUX.sync.algo); if (a) parts.push(a.n); } catch (e) { /* 무시 */ }
@@ -23783,7 +23787,7 @@ const GPV_BOOST = (() => {
   // 공유 곡의 제목·음원 판·악보 파트는 서로 독립이다. 사진/PDF 전용 항목은 제외.
   const shSongs = (() => {
     const partPattern = /^(?:공용|합주|베이스|보컬|노래|기타|일렉(?:\s*기타)?|전기기타|어쿠스틱(?:\s*기타)?|통기타|드럼|피아노|건반|키보드|멜로디|bass|vocals?|vox|voice|(?:electric\s*|acoustic\s*)?guitar|gtr|piano|keys?|drums?|파트)\s*\d*$/i;
-    function parse(value) {
+    function parse(value,rawTitle=false) {
       let base = String(value || '').normalize('NFC').trim().replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf))+$/i,'').trim();
       let part = '', version = 0;
       for (;;) {
@@ -23800,6 +23804,7 @@ const GPV_BOOST = (() => {
         base = clean;
       }
       base=base.replace(/(?:\s*[(（\[]\s*(?:라이브|live)(?:\s*(?:버전|ver\.?))?\s*[)）\]]|[\s_-]+(?:라이브|live)\s*(?:버전|ver\.?))$/i,'').trim() || base;
+      if (rawTitle!==true&&/^뭐라\s*할까(?:\s*[-–—_－]\s*(?:브리즈\s*(?:[(（]\s*the\s+breeze\s*[)）])?|the\s+breeze))?$/i.test(base)) base='뭐라할까';
       if (base === '퇴사할게여') base = '퇴사할게요';
       return {base:base || '악보', part, version};
     }
@@ -41828,7 +41833,7 @@ function guestOrder(owner,row,score,kind){
         // Only compare import labels here. Keep stored song names and sync keys unchanged.
         function matchingPartTitle(a,b,from4){
           const key=s=>String(s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
-          const title=sc=>shSongs.parse(sc.title||'').base;
+          const title=sc=>shSongs.parse(sc.title||'',true).base;
           const x=title(a),y=title(b);
           if(key(x)===key(y))return true;
           if(!from4)return false;
@@ -41920,6 +41925,7 @@ function guestOrder(owner,row,score,kind){
                   }
                 }
               }
+              if(items[0]?.from4&&shSongs.parse(base.title).base==='뭐라할까')base.title='뭐라할까';
               let bytes=new AT.exporter.Gp7Exporter().export(base,settings);
               if(before){
                 const entries=zipList(bytes),have=new Set(entries.map(e=>e.name));
@@ -42528,7 +42534,7 @@ function guestOrder(owner,row,score,kind){
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=clock-43';
+          frame.src='score4.html?viewer=1&v=part-name-48';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

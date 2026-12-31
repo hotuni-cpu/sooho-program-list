@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\track "'+part+'" \\staff {tabs} \\instrument '+(i?33:27)+' :4 3.3 3.3 3.3 3.3',S.api.settings);
       sc.title=i?"뭐라할까":"뭐라할까 - 브리즈(The Breeze)";
       const gp=new Blob([new AT.exporter.Gp7Exporter().export(sc,S.api.settings)]);
-      return {part,gp,pdf:new Blob(['%PDF-sample-'+part]),title:'Test'};
+      return {part,gp,pdf:new Blob(['%PDF-sample-'+part]),title:sc.title};
     });
     Score4AI.send=async(file,o)=>{
       await o.registered('mock');
@@ -29,6 +29,9 @@ const assert=require('node:assert/strict');
     await Score4.run(()=>new File(['test'],'Test.mp4'),['astra'],'Test');
   });
   await p.waitForFunction(()=>viewerTest.S.gpOriginal?.rec?.files?.length===2,null,{timeout:8500}).catch(async e=>{console.log(await f.locator('#autoList4').textContent(),await f.locator('#state4').textContent());throw e});
+  assert.equal(await p.evaluate(()=>viewerTest.S.score.title),'뭐라할까');
+  const labels=await f.locator('#results4').textContent();
+  for(const part of ['베이스','일렉기타 1'])for(const ext of ['gp','pdf'])assert(labels.includes('뭐라할까('+part+').'+ext),labels);
   const result=await p.evaluate(()=>[viewerTest.S.score.tracks.map(t=>t.name),viewerTest.S.gpOriginal.rec.files.map(t=>t.part)]);
   for(const row of result)assert.deepEqual(row.sort(),['베이스','일렉기타 1']);
   console.log('two GP parts with matching PDF originals PASS');

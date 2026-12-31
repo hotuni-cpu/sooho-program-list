@@ -76,10 +76,29 @@ const introModes=new Map();
 const introMode=items=>introModes.get(items.find(i=>i.part==='드럼')?.id)||'auto';
 let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||(bridge?.resume?.selected4&&JSON.stringify(bridge.resume.selected4))||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
+function scoreTitle(value,part){
+  let name=String(value||'').trim().replace(/[.](?:gp[3-8x]?|pdf)$/i,'');
+  for(const tail of ['('+part+')',' - '+part])if(part&&name.endsWith(tail))name=name.slice(0,-tail.length).trim();
+  if(/^뭐라\s*할까(?:\s*[-–—_－]\s*(?:브리즈\s*(?:[(（]\s*the\s+breeze\s*[)）])?|the\s+breeze))?$/i.test(name))return '뭐라할까';
+  return name;
+}
+function partFile(title,part,ext){
+  return (scoreTitle(title,part)+'('+part+')').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.'+ext;
+}
+function namedItem(item){
+  const row={...item,title:scoreTitle(item.title,item.part)};
+  for(const ext of ['gp','pdf'])if(item[ext]&&row.title){
+    const f=item[ext],name=partFile(row.title,row.part,ext);
+    if(f.name!==name)row[ext]=new File([f],name,{type:f.type,lastModified:f.lastModified});
+  }
+  return row;
+}
 function target(){
   const el=$('target4');
   if(bridge){const parts=[...new Set([...selected].map(id=>String(id).split(':').pop()))];
-    el.textContent='적용 대상 · '+(bridge.displayTitle?.()||bridge.target())+(parts.length?'　작업 파트 · '+parts.join(', '):'');return;}
+    const title=scoreTitle(bridge.displayTitle?.()||bridge.target(),bridge.requestedPart);
+    if(!parts.length&&bridge.requestedPart)parts.push(bridge.requestedPart);
+    el.textContent='적용 대상 · '+title+(parts.length?'('+parts.join(', ')+')':'');return;}
 
   const signature=JSON.stringify([...viewers.values()].map(v=>[v.tab,v.token,v.title]));
   if(lastDisplay===signature)return;
@@ -284,7 +303,7 @@ async function draw(arrived){
   for(const item of items){
     if(item.source!==4||(!item.gp?.size&&!item.pdf?.size))continue;
     if(!groups.has(item.batch))groups.set(item.batch,[]);
-    groups.get(item.batch).push(item);
+    groups.get(item.batch).push(namedItem(item));
   }
   const openBatches=new Set([...results.querySelectorAll('details[open]')].map(d=>d.dataset.batch));
   results.replaceChildren();
@@ -377,8 +396,8 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
       throw Error(part+' · 실제 PDF와 GP 파일이 필요합니다.');
     const gpif=gp&&await TabGP.unzipEntry(new Uint8Array(await gp.arrayBuffer()),'Content/score.gpif');
     if(gp&&!gpif.length)throw Error(part+' · GP 악보가 비어 있습니다.');
-    const name=String(title||file.name.replace(/\.[^.]+$/,'')).slice(0,140);
-    const entry=(blob,ext)=>new File([blob],(name+' - '+part).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.'+ext,
+    const name=scoreTitle(title||file.name.replace(/\.[^.]+$/,''),part).slice(0,140);
+    const entry=(blob,ext)=>new File([blob],partFile(name,part,ext),
       {type:ext==='gp'?'application/octet-stream':'application/pdf'});
     const key=batch+':'+part,prev=await CoverFiles.get(key);
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
@@ -454,7 +473,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
         }
         await registered?.(id);
       },receive:async(parts,meta)=>{
-        for(const item of await store(file,parts,signal,meta))received.set(item.id,item);
+        for(const item of await store(file,parts,signal,meta))received.set(item.id,namedItem(item));
         renderFiles();
       }});
     say(ui.state.textContent);

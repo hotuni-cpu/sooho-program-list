@@ -672,7 +672,7 @@ async function reuseVideo(video,signal,part='',newTask=false,providers=models())
   }
   promoted='';
 }
-window.Score4={reuseVideo,outputs,wake:()=>scheduleGP(),
+window.Score4={movie4,snapshots4,reuseVideo,outputs,wake:()=>scheduleGP(),
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
     pendingGP.length=0;requestedParts.clear();reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
@@ -687,11 +687,17 @@ window.Score4={reuseVideo,outputs,wake:()=>scheduleGP(),
   },providers,name,registered,part,start,formats,thumb)
 };
 if(bridge){
-  const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';
+  const back=$('return4');back.title='1번으로 돌아가기 · 작업 계속';
+  $('home4').onclick=e=>{e.preventDefault();bridge.close();parent.document.getElementById('btnHome').click();};
   back.onclick=e=>{e.preventDefault();bridge.close();};
   bridge.signal.addEventListener('abort',stopAll,{once:true});
   bridge.ready();
 }
+if(!bridge)$('return4').onclick=()=>{
+  if(window.opener)window.close();
+  else if(history.length>1)history.back();
+  else location.assign('index.html');
+};
 target();
 $('retry4').onclick=async()=>{
   stopped=false;

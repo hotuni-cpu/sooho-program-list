@@ -71,7 +71,7 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  outdated=false;
  await f.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await f.locator('#queue4 .stills4 img').first().waitFor();
- await f.waitForFunction(()=>document.querySelectorAll('.stills4 img').length===6&&[...document.querySelectorAll('.stills4 img')].every(i=>i.naturalWidth===960&&i.clientWidth>0));
+ await f.waitForFunction(()=>document.querySelectorAll('.stills4 img').length>=6&&[...document.querySelectorAll('.stills4 img')].every(i=>i.naturalWidth===960&&i.clientWidth>0));
  await f.locator('.group4 summary img').first().click();
  assert.equal(await f.locator('.group4 img').count(),3);
  for(const area of ['#queue4','.group4']){
@@ -101,6 +101,11 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  await f.locator('.finish4').click();
  await f.waitForFunction(()=>document.querySelector('#state4').textContent.includes('먼저'));
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
+ await f.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ for(const id of ['home4','return4']){
+   const rect=await f.locator('#'+id).evaluate(e=>e.getBoundingClientRect().top);
+   assert(rect>=0&&rect<60);
+ }
  await f.locator('#return4').click();
  await p.evaluate(gp=>viewerTest.openFiles([new File([Uint8Array.from(atob(gp),c=>c.charCodeAt(0))],'연습.gp')]),makeGP(parts[0],0,'다른 제목 - 가수'));
  await p.waitForFunction(()=>viewerTest.S.fileName==='연습.gp'&&viewerTest.S.layoutReady&&!viewerTest.S.readingScore);

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2027-01-01 03:19">
+<meta name="sooho-upgrade" content="2027-01-01 03:23">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -69,7 +69,11 @@
   .only{display:none}
   body.ios .only.ios, body.android .only.android, body.pc .only.pc{display:block}
   :root{--green:#254b2b;--green-d:#274b28;--sub:#455c40;--bg:#f4f7ef}
-  nav{float:right;display:flex;gap:5px}
+  nav{display:flex;gap:8px;justify-content:flex-end;position:sticky;top:0;z-index:50;padding:6px 0;background:var(--bg)}
+  nav .home{display:inline-flex;align-items:center;justify-content:center;width:118px;min-height:42px;font-weight:bold;margin:0;border-radius:10px}
+  nav #home4{background:#ffd21f;color:#3a2a00;border-color:#d4a900}
+  nav #return4{background:#b72b23;color:white;border-color:#a01c16}
+  html{scroll-padding-top:60px}
   .home{font:inherit;font-size:14px;cursor:pointer;padding:10px}
   h1{min-height:44px}.sub{clear:both;margin-top:10px}
   .go{min-height:52px}.seg button.on{background:#dafa99;color:#163e21}
@@ -159,7 +163,7 @@
 </style>
 </head>
 <body>
-  <nav><a class="home" id="return4" href="index.html">홈으로</a></nav>
+  <nav aria-label="화면 이동"><a class="home" id="home4" href="index.html" target="_top">🏠 홈으로 가기</a><button type="button" class="home" id="return4">닫기 ×</button></nav>
   <h1><span class="no">4</span>AI 영상 악보</h1>
   <p class="sub" id="route"></p>
   <div id="audioStart4" hidden></div>
@@ -288,7 +292,7 @@
 <script src="cover-files.js?v=8"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=movie-59"></script>
-<script src="score4.js?v=movie-60"></script>
+<script src="score4.js?v=nav-61"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -588,6 +592,19 @@
           actions.append(retry);
         }
         addHistoryActions(r,line,actions);
+        if(window.Score4&&r.kind==='mp4'&&r.state==='done'){
+          if(r.job4){
+            info.append(Score4.snapshots4(r.job4),Score4.movie4(r.job4));
+          }else if(validId(r.id)){
+            const play=node('button','▶ 동영상 보기');
+            play.onclick=()=>window.open('https://youtu.be/'+r.id,'_blank','noopener');
+            actions.prepend(play);
+          }else if(imported4.has(r)){
+            const play=node('button','▶ 동영상 보기');
+            play.onclick=()=>{const url=URL.createObjectURL(imported4.get(r));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);};
+            actions.prepend(play);
+          }
+        }
         const token=localFiles.get(recordKey(r));
         const remove=node("button",token?"파일 삭제":"기록 삭제");
         remove.onclick=async event=>{
@@ -758,7 +775,7 @@
         ui.finish();ui.row.remove();
         show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();
-        await Score4.completed(id,state.file,models,()=>forget4(id),part,start,outputs,thumb);
+        await Score4.completed(id,state.file,models,job=>{forget4(id);const row=rows.find(r=>r.kind==='mp4'&&r.file===state.file&&!r.imported4);if(row){row.job4=job;save();}},part,start,outputs,thumb);
         return;
       }
     }catch(e){show('err',e.message);}
@@ -796,16 +813,17 @@
     imported4.set(row,file);
     rows.unshift(row);filter='all';save();
     if($('history4').hidden)$('fold4').click();
+    return row;
   }
   function addVideo4(url,file,part=''){
-    const id=videoId(url);
+    let imported;const id=videoId(url);
     if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
 
     if(id){$('url').value='https://youtu.be/'+id;preview();}
     if(file&&/\.mp4$/i.test(file.name)){
       part='';
       if(!file.size)return show('err','빈 MP4 파일입니다.');
-      registerMp4(file);
+      imported=registerMp4(file);
       $('url').value='';
       $('preview').replaceChildren(node('strong',file.name));
       $('drop4').textContent='영상의 모든 파트를 인식합니다. 결과를 확인하고 최종 적용을 눌러 주세요.';
@@ -815,7 +833,7 @@
       $('models4').scrollIntoView({block:'center'});
       return show('err','영상을 보낼 AI를 한 명 이상 선택하세요.');
     }
-    if(file)return Score4.run(()=>file,providers,file.name,null,part);
+    if(file)return Score4.run(()=>file,providers,file.name,job=>{if(imported){imported.job4=job;save();}},part);
     return videoJob4('https://youtu.be/'+id,providers,null,part);
   }
   Score4.addVideo=addVideo4;

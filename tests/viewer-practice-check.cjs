@@ -62,7 +62,7 @@ async function controls(){
   const es=[{start:0,end:3840,index:0},{start:3840,end:7680,index:1}];
   const S={score:{masterBars:[{},{}]},api:{isReadyForPlayback:true,play(){plays++;return true}},lastTick:0,leaveFullscreen(){exits++}};
   const MET={ciVol:1,ciNodes:[]},ENS={},CLK={},TORCH={native:true,ok:true,lead:60,ws:{readyState:1,send:s=>sent.push(s)}},sent=[];
-  const c={S,MET,ENS,CLK,TORCH,NE:{},BAND:{},el:{btnPlay:$('play'),posBar:{}},$,window:new EventTarget(),AbortController,Event,queueMicrotask,
+  const c={OPENING:{on:false},startAtPreparedPosition:go=>go(),firstPlaybackEntry:es=>es[0],afterFill:()=>null,drumViewTick:t=>t,S,MET,ENS,CLK,TORCH,NE:{},BAND:{},el:{btnPlay:$('play'),posBar:{}},$,window:new EventTarget(),AbortController,Event,queueMicrotask,
     editHold:()=>false,openHold:()=>false,cancelPlayWait(){},STP:{},firstHitReady:()=>true,sixReady:()=>true,
     soundChanged:()=>queueMicrotask(()=>c.window.dispatchEvent(new Event('sooho-audio-ready'))),
     listenForSound:(fn,signal)=>c.window.addEventListener('sooho-audio-ready',fn,{signal}),localStorage:{getItem:()=>null,setItem(){}},

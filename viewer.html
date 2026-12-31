@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 17:44">
+  <meta name="sooho-upgrade" content="2026-12-31 17:48">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -15537,7 +15537,7 @@ const GPV_BOOST = (() => {
     }
     if (!S.playing && !MET.counting && prepGate(() => { S.playHand = hand; togglePlay(); })) return;   // ▶ 재생 준비가 남았으면 다 끝난 뒤에 (재생 중 바꿔 끼우기로 멈추지 않게)
     if (!S.playing) { if (!endTimer) resumeBarStart(hand); if (!MET.counting) S.playStart = S.lastTick || 0; }
-    if (S.ciMode && !S.ciKeep && !S.playing && !MET.counting && !NE.on && !ENS.on && S.score) { const es = entries(); if (es.length) { countGo(es[Core.findEntry(es, S.lastTick || 0)].index); return; } }   // 카운트 모드: 재생 단추도 세고 시작
+    if ((S.ciMode || S.recWaiting?.()) && !S.ciKeep && !S.playing && !MET.counting && !NE.on && !ENS.on && S.score) { const es = entries(); if (es.length) { countGo(es[Core.findEntry(es, S.lastTick || 0)].index); return; } }   // 카운트 모드: 재생 단추도 세고 시작
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
     if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤
@@ -15767,7 +15767,7 @@ const GPV_BOOST = (() => {
     /* 합주 모드: 누르면 자리만 정하고 카운트는 「카운트」 단추로 (12-16 11:57 수호: 「합주중에는 악보를 눌러도 카운트를 시작하면 안돼, 악보를 눌러 위치를 정한후 카운트 버튼을 눌러야 카운트를 시작해야돼」
        「검은 화면에서는 한번클릭해도 카운트 시작이 안되야해」) — 전에는 누른 마디부터 바로 같이 세고 시작(ensLead). 연주·세는 중에 누르면 아무 일도 없음 */
     if (ENS.on) { if (S.playing || MET.counting) return; const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) { ENS.posTick = es[j].start; seekTick(es[j].start, false); } return; }
-    if (S.ciMode && S.mode !== 'doc' && !NE.on) { S.sync = null; if (S.loop && (bar < S.loop.a || bar > S.loop.b)) clearLoop(); countGo(bar, offset); return; }   // ⏱ 카운트 재생 중: 누른 마디에서 세고 시작
+    if ((S.ciMode || S.recWaiting?.()) && S.mode !== 'doc' && !NE.on) { S.sync = null; if (S.loop && (bar < S.loop.a || bar > S.loop.b)) clearLoop(); countGo(bar, offset); return; }   // ⏱ 카운트 재생 중: 누른 마디에서 세고 시작
     // 빠르기 추측은 쓰지 않는다 (빠르기는 손으로만). 누른 마디부터 재생.
     if (true) { S.sync = null; playFromBar(bar, offset); return; }
     // 빠르기 추측은 '음소거'로 재생할 때만 (소리를 내며 재생할 때는 누른 마디부터 재생)
@@ -15812,6 +15812,7 @@ const GPV_BOOST = (() => {
   }
 
   function playFromBar(barIndex, offset = null) {
+    if(S.recWaiting?.()&&!ENS.on&&!NE.on){countGo(barIndex,0);return;}
     if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호, 12-18 「짚은 음에서 재생」을 바꿈)
     if (!S.playing && !MET.counting && !ENS.on && !NE.on) {
       cancelPlayWait();
@@ -38908,6 +38909,7 @@ const GPV_BOOST = (() => {
           await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       S.recArming = () => !!REC.arming;
+      S.recWaiting = () => (REC.arming || REC.armed) && !REC.on && !REC.audio && !REC.listenGo;
       S.recListening = () => !!(REC.audio && REC.withScore);
       S.recWant = () => !!(REC.armed || REC.on || REC.arming || REC.listenGo);
       S.recTempo = () => REC.on ? REC.tm : REC.listenGo ? REC.listenTm : null;   // 녹음 중·들어보기 동안 붙들 빠르기 방식

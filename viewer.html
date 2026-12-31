@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 00:19">
+  <meta name="sooho-upgrade" content="2027-01-01 00:29">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -41293,6 +41293,42 @@ const GPV_BOOST = (() => {
       if(v!=='go'||S.score!==score)return;
       await neBarStruct(fill?'lead':'ins',{track:i,quiet:true,own:true});
     }
+    async function guitarCompanion(sc,main){
+      const candidates=[];
+      const played=v=>v?.beats.some(b=>b.notes.length);
+      if(main.staves.length===1){
+        const bars=main.staves[0].bars;
+        if(bars.some(b=>played(b.voices[0])) && bars.some(b=>played(b.voices[1])) &&
+           !bars.some(b=>b.voices.slice(2).some(played)))
+          candidates.push({voice:true,index:sc.tracks.indexOf(main),label:'두 번째 성부'});
+      }
+      sc.tracks.forEach((t,index)=>{
+        if(t===main||!hasPartNotes(t)||t.staves.some(st=>st.isPercussion))return;
+        const kind=gpInstrument(t);
+        if(!kind.includes('기타'))return;
+        candidates.push({index,explicit:kind==='일렉기타 3',label:(index+1)+'. '+(t.name||kind)});
+      });
+      if(!candidates.length)return null;
+      if(candidates.length===1&&(candidates[0].voice||candidates[0].explicit))return candidates[0];
+      const key=await viewAsk('기타 3으로 분리할 연주를 선택하세요.',
+        candidates.map((c,i)=>({label:c.label,value:'g'+i})).concat({label:'기타 1만 올리기',value:'single'}),'취소');
+      return key==='single'?null:candidates.find((_,i)=>key==='g'+i)||false;
+    }
+    function splitGuitarVoice(main,copy){
+      const bars=main.staves[0].bars;
+      copy.staves[0].bars.forEach((b,i)=>{
+        const original=bars[i],voice=b.voices[1];
+        original.voices=original.voices.slice(0,1);
+        b.voices=[];
+        if(voice && voice.beats.some(bt=>bt.notes.length)){
+          b.addVoice(voice);
+          for(const beat of voice.beats){beat.chordId=null;beat.lyrics=null;}
+        }else{
+          const rest=new AT.model.Beat(),v=new AT.model.Voice();
+          rest.duration=AT.model.Duration.Whole;b.addVoice(v);v.addBeat(rest);
+        }
+      });
+    }
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
       const scoreAtStart = S.score;
@@ -41346,9 +41382,14 @@ const GPV_BOOST = (() => {
         let plan=null;
         const video=part==='드럼'&&videoNumbers(opt?.clock,m);
         const visual=video&&video.printed>=2&&video.base+m<=n;
-        if(!vocal && !opt?.restorePart && !opt?.plan && (partSame(part)>=0 || S.partSheet?.extra?.has(part) || S.songHas?.(part))){
+        const third='일렉기타 3';
+        const companion=opt?.splitGuitar && part==='일렉기타 1' ? await guitarCompanion(ns,nt) : null;
+        if(companion===false||S.score!==scoreAtStart)return;
+        const roles=companion?[part,third]:[part];
+        const replacing=roles.filter(p=>partSame(p)>=0||S.partSheet?.extra?.has(p)||S.songHas?.(p));
+        if(!vocal && !opt?.restorePart && !opt?.plan && replacing.length){
           busy(null);
-          const replace=await viewAsk('기존 '+part+' 파트를 새 악보로 대체할까요?\n'+srcName,
+          const replace=await viewAsk('기존 '+replacing.join(' · ')+' 파트를 새 악보로 대체할까요?\n'+srcName,
             [{label:'대체',value:true,main:true}],'취소');
           if(!replace || S.score!==scoreAtStart)return;
         }
@@ -41366,6 +41407,13 @@ const GPV_BOOST = (() => {
         }
         const names = S.score.tracks.map(t => String(t.name || '').trim());
         const rep = vocal ? opt.redo : partSame(part), tname = part;
+        const mainIndex=rep>=0?rep:tracks0,rep3=companion?partSame(third):-1;
+        let thirdTrack=null,thirdOnly=null;
+        if(companion){
+          thirdTrack=companion.voice?AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings).tracks[companion.index]:ns.tracks[companion.index];
+          if(!thirdTrack||thirdTrack===nt||rep3>=0&&rep3===rep)throw Error('기타 3 트랙을 구분할 수 없습니다.');
+          if(companion.voice)splitGuitarVoice(nt,thirdTrack);
+        }
         /* 같은 음원에 맞추기: 올린 악보를 싱크 엔진으로 음원에 따로 맞춰 마디 시각을 재고, 지금 악보의 마디 시각과 견준다 */
         let M = null, how = 'count', P1 = null, P2 = null;
         /* 같은 PDF 에서 나온 다음 파트: 첫 파트가 놓인 마디 자리(opt.srcOf)를 그대로 쓴다 — 파트끼리는 이미 마디가 맞아 있으므로 따로 맞추면 어긋난다(가사만 있는 보컬은 음원에 맞출 음도 없다) */
@@ -41382,8 +41430,9 @@ const GPV_BOOST = (() => {
           if(!await askBacking(nt,part)||S.score!==scoreAtStart)return;
           say?.('파트를 추가하는 중…',{phase:'merge'});
         }
-        const originalGrid=vocal?null:shape(nt);
-        function checkStoredPart(t){
+        const mainGrid=vocal?null:shape(nt);
+        const thirdGrid=thirdTrack?shape(thirdTrack):null;
+        function checkStoredPart(t,originalGrid=mainGrid){
           if(!originalGrid)return;
           const saved=shape(t);
           if(saved.length!==originalGrid.length)throw Error('파트 단 수가 바뀌어 적용을 보류합니다.');
@@ -41431,7 +41480,7 @@ const GPV_BOOST = (() => {
           neTpSet(base,0,{tp:[[0,newBpm],...later],t0:newBpm});
         }
         // 다른 파트의 음과 길이. 새 파트를 넣은 뒤에도 마디 하나까지 같아야 한다.
-        const others=(sc,from)=>sc.tracks.map((t,k)=>k===rep||k>=tracks0?null:t.staves.map(st=>st.bars.slice(from,from+n).map(b=>b.voices.map(v=>v.beats.filter(x=>x.notes.length).map(x=>
+        const others=(sc,from)=>sc.tracks.map((t,k)=>k===rep||k===rep3||k>=tracks0?null:t.staves.map(st=>st.bars.slice(from,from+n).map(b=>b.voices.map(v=>v.beats.filter(x=>x.notes.length).map(x=>
           [x.duration,x.dots,...x.notes.map(q=>q.string+'/'+q.fret+'/'+q.percussionArticulation).sort()].join())).filter(v=>v.length).join('|'))));
         const keepOthers=JSON.stringify(others(base,0));
         const blank = (ref) => { const b = new AT.model.Bar(); if (ref) { b.clef = ref.clef; b.clefOttava = ref.clefOttava; if ('keySignature' in ref) { b.keySignature = ref.keySignature; b.keySignatureType = ref.keySignatureType; } }
@@ -41446,7 +41495,7 @@ const GPV_BOOST = (() => {
           base.tracks.forEach(t => t.staves.forEach(st => { const old = st.bars, a = []; for (let k = 0; k < H; k++) a.push(blank(old[0])); old.forEach(b => a.push(b)); for (let k = 0; k < Tl; k++) a.push(blank(old[old.length - 1])); relay(st, a); }));
         }
         /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
-        nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
+        for(const incoming of [nt,thirdTrack].filter(Boolean))incoming.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
         for(const t of base.tracks)if(pairedGuitar(base,t,name))markPaired(base,t.name,true);
         if(/ · 오선\+타브$/.test(base.tab||''))base.tab=base.tab.replace(/ · 오선\+타브$/,'');
         if(rep>=0)markPaired(base,base.tracks[rep].name,false);
@@ -41465,6 +41514,16 @@ const GPV_BOOST = (() => {
         try { const usedCh = new Set(); base.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });
           const perc = nt.staves.some(st => st.isPercussion); if (!perc) { let c = 0; const next = () => { while (usedCh.has(c) || c === 9) c++; usedCh.add(c); return c; }; nt.playbackInfo.primaryChannel = next(); nt.playbackInfo.secondaryChannel = next(); } } catch (e) { /* 무시 */ }
         nt.score = base; if (rep >= 0) { nt.index = rep; base.tracks[rep] = nt; } else { nt.index = base.tracks.length; base.tracks.push(nt); }
+        if(thirdTrack){
+          const used=new Set([9]);
+          base.tracks.forEach((t,i)=>{if(i!==rep3){used.add(t.playbackInfo.primaryChannel);used.add(t.playbackInfo.secondaryChannel);}});
+          let channel=0;
+          const free=()=>{while(used.has(channel))channel++;return channel++;};
+          thirdTrack.playbackInfo.primaryChannel=free();thirdTrack.playbackInfo.secondaryChannel=free();
+          thirdTrack.name=thirdTrack.shortName=third;
+          thirdTrack.score=base;thirdTrack.index=rep3>=0?rep3:base.tracks.length;
+          base.tracks[thirdTrack.index]=thirdTrack;
+        }
         /* 마디·목소리·박·음의 번호(id)를 처음부터 다시 매긴다 — 악보를 읽을 때마다 번호가 0부터라, 그대로 넣으면 파일 안에서 두 트랙의 마디가 같은 번호로 섞였다 (시험에서 찾음) */
         { const mx = { b: 0, v: 0, t: 0, n: 0 }; base.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); }
         // 원래 GP에 들어 있던 소리는 공용 악보에 보존한다. 공유용 파트별 파일에는 중복해서 넣지 않는다.
@@ -41474,13 +41533,21 @@ const GPV_BOOST = (() => {
           if(points.length)base.applyFlatSyncPoints(points);
         }
         let out = new AT.exporter.Gp7Exporter().export(base, S.api.settings);
-        { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요');
+        { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = tracks0+Number(rep<0)+Number(!!thirdTrack&&rep3<0); if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요');
           if(newBpm && chk.tempo!==newBpm)throw Error('변경한 빠르기를 저장하지 못해 기존 악보를 유지했어요.');
-          checkStoredPart(chk.tracks[rep>=0?rep:tw-1]);
+          checkStoredPart(chk.tracks[mainIndex]);
+          if(thirdTrack){
+            const t=chk.tracks[thirdTrack.index];
+            checkStoredPart(t,thirdGrid);
+            thirdOnly=writePartGrid(gpExportBytes(true,chk,[thirdTrack.index]).bytes,N);
+            const single=AT.importer.ScoreLoader.loadScoreFromBytes(thirdOnly,S.api.settings);
+            if(single.tracks.length!==1 || single.tracks[0].name!==third)throw Error('기타 3 GP 분리 실패');
+            checkStoredPart(single.tracks[0],thirdGrid);
+          }
           if(JSON.stringify(others(chk,H).slice(0,tracks0))!==keepOthers)throw Error('먼저 넣은 파트의 악보가 달라져 기존 악보를 유지했어요.');
         }
         /* 올린 파트만 든 파일(공유에 「곡이름(내 악기).gp」로 올릴 것): 합친 악보에서 그 트랙만 남김 — 마디 수·빠르기는 합친 악보와 같다 */
-        let partOnly = null; if (!vocal) { try { const one = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), keepT = one.tracks[rep >= 0 ? rep : one.tracks.length - 1]; one.backingTrack=undefined; one.tracks.length = 0; keepT.index = 0; one.tracks.push(keepT);
+        let partOnly = null; if (!vocal) { try { const one = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), keepT = one.tracks[mainIndex]; one.backingTrack=undefined; one.tracks.length = 0; keepT.index = 0; one.tracks.push(keepT);
             partOnly = new AT.exporter.Gp7Exporter().export(one, S.api.settings); if (AT.importer.ScoreLoader.loadScoreFromBytes(partOnly, S.api.settings).masterBars.length !== N) partOnly = null; } catch (e) { console.warn('악보 올리기: 파트만 든 파일', e); partOnly = null; } }
         if(!vocal){
           if(!partOnly)throw Error('개별 파트 파일 검사 실패 · 기존 악보를 유지합니다.');
@@ -41504,7 +41571,7 @@ const GPV_BOOST = (() => {
         }
         out=writePartGrid(out,N);
         if(partOnly)partOnly=writePartGrid(partOnly,N);
-        const tracks1 = rep >= 0 ? tracks0 : tracks0 + 1;
+        const tracks1 = base.tracks.length;
         const restoreBytes=priorSources?.files?.length?await gpAddSrc(before,priorSources.files):before;
         rollbackFile=new File([restoreBytes],name,{type:'application/octet-stream'});
         if(S.score!==scoreAtStart)return;
@@ -41535,9 +41602,9 @@ const GPV_BOOST = (() => {
             }
             // 새로 넣은 파트는 공통 시각에 맞췄으므로 이전 파트의 따로 맞춘 시각을 물려받지 않는다.
             const placed=rep>=0?rep:tracks0;
-            if(sync?.partClocks?.[placed]){
+            if(sync?.partClocks?.[placed] || (rep3>=0&&sync?.partClocks?.[rep3])){
               sync={...sync,partClocks:{...sync.partClocks}};
-              delete sync.partClocks[placed];
+              delete sync.partClocks[placed];if(rep3>=0)delete sync.partClocks[rep3];
             }
             cleanCommonSync(sync);
             if (N !== n && sync && P1 && P2) { let pts = P2.slice(0, H).concat(P1); for (let j = lastJ + 2; j <= m && Tl; j++) pts.push(P2[j]);
@@ -41559,7 +41626,8 @@ const GPV_BOOST = (() => {
         if(sources.length)out=await gpAddSrc(out,sources);
         if(partOnly && incomingSources.length)partOnly=await gpAddSrc(partOnly,incomingSources);
         const previous={...scoreAtStart.__previousParts};
-        if(!vocal && !opt?.plan){
+        if(!vocal && !opt?.plan)for(const part of roles){
+          const rep=partSame(part,scoreAtStart);
           const prior=rep>=0?scoreAtStart:partSheet(scoreAtStart);
           const pi=rep>=0?rep:prior?partTrackOf(prior,part):-1;
           if(pi>=0 && hasPartNotes(prior.tracks[pi])){
@@ -41572,7 +41640,7 @@ const GPV_BOOST = (() => {
           }
         }
         if(scoreAtStart.__removedParts?.length||Object.keys(previous).length)
-          out=writeScoreRecord(out,{removed:(scoreAtStart.__removedParts||[]).filter(x=>x!==part),previous},partEditFile);
+          out=writeScoreRecord(out,{removed:(scoreAtStart.__removedParts||[]).filter(x=>!roles.includes(x)),previous},partEditFile);
         const file = new File([out], name, { type: 'application/octet-stream' });
         if(S.score!==scoreAtStart)return;
         checkLink();
@@ -41586,7 +41654,7 @@ const GPV_BOOST = (() => {
         const loaded=await openFiles([file]);
         if(S.curFiles?.[0]!==file)return;
         if(!loaded)throw Error('합친 GP 파일을 읽지 못했어요.');
-        const msg = '「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + (used + H + Tl) + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : how === 'grid' ? '를 기존 악보와 같은 마디에 넣음' : how === 'same' ? '를 같이 올린 파트와 같은 마디 자리에 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
+        const msg = (thirdTrack?'기타 3을 별도 GP 트랙으로 분리했습니다. ':'')+'「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + (used + H + Tl) + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : how === 'grid' ? '를 기존 악보와 같은 마디에 넣음' : how === 'same' ? '를 같이 올린 파트와 같은 마디 자리에 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
           + (head ? ' · 앞 ' + head + '마디는 지금 악보에 자리가 없어 빠짐' : '') + (tail ? ' · 뒤 ' + tail + '마디 빠짐' : '') + (lost - head - tail > 0 ? ' · 가운데 ' + (lost - head - tail) + '마디는 자리가 겹쳐 빠짐' : '') + (H || Tl ? ' · 악보 마디를 ' + (H ? '앞에 ' + H + '마디' : '') + (H && Tl ? ', ' : '') + (Tl ? '뒤에 ' + Tl + '마디' : '') + ' 늘림 (' + n + ' → ' + N + '마디)' : '') + (holes ? ' · 쉼표로 둔 마디 ' + holes + '개' : '') + (log.unroll ? ' · 되돌이표를 풀어 ' + log.unroll[0] + ' → ' + log.unroll[1] + '마디로 폄' : '') + (sum ? ' · 인식: ' + sum : '');
         const fitted = plan?.lead ? ' · 이 파트가 먼저 시작해서 다른 악보'+(hadAud?'와 음원':'')+'을 '+plan.lead+'마디 뒤로 밀었어요' : plan ? ' · 음원에 맞춰 ' + [plan.add && '빈 마디 ' + plan.add + '개를 넣음', plan.cut && '쉬는 마디 ' + plan.cut + '개를 뺌'].filter(Boolean).join(', ') : '';
         await new Promise(resolve=>whenScoreReady(()=>S.curFiles?.[0]!==file || (S.score!==scoreAtStart && S.layoutReady),resolve));
@@ -41599,7 +41667,7 @@ const GPV_BOOST = (() => {
           throw new Error('합친 악보를 다시 열 때 파트 또는 마디 수가 달라졌어요. 파트 '+tracks1+' → '+opened.tracks.length+', 마디 '+N+' → '+opened.masterBars.length);
         checkLink();
         if(!vocal && part==='드럼')checkStoredPart(opened.tracks[rep>=0?rep:tracks1-1]);
-        if(omittedParts.delete(mixKey(opened.tracks[rep>=0?rep:tracks1-1]))){persistOmittedParts();allPartsRedraw();}
+        if([mainIndex,thirdTrack?.index].filter(Number.isInteger).map(i=>omittedParts.delete(mixKey(opened.tracks[i]))).some(Boolean)){persistOmittedParts();allPartsRedraw();}
         await S.libFlush?.();
         if(S.curFiles?.[0]!==file)return;
         checkLink();
@@ -41631,7 +41699,9 @@ const GPV_BOOST = (() => {
           if (!current()) return;
           await shAutoUpdate(true, { part: shared, score: opened, addedPart: tname });
           if (!current()) return;
-          if (partOnly) try { await partShareUp(partOnly, tname, shared, opened); }
+          if(thirdOnly && current())try{await partShareUp(thirdOnly,third,shared,opened);}
+          catch(e){toast('기타 3 공유 실패 · '+e.message,6000);}
+          if (partOnly && current()) try { await partShareUp(partOnly, tname, shared, opened); }
           catch (e) { console.warn('파트 파일 공유', e); toast('「' + tname + '」 파트 파일을 공유 악보에 올리지 못했어요: ' + (e?.message || e), 6000); }
           if (!current()) return;
         }
@@ -43176,7 +43246,7 @@ function guestOrder(owner,row,score,kind){
               if(target.linked && choice){
                 if(target.linked!==AUX.bytes || !AUX.sync || S.score!==target.score)return;
               }
-              if(choice)await add(bytes,'',choice.part,{sourceIndex:choice.sourceIndex,tempoFromGP:true,directGP:true});
+              if(choice)await add(bytes,'',choice.part,{sourceIndex:choice.sourceIndex,tempoFromGP:true,directGP:true,splitGuitar:true});
               return;
             }
             const ok = fl.filter(x => fileKind(x) === (k === 'file' ? 'pdf' : 'image'));

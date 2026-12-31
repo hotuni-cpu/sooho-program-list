@@ -7,6 +7,54 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   try{
     const page=await viewerPage(browser);page.setDefaultTimeout(20000);
     page.on('pageerror',e=>console.error('page',e.message));
+    // 서로 다른 기타 성부를 한 번에 적용하고 취소·재열기·파트 복원을 검증한다.
+    if(process.argv.includes('--guitar-split')){
+      await page.evaluate(async()=>{
+       const {AT,S,openFiles}=viewerTest;
+       window.makeGP=(label,instrument,notes)=>{
+       const score=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . \\track "'+label+'" \\staff '+instrument+' '+Array(8).fill(notes).join(' | '),S.api.settings);
+       return new AT.exporter.Gp7Exporter().export(score,S.api.settings)};
+
+       window.guitar=(k,n)=>makeGP('일렉기타 '+k,'{tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 29',':4 '+n+'.3 5.2 5.1 4.2');
+       await openFiles([new File([guitar(2,3)],'테스트.gp')]);
+      });
+      await page.waitForFunction(()=>viewerTest.S.layoutReady&&!viewerTest.S.isSample);
+      await page.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');window.__gpvAllParts('일렉기타 1','모든 파트',true)});
+      await page.waitForFunction(()=>viewerTest.S.layoutReady);
+
+      const send=async(separate,n)=>page.evaluate(async([separate,n])=>{
+      const {S,AT}=viewerTest,read=b=>AT.importer.ScoreLoader.loadScoreFromBytes(b,S.api.settings);
+      const a=read(guitar(1,5)),b=read(guitar(3,n));
+      if(separate)a.addTrack(b.tracks[0]);
+      else a.tracks[0].staves[0].bars.forEach((bar,i)=>{
+        const v=b.tracks[0].staves[0].bars[i].voices[0];
+        if(i%2){v.beats=[];const r=new AT.model.Beat();r.duration=AT.model.Duration.Whole;v.addBeat(r)}
+        bar.addVoice(v);
+      });
+      let id=1;for(const t of a.tracks)for(const st of t.staves)for(const bar of st.bars){bar.id=id++;for(const v of bar.voices){v.id=id++;for(const bt of v.beats){bt.id=id++;for(const note of bt.notes)note.id=id++;}}}
+      const f=new File([new AT.exporter.Gp7Exporter().export(a,S.api.settings)],'테스트_Guitar1.gp');
+      const original=read(new Uint8Array(await f.arrayBuffer()));console.log('input',original.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret);if(original.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret!==5)throw Error('fixture');
+      document.getElementById('btnSheetUp').receiveSheet([f]);
+      Array.from(document.querySelectorAll('#viewAsk button')).find(b=>b.textContent==='일렉기타 1').click();
+      },[separate,n]);
+      const state=()=>page.evaluate(()=>viewerTest.S.score.tracks.map(t=>[t.name,t.staves[0].bars.map(b=>b.voices[0].beats[0].notes[0]?.fret??0),Math.max(...t.staves[0].bars.map(b=>b.voices.length))]));
+      const idle=()=>page.waitForFunction(()=>!viewerTest.part.busy&&!viewerTest.part.reading&&viewerTest.S.layoutReady);
+      await send(false,9);await idle();const first=await state();console.log('split',JSON.stringify(first));
+      assert.deepEqual(first,[['일렉기타 2',Array(8).fill(3),1],['일렉기타 1',Array(8).fill(5),1],['일렉기타 3',[9,0,9,0,9,0,9,0],1]]);
+      await send(true,11);await page.locator('#viewAsk button').getByText('취소',{exact:true}).click();await idle();assert.deepEqual(await state(),first);
+      await send(true,11);await page.locator('#viewAsk .primary').click();await idle();
+      const second=await state();console.log('replace',JSON.stringify(second));assert.deepEqual(second,[...first.slice(0,2),['일렉기타 3',Array(8).fill(11),1]]);
+      await page.evaluate(async()=>{const {S,openFiles}=viewerTest;await openFiles([new File([await S.curFiles[0].arrayBuffer()],S.fileName)],false,true)});
+      await idle();assert.deepEqual(await state(),second);
+      await page.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');window.__gpvAllParts('일렉기타 1','모든 파트',true)});
+      await page.locator('.part-hit[aria-label^="일렉기타 3"]').first().evaluate(b=>b.click());
+      await page.locator('#partMix [data-do=previous]').click();
+      await page.locator('#viewAsk .primary').click();
+      await page.waitForFunction(()=>viewerTest.S.score.tracks[2].staves[0].bars[0].voices[0].beats[0].notes[0]?.fret===9);
+      await idle();assert.deepEqual(await state(),first);console.log('reopen ok');
+
+      return;
+    }
     // 공유 파트가 있는 곡은 원본 GP와 실제 렌더링된 악기 목록을 모두 확인한다.
     if(process.argv.includes('--ensemble-only')){
       await page.evaluate(async()=>{

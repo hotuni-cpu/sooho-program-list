@@ -33,6 +33,20 @@ const assert=require('node:assert/strict');
   await p.locator('#btnRepeat').evaluate(b=>b.click());
   await p.waitForFunction(()=>recTest.REC.audio===null);
   console.log('recording alone repeated twice then stopped');
+  for(const micOnly of [false,true]){
+    await p.evaluate(async micOnly=>{
+      const {S,entries,LAST,setLoop}=viewerTest;
+      const es=entries();S.repeatAll=!micOnly;setLoop(1,2);
+      await LAST.putKey('recTl:'+it.name,{file:S.fileName,micOnly,lat:0,adj:0,pts:[[0,0],[.12,es[1].start],[.3,es[2].start],[.48,es[2].end],[.6,es[2].end+1200]]});
+      await run();window.cycles=[];
+      clip.addEventListener('playing',()=>cycles.push(clip.currentTime));
+    },micOnly);
+    await p.waitForFunction(()=>cycles.length>=2);
+    const pos=await p.evaluate(()=>cycles);console.log('range',micOnly,pos);
+    assert(pos.every(t=>Math.abs(t-.12)<.04));
+    assert.equal(await p.evaluate(()=>ends),0);
+    await p.evaluate(()=>{recTest.stopPlay();viewerTest.clearLoop()});
+  }
   await p.evaluate(async()=>{
     const {S,LAST}=viewerTest;
     S.repeatAll=true;

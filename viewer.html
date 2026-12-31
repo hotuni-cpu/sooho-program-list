@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 14:56">
+  <meta name="sooho-upgrade" content="2026-12-31 15:13">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -7761,10 +7761,8 @@ const GPV_BOOST = (() => {
     roots.forEach(r => { try { r.destroy(); } catch (e) { /* 무시 */ } });
     S.probeMs = Math.round(performance.now() - t0);   // 시험용: 미리 찾기에 걸린 시간
   }
-  /* 박자표(4/4 등)를 그리지 않는다 — 그 자리를 음표가 쓰게 (2026-12-02 수호: 「4/4박자 빼라」「글자만 빼면 뭐하나 늘어난 공간을 활용하라고 빼는거지 원본에서도」)
-     alphaTab 의 마디 그리개(오선·타브·숫자보·슬래시)마다 있는 _createTimeSignatureGlyphs 를 찾아 막는다. gpv.timeSig = 'on' 이면 예전처럼 그림 */
+  // 첫 4/4만 생략하고 이후 박자 변경은 숫자로 표시한다.
   const TS_SEEN = new Set(); let TS_N = 0;
-  const timeSigOn = () => { try { return localStorage.getItem('gpv.timeSig') === 'on'; } catch (e) { return false; } };
   function tsPatch(rootIn) {
     const seen = new Set(), stack = [rootIn]; let steps = 0;
     while (stack.length && steps++ < 200000) {
@@ -7773,13 +7771,29 @@ const GPV_BOOST = (() => {
         let pr = Object.getPrototypeOf(o);
         while (pr && pr !== Object.prototype) {
           if(!TS_SEEN.has(pr) && Object.hasOwn(pr,'getScoreY')){
+            // 조표의 다음 기호까지 간격만 줄인다. 마지막 기호의 폭과 세로 위치는 유지한다.
+            const add=pr.addPreBeatGlyph;
+            pr.addPreBeatGlyph=function(g){
+              const a=g?.glyphs;
+              if(a?.length>1 && a.every(x=>x.symbol>=0xe260 && x.symbol<=0xe264)){
+                const last=a.at(-1).x;
+                for(const x of a)x.x*=.7;
+                g.width-=last*.3;
+              }
+              return add.apply(this,arguments);
+            };
             const gap=Object.getOwnPropertyDescriptor(pr,'lineSpacing');
             if(gap?.configurable&&gap.get)Object.defineProperty(pr,'lineSpacing',{
               ...gap,get(){return gap.get.call(this)*(this.bar?.staff?.standardNotationLineCount===5?1.2:1);}
             });
           }
           if (!TS_SEEN.has(pr)) { TS_SEEN.add(pr); Object.getOwnPropertyNames(pr).forEach(nm => { let fn; try { fn = pr[nm]; } catch (e) { return; } if (typeof fn !== 'function' || nm === 'constructor') return; let src = ''; try { src = Function.prototype.toString.call(fn); } catch (e) { return; }
-            if (src.length < 900 && /timeSignatureCommon/.test(src) && /addPreBeatGlyph/.test(src) && !/createStartSpacing/.test(src)) { pr[nm] = function () { if (timeSigOn()) return fn.apply(this, arguments); }; TS_N++; } }); }
+            if (src.length < 900 && /timeSignatureCommon/.test(src) && /addPreBeatGlyph/.test(src) && !/createStartSpacing/.test(src)) { pr[nm] = function () {
+              const m=this.bar.masterBar;
+              if(m.index===0 && m.timeSignatureNumerator===4 && m.timeSignatureDenominator===4 && !m.isFreeTime)return;
+              const common=m.timeSignatureCommon;
+              try{m.timeSignatureCommon=false;return fn.apply(this,arguments);}finally{m.timeSignatureCommon=common;}
+            }; TS_N++; } }); }
           pr = Object.getPrototypeOf(pr);
         }
       }
@@ -15795,6 +15809,7 @@ const GPV_BOOST = (() => {
     if(!save){NEB.undo=tx.undo;AUX.draft=tx.draft;return tx;}
     for(const [key,val] of tx.local)if(val===null)localStorage.removeItem(key);else localStorage.setItem(key,val);
     for(const [key,val] of tx.audio) LAST.putKey(key,val);
+    commitMeterEdit(tx.meter);
     for(const [u,sigs] of tx.history)nebStore(u,sigs);
     for(const u of tx.drops)nebDrop(u);
     if(tx.files[0]!==S.curFiles?.[0]){rememberLast(S.curFiles);S.libAdd?.(S.curFiles,S.shItem||null);}
@@ -16121,7 +16136,7 @@ const GPV_BOOST = (() => {
       const B = inBar;
       // 박자표: 박자표가 그려진 마디(첫 마디·박자가 바뀐 마디)의 첫 박 왼쪽
       try { const mb = S.score.masterBars[B.bi], pm = mb.previousMasterBar, shown = !pm || pm.timeSignatureNumerator !== mb.timeSignatureNumerator || pm.timeSignatureDenominator !== mb.timeSignatureDenominator, fb = B.beats[0];
-        if (shown && fb && x < fb.x0 - 3 && x > fb.x0 - 64) return { ts: B.bi }; } catch (e) { /* 무시 */ }
+        if (shown && fb && x < fb.x0 - 3 && x > fb.x0 - 64) return { ts: B.bi, staff:B.staff }; } catch (e) { /* 무시 */ }
       let bo = null, dx = Infinity; B.beats.forEach(o => { if (o.beat.voice.index !== 0) return; const d = Math.abs(x - o.x); if (d < dx) { dx = d; bo = o; } });
       if (!bo) return null;
       let str = (NE.at && NE.at.str) || 1;
@@ -16233,7 +16248,6 @@ const GPV_BOOST = (() => {
       '#nePad [data-external-lock]{opacity:.4}#nePad:not(.ne-bars) [data-a=barcancel],#nePad .ne-bar-only{display:none!important}#nePad.ne-bars .ne-info{white-space:normal;color:#184477}#nePad.ne-bars .ne-bar-actions{flex-wrap:wrap}#nePad.ne-bars [data-a=bardel]{background:#a32b23;color:white}#nePad.ne-bars{max-height:calc(100dvh - 90px);overflow:auto}' +
       '#neMulti{position:absolute;left:0;top:0;width:0;height:0;z-index:4;pointer-events:none}#neMulti i{position:absolute;box-sizing:border-box;background:rgba(30,111,224,.16);border:1.5px solid rgba(30,111,224,.85);border-radius:4px}' +
       '#neMq{position:fixed;z-index:65;pointer-events:none;box-sizing:border-box;border:1.5px dashed #1e6fe0;background:rgba(30,111,224,.07);border-radius:2px}' +
-      '#neBad{position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none}#neBad i{position:absolute;box-sizing:border-box;background:rgba(220,38,38,.16);border:2px solid rgba(220,38,38,.75);border-radius:5px}' +
       '#neHistOv{position:absolute;left:0;top:0;width:0;height:0;z-index:7;pointer-events:none}#neHistOv i{position:absolute;box-sizing:border-box;background:rgba(30,111,224,.20);border:2px solid rgba(30,111,224,.8);border-radius:5px}#neHistOv i.on{background:rgba(30,111,224,.34);border-width:3px}#neHistOv i b{position:absolute;left:-9px;top:-11px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#1e6fe0;color:#fff;font:800 12px/20px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}';
     document.head.appendChild(st);
     const p = document.createElement('div'); p.id = 'nePad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '악보 고치기');
@@ -16324,7 +16338,7 @@ const GPV_BOOST = (() => {
     document.getElementById('neDiagram').hidden = bt.voice.bar.staff.tuning?.length!==6;
     const ch = document.getElementById('neChord'); if (document.activeElement !== ch) ch.value = bt.text || (bt.chord && bt.chord.name) || '';
     const L = neBarLen(a.bi), le = document.getElementById('neLen'), d = L.have - L.want;
-    le.className = 'ne-len' + (L.ok ? '' : ' bad');
+    le.className = 'ne-len';
     le.textContent = L.ok ? '이 마디 길이 ' + neBeats(L.have) + ' / ' + neBeats(L.want) + '박 · 맞아요' : '이 마디 길이 ' + neBeats(L.have) + ' / ' + neBeats(L.want) + '박 — ' + neBeats(Math.abs(d)) + '박 ' + (d > 0 ? '넘쳐요' : '모자라요');
 
     pad.hidden = false;
@@ -17786,18 +17800,105 @@ const GPV_BOOST = (() => {
     }
     neEdit(NE.at.bi, () => { bt.text = t || null; bt.chordId = null; });
   }
+  // 녹음 파일 안의 시각과 편집 전 틱은 그대로 보존한다. 재생할 때만 같은 마디 안의 비율로 변환한다.
+  const meterTicks=score=>score.masterBars.map(m=>m.calculateDuration());
+  const meterKey=(name,n)=>'gpv.recMeter:'+JSON.stringify([name,n]);
+  function rememberMeterEdit(){
+    const tx=S.editSession;
+    if(!tx || tx.meter)return;
+    const ticks=meterTicks(S.score), T=auxBarTimes(S.score);
+    tx.meter={ticks,file:S.fileName,bars:[...T.bars,T.end]};
+  }
+  function commitMeterEdit(m){
+    if(!m || !S.score || m.file!==S.fileName)return;
+    const now=meterTicks(S.score),n=now.length;
+    if(n!==m.ticks.length || now.every((x,i)=>x===m.ticks[i]))return;
+    // 기존 녹음에는 마디표가 없다. 첫 변경 전 표를 보존하고 새 녹음은 각각 녹음 당시 표를 쓴다.
+    const key=meterKey(m.file,n);
+    try{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(S.score.__priorMeter||m.ticks));}
+    catch(e){toast('기존 녹음의 마디 위치를 저장하지 못했어요.');}
+    if(AUX.sync && AUX.bytes){
+      for(const y of new Set([AUX.sync,AUX.saved])){
+        if(!y)continue;
+        if(y.pts?.length!==n+1 && y.bpm>0 && Number.isFinite(y.off)){
+          y.pts=m.bars.map((beat,i)=>syncBarTime(y,n,i,beat)-(y.nudge||0)-(y.bars?.[i]||0));
+        }
+        if(y.sourceMeter?.length!==n)y.sourceMeter=m.ticks.slice();
+      }
+      auxSave(true);
+      auxApply(S.score,AUX.sync);
+      auxRerender(true);
+    }
+  }
+  function recMeter(tl,score){
+    if(!score || !tl || !tl.file || tl.file!==S.fileName)return null;
+    let old=tl.meter;
+    const now=meterTicks(score);
+    if(!old)try{old=JSON.parse(localStorage.getItem(meterKey(tl.file,now.length)));}catch{}
+    old=old||score.__priorMeter;
+    if(!Array.isArray(old)||old.length!==now.length||!old.every(v=>Number.isFinite(v)&&v>0)||
+       !now.every(v=>v>0)||now.every((v,i)=>v===old[i]))return null;
+    return {old,now};
+  }
+  function recProject(points,grid,es){
+    if(!grid || !es.length)return points;
+    let tick=es[0].start;
+    const sections=[];
+    for(const e of es){
+      const len=grid.old[e.index];
+      if(!len || !(e.end>e.start))return points;
+      sections.push({tick,len,start:e.start,end:e.end});tick+=len;
+    }
+    const out=[];
+    let i=0,prev=null;
+    for(const [time,k] of points){
+      if(k==null){out.push([time,k]);prev=null;continue;}
+      while(i>0 && k<sections[i].tick)i--;
+      while(i+1<sections.length && k>=sections[i+1].tick){
+        const edge=sections[++i];
+        if(prev && prev[1]<edge.tick && edge.tick<k && time>prev[0])
+          out.push([prev[0]+(time-prev[0])*(edge.tick-prev[1])/(k-prev[1]),edge.start]);
+      }
+      const b=sections[i];
+      out.push([time,b.start+(k-b.tick)*(b.end-b.start)/b.len]);
+      prev=[time,k];
+    }
+    return out;
+  }
+  // 악기만 재생할 때에도 녹음 당시의 마디 길이를 지킨다. 원본 악보의 템포는 내보내기 전에 복원한다.
+  function recMeterMidi(score,grid){
+    if(!grid || S.sound!=='midi' || S.score!==score || S.api.score!==score)return false;
+    const saved=score.masterBars.map(m=>m.tempoAutomations);
+    let bpm=score.tempo||120, prev=1;
+    try{
+      score.masterBars.forEach((m,i)=>{
+        const ratio=grid.now[i]/grid.old[i], list=saved[i]||[], initial=bpm;
+        for(const a of list)if(a.value>0)bpm=a.value;
+        if(ratio!==1 || prev!==1){
+          const make=(pos,v)=>AT.model.Automation.buildTempoAutomation(false,pos,v*ratio,2,false);
+          const changes=list.map(a=>make(a.ratioPosition||0,a.value));
+          if(!changes.length || changes[0].ratioPosition>0)changes.unshift(make(0,initial));
+          m.tempoAutomations=changes;
+        }
+        prev=ratio;
+      });
+      S.api.loadMidiForScore();
+      return true;
+    }finally{score.masterBars.forEach((m,i)=>m.tempoAutomations=saved[i]);}
+  }
   // 박자표: 이 마디부터, 지금 이 마디와 같은 박자가 이어지는 마디까지 한꺼번에 바꾼다
   function neTimeSig(num, den) {
     if (!NE.at || !S.score) return; const bi = NE.at.bi, mbs = S.score.masterBars, o = [mbs[bi].timeSignatureNumerator, mbs[bi].timeSignatureDenominator];
     if (o[0] === num && o[1] === den) { document.getElementById('neTsRow').hidden = true; return; }
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
     let to = bi; while (to + 1 < mbs.length && mbs[to + 1].timeSignatureNumerator === o[0] && mbs[to + 1].timeSignatureDenominator === o[1]) to++;
+    rememberMeterEdit();
     const had = []; for (let i = bi; i <= to; i++) if (NE.bars2.has(i)) had.push(i);
     NE.undo.push({ tr:neTrack(), ts: true, from: bi, to, old: o, nw: [num, den], had, at: Object.assign({}, NE.at) }); NE.redo = [];
     for (let i = bi; i <= to; i++) { studyBefore(i,neBarRec(i)); if (!NE.sig0.has(i)) NE.sig0.set(i, neSig(neBarRec(i))); mbs[i].timeSignatureNumerator = num; mbs[i].timeSignatureDenominator = den; NE.bars2.add(i); NE.dirtyBars.add(i); }
     try { neRefinishOf(S.score, bi); } catch (e) { console.warn(e); }
     NE.dirty = true; NE.pending = true; neDraftSoon(); document.getElementById('neTsRow').hidden = true; neShow(); clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 300);
-    toast((bi + 1) + '~' + (to + 1) + '마디를 ' + num + '/' + den + ' 박자로 바꿨어요. 길이가 안 맞는 마디는 빨갛게 보여요.', 4500);
+    toast((bi + 1) + '~' + (to + 1) + '마디를 ' + num + '/' + den + ' 박자로 바꿨어요.', 4500);
   }
   // 고친 악보를 다시 그리고 소리(미디)도 다시 만든다. 보던 쪽·자리는 그대로 둔다.
   /* 제목 고치기: 악보 맨 위 제목(score.title)을 바꾸고 다시 그린다. 고친 제목은 이 기기에 악보(파일 이름)별로 기억해 다시 열어도 그대로 나오고,
@@ -17864,18 +17965,13 @@ const GPV_BOOST = (() => {
       else if(S.sound==='mix')onTrackSoundChanged(true);
     } catch (e) { console.warn('고친 뒤 악기 소리 다시 만들기', e); }
   }
-  // 박자가 안 맞는 마디를 빨갛게(수정 모드에서만) — 2026-12-01 수호: 「박자가 안 맞으면 그 마디가 빨개지면서 틀린 걸 알 수 있어야」
+  // 편집 중에는 선택 범위와 수정 기록만 악보 위에 표시한다.
   function neBadDraw() {
     try { neMultiDraw(); } catch (e) { /* 무시 */ }
     try { neTitleHitDraw(); } catch (e) { /* 무시 */ }
-    let box = document.getElementById('neBad');
-    if (!NE.on || S.mode === 'doc' || !S.score) { if (box) box.textContent = ''; NE.bad = []; return; }
-    if (!box) { nePadBuild(); box = document.createElement('div'); box.id = 'neBad'; }
-    if (box.parentNode !== el.at) el.at.appendChild(box);
-    box.textContent = ''; NE.bad = [];
-    const seen = new Map();
-    (NE.barsB || []).forEach(B => { if (!seen.has(B.bi)) seen.set(B.bi, neBarLen(B.bi)); if (seen.get(B.bi).ok) return; if (NE.bad.indexOf(B.bi) < 0) NE.bad.push(B.bi);
-      const i = document.createElement('i'), pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; box.appendChild(i); });
+    // 편집 도중 박 수가 달라도 다른 보표까지 경고로 덮지 않는다.
+    NE.bad=[];
+    if(!NE.on || S.mode==='doc' || !S.score)return;
     try { neHistDraw(); } catch (e) { /* 무시 */ }
   }
   /* 수정 복구 모드: 기록이 남은(고친) 마디를 파란 오선지로 (2026-12-02 수호: 「수정한 곳들이 전부 파란 오선지로 바뀌면서 보여 줘야 내가 거기 들어가서 역순으로 복구」) */
@@ -18438,7 +18534,6 @@ const GPV_BOOST = (() => {
     NE.key2 = String(fileName || '') + '|' + score.tracks.length;
     NE.title = null; try { const tv = editMemory.getItem('gpvne2.title.' + neHash(NE.key2)); if (tv != null) { score.title = tv; NE.title = tv; setTimeout(() => { try { if (S.score === score) renderHeader(); } catch (e2) { /* 무시 */ } }, 0); } } catch (e) { /* 무시 */ }   // 전에 고쳐 둔 제목 (2026-12-06)
     if (NE.pad) { NE.pad.hidden = true; NE.cur.hidden = true; }
-    const bad = document.getElementById('neBad'); if (bad) bad.textContent = '';
     NE.lyr = new Map(); NE.lyr0 = new Map(); NE.lyPend = null;
     let raw = null, old = null;
     try { raw = JSON.parse(editMemory.getItem('gpvne2.' + neHash(NE.key2)) || 'null'); } catch (e) { raw = null; }
@@ -18460,7 +18555,9 @@ const GPV_BOOST = (() => {
         good = bestN >= Math.max(1, Math.ceil(recs.length * 0.5));
         if (!good) { try { editMemory.setItem('gpvne2.bak.' + neHash(NE.key2), JSON.stringify(raw)); } catch (e) { /* 무시 */ } setTimeout(() => toast('다시 변환한 악보의 마디 수가 달라져(' + raw.n + ' → ' + nNow + ') 고쳐 둔 마디 ' + recs.length + '개를 자동으로 넣지 못했어요. 기록은 남겨 두었어요.', 7000), 1200); }
       }
+      const priorMeter=good && !off && raw.n===nNow && recs.some(b=>b.r.ts) ? meterTicks(score) : null;
       if (good) recs.forEach(b => { const j = b.i + off; if (j < 0 || j >= nNow) return; try { neUseTrack(savedTrack(b)); neBarApplyOf(score, j, b.r, false); NE.bars2.add(j); NE.sig0.set(j, b.s); if (b.m) NE.mode.set(j, b.m); ok++; } catch (e) { console.warn('고친 마디', j, e); } });
+      if(ok && priorMeter && priorMeter.some((v,i)=>v!==score.masterBars[i].calculateDuration()))score.__priorMeter=priorMeter;
       if (ok) neEachTrack(()=>Array.from(NE.bars2).sort((p, q) => p - q).forEach(j => { try { neRefinishOf(score, j); } catch (e) { console.warn('다시 계산', j, e); } }));
       neUseTrack(S.trackIndex);
     } else if (old && old.k === NE.key && (old.e || old.l)) {
@@ -21699,6 +21796,7 @@ const GPV_BOOST = (() => {
   }
   function auxWarpPlan0(score, sync) {
     const T = auxScoreTimes(score), n = score.masterBars.length, f = sync.keepScore ? 1 : sync.bpm / (sync.scoreBpm || sync.bpm);
+    const sourceDuration=i=>sync.sourceMeter?.length===n && sync.sourceMeter[i]>0 ? sync.sourceMeter[i] : score.masterBars[i].calculateDuration();
     const inT = []; for (let i = 0; i <= n; i++) inT.push(auxBarAt(sync, T, i));
     const wp = new Array(n).fill(false); if (sync.tempoFit) (sync.secs || []).forEach(x => { if (!x.apply) for (let i = x.a; i <= x.b && i < n; i++) wp[i] = true; });
     const outT = [inT[0]];
@@ -21723,11 +21821,11 @@ const GPV_BOOST = (() => {
       /* 2026-12-07 밤 수호: 「악보대로 하면 빠르기 82로 환산해서 음원 속도를 계산해서 82로 계속 맞춰줘야 해」 — 배속만으로는 마디마다 80.1·82.8 처럼 흔들리는 것이 그대로 남았다.
          ① 음원 전체를 배속으로 다시 뽑고(midT) ② 남은 마디마다의 차이만 늘이고 줄여서(WSOLA, 음높이 그대로) 모든 마디가 악보 빠르기 길이가 되게 한다(outT) */
       const midT = inT.map(t => r0 + (t - r0) / rate);
-      for (let i = 0; i < n; i++) outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, headD(i, score.masterBars[i].calculateDuration() / 960 * 60 / tfBaseAt(score, i))));
+      for (let i = 0; i < n; i++) outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, headD(i, sourceDuration(i) / 960 * 60 / tfBaseAt(score, i))));
       const K = beatKeys(outT), midK = K.inK.map(t => r0 + (t - r0) / rate);
       return { inT, outT, wp, rate, midT, inK: K.inK, outK: K.outK, midK, sig: JSON.stringify(['rate3', Math.round(rate * 1e5), K.inK.map(v => Math.round(v * 1000)), K.outK.map(v => Math.round(v * 1000))]) };
     }
-    for (let i = 0; i < n; i++) { const d = wp[i] ? headD(i, score.masterBars[i].calculateDuration() / 960 * 60 / (tfBaseAt(score, i) * f)) : inT[i + 1] - inT[i]; outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, d)); }
+    for (let i = 0; i < n; i++) { const d = wp[i] ? headD(i, sourceDuration(i) / 960 * 60 / (tfBaseAt(score, i) * f)) : inT[i + 1] - inT[i]; outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, d)); }
     const K2 = beatKeys(outT);
     return { inT, outT, wp, inK: K2.inK, outK: K2.outK, sig: JSON.stringify(['b', K2.inK.map(v => Math.round(v * 1000)), K2.outK.map(v => Math.round(v * 1000))]) };
   }
@@ -32626,10 +32724,14 @@ const GPV_BOOST = (() => {
           if (NE.histMode) { const hb = hitTestBar(e.clientX, e.clientY); if (hb != null && (NE.hist || []).some(x => x.bi === hb)) { neHistPick(hb); return; } }   // 수정 복구 모드: 파란 마디를 누르면 그 마디 기록
           const hit = neHit(e.clientX, e.clientY, true), tsRow = document.getElementById('neTsRow'); if (tsRow) tsRow.hidden = true;
           const row=neMeasureAt(e.clientX,e.clientY);
-          if(row&&guestKeys.has(row.track)&&neOpenMeasure(row,e.clientX))return;
+          // 화면의 보표와 다른 파트의 음표 또는 편집할 수 없는 성부가 잡히면 누른 보표에서 다시 찾는다.
+          const targetBeat=hit?.note?.beat||hit?.beat;
+          if(row && (guestKeys.has(row.track) || (targetBeat && (targetBeat.voice.index!==0 ||
+             targetBeat.voice.bar.staff.track!==row.track || hit.note&&!neEditable(hit.note)))) &&
+             neOpenMeasure(row,e.clientX))return;
           if (hit && hit.note) { lyClose(); neSelect(hit.note, hit.kind); }
           else if (hit && hit.beat) { lyClose(); neSelectAt(hit.beat, hit.str, hit.kind); }
-          else if (hit && hit.ts != null) { lyClose(); const b0 = neStaff().bars[hit.ts].voices[0].beats[0]; if (b0) { neSelectAt(b0, (NE.at && NE.at.str) || 1, 'tab'); const r2 = document.getElementById('neTsRow'); if (r2) r2.hidden = false; } }
+          else if (hit && hit.ts != null) { lyClose(); const tr=neMeasureTrack(row?.track||hit.staff?.track); if(Number.isInteger(tr)&&tr>=0)neUseTrack(tr); const b0 = neStaff().bars[hit.ts].voices[0].beats[0]; if (b0) { neSelectAt(b0, (NE.at && NE.at.str) || 1, 'tab'); const r2 = document.getElementById('neTsRow'); if (r2) r2.hidden = false; } }
           else if(row&&neLyricAt(e)==null&&neOpenMeasure(row,e.clientX))return;
           else if (hit && hit.lyric != null) { if (NE.at||NE.barRange) neSelect(null); lyOpen(hit.lyric); }
           else if (neLyricAt(e) != null) { if (NE.at||NE.barRange) neSelect(null); lyOpen(neLyricAt(e)); }   // 가사·계이름 글자를 누르면 끝내지 않고 가사 고치기 (2026-12-02 수호: 「가사 부분을 클릭하면 끝나면 안 돼」)
@@ -38491,7 +38593,7 @@ const GPV_BOOST = (() => {
         let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
         let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
         if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (' + who + ' 끝 코드 ' + code + ').', 6000); return; }
-        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: latMode() === 'pc' ? 0 : latMode() === 'custom' ? recBtLat()/1000 : lat - off, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
+        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: latMode() === 'pc' ? 0 : latMode() === 'custom' ? recBtLat()/1000 : lat - off, pts: REC.tl, meter:REC.meter, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
         REC.last = name;   // 시각표를 저장한 뒤에 — 「녹음 중 바로 재생」이 이것을 보고 튼다
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
         return {name,get:async()=>new Blob([await dk.fs.readFile(dirRaw+'/'+name)],{type:'audio/wav'})};
@@ -38603,7 +38705,7 @@ const GPV_BOOST = (() => {
         if (S.playing) { const A = recSongAe(); REC.songT = A ? A.ae.currentTime : 0; }
       }
       S.recNote = recNote;
-      function recMarks() { recWatchEnd(); REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.tm = S.tempoMode(); S.tmForceSync(); }
+      function recMarks() { recWatchEnd(); REC.tl = []; REC.lags = []; REC.tlAt = REC.lagAt = -9; REC.songT = 0; REC.tlFile = S.fileName || ''; REC.meter=S.score?meterTicks(S.score):null; REC.tm = S.tempoMode(); S.tmForceSync(); }
       /* 재생이 멈춘 신호: 노래가 남았으면 음원의 신호를 받아 끝까지 녹음하고, 아니면 1초 뒤 끝낸다(그사이 다시 틀면 이어 녹음) */
       function recHalted() {
         if(REC.finishing)return;
@@ -38739,7 +38841,7 @@ const GPV_BOOST = (() => {
         const d = saved ? null : await recDir(false);
         if (d && d !== 'cancel') { try { const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true; } catch (e) { console.warn('녹음 저장(폴더)', e); } }
         if (!saved) { try { await LAST.putKey('rec:' + name, { name, at: Date.now(), blob }); const ix = (await LAST.getKey('recIdx')) || []; ix.unshift(name); await LAST.putKey('recIdx', ix.slice(0, 200)); saved = true; } catch (e) { toast('녹음을 저장하지 못했어요: ' + ((e && e.message) || e), 6000); return; } }
-        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: REC.lat || 0, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf(), trk: S.trackIndex, mic: (REC.lags || []).slice(), micMed: (() => { const a = (REC.lags || []).map(q => q[1]).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; })() }); } catch (e) { /* 무시 */ }
+        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: REC.lat || 0, pts: REC.tl, meter:REC.meter, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf(), trk: S.trackIndex, mic: (REC.lags || []).slice(), micMed: (() => { const a = (REC.lags || []).map(q => q[1]).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; })() }); } catch (e) { /* 무시 */ }
         REC.last = name;
         (async () => { try { const tl = await LAST.getKey('recTl:' + name); if (tl && !tl.pcZero && !tl.manualLatency) await recAutoSync(name, blob, tl, false); } catch (e) { RLOG.add('autosync-err', String((e && e.message) || e)); } })();   // 악보로 자동 맞추기
         return {name,get:async()=>blob};
@@ -38758,7 +38860,7 @@ const GPV_BOOST = (() => {
       /* 녹음을 들을 때 커서가 악보를 따라간다: 녹음할 때 적어 둔 「녹음 시각 → 틱」으로(같은 악보를 열어 둔 때만). 들리는 소리를 늦춘 만큼(lat) 빼서 맞춘다 */
       function follow(a, tl) {
         if (!tl || !tl.pts || !tl.pts.length || !S.score || S.mode === 'doc' || (tl.file && S.fileName && tl.file !== S.fileName)) return;
-        const P = tl.pts; let page = -1;
+        const P = recProject(tl.pts,recMeter(tl,S.score),entries()); let page = -1;
         const step = () => { if (REC.audio !== a) return; const t = a.currentTime - (tl.lat || 0); let i = 0; while (i + 1 < P.length && P[i + 1][0] <= t) i++;
           const q = P[i], n = P[i + 1]; let tk = q && q[1];
           if (tk != null && n && n[1] != null && n[0] > q[0]) tk = q[1] + (n[1] - q[1]) * Math.max(0, Math.min(1, (t - q[0]) / (n[0] - q[0])));
@@ -39079,7 +39181,7 @@ const GPV_BOOST = (() => {
       async function recAutoSync(name, blob, tl, manual) {
         const revision=latencyRevision;
         if(!manual && (latMode()==='custom'||tl.userAdjusted||tl.manualLatency))return null;
-        const P = recClean(tl.pts || []), V = P.filter(q => q[1] != null); if (V.length < 10 || !S.score) { if (manual) toast('이 녹음은 악보 자리 기록이 없어 자동으로 맞출 수 없어요.', 3500); return null; }
+        const P = recProject(recClean(tl.pts || []),recMeter(tl,S.score),entries()), V = P.filter(q => q[1] != null); if (V.length < 10 || !S.score) { if (manual) toast('이 녹음은 악보 자리 기록이 없어 자동으로 맞출 수 없어요.', 3500); return null; }
         const ti = Number.isInteger(tl.trk) ? tl.trk : S.trackIndex, tr = S.score.tracks[ti], es = entries(); if (!tr || !es.length) return null;
         const tkMin = V[0][1], tkMax = V[V.length - 1][1], on = [];
         for (const e of es) { if (e.end < tkMin || e.start > tkMax) continue; const bar = tr.staves[0] && tr.staves[0].bars[e.index]; if (!bar) continue;
@@ -39192,9 +39294,11 @@ const GPV_BOOST = (() => {
           a.play().catch(()=>{if(REC.audio===a)toast('녹음 재생을 다시 눌러 주세요.');});
         },Math.round(-w*1000));
       }
-      function stopPlay(keepStem) { REC.afterSong=null; REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
+      function stopPlay(keepStem) { REC.rangeOff?.(); REC.rangeOff=null; REC.afterSong=null; REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.onended=null; REC.audio.pause(); releaseRecAmp(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { setRecBackingScale(1); } catch (e) { console.warn(e); } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
+        const edited=REC.meterOwner; REC.meterOwner=null;
+        if(edited && S.score===edited && S.api.score===edited && S.sound==='midi')S.api.loadMidiForScore();
         if (REC.rmBack && !keepStem) recStemBack();
         if (!keepStem && REC.listenGo) { REC.listenGo = false; setTimeout(() => { try { S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); }
         REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
@@ -39250,12 +39354,13 @@ const GPV_BOOST = (() => {
         const b = await it.get(); if(REC.want!==mine)return;
         const a = new Audio(URL.createObjectURL(b)); REC.curBlob = b; REC.audio = a; REC.cur = it.name; recVolSet(); try { a.preservesPitch = false; } catch (e) { /* 무시 */ }
         // 녹음만 재생하면 파일 시작, 악보와 같이 재생하면 녹음한 첫 위치로 돌아간다.
-        let restartScore=null,restarting=false;
+        let restartScore=null,restarting=false,selection=null,clipStart=0;
+        const selected=()=>selection && S.loop===selection && selection.active;
         function finishListen(fromScore=false){
           if(REC.audio!==a||REC.want!==mine||REC.on)return false;
-          if(fromScore&&(!restartScore||S.loop?.active||!S.repeatAll))return false;
+          if(!selected()&&fromScore&&(!restartScore||S.loop?.active||!S.repeatAll))return false;
           if(restarting)return true;
-          if(!S.repeatAll||REC.withScore&&S.loop?.active){stopPlay();return true;}
+          if(!selected()&&(!S.repeatAll||REC.withScore&&S.loop?.active)){stopPlay();return true;}
           restarting=true;
           const failed=e=>{
             if(REC.audio!==a||REC.want!==mine)return;
@@ -39263,7 +39368,7 @@ const GPV_BOOST = (() => {
           };
           try{
             a.playbackRate=1;
-            const started=restartScore?restartScore():positionRecording(a,0);
+            const started=restartScore?restartScore():positionRecording(a,selected()?clipStart:0);
             Promise.resolve(started).then(()=>{restarting=false;},failed);
           }catch(e){failed(e);}
           return true;
@@ -39271,14 +39376,48 @@ const GPV_BOOST = (() => {
         a.onended=()=>{if(a.ended)finishListen();}; pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
-        const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
+        const grid=recMeter(tl,S.score);
+        const P = tl && Array.isArray(tl.pts) ? recProject(recClean(tl.pts),grid,entries()) : null, first = P ? P.find(q => q[1] != null) : null;
+        let start=first;
+        if(S.loop && !ENS.on && S.score && S.mode!=='doc'){
+          if(!first || (tl.file && S.fileName && tl.file!==S.fileName)){
+            stopPlay();toast('이 녹음에는 현재 악보의 마디 위치 정보가 없어요.');return;
+          }
+          selection=S.loop;
+          selection.active=true;
+          const range=applyLoop();loopChipText();
+          const last=P.findLast(q=>q[1]!=null);
+          const lo=range&&Math.max(range.startTick,first[1]);
+          if(!range || lo>=range.endTick || lo>last[1]){
+            stopPlay();toast('선택한 마디에 녹음된 부분이 없어요.');return;
+          }
+          start=[recTimeOfTick(P,lo),lo];
+          if(tl.micOnly && latMode()==='custom')pinnedLatency(tl,recBtLat());
+          const offset=t=>t+(tl.lat||0)+(tl.micOnly?(tl.adj||0)+recMicCorr(tl,t):0);
+          clipStart=Math.max(0,offset(start[0]));
+          const until=offset(recTimeOfTick(P,range.endTick));
+          if(!(until>clipStart)){stopPlay();toast('녹음 구간을 확인할 수 없어요.');return;}
+          // 녹음 시각표로 끝 경계를 예약한다. 탐색, 일시정지, 배속 변경 때 기존 예약을 교체한다.
+          const events=new AbortController();
+          let timer;
+          const schedule=()=>{
+            clearTimeout(timer);
+            if(!selected()||a.paused||a.seeking||REC.audio!==a||a.readyState<2)return;
+            const left=(until-a.currentTime)/a.playbackRate;
+            if(left>.001){timer=setTimeout(schedule,Math.ceil(left*1000));return;}
+            a.pause();finishListen();
+          };
+          for(const event of ['playing','seeked','seeking','pause','ratechange','waiting'])
+            a.addEventListener(event,schedule,{signal:events.signal});
+          REC.rangeOff=()=>{clearTimeout(timer);events.abort();};
+        }
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
           if(latMode()==='custom')pinnedLatency(tl,recBtLat());
           const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; songVolApply(); REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (!tl.manualLatency && tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
-          const startOffset=()=>first[0]+(tl.lat||0)+(tl.adj||0)+recMicCorr(tl,first[0]);
+          const startOffset=()=>selected()?clipStart:first[0]+(tl.lat||0)+(tl.adj||0)+recMicCorr(tl,first[0]);
           const prepareClip=()=>new Promise(resolve=>{
             const stop=ok=>{clearTimeout(limit);events.abort();resolve(ok);};
             const events=new AbortController(), opts={signal:events.signal};
@@ -39299,6 +39438,7 @@ const GPV_BOOST = (() => {
             a.preload='auto';
             check();
           });
+          if(recMeterMidi(S.score,grid))REC.meterOwner=S.score;
           let waitingForScore=false, starting=false;
           const scoreGo = async () => {
             if (starting || waitingForScore) return;
@@ -39330,7 +39470,7 @@ const GPV_BOOST = (() => {
             if (ae && !ae.__gpvDbg) { ae.__gpvDbg = true; const op = ae.play.bind(ae); ae.play = function () { const r = op(); (REC.dbg = REC.dbg || []).push({ k: 'ae.play', t: Date.now() }); if (r && r.catch) r.catch(e => (REC.dbg = REC.dbg || []).push({ k: 'ae.play-err', t: Date.now(), e: String((e && e.name) || e) + ':' + String((e && e.message) || '').slice(0, 80) })); return r; }; }
             try { if (S.api && !S.api.__gpvDbg) { S.api.__gpvDbg = true; S.api.playerStateChanged.on(e => (REC.dbg = REC.dbg || []).push({ k: 'state', t: Date.now(), s: e && e.state, stop: !!(e && e.stopped) })); } } catch (e) { /* 무시 */ }
             REC.tSeek = performance.now();
-            try { seekTick(first[1], true); } catch (e) { D2.push({ k: 'seek-err', e: String(e) }); }
+            try { seekTick(selected()?start[1]:first[1], true); } catch (e) { D2.push({ k: 'seek-err', e: String(e) }); }
             D2.push({ k: 'after', t: Date.now(), ps: S.api && S.api.playerState, playing: !!S.playing }); };
           await recStemOff(tl.stem || recStemOf()); if (REC.audio !== a) return;
           /* 녹음을 악보 재생에 붙여 둔다. 재생 위치 신호(약 0.1초 간격)마다 어긋남을 재고(최근 5번의 가운데값), 0.25초 넘으면 그 자리로 옮기고
@@ -39383,7 +39523,7 @@ const GPV_BOOST = (() => {
           await scoreGo();
           return;
         }
-        try { await a.play(); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } return; }
+        try { await positionRecording(a,selected()?clipStart:0); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } return; }
         follow(a, tl);   // 예전 녹음(음원까지 같이 녹음된 것)은 녹음만 틀고 커서만 따라감
       }
       /* 목록 창 */

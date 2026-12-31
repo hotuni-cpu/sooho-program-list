@@ -68,8 +68,8 @@ const assert=require('node:assert/strict');
  await p.click('#btnSheetUp');
  await p.locator('#viewAsk').getByRole('button',{name:'베이스',exact:true}).evaluate(el=>dropLink(el,'text/uri-list','https://www.youtube.com/watch?v=abcdefghijk&t=3'));
  const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
- await f.waitForFunction(()=>window.Score4&&document.querySelector('dialog[open] h3'));
- assert.deepEqual(await f.evaluate(()=>{const c=frameElement.score4;return [c.requestedPart,c.videoURL,document.querySelector('dialog[open] h3').textContent]}),['베이스','https://youtu.be/abcdefghijk','베이스 · AI 선택']);
+ await f.waitForFunction(()=>window.Score4&&document.querySelector('#url').value.includes('abcdefghijk'));
+ assert.deepEqual(await f.evaluate(()=>{const c=frameElement.score4;return [c.requestedPart,c.videoURL,!!document.querySelector('dialog[open] h3')]}),['베이스','https://youtu.be/abcdefghijk',false]);
  const result4=await f.evaluate(async()=>{
    const bridge=frameElement.score4, {AT,S}=parent.viewerTest;
    const applied=[];

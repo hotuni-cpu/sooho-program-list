@@ -10,7 +10,18 @@ const busy=()=>!!bridge?.lyricsBusy?.()||jobs.size>0||downloads.size>0||applying
 const queue=$('queue4');
 const choices=[...$('models4').querySelectorAll('input')];
 const models=()=>choices.filter(c=>c.checked).map(c=>c.value);
-for(const c of choices)c.checked=true;
+const modelKey='score4.models.v1';
+function restoreModels(){
+  let saved;
+  try{saved=JSON.parse(localStorage.getItem(modelKey));}catch{}
+  for(const c of choices)c.checked=Array.isArray(saved)?saved.includes(c.value):true;
+}
+restoreModels();
+$('models4').addEventListener('change',()=>{
+  try{localStorage.setItem(modelKey,JSON.stringify(models()));}
+  catch{say('이 기기에 AI 선택을 저장하지 못했습니다.',true);}
+});
+window.addEventListener('storage',e=>{if(e.key===modelKey)restoreModels();});
 let sound;
 function unlock(){
   try{sound??=new AudioContext();sound.resume().catch(()=>{});}catch{}
@@ -441,7 +452,7 @@ function follow(job){
   watching.add(job.id);
   void run(()=>({...job,resume:true}),job.models,job.name).finally(()=>watching.delete(job.id));
 }
-async function reuseVideo(video,signal,part=''){
+async function reuseVideo(video,signal,part='',newTask=false,providers=models()){
   const rows=await CoverFiles.recent();
   const marker='['+video+']';
   async function promote(ids){
@@ -458,10 +469,10 @@ async function reuseVideo(video,signal,part=''){
     return false;
   }
   const found='기존 GP를 목록 맨 위로 올렸습니다.';
-  if(await promote(new Set()))return found;
+  if(!newTask&&await promote(new Set()))return found;
   const {matches,read}=await Score4AI.lookup(video,signal);
-  if(await promote(new Set(matches.map(j=>j.id))))return found;
-  for(const job of matches)for(const ai of job.models){
+  if(!newTask&&await promote(new Set(matches.map(j=>j.id))))return found;
+  if(!newTask)for(const job of matches)for(const ai of job.models){
     if(!job.counts[ai])continue;
     const result=await read(job,ai).catch(e=>{if(e.status!==400)throw e;});
     if(!result?.parts.some(p=>wanted(p,part)&&p.gp?.size))continue;
@@ -471,11 +482,11 @@ async function reuseVideo(video,signal,part=''){
     return found;
   }
   signal.throwIfAborted();
-  const active=matches.find(j=>j.running.length);
+  const active=matches.find(j=>j.running.some(ai=>providers.includes(ai)));
   if(active){
     if(part)requestedParts.set(active.id,part);
     sessionRequests.add(active.id);journal();
-    follow({...active,models:active.running});
+    follow({...active,models:active.running.filter(ai=>providers.includes(ai))});
     return '같은 영상의 AI 작업이 진행 중입니다. 완료되면 여기에 표시됩니다.';
   }
   promoted='';

@@ -93,7 +93,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
    return r.fulfill({headers,json:path==='/dl'?{id:'test4'}:path==='/status'?{state:'done',file:'later.mp4'}:{}});
  });
  await later.locator('#url').fill('https://youtu.be/testonly004');
- await later.locator('#go').click();
+ await later.locator('#addJob4').click();
  await later.locator('#arrival4').waitFor();
  assert.match(await later.locator('#arrival4').textContent(),/아스트라/);
  assert(downloads.includes('/score4-source'));

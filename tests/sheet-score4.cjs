@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
   await p.fill('#sheetYoutube input','https://youtu.be/testonly004');
   await p.click('#sheetYoutube .primary');
   const f=await p.locator('#score4Window iframe').elementHandle().then(el=>el.contentFrame());
-  await f.waitForFunction(()=>document.querySelector('dialog[open] h3'));
+  await f.waitForFunction(()=>window.Score4&&document.querySelector('#url').value.includes('testonly004'));
   assert(await f.evaluate(()=>frameElement.score4.isNew()));
   await f.evaluate(async()=>{
     const {AT,S}=parent.viewerTest;
@@ -24,7 +24,7 @@ const assert=require('node:assert/strict');
       await o.registered('mock');
       await o.receive(parts,{id:'mock',ai:'astra',label:'AI',folder:'mock'});
     };
-    document.querySelector('dialog[open]').close();
+    if(document.querySelector('dialog[open] h3'))throw Error('unexpected AI prompt');
     await Score4.run(()=>new File(['test'],'Test.mp4'),['astra'],'Test');
   });
   await p.waitForFunction(()=>viewerTest.S.gpOriginal?.rec?.files?.length===2,null,{timeout:8500}).catch(async e=>{console.log(await f.locator('#autoList4').textContent(),await f.locator('#state4').textContent());throw e});

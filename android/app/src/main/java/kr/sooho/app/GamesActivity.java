@@ -50,7 +50,7 @@ public class GamesActivity extends Activity {
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         root = new FrameLayout(this); root.setBackgroundColor(0xff10312f); setContentView(root);
         makeTts();
-        makeWeb(HOME);
+        makeWeb(HOME + "?jayOpen=" + System.currentTimeMillis());
     }
 
     void makeTts() {
@@ -77,6 +77,8 @@ public class GamesActivity extends Activity {
         s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
         s.setSupportMultipleWindows(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setUserAgentString(s.getUserAgentString() + " JayGames/1");
+        // Revalidate the game list and HTML in this WebView without clearing saved game data.
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 00:29">
+  <meta name="sooho-upgrade" content="2027-01-01 00:39">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -9676,6 +9676,34 @@ const GPV_BOOST = (() => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
 
+  // 파일 읽기와 편집 결과 확정은 다르다. 공유 파트와 글꼴 준비 뒤 해당 악보가 그려져야 확정한다.
+  const editOpens=new WeakMap();
+  async function openEditScore(file,fromLib=false){
+    const request={};
+    editOpens.set(file,request);
+    try{
+      const loaded=await openFiles([file],false,fromLib);
+      return !!loaded && !!request.ready && await request.ready && S.curFiles?.[0]===file;
+    }finally{
+      request.cancel?.();
+      if(editOpens.get(file)===request)editOpens.delete(file);
+    }
+  }
+  function watchEditOpen(file,score){
+    const request=editOpens.get(file);
+    if(!request)return;
+    request.ready=new Promise(resolve=>{
+      const ctl=new AbortController(),opts={signal:ctl.signal};
+      const finish=ok=>{ctl.abort();resolve(ok);};
+      request.cancel=()=>finish(false);
+      for(const event of ['sooho-score-failed','sooho-score-replaced','pagehide'])
+        window.addEventListener(event,request.cancel,opts);
+      window.addEventListener('sooho-score-ready',()=>{
+        if(S.curFiles?.[0]!==file)return finish(false);
+        if(S.score===score && S.layoutReady)finish(true);
+      },opts);
+    });
+  }
   async function openFile(file, restoring = false, fromShared = false) {
     if (!file) return;
     window.dispatchEvent(new Event('sooho-score-replaced'));
@@ -9714,6 +9742,7 @@ const GPV_BOOST = (() => {
       S.gpOriginal=src?{name:file.name,rec:src}:null;
       file.cover4=readLyricRecord(bytes,coverRecord);
       file.isCover=file.cover4?.v===1;
+      watchEditOpen(file,score);
       loadScore(score, file.name, false, restoring);
       if(file.isCover&&file.cover4.waiting)whenScoreReady(()=>S.score===score&&S.layoutReady,ok=>{if(ok)checkLatePDF();});
       return true;
@@ -40523,7 +40552,7 @@ const GPV_BOOST = (() => {
         }
         neBarKeysClear(fileName,checked.tracks.length);
         S.keepPartViewFile=opened;
-        const ok=await openFiles([opened],false,true);
+        const ok=await openEditScore(opened,true);
         if(S.curFiles?.[0]!==opened)return;
         if(!ok||S.score===owner||S.score.tracks.length!==keep.length||!S.score.__removedParts?.includes(part)||
            (audio && (audio!==AUX.bytes || !AUX.sync)))throw Error('삭제 결과를 확인하지 못했습니다.');
@@ -41158,10 +41187,9 @@ const GPV_BOOST = (() => {
           if (S.shItem?.fileName === name) S.shItem = { ...S.shItem, fileName: name1 };
           if (name1 !== name) { const m = shMineAll()[songKey(name)]; if (m) { shMineSet(name, null); shMineSet(name1, m); } }
           const tick = S.lastTick, track = S.trackIndex; S.keepPartViewFile = file;
-          await openFiles([file]);
-          await new Promise(resolve=>whenScoreReady(()=>S.curFiles?.[0]!==file||(S.score!==score&&S.layoutReady),resolve));
+          const ready=await openEditScore(file);
           if (S.curFiles?.[0] !== file) return;
-          if (S.score === score || !S.layoutReady) throw Error('바꾼 악보를 열지 못했어요');
+          if (!ready || S.score === score || !S.layoutReady) throw Error('바꾼 악보를 열지 못했어요');
           if (S.trackIndex !== track && !allPartsOn()) { el.selTrack.value = String(track); el.selTrack.dispatchEvent(new Event('change')); }
           if (tick) { try { seekTick(tick, false); } catch (e) { /* 무시 */ } }
           window.__gpvMyInstLabel?.(); renderMixer();
@@ -41651,13 +41679,12 @@ const GPV_BOOST = (() => {
         }
         openedFile=file;
         S.keepPartViewFile = file; // 내부에서 파일을 다시 열 때는 선택한 전체 보기 유지
-        const loaded=await openFiles([file]);
+        const loaded=await openEditScore(file);
         if(S.curFiles?.[0]!==file)return;
         if(!loaded)throw Error('합친 GP 파일을 읽지 못했어요.');
         const msg = (thirdTrack?'기타 3을 별도 GP 트랙으로 분리했습니다. ':'')+'「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + (used + H + Tl) + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : how === 'grid' ? '를 기존 악보와 같은 마디에 넣음' : how === 'same' ? '를 같이 올린 파트와 같은 마디 자리에 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
           + (head ? ' · 앞 ' + head + '마디는 지금 악보에 자리가 없어 빠짐' : '') + (tail ? ' · 뒤 ' + tail + '마디 빠짐' : '') + (lost - head - tail > 0 ? ' · 가운데 ' + (lost - head - tail) + '마디는 자리가 겹쳐 빠짐' : '') + (H || Tl ? ' · 악보 마디를 ' + (H ? '앞에 ' + H + '마디' : '') + (H && Tl ? ', ' : '') + (Tl ? '뒤에 ' + Tl + '마디' : '') + ' 늘림 (' + n + ' → ' + N + '마디)' : '') + (holes ? ' · 쉼표로 둔 마디 ' + holes + '개' : '') + (log.unroll ? ' · 되돌이표를 풀어 ' + log.unroll[0] + ' → ' + log.unroll[1] + '마디로 폄' : '') + (sum ? ' · 인식: ' + sum : '');
         const fitted = plan?.lead ? ' · 이 파트가 먼저 시작해서 다른 악보'+(hadAud?'와 음원':'')+'을 '+plan.lead+'마디 뒤로 밀었어요' : plan ? ' · 음원에 맞춰 ' + [plan.add && '빈 마디 ' + plan.add + '개를 넣음', plan.cut && '쉬는 마디 ' + plan.cut + '개를 뺌'].filter(Boolean).join(', ') : '';
-        await new Promise(resolve=>whenScoreReady(()=>S.curFiles?.[0]!==file || (S.score!==scoreAtStart && S.layoutReady),resolve));
         // 다시 그리기가 저장보다 먼저 끝나도, 악보함에 쓰던 판을 마친 뒤 다음 파트를 받는다.
         if (S.curFiles?.[0] !== file) return;
         const opened = S.score;
@@ -42344,7 +42371,7 @@ function guestOrder(owner,row,score,kind){
               beforeOpen?.();
               S.keepPartViewFile=opened;
               coverPending.add(opened);
-              const ok=await openFiles([opened],false,true);
+              const ok=await openEditScore(opened,true);
 
 
               if(S.curFiles?.[0]!==opened)return;
@@ -42957,7 +42984,7 @@ function guestOrder(owner,row,score,kind){
                 if(!same){
                   if(S.score&&!S.isSample&&!confirm('현재 악보를 저장한 뒤 이전 작업을 열까요?\n\n'+workLabel4(latest)))return;
                   await S.libFlush?.();
-                  if(!await openFiles([target],false,true))throw Error('저장한 악보를 열지 못했습니다.');
+                  if(!await openEditScore(target,true))throw Error('저장한 악보를 열지 못했습니다.');
                 }
 
 

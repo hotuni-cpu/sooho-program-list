@@ -7,6 +7,32 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   try{
     const page=await viewerPage(browser);page.setDefaultTimeout(20000);
     page.on('pageerror',e=>console.error('page',e.message));
+    // 공유 목록 응답 전에는 이전 화면의 준비 신호로 편집을 확정하거나 복구하면 안 된다.
+    if(process.argv.includes('--edit-ready')){
+      await page.evaluate(async()=>{
+       const {AT,S,openFiles}=viewerTest;
+
+       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . '+[1,2,3].map(k=>'\\track "일렉기타 '+k+'" \\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 29 '+Array(8).fill(':4 '+(k*2+1)+'.3 5.2 5.1 4.2').join(' | ')).join(' '),S.api.settings);
+       await openFiles([new File([new AT.exporter.Gp7Exporter().export(sc,S.api.settings)],'삭제시험.gp')]);
+      });
+      await page.waitForFunction(()=>viewerTest.S.layoutReady&&!viewerTest.S.isSample);
+      await page.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');window.__gpvAllParts('일렉기타 1','모든 파트',true)});
+      const state=()=>page.evaluate(()=>{const {S}=viewerTest;return S.score.tracks.map(t=>[t.name,t.staves[0].bars[0].voices[0].beats[0].notes[0].fret])});
+
+      await page.evaluate(()=>{const {S}=viewerTest;S.shItem={fileName:S.fileName,id:'test'};window.__gpvShared.canReadParts=()=>true;window.__gpvShared.partGroup=async()=>{await new Promise(resolve=>window.releaseGroup=resolve);return {others:[],group:{tracks:[]}};};window.events=[];for(const event of ['sooho-score-replaced','sooho-score-ready','sooho-score-failed'])window.addEventListener(event,()=>events.push([event,S.score?.tracks.length,S.layoutReady]));});console.log('before',await state());
+      await page.locator('.part-hit[aria-label^="일렉기타 1"]').first().evaluate(b=>b.click());
+      await page.locator('#partMix [data-do=remove]').click();await page.locator('#viewAsk .primary').click();
+      await page.waitForFunction(()=>!!window.releaseGroup);
+      assert.equal(await page.evaluate(()=>{window.dispatchEvent(new Event('sooho-score-ready'));return viewerTest.part.busy}),true);
+      await page.evaluate(()=>{window.__gpvShared.partGroup=async()=>({others:[],group:{tracks:[]}});releaseGroup()});
+      await page.waitForFunction(()=>!viewerTest.part.busy&&viewerTest.S.layoutReady);console.log('events',await page.evaluate(()=>window.events));
+      assert.equal(await page.evaluate(()=>events.filter(e=>e[0]==='sooho-score-replaced').length),1);
+      assert.deepEqual(await state(),[['일렉기타 2',5],['일렉기타 3',7]]);
+      await page.evaluate(async()=>{const {S,openFiles}=viewerTest;await openFiles([new File([await S.curFiles[0].arrayBuffer()],S.fileName)],false,true)});
+      await page.waitForFunction(()=>viewerTest.S.layoutReady);console.log('reopen',await state());assert.deepEqual(await state(),[['일렉기타 2',5],['일렉기타 3',7]]);
+
+      return;
+    }
     // 서로 다른 기타 성부를 한 번에 적용하고 취소·재열기·파트 복원을 검증한다.
     if(process.argv.includes('--guitar-split')){
       await page.evaluate(async()=>{

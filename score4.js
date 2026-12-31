@@ -91,31 +91,43 @@ let chosenViewer='',lastDisplay;
 const introModes=new Map(),destinations=new Map();
 const strings4=['통기타','일렉기타 1','일렉기타 2','일렉기타 3','베이스'];
 const destination=i=>destinations.get(i.id)||i.part;
-function snapshots4(id){
-  const wrap=node('div',''),view=node('div','');
-  const show=button('영상 스냅샷',async()=>{
-    if(view.childElementCount){view.hidden=!view.hidden;return;}
-    show.disabled=true;
-    view.textContent='원본 영상에서 장면을 찾고 있습니다…';
+const stills4=new Map();
+let frameQueue=Promise.resolve();
+const visible4=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries)if(isIntersecting){
+    visible4.unobserve(target);target.loadFrames();
+  }
+},{rootMargin:'180px'});
+function snapshots4(id,immediate=false){
+  const view=node('div','영상 장면 불러오는 중…','stills4');
+  view.loadFrames=async()=>{
+    if(!stills4.has(id)){
+      const task=frameQueue.then(()=>Score4AI.snapshots(id));
+      stills4.set(id,task);
+      frameQueue=task.catch(()=>stills4.delete(id));
+      if(stills4.size>24)stills4.delete(stills4.keys().next().value);
+    }
     try{
-      const frames=await Score4AI.snapshots(id);
+      const frames=await stills4.get(id);
       view.replaceChildren();
       for(const frame of frames){
         const img=document.createElement('img');
         img.src='data:image/jpeg;base64,'+frame.jpeg;
         img.alt=Math.floor(frame.time/60)+':'+String(Math.floor(frame.time%60)).padStart(2,'0');
-        img.style.cssText='display:block;width:100%;height:auto';
-        const zoom=button(img.alt+' 확대',()=>{
-          const big=zoom.style.width==='100%';
-          zoom.style.width=big?'31%':'100%';
-          zoom.firstChild.textContent=img.alt+(big?' 확대':' 축소');
-        });
-        zoom.style.cssText='display:inline-block;width:31%;min-width:120px;margin:3px;padding:4px';
-        zoom.append(img);view.append(zoom);
+        img.tabIndex=0;img.role='button';
+        img.title=img.alt+' 장면 확대 / 축소';
+        img.onclick=e=>{
+          e.preventDefault();e.stopPropagation();
+          const big=img.classList.toggle('large4');
+          img.setAttribute('aria-expanded',String(big));
+        };
+        img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click();}};
+        view.append(img);
       }
-    }catch(e){view.textContent=e.message;}finally{show.disabled=false;}
-  });
-  wrap.append(show,view);return wrap;
+    }catch(e){view.textContent=e.message;}
+  };
+  if(immediate)void view.loadFrames();else visible4.observe(view);
+  return view;
 }
 const introMode=items=>introModes.get(items.find(i=>i.part==='드럼')?.id)||'auto';
 let selected=new Set();
@@ -359,6 +371,7 @@ async function draw(arrived){
     groups.get(item.batch).push(namedItem(item));
   }
   const openBatches=new Set([...results.querySelectorAll('details[open]')].map(d=>d.dataset.batch));
+  results.querySelectorAll('.stills4').forEach(v=>visible4.unobserve(v));
   results.replaceChildren();
   for(const group of groups.values()){
     const latest=i=>Math.max(i.gpAt||0,i.pdfAt||0)||i.at;
@@ -376,7 +389,7 @@ async function draw(arrived){
     const finalOnly=group.some(i=>i.finalOnly);
     const waiting=finalOnly&&watching.has(first.request);
     const review=node('strong','');
-    box.append(snapshots4(first.request),review);
+    head.append(snapshots4(first.request,box.open));box.append(review);
     const chosen=()=>group.filter(i=>selected.has(i.id));
     const actions=node('div','','actions4');
     const feedback=node('div','','feedback4');
@@ -542,6 +555,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     if(file.resume)formats=file.outputs||['pdf','gp'];
     await Score4AI.send(file,{outputs:formats,models:providers,signal,say:report,hint,
       registered:async id=>{
+        ui.files.after(snapshots4(id,true));
         if(!file.resume){
           try{localStorage.setItem('score4.start.'+id,String(start));}catch{}
           activeId=id;watching.add(id);if(finalOnly)reviewVideos.add(id);

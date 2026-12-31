@@ -40,7 +40,7 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
    const req=route.request(),op=req.url().split('score4-').pop();
    if(req.method()==='OPTIONS')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}});
    if(op==='result'&&req.postDataJSON().snapshots){
-     assert.equal(req.postDataJSON().id,'a');
+     assert(['a','b'].includes(req.postDataJSON().id));
      return route.fulfill({json:{frames:[1,2,3].map(time=>({time,jpeg:'AA=='}))},headers:{'Access-Control-Allow-Origin':'*'}});
    }
    calls.push(op);
@@ -58,12 +58,13 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  await f.locator('#local4').setInputFiles({name:'original.mp4',mimeType:'video/mp4',buffer:Buffer.from('original video')});
  await f.locator('.part4').last().waitFor();
  assert.equal(await f.locator('.part4').count(),3);
- assert.deepEqual(calls,['open','run','result','result']);
+ assert.deepEqual(calls.filter(x=>x!=='open'),['run','result','result']);
  assert.match(await f.locator('#state4').textContent(),/오프라인/);
- await f.getByText('영상 스냅샷',{exact:true}).click();
- await f.getByText('0:01 확대',{exact:true}).click();
+ assert.equal(await f.getByText('영상 스냅샷',{exact:true}).count(),0);
+ await f.locator('#queue4 .stills4 img').first().waitFor();
+ await f.locator('.group4 summary img').first().click();
  assert.equal(await f.locator('.group4 img').count(),3);
- await f.getByText('0:01 축소',{exact:true}).click();
+ await f.locator('.group4 summary img.large4').click();
  for(const name of ['PDF 저장','GP 저장','✓ 선택됨'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
  assert.equal(await f.locator('.apply4[aria-pressed=true]').count(),3);

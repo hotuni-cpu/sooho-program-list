@@ -152,6 +152,7 @@ function applyRemote(v,ids,intro){
 function remember(){bridge?.checkpoint?.({selected4:[...selected]});sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 // Only files submitted from this frame may change its bound score.
 const restored=bridge?.resume;
+const reviewVideos=new Set(restored?.reviewVideos||[]);
 const requestedParts=new Map(restored?.requestedParts||[]);
 const wanted=(item,part)=>!part||item.part===part;
 const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
@@ -165,7 +166,7 @@ function journal(){
   const gpParts=[...new Set(pendingGP.filter(x=>!winners.has(x.item.part)).map(x=>x.item.part))];
   if(gpParts.length)stages.push(gpParts.join(', ')+' GP 적용 대기');
   if(applying)stages.push(applyingParts+' GP 적용 확인');
-  return bridge.checkpoint({requestedParts:[...requestedParts],requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
+  return bridge.checkpoint({reviewVideos:[...reviewVideos],requestedParts:[...requestedParts],requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
     stages,incomplete:stages.length>0});
 }
 const autoToggle=$('autoEnable4'),autoList=$('autoList4');
@@ -183,6 +184,7 @@ function scheduleGP(){
 function offerGP(items){
   if(!bridge?.autoState||!autoToggle.checked)return;
   for(const item of items){
+    if(item.finalOnly||reviewVideos.has(item.request))continue;
     if(!wanted(item,requestedParts.get(item.request)))continue;
     if(reviewed.has(item.request)||!sessionRequests.has(item.request)||!item.gp?.size||item.appliedAt||seenGP.has(item.id))continue;
     seenGP.add(item.id);
@@ -240,7 +242,7 @@ async function apply(items,automatic=false){
     }else{
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
-      if(!automatic&&unknown&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+items.map(i=>i.part).join(', ')+'\n\n이 악보에 적용할까요?'))return;
+      if(!automatic&&unknown&&!items.every(i=>i.finalOnly)&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+items.map(i=>i.part).join(', ')+'\n\n이 악보에 적용할까요?'))return;
       if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null,introMode(items)))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
     for(const i of items)winners.set(i.part,i.id);
@@ -320,6 +322,9 @@ async function draw(arrived){
     head.append(elapsed);
     box.append(head);
     if(first.folder)box.append(node('small','PC 보관 위치 · '+first.folder,'path4'));
+    const finalOnly=group.some(i=>i.finalOnly);
+    const waiting=finalOnly&&watching.has(first.request);
+    if(finalOnly)box.append(node('strong',waiting?'영상 분석 중 · 나머지 파트 대기':group.map(i=>i.part).join(' · ')+' — '+(bridge?.target()||'1번 악보')+'에 적용 전 확인'));
     const chosen=()=>group.filter(i=>selected.has(i.id));
     const actions=node('div','','actions4');
     const feedback=node('div','','feedback4');
@@ -345,8 +350,8 @@ async function draw(arrived){
       }
       finish.textContent=(chosen().some(i=>i.appliedAt||applied.has(i.id))?'다시 적용':'최종 적용')+' ('+n+')';
       save.disabled=!n;
-      finish.disabled=!n||chosen().some(i=>!i.gp);
-      if(n&&finish.disabled)finish.textContent='GP 도착 후 적용';
+      finish.disabled=waiting||!n||chosen().some(i=>!i.gp);
+      if(waiting)finish.textContent='분석 완료 대기';else if(n&&finish.disabled)finish.textContent='GP 도착 후 적용';
       save.textContent='저장만 ('+n+')';
     }
     actions.append(feedback,save,finish);
@@ -378,7 +383,7 @@ async function draw(arrived){
         if(selected.has(item.id))selected.delete(item.id);else selected.add(item.id);
         remember();update();target();
       },'apply4');
-      toggles.set(item.id,toggle);row.append(toggle);
+      toggle.disabled=waiting;toggles.set(item.id,toggle);row.append(toggle);
       box.append(row);
     }
     update();box.append(actions);results.append(box);
@@ -403,11 +408,15 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
     if(gp&&!prev?.gp)arrivals.push(part+' GP');
     if(pdf&&!prev?.pdf)arrivals.push(part+' PDF');
     const gpAt=gpTime||prev?.gpAt||(prev?.gp?prev.at:gp?at:0),pdfAt=pdfTime||prev?.pdfAt||(prev?.pdf?prev.at:pdf?at:0);
-    items.push({...prev,sourceName:file.name,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
+    items.push({...prev,finalOnly:!!prev?.finalOnly||reviewVideos.has(id),sourceName:file.name,ai,label,folder,startedAt:prev?.startedAt||startedAt||archiveStart(folder),request:id,id:key,batch,source:4,at:Math.max(gpAt,pdfAt),gpAt,pdfAt,order:items.length,part,title:name,
       gp:gp?entry(gp,'gp'):prev?.gp,pdf:pdf?entry(pdf,'pdf'):prev?.pdf});
   }
   signal.throwIfAborted();
   await CoverFiles.putBatch(items);
+  for(const item of items)if(item.finalOnly&&item.gp?.size&&!seenGP.has(item.id)&&!item.appliedAt){
+    seenGP.add(item.id);selected.add(item.id);
+  }
+  if(reviewVideos.has(id)){remember();target();}
   offerGP(items);
 
   await draw(batch);
@@ -461,11 +470,13 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     report(file.resume?'이전 작업 연결 중':'PC 도우미에 영상 전달 중');
     const name=bridge?.target()||viewers.get(chosenViewer)?.title||'';
     const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
+    const finalOnly=!part&&/\.mp4$/i.test(file.name||'');
+    if(file.resume&&finalOnly)reviewVideos.add(file.id);
     await Score4AI.send(file,{models:providers,signal,say:report,hint,
       registered:async id=>{
         if(!file.resume){
           try{localStorage.setItem('score4.start.'+id,String(start));}catch{}
-          activeId=id;watching.add(id);
+          activeId=id;watching.add(id);if(finalOnly)reviewVideos.add(id);
           if(part)requestedParts.set(id,part);
           sessionRequests.add(id);
           await journal();
@@ -481,7 +492,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
   }catch(e){
     report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);if(!signal.aborted)say(e.message);
     ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
-  }finally{ui.finish();renderFiles(true);if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();}
+  }finally{ui.finish();renderFiles(true);if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();if(activeId&&reviewVideos.has(activeId))await draw();}
 }
 let stopped=false;
 const stopAll=()=>{stopped=true;for(const ctl of jobs.keys())ctl.abort();};
@@ -496,7 +507,7 @@ const watching=new Set();
 function follow(job){
   if(watching.has(job.id))return;
   watching.add(job.id);
-  void run(()=>({...job,resume:true}),job.models,job.name).finally(()=>watching.delete(job.id));
+  void run(()=>({...job,resume:true}),job.models,job.name).finally(()=>{watching.delete(job.id);return draw();});
 }
 async function reuseVideo(video,signal,part='',newTask=false,providers=models()){
   const rows=await CoverFiles.recent();

@@ -60,8 +60,8 @@ const assert=require('node:assert/strict');
  });
  assert.ok(files);
  await p.evaluate(()=>simDrop(document.querySelector('.sheetDrop'),['cover.mp4']));
- await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
- const sent=async(name,part)=>{
+
+ const sent=async(name,part='')=>{
    await p.waitForFunction(([n,r])=>{
      const f=document.querySelector('#score4Window[open] iframe');
      return f?.contentWindow.last4?.[0]===n&&f.contentWindow.last4[1]===r;
@@ -69,18 +69,49 @@ const assert=require('node:assert/strict');
    assert.deepEqual(await p.evaluate(()=>{const f=document.querySelector('#score4Window iframe');return [f.score4.isNew(),viewerTest.AUX.name,!!document.querySelector('#coverVideo')]}),[false,'a.wav',false]);
    await p.evaluate(()=>document.querySelector('#score4Window iframe').score4.close());
  };
- await sent('cover.mp4','드럼');
+ await sent('cover.mp4');
  await p.evaluate(()=>simDrop(document.body,['song_기타3.MP4']));
- await sent('song_기타3.MP4','일렉기타 3');
+ await sent('song_기타3.MP4');
  await p.setInputFiles('#auxInput',{name:'song_Bass.mp4',mimeType:'audio/mp4',buffer:Buffer.from('mock')});
- await sent('song_Bass.mp4','베이스');
+ await sent('song_Bass.mp4');
  await p.evaluate(()=>simDrop(document.body,['기타1+2.mp4']));
- await p.locator('#viewAsk').getByRole('button',{name:'취소'}).click();
+ await p.waitForFunction(()=>document.querySelector('#score4Window[open] iframe')?.contentWindow.last4?.[0]==='기타1+2.mp4');
+ const multi=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
+ assert.equal(await p.locator('#viewAsk').count(),0);
+ const seen=await multi.evaluate(async()=>{
+   const bridge=frameElement.score4,{AT,S}=parent.viewerTest;
+   window.appliedTest=[];
+   bridge.apply=async ids=>{appliedTest.push(ids);return true;};
+   const link=document.querySelector('#url').value;
+   const size=await (await fetch(link)).blob();
+   const gp=new Blob([new AT.exporter.Gp7Exporter().export(AT.importer.ScoreLoader.loadAlphaTex(':4 3.3 3.3 3.3 3.3',S.api.settings),S.api.settings)]);
+   const meta={id:'duo',ai:'astra',label:'test',folder:'test'};
+   let locked=false;
+   Score4AI.send=async(file,o)=>{
+     await o.registered(meta.id);
+     for(const part of ['일렉기타 1','일렉기타 2']){
+       await o.receive([{part,gp,title:'Test'}],meta);
+       locked=document.querySelector('#results4 .finish4').disabled;
+     }
+   };
+   await realRun(()=>bridge.localVideo,['astra'],'duo');
+   return [link.startsWith('blob:'),size.size===bridge.localVideo.size,locked,appliedTest.length,document.querySelector('#results4 .finish4').textContent];
+ });
+ assert.deepEqual(seen,[true,true,true,0,'최종 적용 (2)']);
+ await multi.locator('#results4 .finish4').first().click();
+ await p.waitForFunction(()=>!document.querySelector('#score4Window[open]'));
+ assert.deepEqual(await multi.evaluate(()=>appliedTest.map(row=>row.sort())),[['duo-astra:일렉기타 1','duo-astra:일렉기타 2']]);
+ console.log('MP4 링크와 두 파트 최종 확인 통과');
  await p.evaluate(()=>simDrop(document.querySelector('#btnSheetUp'),['sound.MP3']));
  await p.waitForFunction(()=>viewerTest.AUX.name==='sound.MP3');
  assert.equal(await p.locator('#viewAsk,#score4Window[open]').count(),0);
  await p.evaluate(()=>viewerTest.AUX.pad.hidden=true);
- console.log('MP3 음원 연결, MP4 4번 파트 지정과 취소 통과');
+ console.log('MP3 음원 연결, MP4 4번 자동 연결 통과');
+ await p.waitForFunction(()=>!viewerTest.AUX.busy&&!viewerTest.AUX.sep,null,{timeout:15000});
+ await p.evaluate(()=>dropLink(document.body,'text/uri-list','https://youtu.be/abcdefghijk'));
+ await p.waitForFunction(()=>document.querySelector('#score4Window[open] iframe')?.contentDocument?.querySelector('#url')?.value==='https://youtu.be/abcdefghijk');
+ assert.equal(await p.locator('#viewAsk').count(),0);
+ await p.evaluate(()=>document.querySelector('#score4Window iframe').score4.close());
  await p.click('#btnSheetUp');
  await p.locator('#viewAsk').getByRole('button',{name:'베이스',exact:true}).evaluate(el=>dropLink(el,'text/uri-list','https://www.youtube.com/watch?v=abcdefghijk&t=3'));
  const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());

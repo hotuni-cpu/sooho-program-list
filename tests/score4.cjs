@@ -14,6 +14,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
    await p.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
  });
  p.setDefaultTimeout(7000);
+ if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').click();
  const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
  await f.waitForFunction(()=>window.Score4);
@@ -30,7 +31,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
      assert.equal(req.postDataBuffer().toString(),'original video');
      assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later':'original'));
    }
-   if(second&&op==='result'&&req.postDataJSON().ai==='claude'){assert(req.postDataJSON().finish);await finished;}
+   if(second&&op==='result'&&req.postDataJSON().ai==='claude'){assert.equal(req.postDataJSON().revision,0);await finished;}
    const json=op==='open'?{key:'key'}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
      {folder:'AI',parts:parts.map((part,i)=>({part,gp:gps[i],pdf:Buffer.from('%PDF-test').toString('base64')}))};
    await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
@@ -42,9 +43,9 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  assert.equal(await f.locator('.part4').count(),3);
  assert.deepEqual(calls,['open','run','result','result']);
  assert.match(await f.locator('#state4').textContent(),/오프라인/);
- for(const name of ['PDF 저장','GP 저장','적용 선택'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
+ for(const name of ['PDF 저장','GP 저장','✓ 선택됨'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
- for(let i=0;i<3;i++)await f.locator('.apply4').nth(i).click();
+ assert.equal(await f.locator('.apply4[aria-pressed=true]').count(),3);
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
  await f.locator('.save4').click();
  await f.getByText('저장만 하고 끝내기').click();
@@ -67,6 +68,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  await f.locator('#return4').click();
  await p.evaluate(gp=>viewerTest.openFiles([new File([Uint8Array.from(atob(gp),c=>c.charCodeAt(0))],'연습.gp')]),gps[0]);
  await p.waitForFunction(()=>viewerTest.S.fileName==='연습.gp'&&viewerTest.S.layoutReady&&!viewerTest.S.readingScore);
+ if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').click();
  const g=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
  await g.locator('.finish4').waitFor();
@@ -77,6 +79,7 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),parts);
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.map(t=>t.part)),parts);
  second=true;
+ if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').click();
  const later=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
  const downloads=[];
@@ -99,7 +102,9 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  assert(downloads.includes('/score4-source'));
  await later.locator('#return4').click();
  release();
+ if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').filter({hasText:'새 악보 도착'}).waitFor();
+ if(!await p.locator('#openScore4').isVisible())await p.click('#btnOpen');
  await p.locator('#openScore4').click();
  assert.match(await later.locator('#arrival4').textContent(),/클로드/);
  assert.equal(await later.locator('.group4[open]').count()>=2,true);
@@ -117,7 +122,10 @@ const gps=parts.map((part,i)=>execFileSync(process.execPath,['pc-helper/pdf-gp.c
  await standalone.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
  await standalone.goto('http://127.0.0.1:47777/score4.html');
  await standalone.locator('#target4').filter({hasText:'연습.gp'}).waitFor();
- await standalone.locator('.group4').first().locator('.apply4').first().click();
+ const toggles=standalone.locator('.group4').first().locator('.apply4');
+ for(let i=0;i<await toggles.count();i++){
+   if((await toggles.nth(i).getAttribute('aria-pressed')==='true')!==(i===0))await toggles.nth(i).click();
+ }
  standalone.once('dialog',d=>d.dismiss());
  await standalone.locator('.finish4').first().click();
  assert.equal(await standalone.locator('.apply4').first().getAttribute('aria-pressed'),'true');

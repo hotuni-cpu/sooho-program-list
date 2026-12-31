@@ -28,6 +28,8 @@ const assert=require('node:assert/strict');
     if(document.querySelector('dialog[open] h3'))throw Error('unexpected AI prompt');
     await Score4.run(()=>new File(['test'],'Test.mp4'),['astra'],'Test');
   });
+  assert.equal(await p.evaluate(()=>viewerTest.S.isSample),true);
+  await f.getByRole('button',{name:'최종 적용 (2)',exact:true}).click();
   await p.waitForFunction(()=>viewerTest.S.gpOriginal?.rec?.files?.length===2,null,{timeout:8500}).catch(async e=>{console.log(await f.locator('#autoList4').textContent(),await f.locator('#state4').textContent());throw e});
   assert.equal(await p.evaluate(()=>viewerTest.S.score.title),'뭐라할까');
   const labels=await f.locator('#results4').textContent();

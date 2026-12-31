@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2027-01-01 01:57">
+<meta name="sooho-upgrade" content="2027-01-01 02:06">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -160,8 +160,8 @@
   <div id="lyrics4" role="status" hidden style="padding:10px 0;font-size:14px;color:#315633"></div>
   <div id="drop4">영상 링크나 파일을 이 창에 놓으세요. 1번으로 돌아가도 작업은 계속됩니다.</div>
   <section id="auto4" hidden style="padding:12px;margin:10px 0;background:#eff8e0;border-radius:12px">
-    <label style="display:flex;align-items:center;gap:8px;font-weight:bold"><input type="checkbox" id="autoEnable4" checked style="width:20px;height:20px">파트별 첫 GP 자동 적용</label>
-    <small>이번에 요청한 파트를 하나씩 적용합니다. 싱크는 모두 끝난 뒤 확인하세요.</small>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:bold"><input type="checkbox" id="autoEnable4" checked style="width:20px;height:20px">파트별 첫 GP 자동 적용 (MP4 제외)</label>
+    <small>MP4는 인식된 파트를 모두 선택하고 최종 적용을 기다립니다.</small>
     <div id="autoList4" role="status" style="line-height:1.65;overflow-wrap:anywhere"></div>
   </section>
   <button type="button" class="home" id="retry4">결과 다시 확인</button>
@@ -276,7 +276,7 @@
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=b4d2c47ff378"></script>
-<script src="score4.js?v=a59ff7a009b0"></script>
+<script src="score4.js?v=multi-review-50"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -764,10 +764,26 @@
   }
   displayAudio4(bridge4?.audio);
   window.Score4.clearAudio=()=>displayAudio4(null);
+  let localLink4='';
+  function clearLocal4(){
+    if(localLink4)URL.revokeObjectURL(localLink4);
+    localLink4='';
+  }
+  bridge4?.signal?.addEventListener('abort',clearLocal4,{once:true});
   function addVideo4(url,file,part=''){
     const id=videoId(url);
     if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
+    clearLocal4();
     if(id){$('url').value='https://youtu.be/'+id;preview();}
+    if(file&&/\.mp4$/i.test(file.name)){
+      part='';
+      localLink4=URL.createObjectURL(file);
+      $('url').value=localLink4;
+      const link=node('a',file.name);
+      link.href=localLink4;link.target='_blank';link.rel='noopener';
+      $('preview').replaceChildren(link);
+      $('drop4').textContent='영상의 모든 파트를 인식합니다. 결과를 확인하고 최종 적용을 눌러 주세요.';
+    }
     const providers=Score4.models();
     if(!providers.length){
       $('models4').scrollIntoView({block:'center'});

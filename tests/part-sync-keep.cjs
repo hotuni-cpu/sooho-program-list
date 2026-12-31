@@ -21,20 +21,29 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       await page.evaluate(async()=>{
        const {S,LAST}=viewerTest;localStorage.setItem('gpv.myInst','모든 파트');
        const rows=[];
-       for(const [id,part,b] of [['a','베이스',makeGP('베이스','{tabs} \\tuning G2 D2 A1 E1 \\instrument 33',':4 5.3 6.2 5.1 4.2')],['b','드럼',makeGP('드럼','{score} \\instrument percussion',':4 36 38 36 38')]]){
+       for(const [id,part,b] of [['g','일렉기타 1',guitar(3)],['a','베이스',makeGP('베이스','{tabs} \\tuning G2 D2 A1 E1 \\instrument 33',':4 5.3 6.2 5.1 4.2')],['b','드럼',makeGP('드럼','{score} \\instrument percussion',':4 36 38 36 38')]]){
        const row={id,at:100,part,title:'테스트('+part+')',gp:true,_m:{part,title:'테스트('+part+')'}};
        rows.push(row);await LAST.putKey('partgp:'+id,{at:100,gp:new Blob([b])})}
-       await S.readParts(true,{others:rows,group:{tracks:rows}});
+       await S.readParts(true,{anchor:{title:'테스트(통기타)',part:'통기타',_m:{part:'통기타'}},others:rows,group:{tracks:rows}});
       });
       await page.waitForFunction(()=>document.querySelector('.part-hit[aria-label^="드럼"]'));
-      const state=()=>page.evaluate(()=>{const {S}=viewerTest;return {mode:localStorage.getItem('gpv.myInst'),base:S.score.tracks.map(t=>t.name),guests:[...S.partSheet?.extra?.keys()||[]],shown:[...new Set(Array.from(document.querySelectorAll('.part-hit'),b=>b.ariaLabel.split(' 소리')[0]))],fret:S.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret}});
+      const state=()=>page.evaluate(()=>{const {S}=viewerTest;return {mode:localStorage.getItem('gpv.myInst'),guitars:(S.partSheet?.score||S.score).tracks.filter(t=>t.name.includes('기타')).map(t=>[t.name,t.staves[0].bars[0].voices[0].beats[0]?.notes[0]?.fret]),base:S.score.tracks.map(t=>t.name),guests:[...S.partSheet?.extra?.keys()||[]],shown:[...new Set(Array.from(document.querySelectorAll('.part-hit'),b=>b.ariaLabel.split(' 소리')[0]))],fret:S.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret}});
+      assert.deepEqual((await state()).guitars,[['일렉기타 1',3]]);
       assert.deepEqual((await state()).guests.sort(),['드럼','베이스']);
       await page.evaluate(()=>{const {S,partAdd}=viewerTest;window.done=partAdd(guitar(9),S.fileName,'일렉기타 1','',{directGP:true,selectedPart:'일렉기타 1',sourceIndex:0})});
       await page.locator('#viewAsk .primary').click();await page.evaluate(()=>window.done.then(()=>true));await page.waitForFunction(()=>viewerTest.S.layoutReady);
-      const result=await state();assert.equal(result.mode,'모든 파트');assert.equal(result.fret,9);for(const n of ['베이스','드럼','일렉기타 1'])assert(result.shown.includes(n));
+      const result=await state();assert.equal(result.mode,'모든 파트');assert.equal(result.fret,9);assert.deepEqual(result.guitars,[['일렉기타 1',9]]);for(const n of ['베이스','드럼','일렉기타 1'])assert(result.shown.includes(n));
       await page.locator('.part-hit[aria-label*="드럼"]').first().evaluate(b=>b.click());
       await page.locator('#partMix [data-do=remove]').click();await page.locator('#viewAsk .primary').click();await page.waitForFunction(()=>viewerTest.S.score.__removedParts?.includes('드럼')&&viewerTest.S.layoutReady&&!viewerTest.part.busy);
       const del=await state();console.log('delete',del);assert(!del.shown.includes('드럼'));assert(del.shown.includes('베이스'));
+      await page.locator('.part-hit[aria-label*="일렉기타"]').first().evaluate(b=>b.click());
+      await page.locator('#partMix [data-do=remove]').click();
+      await page.locator('#viewAsk .primary').click();
+      await page.waitForFunction(()=>viewerTest.S.score.__removedParts?.includes('일렉기타 1')&&viewerTest.S.layoutReady&&!viewerTest.part.busy);
+      const removed=await state();
+      assert.deepEqual(removed.guitars,[]);
+      assert(removed.shown.includes('베이스'));
+      console.log('기타 삭제 후',removed);
       await page.evaluate(async()=>{const {S,openFiles}=viewerTest;await openFiles([new File([guitar(4)],'다른곡.gp')])});
       await page.waitForFunction(()=>viewerTest.S.fileName==='다른곡.gp'&&viewerTest.S.layoutReady);const other=await state();console.log('unrelated',other);assert.equal(other.guests.length,0);assert.equal(other.fret,4);
       console.log('모든 파트 교체·삭제·곡 전환 통과');

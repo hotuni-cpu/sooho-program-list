@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 12:21">
+  <meta name="sooho-upgrade" content="2026-12-31 12:39">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -37745,7 +37745,14 @@ const GPV_BOOST = (() => {
       const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : (REC.armed || REC.arming) ? '녹음 준비중' : '녹음'; REC.uiS = 0;   /* 빨간불만 켜지고 아직 녹음 안 할 때는 「녹음 준비중」 (2026-12-09 21:56 수호) */
         };
       const mmss = t => { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-      const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
+      // Windows 파일명에는 콜론 대신 비율 기호를 쓰고 목록에서는 기존 녹음도 시:분:초로 표시한다.
+      const stamp = (d = new Date()) => {
+        const z = n => String(n).padStart(2, '0');
+        return [d.getFullYear(),z(d.getMonth()+1),z(d.getDate())].join('-') + ' ' +
+          [d.getHours(),d.getMinutes(),d.getSeconds()].map(z).join('∶');
+      };
+      const recordingLabel = name => name.replace(/^녹음 /, '').replace(/\.[a-z0-9]+$/i, '')
+        .replace(/^(\d{4}-\d{2}-\d{2} \d{2})[-∶](\d{2})[-∶](\d{2})(?= |$)/, '$1:$2:$3');
       const songName = () => String((S.score && S.score.title) || S.fileName || '악보').replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf))+$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 40) || '악보';
       /* 폴더: 처음 한 번 고르고, 다음부터는 그 폴더(허락만 다시 묻기 — 단추를 누른 그 순간에만 물을 수 있다) */
       /* 🖥 Claude 데스크톱 앱(이 프로그램을 앱으로 설치한 창)에서는 마이크(L/R)를 쓸 수 있다 (2026-12-09 수호: 「나는 데스크톱 앱이니까 도전해 보자」).
@@ -38683,7 +38690,7 @@ const GPV_BOOST = (() => {
       let items = [];
       async function drawList() { if (box.hidden) return; const L = box.querySelector('.rl-items'); L.replaceChildren();
         if (!items.length) { const m = document.createElement('div'); m.className = 'rl-row'; m.textContent = '아직 녹음이 없어요. 「녹음」 → 「카운트」로 녹음해요.'; L.appendChild(m); }
-        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + it.name.replace(/^녹음 /, '').replace(/\.[a-z0-9]+$/i, ''); const sm = document.createElement('small'); sm.textContent = (it.dur ? mmss(it.dur) + ' · ' : '') + (it.size > 1048576 ? (it.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(it.size / 1024)) + 'KB'); b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); });
+        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + recordingLabel(it.name); const sm = document.createElement('small'); sm.textContent = (it.dur ? mmss(it.dur) + ' · ' : '') + (it.size > 1048576 ? (it.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(it.size / 1024)) + 'KB'); b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); });
           /* ⬇ 파일로 저장 (12-15 02:35 수호 「어 만들어줘'」): 핸드폰은 녹음이 앱 안 저장소에만 있어 밖으로 꺼낼 길이 없었다 → 줄마다 오른쪽 고정 자리 단추. 앱은 음악/수호 녹음 폴더로, 브라우저는 내려받기로 */
           const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:4px;align-items:stretch'; b.style.flex = '1 1 auto'; b.style.minWidth = '0';
           const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'btn rl-dl'; dl.textContent = '⬇'; dl.title = '파일로 저장'; dl.setAttribute('aria-label', '이 녹음을 파일로 저장'); dl.style.cssText = 'flex:0 0 44px;min-height:44px;padding:0';

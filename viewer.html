@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 14:39">
+  <meta name="sooho-upgrade" content="2026-12-31 14:50">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -3898,7 +3898,7 @@ const GPV_BOOST = (() => {
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
          끝난 직후의 「처음으로」는 따라가지 않고 마지막 장에 그대로 둔다 — 10초 뒤 scheduleReturnToStart 가 첫 장으로 보낸다 (2026-12-07 수호: 「곡을 마치면 마지막 장에 10초 있다 처음으로 올라갈 것」) */
       if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc' && e.endTick > 0 && S.lastTick > e.endTick - 7680 && e.currentTick < 960 && S.lastTick - e.currentTick > 1920) return;
-      if(S.repeatAll&&e.endTick>0&&S.lastTick>e.endTick-960&&e.currentTick<960&&S.lastTick-e.currentTick>960&&S.recReplayEnd?.())return;
+      if(S.repeatAll&&e.endTick>0&&S.lastTick>e.endTick-960&&e.currentTick<960&&S.lastTick-e.currentTick>960&&S.recFinishSong?.())return;
       metPos(e.currentTick);
       S.endTick = e.endTick; S.curTime = e.currentTime; S.endTime = e.endTime;
       if (CLK.pending && e.currentTick > CLK.pendTick + 10) { clockAnchor(e.currentTick); if (S.sync) S.sync.anchors = [{ wall: performance.now(), ms: scoreMsOf(e.currentTick) }]; }   // 카운트인이 끝나고 실제로 흐르기 시작
@@ -6322,6 +6322,7 @@ const GPV_BOOST = (() => {
       const R = S.loop && S.loop.active ? api && api.playbackRange : null;
       if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }
       const end = songEnd(es);
+      if (tick >= end && !R && S.recFinishSong?.()) return;
       if (tick >= end && S.repeatAll && !R) { tick=fillStartTick(es[0].start,es); clockAnchor(tick); }   // 전체 반복: 처음으로
       if (tick >= end) { S.lastTick = end - 1; silentStop(); scheduleReturnToStart(); return; }
       S.lastTick = tick;
@@ -6343,13 +6344,13 @@ const GPV_BOOST = (() => {
     const R = S.loop && S.loop.active ? api.playbackRange : null;
     if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }   // 반복 구간 끝 → 처음으로
     const end = songEnd(es);
+    if (tick >= end && !R && S.recFinishSong?.()) return;
     if (tick >= end && !S.repeatAll && !R && end < es[es.length - 1].end) {
       // 뒤에 빈 마디만 남았다. 조용히 끝까지 가지 않고 여기서 곡을 마친다.
       S.lastTick = end - 1; try { api.pause(); } catch (e) { /* 무시 */ }
       S.lastTick = end - 1; scheduleReturnToStart(); return;
     }
     if (tick >= end && S.repeatAll && !R) {
-      if(S.recReplayEnd?.())return;
       // 전체 반복: 끝에 닿으면 커서와 소리를 같이 곡 처음으로 (끝 마디에 붙잡아 두지 않는다)
       const t0 = es[0].start;
       try { api.tickPosition = t0; } catch (e) { /* ignore */ }
@@ -6405,6 +6406,7 @@ const GPV_BOOST = (() => {
       const es = entries();
       if (!es.length) return;
       S.pauseAt = 0;
+      WORK.seekFile = S.curFiles; WORK.seekTick = es[0].start;
       seekTick(es[0].start, false);
       if (S.hz) {
         // 한 줄은 첫 장과 끝 장이 같다. 커서 캐시나 화면 폭에 관계없이 가로 위치도 초기화한다.
@@ -14787,7 +14789,6 @@ const GPV_BOOST = (() => {
   // 곡을 고른 순간: 내려받기 전에 이 기기의 재생·예약 재생을 취소한다.
   function songSelectionHold() {
     openEnd();
-    try { SHA.flush?.(); } catch (_) {}   // 「수정 완료」 바로 뒤에 다른 곡을 고르면, 바뀌기 전에 올릴 악보를 잡아 둔다
     cancelPlayWait();
     ciCancel();
     cancelReturnToStart();
@@ -14962,6 +14963,7 @@ const GPV_BOOST = (() => {
     // 터치가 유효할 때 오디오를 깨우고 두 번째 탭을 짧게 기다린다. 첫 탭은 시각 0에서도 유효하다.
     try { metCtx(); } catch (_) {}
     if (ciTap!==null) {clearTimeout(ciTap);ciTap=null;ciDialog();return;}
+    if (OPENING.on && !openReady()) { countGo(null); return; }
     const score=S.score;
     ciTap=setTimeout(()=>{ciTap=null;if(score===S.score)countGo(null);},290);
   }
@@ -14969,8 +14971,12 @@ const GPV_BOOST = (() => {
     if (offset != null) offset = 0;   // 누른 음이 아니라 그 마디 첫 박부터 (2026-12-25 23:06 수호)
     if (editHold()) return;
     cancelPlayWait();
+    if (OPENING.on) {
+      const resume=()=>countGo(barIndex,offset);
+      resume.countRequest=true;
+      if(openHold(resume))return;
+    }
     if (!S.score || S.mode === 'doc') return;
-    if (openHold()) return;
     // 함께 보기 대기 중에는 카운트 준비나 첫 마디 이동 전에 멈춘다.
     if (ENS.on && !NE.on && !viewCanStart()) return;
     if(S.pendingSeek) S.pendingSeek.play=false;
@@ -14986,7 +14992,6 @@ const GPV_BOOST = (() => {
       after.countRequest=true; S.recAfterArm=after;return;
     }
     countLog('go');
-    try { if (S.recHook) S.recHook(); } catch (e) { /* 무시 */ }   // ⏺ 녹음 빨간불이면 카운트와 함께 녹음 시작
     if (!S.ciMode) ciSet(true);
     if(!ENS.on && !isMuted()){
       job.muting=true;
@@ -15022,7 +15027,15 @@ const GPV_BOOST = (() => {
         el.posBar.textContent='카운트 준비 중 · 재생 버튼으로 취소';return;
 
       }
-      ciCancel();goCount();
+      if(job.starting)return;
+      job.starting=true;
+      const begin=()=>{if(ciJob===job){ciCancel();goCount();}};
+      const started=S.recHook?.();
+      if(started?.then)started.then(ok=>{
+        if(ok===false){if(ciJob===job)ciCancel();return;}
+        begin();
+      }).catch(e=>{if(ciJob===job){ciCancel();toast('녹음 시작 실패 · '+e.message);}});
+      else begin();
     };
     ciWatch(job,wait);
   }
@@ -15298,7 +15311,7 @@ const GPV_BOOST = (() => {
     const request=OPENING.request;OPENING.request=null;
     OPENING.on=false;OPENING.ctl.abort();clearTimeout(OPENING.limit);OPENING.limit=0;
     const b=el.btnPlay;b.classList.remove('opening');b.removeAttribute('aria-disabled');b.title=OPENING.title;
-    if(start&&request&&!S.playing&&!NE.on&&!ENS.on)request();
+    if(start&&request&&!S.playing&&!NE.on&&(!ENS.on||request.countRequest))request();
   }
   function openTick(){
     if(!OPENING.on)return;
@@ -15331,7 +15344,7 @@ const GPV_BOOST = (() => {
     try{S.api?.player?.output?.activate?.();metCtx()?.resume()?.catch(()=>{});}catch(_){}
     if(request){
       clearTimeout(OPENING.limit);OPENING.limit=0;OPENING.request=request;
-      el.btnPlay.title='준비 후 재생 · 다시 누르면 취소';toast(el.btnPlay.title,1800);
+      el.btnPlay.title=request.countRequest?'준비 후 카운트 시작 · 다시 누르면 취소':'준비 후 재생 · 다시 누르면 취소';toast(el.btnPlay.title,1800);
     }else toast('악보를 여는 중이에요.',1800);
     return true;
   }
@@ -15769,7 +15782,10 @@ const GPV_BOOST = (() => {
     if(S.editSession||!S.score)return;
     const files=S.curFiles?.slice()||[];
     if(!files.length)files.push(new File([gpExportBytes(false).bytes],S.fileName||'score.gp'));
-    S.editSession={files,track:S.trackIndex,mode:localStorage.getItem('gpv.myInst')||'',sheet:S.partSheet,
+    let baseline;
+    try { baseline = editContent(gpExportBytes(true).bytes); }
+    catch(e){ console.warn('수정 전 악보 비교 준비 실패',e); }
+    S.editSession={baseline,files,track:S.trackIndex,mode:localStorage.getItem('gpv.myInst')||'',sheet:S.partSheet,
       hadAudio:!!(S.hasAudio||AUX.bytes||AUX.stem?.key),undo:NEB.undo.slice(),draft:AUX.draft,local:new Map(),audio:new Map(),history:[],drops:[],changed:false};
   }
   function finishScoreEdit(save){
@@ -15892,7 +15908,7 @@ const GPV_BOOST = (() => {
     }
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
-    if (neWas && !NE.on && !pauseEdit) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if(f){if(NE.pending)neRender();const tx=finishScoreEdit(true);shDoneSoon();neFinishAudio(tx);} }
+    if (neWas && !NE.on && !pauseEdit) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if(f){if(NE.pending)neRender();const tx=finishScoreEdit(true);shDoneSoon(tx);neFinishAudio(tx);} }
     if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
@@ -23833,18 +23849,16 @@ const GPV_BOOST = (() => {
     try { if (WORK.applying || WORK.mute || !S.fileName || S.isSample || !shMineAll()[songKey(shGpName())]) return false; } catch (e) { return false; }
     shDirtyMark(S.fileName, true); SHA.dirty = S.fileName; return true;
   }
-  // 수정 완료 → 잠시 뒤(악보 정리가 끝난 뒤) 올리기. 그 사이에 다른 곡을 고르면 바로 지금 악보를 잡아 두고 올린다(songSelectionHold)
-  function shDoneSoon() {
-    // Publish completion only after the shared GP and its metadata have both been saved.
-    const name=S.fileName;let sent=false;
-    const go = () => { if(sent)return;sent=true; if (SHA.flush === go) SHA.flush = null; shAutoUpdate(true,{},true).catch(e => console.warn(e)); };
-    SHA.flush = go;
-    painted().then(()=>{if(!sent)whenScoreReady(()=>S.layoutReady,ok=>{
-      if(ok&&S.fileName===name)go();
-      else if(SHA.flush===go)SHA.flush=null;
-    });});   // 악보 정리가 끝난 신호
+  // GP 파일의 저장 시각과 압축률은 편집 내용이 아니다. 가사와 연주 기호 등도 비교한다.
+  function editContent(bytes){
+    const entries=zipList(bytes);
+    return entries?.length ? JSON.stringify(entries.map(e=>[e.name,e.us,e.crc]).sort()) : null;
   }
-  async function shAutoUpdate(force, opt, complete=false) {
+  function shDoneSoon(tx) {
+    // 화면을 전환하기 전에 편집 결과를 확정해 업로드 대기열에 넘긴다.
+    shAutoUpdate(true,{},true,tx?.baseline).catch(e=>console.warn(e));
+  }
+  async function shAutoUpdate(force, opt, complete=false, baseline=null) {
     if(S.editSession)return;
     opt = opt || {};
     if (!opt.swap && SHA.swapping && SHA.swapping === S.fileName) return;   // 악보를 막 바꾼 참: 기다리던 저절로 올리기가 그전 싱크·그전 원본을 새 악보에 붙여 올리지 않게 (시험에서 봄) — 교체가 제 올리기를 한다
@@ -23857,6 +23871,14 @@ const GPV_BOOST = (() => {
     let job;
     try {
       const snap = shSnap(), file = S.fileName, mark = shDirtyAll()[songKey(file)];
+      if (complete && baseline && baseline===editContent(snap.gp)) return;
+      if (complete) {
+        const copy=AT.importer.ScoreLoader.loadScoreFromBytes(snap.gp,S.api.settings);
+        copy.__wordClock=syncCopy(snap.score.__wordClock||null);
+        for(const [i,m] of snap.score.masterBars.entries())if(m.__narration && copy.masterBars[i])copy.masterBars[i].__narration=syncCopy(m.__narration);
+        snap.score=copy;
+        snap.bytes=null; snap.six=null;
+      }
       job = plain && SHA.wait.get(id);
       if (job) { Object.assign(job, { snap, file, mark, force: job.force || force, complete:job.complete||complete }); return job.p; }
       job = { snap, file, mark, force, opt, complete };
@@ -38403,7 +38425,7 @@ const GPV_BOOST = (() => {
         await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; cp.on('exit', async () => { if (done) return; if (/stats_period/.test(errTxt)) { args.splice(1, 2); cp = dk.childProcess.spawn(REC.ff.exe, args); cp.stderr.on('data', onErr); } fin(); }); setTimeout(fin, 700); });
         cp.on('error', e => { console.warn('ffmpeg', e); toast('녹음 도구를 실행하지 못했어요: ' + ((e && e.message) || e), 6000); });
         REC.cp = cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
-        cp.on('exit', code => recFileDone(dk, dirRaw, name, startAt, code, 'ffmpeg').finally(recDone));
+        cp.on('exit', code => finishSave(recFileDone(dk, dirRaw, name, startAt, code, 'ffmpeg')));
       }
       /* ---- 윈도 녹음 기능으로 녹음 (2026-12-09 수호: 「ffmpeg 말고 직접 마이크 허용 받는 법을 연구해 보자」 → 「1」)
          Claude 앱 창의 마이크는 계정에서 막혀 있어(마이크 기능 신청 불가), 윈도에 원래 있는 녹음 기능(winmm)을 부르는 작은 녹음기 rec-win.cs 를
@@ -38448,11 +38470,22 @@ const GPV_BOOST = (() => {
         const p0 = performance.now(); let startAt = null;
         W.onLine = l => { const m = /^S\t(\d+)\t(\d+)/.exec(l); if (!m) return; const v = (performance.now() - p0) / 1000 - (+m[1]) / 48000; if (startAt == null || v < startAt) startAt = v; REC.lvl = +m[2] / 32767; };
         REC.wp = null; REC.wpDev = ''; REC.cp = W.cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
-        W.onExit = code => recFileDone(dk, dirRaw, name, startAt, code, '윈도 녹음기').finally(recDone);
+        W.onExit = code => finishSave(recFileDone(dk, dirRaw, name, startAt, code, '윈도 녹음기'));
         await W.cp.stdin.write('g ' + full + '\n');
       }
       /* 녹음 파일이 닫힌 뒤: 파일 확인 + 「녹음 시각 → 악보 자리」 표 저장 (ffmpeg·윈도 녹음기 같이 씀) */
-      const recDone = () => { REC.closing = false; window.dispatchEvent(new Event('sooho-record-done')); };   // 녹음 파일이 닫히고 저장까지 끝난 신호
+      const recDone = item => {
+        const end = REC.afterSong;
+        REC.afterSong = null;
+        REC.closing = false;
+        window.dispatchEvent(new Event('sooho-record-done'));
+        if (!end?.repeat || end.score !== S.score || REC.on || S.playing || REC.audio || REC.want) return;
+        if (!S.repeatAll) { scheduleReturnToStart(); return; }
+        if (item) playItem(item).catch(e=>toast('녹음 재생 실패 · '+(e?.message||e)));
+      };
+      const finishSave = task => task.then(recDone, e => {
+        recDone(null); toast('녹음 저장 실패 · '+(e?.message||e));
+      });   // 녹음 파일이 닫히고 저장까지 끝난 신호
       async function recFileDone(dk, dirRaw, name, startAt, code, who) {
         REC.cp = null; const off = startAt == null ? 0.3 : startAt;
         let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
@@ -38461,6 +38494,7 @@ const GPV_BOOST = (() => {
         try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: latMode() === 'pc' ? 0 : latMode() === 'custom' ? recBtLat()/1000 : lat - off, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
         REC.last = name;   // 시각표를 저장한 뒤에 — 「녹음 중 바로 재생」이 이것을 보고 튼다
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
+        return {name,get:async()=>new Blob([await dk.fs.readFile(dirRaw+'/'+name)],{type:'audio/wav'})};
       }
       /* 녹음 단계 기록 (2026-12-09 수호: 노란 앱에서 「녹음」을 누르면 회색이 되고 빨간불이 안 켜짐) — 어디서 멈추는지 보려고 단계마다 적어
          공유 서버 fix-<sha256('reclog') 앞 24자>.json(app: 'sooho-reclog', 마지막 기기 것만)에 올린다. 개발 AI 는 sooho-sound 로 읽는다 */
@@ -38476,7 +38510,7 @@ const GPV_BOOST = (() => {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
         if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } try { S.tmForceSync(); } catch (e) { /* 무시 */ } }
         try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
-        finally { REC.arming = false; recUI(); try { S.tmForceSync(); } catch (e) { /* 무시 */ } const g = S.recAfterArm; S.recAfterArm = null; if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
+        finally { REC.arming = false; recUI(); try { S.tmForceSync(); } catch (e) { /* 무시 */ } const g = S.recAfterArm; S.recAfterArm = null; if(g?.countRequest&&!REC.armed){ciCancel();toast('녹음 준비가 되지 않아 카운트를 취소했어요.');}else if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
       }
       async function arm0() {
         if (REC.armed || REC.on) {
@@ -38607,6 +38641,7 @@ const GPV_BOOST = (() => {
         return !!REC.tailing;
       };
       S.recFinishSong=(scoreDone=false)=>{
+        if(REC.afterSong && REC.afterSong.score===S.score && REC.closing)return true;
         if(!REC.on&&S.recReplayEnd?.())return true;
         if(!REC.on || S.loop?.active || MET.counting) return false;
         if(scoreDone && !REC.paused && !S.playing && REC.songT>0 && recTail()) return true;
@@ -38621,6 +38656,7 @@ const GPV_BOOST = (() => {
         try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
         recTailStop();
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
+        REC.afterSong = {score:S.score,repeat:S.repeatAll};
         recStop();
         if(!S.repeatAll && !S.loop?.active) scheduleReturnToStart();
         } finally { REC.finishing=false; }
@@ -38681,7 +38717,7 @@ const GPV_BOOST = (() => {
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); if (REC.mr === mr && mr.state === 'recording') recNote(); };
-          mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm').finally(recDone);
+          mr.onstop = () => finishSave(recSave(mr.mimeType || type || 'audio/webm'));
           mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = latMode() === 'custom' ? btm / 1000 : dl.delayTime.value; recUI();
           /* 녹음하는 동안 「녹음 시각 → 악보 자리(틱)」를 0.1초마다 적어 둔다 — 녹음을 들을 때 커서가 따라가게 (2026-12-09 수호: 「녹음 플레이하는 동안 커서가 같이 악보를 따라가 줘」) */
           recMarks(); REC.m0 = performance.now();
@@ -38706,6 +38742,7 @@ const GPV_BOOST = (() => {
         try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, tm: REC.tm, lat: REC.lat || 0, pts: REC.tl, micOnly: true, pcZero: latMode() === 'pc', manualLatency: latMode() === 'custom', adj: ['custom','pc'].includes(latMode()) ? 0 : recAdjDefault(), stem: recStemOf(), trk: S.trackIndex, mic: (REC.lags || []).slice(), micMed: (() => { const a = (REC.lags || []).map(q => q[1]).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; })() }); } catch (e) { /* 무시 */ }
         REC.last = name;
         (async () => { try { const tl = await LAST.getKey('recTl:' + name); if (tl && !tl.pcZero && !tl.manualLatency) await recAutoSync(name, blob, tl, false); } catch (e) { RLOG.add('autosync-err', String((e && e.message) || e)); } })();   // 악보로 자동 맞추기
+        return {name,get:async()=>blob};
       }
       /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
       async function recItems() {
@@ -39005,6 +39042,13 @@ const GPV_BOOST = (() => {
       }
       function btShow() { const b = box.querySelector('.rl-btv'); if (b) { const v = recBtLat(); b.textContent = latMode() === 'pc' ? '0ms' : v ? v + 'ms' : '아직 안 잼'; } }
       const recAdjDefault = () => { try { return +(localStorage.getItem('gpv.recAdj') || 0) || 0; } catch (e) { return 0; } };
+      // 사용자 지정값은 음원이나 곡별로 계산한 차이가 아닌 기기 공통의 최종 지연 시간이다.
+      let latencyRevision=0;
+      function pinnedLatency(tl,v){
+        tl.lat=v/1000; tl.adj=0; tl.manualLatency=true; tl.userAdjusted=true;
+        delete tl.previewBase;
+        if(tl.auto)delete tl.auto.preview;
+      }
       function recTryOffset(tl) {
         if (!Number.isFinite(tl.auto?.s)) return;
         if (tl.previewBase != null) {
@@ -39025,7 +39069,7 @@ const GPV_BOOST = (() => {
         const ms = on ? Math.round(((tl.lat || 0) + (tl.adj || 0))*1000) : recBtLat();
         r.querySelector('b').textContent = ms + 'ms';
         r.title = on ? '5ms씩 조절' : '다음 녹음의 사용자 지정 지연을 조절합니다';
-        r.querySelector('.rl-sm').disabled = false;
+        r.querySelector('.rl-sm').disabled = ms >= 1500;
         r.querySelector('.rl-sp').disabled = ms <= -1500;
       }
       /* 악보로 자동 맞추기 (2026-12-10 04:13 수호: 「그래」 — 새 방법: 악보 기반 맞추기).
@@ -39033,6 +39077,8 @@ const GPV_BOOST = (() => {
          녹음할 때 적은 「녹음 시각 → 악보 자리」로 악보의 음 시각들을 녹음 시각으로 옮긴 뒤, 얼마나 밀면 가장 잘 겹치는지(−0.1~+1.6초)를 찾는다.
          음이 수백 개라 몇 개 틀리게 쳐도 흔들리지 않는다. 박이 고르게 이어지는 곡은 한 박 밀어도 꽤 맞으니, 1등과 2등 차이가 작으면 「자신 없음」으로 알린다 */
       async function recAutoSync(name, blob, tl, manual) {
+        const revision=latencyRevision;
+        if(!manual && (latMode()==='custom'||tl.userAdjusted||tl.manualLatency))return null;
         const P = recClean(tl.pts || []), V = P.filter(q => q[1] != null); if (V.length < 10 || !S.score) { if (manual) toast('이 녹음은 악보 자리 기록이 없어 자동으로 맞출 수 없어요.', 3500); return null; }
         const ti = Number.isInteger(tl.trk) ? tl.trk : S.trackIndex, tr = S.score.tracks[ti], es = entries(); if (!tr || !es.length) return null;
         const tkMin = V[0][1], tkMax = V[V.length - 1][1], on = [];
@@ -39066,6 +39112,7 @@ const GPV_BOOST = (() => {
         const sBest = Math.max(0, (bi + SMIN + frac) / 100 + W / (2 * sr)),   /* 창 가운데 보정(+약 10ms) — 시험: 가짜 녹음 0.45·0.73·0.19초 → 창 앞머리 기준이면 10ms 일찍 나옴 */ second = peaks.find(i => i !== bi && Math.abs(i - bi) > 5), ratio = second != null ? sc[bi] / Math.max(1e-9, sc[second]) : 9;
         const med = sc.slice().sort((a, b) => a - b)[sc.length >> 1], snr = sc[bi] / Math.max(1e-9, med), sure = snr >= 1.6 && (ratio >= 1.08 || Math.abs(sBest - prior) <= 0.06);   // 박이 고른 곡이라도 녹음 때 값과 60ms 안이면 믿는다
         RLOG.add('autosync', name.slice(3, 22) + ' ' + Math.round(sBest * 1000) + 'ms 음' + on.length + ' 1/2등 ' + ratio.toFixed(2) + ' 바탕대비 ' + snr.toFixed(2) + ' 2등 ' + (second != null ? (second + SMIN) * 10 + 'ms' : '-') + ' 전 ' + Math.round(prior * 1000) + (byPrior ? ' (가까운 쪽)' : ''));
+        if(revision!==latencyRevision||(!manual && (latMode()==='custom'||tl.userAdjusted)))return null;
         tl.auto = { s: Math.round(sBest * 1000) / 1000, ratio: Math.round(ratio * 100) / 100, snr: Math.round(snr * 100) / 100, notes: on.length };
         if (!sure && !manual) {
           tl.auto.preview = true;
@@ -39083,6 +39130,16 @@ const GPV_BOOST = (() => {
         toast('🎯 악보로 자동 싱크: 녹음 늦음 ' + Math.round(sBest * 1000) + 'ms 로 맞췄어요' + (sure ? '' : ' (자신 없음 — 들어 보고 당기기로 고쳐 주세요)'), 6000);
         return tl.auto;
       }
+      function saveCustomLatency(value){
+        const v=Math.max(-1500,Math.min(1500,Math.round(+value||0)));
+        latencyRevision++;
+        box.querySelector('.rl-lc').value=String(v);
+        latSave(v,true);
+        const tl=REC.tlCur, name=REC.tlName;
+        if(tl && REC.audio){pinnedLatency(tl,v); REC.forceSync=true;}
+        syncShow();
+        return ()=>tl && name ? LAST.putKey('recTl:'+name,tl).catch(()=>{}) : undefined;
+      }
       function syncNudge(d, defer = false) {
         const tl = REC.tlCur;
         if (!tl || !REC.withScore || !REC.audio) {
@@ -39094,12 +39151,11 @@ const GPV_BOOST = (() => {
           ci.value = String(v);
           ci.dispatchEvent(new Event('change'));
           return;
-        } delete tl.previewBase; tl.userAdjusted = true; if (tl.auto) delete tl.auto.preview; const tot = Math.max(-1.5, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
-        const name = REC.tlName;
-        const save = async () => {
-          try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch {}
-          try { await LAST.putKey('recTl:' + name, tl); } catch {}
-        };
+        }
+        const ms=Math.max(-1500,Math.min(1500,Math.round(((tl.lat||0)+(tl.adj||0)+d)*1000)));
+        const lm=box.querySelector('.rl-lm');
+        if(lm.value!=='custom'){lm.value='custom';lm.dispatchEvent(new Event('change'));}
+        const save=saveCustomLatency(ms);
         if (defer) return save;
         return save();
       }
@@ -39136,7 +39192,7 @@ const GPV_BOOST = (() => {
           a.play().catch(()=>{if(REC.audio===a)toast('녹음 재생을 다시 눌러 주세요.');});
         },Math.round(-w*1000));
       }
-      function stopPlay(keepStem) { REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
+      function stopPlay(keepStem) { REC.afterSong=null; REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.onended=null; REC.audio.pause(); releaseRecAmp(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { setRecBackingScale(1); } catch (e) { console.warn(e); } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
@@ -39144,7 +39200,7 @@ const GPV_BOOST = (() => {
         REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       /* 녹음 중 마이크 늦음이 가운데값보다 얼마나 달랐는지(초) — 녹음 시각 t 자리 */
-      const recMicCorr = (tl, t) => { const M = tl && tl.mic; if (!M || !M.length || tl.micMed == null) return 0; let i = 0; while (i + 1 < M.length && M[i + 1][0] <= t) i++; const d = (M[i][1] - tl.micMed) / 1000; return Math.abs(d) < 1 ? d : 0; };
+      const recMicCorr = (tl, t) => { if(tl?.manualLatency)return 0; const M = tl && tl.mic; if (!M || !M.length || tl.micMed == null) return 0; let i = 0; while (i + 1 < M.length && M[i + 1][0] <= t) i++; const d = (M[i][1] - tl.micMed) / 1000; return Math.abs(d) < 1 ? d : 0; };
       const recTimeOfTick = (P, tk) => { let i = -1; for (let k = 0; k < P.length; k++) if (P[k][1] != null && P[k][1] <= tk) i = k; if (i < 0) return null; const q = P[i], n = P[i + 1]; if (n && n[1] != null && n[1] > q[1]) return q[0] + (n[0] - q[0]) * Math.min(1, (tk - q[1]) / (n[1] - q[1])); return q[0] + (tk - q[1]) / Math.max(1, (S.score ? 960 * (S.score.tempo || 120) / 60 * spd() : 1920)); };
       /* 녹음 시각표 다듬기 (2026-12-09 06:46 수호: 「1마디부터 녹음했는데 재생이 18마디부터」 — 기록: 카운트가 끝나고 재생이 막 시작된 순간의 첫 자리가
          그 전에 멈춰 있던 자리(18마디쯤)로 적혀 있었다. 재생 시작 직후 잠깐은 플레이어가 예전 자리를 알려 준다).
@@ -39218,7 +39274,8 @@ const GPV_BOOST = (() => {
         const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
-          const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; songVolApply(); REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
+          if(latMode()==='custom')pinnedLatency(tl,recBtLat());
+          const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; songVolApply(); REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (!tl.manualLatency && tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
           const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
@@ -39308,12 +39365,11 @@ const GPV_BOOST = (() => {
       box.querySelector('.rl-bt').addEventListener('click', e => { e.stopPropagation(); btMeasure(); });
       { const lm = box.querySelector('.rl-lm'), cw = box.querySelector('.rl-lcw'), ci = box.querySelector('.rl-lc');
         const cuShow = () => { const cu = latMode() === 'custom'; cw.hidden = !cu; box.querySelector('.rl-btv').hidden = cu; box.querySelector('.rl-bt').hidden = cu || latMode() === 'pc'; if (cu) ci.value = String(recBtLat() || 0); };
-        const cuSet = v => { v = Math.max(-1500, Math.min(1500, Math.round(+v || 0))); ci.value = String(v); latSave(v, true); syncShow(); RLOG.add('latcustom', v);
-          const tl = REC.tlCur; if (tl && REC.audio) { tl.lat = v / 1000; tl.adj = 0; delete tl.previewBase; if(tl.auto) delete tl.auto.preview; tl.userAdjusted = true; REC.forceSync = true; try { syncShow(); } catch (e) { /* 무시 */ } LAST.putKey('recTl:' + REC.tlName, tl).catch(() => {}); } };   // 녹음을 들으면서 누르면 바로 그 녹음에도 (2026-12-10 03:40 수호: 「플레이할 때 눌러 보면 알 수 있잖아」)   // 적은 값 그대로(마이크 늦음 따로 안 더함)
+        const cuSet = v => saveCustomLatency(v)();
         ci.addEventListener('change', e => { e.stopPropagation(); cuSet(ci.value); });
         box.querySelector('.rl-lcm').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) - 10); });
         box.querySelector('.rl-lcp').addEventListener('click', e => { e.stopPropagation(); cuSet((+ci.value || 0) + 10); });
-        lm.value = latMode(); latSync(); cuShow(); lm.addEventListener('change', e => { e.stopPropagation(); latSetMode(lm.value); cuShow(); btShow(); syncShow(); }); } btShow(); syncShow();
+        lm.value = latMode(); latSync(); cuShow(); lm.addEventListener('change', e => { e.stopPropagation(); latencyRevision++; latSetMode(lm.value); if(lm.value==="custom"&&REC.tlCur){pinnedLatency(REC.tlCur,recBtLat());REC.forceSync=true;} cuShow(); btShow(); syncShow(); }); } btShow(); syncShow();
       box.querySelector('.rl-test').addEventListener('click', e => {
         e.stopPropagation();
         if (!REC.tlCur) return;
@@ -39472,10 +39528,10 @@ const GPV_BOOST = (() => {
         if (!REC.armed) return;
         /* 녹음 듣기와 녹음이 같이 켜져 있으면 듣기가 먼저 — 카운트를 누르면 듣기를 끝내고 녹음 (2026-12-09 07:58 수호: 「재생 모드가 우선, 재생 모드를 끄거나 카운트를 시작해야 녹음이 되는 거야」) */
         if (REC.audio) stopPlay();
-        if (!REC.on) { recStart(); return; }
-        if (REC.restarting) return; REC.restarting = true;
+        if (!REC.on) return (REC.closing ? recClosed().then(()=>recStart()) : recStart()).then(()=>REC.on);
+        if (REC.restarting) return Promise.resolve(false); REC.restarting = true;
         // 앞 파일이 닫힌 신호를 받고 새 파일로 이어 녹음한다
-        recStop(); recClosed().then(() => { if (REC.armed && !REC.on) return recStart(); }).finally(() => { REC.restarting = false; });
+        recStop(); return recClosed().then(() => { if (REC.armed && !REC.on) return recStart(); }).then(()=>REC.on).finally(() => { REC.restarting = false; });
       };
     }
     /* 위쪽 줄 묶음·「⋯ 더보기」 정리(2026-12-09 03:50)는 수호 요청으로 되돌림: 「나머지는 원래대로 복귀해」 — 단추는 처음 자리 그대로 */

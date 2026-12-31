@@ -984,7 +984,7 @@ function requestOriginal(app,meta,pick){
     const [later,go]=d.querySelectorAll('button');
     const part=document.createElement('select'),file=document.createElement('input');
     if(!capture){
-      for(const name of new Set([meta.part||'일렉기타 1','일렉기타 1','일렉기타 2','통기타','기타']))part.add(new Option(name,name));
+      for(const name of new Set([meta.part||'일렉기타 1','일렉기타 1','일렉기타 2','일렉기타 3','통기타','기타']))part.add(new Option(name,name));
       part.setAttribute('aria-label','검수할 파트');part.style.cssText='padding:8px;width:100%;margin-bottom:10px';
       file.type='file';file.accept='application/pdf,image/*';file.multiple=true;file.style.maxWidth='100%';
       const info=document.createElement('div');

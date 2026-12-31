@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 00:09">
+  <meta name="sooho-upgrade" content="2027-01-01 00:19">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -6588,13 +6588,18 @@ const GPV_BOOST = (() => {
      표기는 트랙마다: 줄 악기는 1단·2단 고른 대로, 줄이 없는 악기(보컬·드럼)는 오선보 */
   const ALLP = '모든 파트';
   // 파트 판별 번호는 보컬 판정과 트랙 선택에도 쓰인다. 화면 순번과 분리한다.
-  const PART_KIND = { '보컬':0, '보컬 2':0.5, '건반':1, '통기타':2, '일렉기타 1':3, '일렉기타 2':4, '베이스':5, '드럼':10.2 };
+  const PART_KIND = { '보컬':0, '보컬 2':0.5, '건반':1, '통기타':2, '일렉기타 1':3, '일렉기타 2':4, '일렉기타 3':4.5, '베이스':5, '드럼':10.2 };
   const PART_ORDER = Object.keys(PART_KIND);
   const orderKey = 'gpv.partOrder.v1';
   function readPartOrder() {
     let saved;
     try { saved = JSON.parse(localStorage.getItem(orderKey)); } catch (_) {}
-    return [...new Set([...(Array.isArray(saved) ? saved.filter(n => PART_ORDER.includes(n)) : []), ...PART_ORDER])];
+    const order=[...new Set([...(Array.isArray(saved) ? saved.filter(n => PART_ORDER.includes(n)) : []), ...PART_ORDER])];
+    if(Array.isArray(saved)&&!saved.includes('일렉기타 3')){
+      order.splice(order.indexOf('일렉기타 3'),1);
+      order.splice(order.indexOf('일렉기타 2')+1,0,'일렉기타 3');
+    }
+    return order;
   }
   let partOrder = readPartOrder(), orderFrame = 0;
   function drawPartOrder() {
@@ -6658,7 +6663,7 @@ const GPV_BOOST = (() => {
     if (/건반|piano|key|피아노|synth|organ/i.test(nm)) return 1;
     if (/베이스|bass/i.test(nm)) return 5;
     if (/통기타|acoustic|어쿠|nylon|steel/i.test(nm)) return 2;
-    if (/일렉|elec|dist|over|clean|guitar|기타/i.test(nm)) return /\s*2$/.test(nm) ? 4 : 3;
+    if (/일렉|elec|dist|over|clean|guitar|기타/i.test(nm)) return /(?:기타|guitar|gtr|일렉)\s*[-_#]?\s*3(?!\d)/i.test(nm) ? 4.5 : /(?:기타|guitar|gtr|일렉)\s*[-_#]?\s*2(?!\d)/i.test(nm) || /\s*2$/.test(nm) ? 4 : 3;
     const kind = t.staves?.length ? gpInstrument(t) : '';
     return PART_KIND[kind === '일렉기타' ? '일렉기타 1' : kind] ?? 9;
   }
@@ -6703,7 +6708,7 @@ const GPV_BOOST = (() => {
   }
   const lyricRows = new WeakSet(), manualGuitars = new WeakSet();
   const guitarStaff = st => !st.isPercussion && st.stringTuning?.tunings?.length === 6 &&
-    [2,3,4].includes(partRank(st.track));
+    [2,3,4,4.5].includes(partRank(st.track));
   // 일반 기타 GP의 기본은 타브. 원본에서 확인한 오선+타브는 같은 트랙으로 표시한다.
   function pairedGuitar(score,t,file=''){
     if(!t?.staves.some(guitarStaff))return false;
@@ -6937,14 +6942,14 @@ const GPV_BOOST = (() => {
     if(/통기타|어쿠스틱|클래식\s*기타|acoustic|nylon|steel\s*guitar/i.test(s))hits.push('통기타');
     if(/피아노|건반|키보드|piano|keyboard|synth|organ/i.test(s))hits.push('건반');
     if(/보컬|멜로디(?![ _-]*(?:싱크|교정))|vocals?|melody|voice/i.test(s))hits.push(/(?:보컬|vocals?)\s*2/i.test(s)?'보컬 2':'보컬');
-    const e=s.match(/(?:일렉(?:트릭)?(?:\s*기타)?|전기\s*기타|electric(?!\s*bass)(?:\s*guitar)?|(?:lead|rhythm|distorted)\s*guitar|(?:guitar|기타)(?=\s*[12]))\s*[-_#]?\s*([12])?/i);
+    const e=s.match(/(?:일렉(?:트릭)?(?:\s*기타)?|전기\s*기타|electric(?!\s*bass)(?:\s*guitar)?|(?:lead|rhythm|distorted)\s*guitar|(?:guitar|gtr|기타)(?=\s*[-_#]?\s*[123]))\s*[-_#]?\s*([123])?/i);
     if(e && !hits.includes('통기타') && !hits.includes('베이스'))hits.push(e[1]?'일렉기타 '+e[1]:'일렉기타');
     return hits.length===1?hits[0]:'';
   }
   // 6줄 기타 GP의 통기타 표기와 사용자가 지정한 일렉기타 파트를 구분한다.
   function sixStringGuitarPart(track,actual,selected){
-    if(actual!=='통기타' || !/^일렉기타 [12]$/.test(selected) || !track || track.isPercussion)return false;
-    const number=(track.name||'').match(/(?:기타|guitar)\s*[-_#]?\s*([12])$/i);
+    if(actual!=='통기타' || !/^일렉기타 [123]$/.test(selected) || !track || track.isPercussion)return false;
+    const number=(track.name||'').match(/(?:기타|guitar)\s*[-_#]?\s*([123])$/i);
     if(number && !selected.endsWith(number[1]))return false;
     return track.staves.length===1 && !track.staves[0].isPercussion && track.staves[0].tuning?.length===6;
   }
@@ -6953,7 +6958,7 @@ const GPV_BOOST = (() => {
     const named=instrumentLabel(file), printed=instrumentLabel(hint.label);
     const label=printed||named, strings=hint.strings;
     if(strings){
-      const allowed=['일렉기타 1','일렉기타 2','통기타'];
+      const allowed=['일렉기타 1','일렉기타 2','일렉기타 3','통기타'];
       const fits=s=>strings===6 ? /^일렉기타|^통기타$/.test(s) : s==='베이스';
       const part=[printed,named].find(fits)||'';
       if(part)return {part};
@@ -6984,9 +6989,9 @@ const GPV_BOOST = (() => {
   async function resolvePart(guess,source,choices){
     if(guess==='일렉기타'){
       if(!S.score?.tracks.some(t=>gpInstrument(t).startsWith('일렉기타')))return '일렉기타 1';
-      choices=['일렉기타 1','일렉기타 2'];
+      choices=['일렉기타 1','일렉기타 2','일렉기타 3'];
     }else if(guess)return guess;
-    const parts=choices||['드럼','베이스','일렉기타 1','일렉기타 2','통기타','보컬','보컬 2','건반'];
+    const parts=choices||['드럼','베이스','일렉기타 1','일렉기타 2','일렉기타 3','통기타','보컬','보컬 2','건반'];
     busy(null);
     return viewAsk('어떤 악기 악보인가요?\n'+source+'\n같은 파트가 있으면 교체합니다.',parts.map(label=>({label,value:label})));
   }
@@ -8605,7 +8610,7 @@ const GPV_BOOST = (() => {
       }
       if(r.inlineLyrics && g)return inlineLyricGlyph(g,r);
       const spacedTab=staff?.staffId==='tab' && (partRank(tab.track)===5 ||
-        (allPartsOn() && tab.stringTuning?.tunings?.length===6 && [2,3,4].includes(partRank(tab.track))));
+        (allPartsOn() && tab.stringTuning?.tunings?.length===6 && [2,3,4,4.5].includes(partRank(tab.track))));
       if ((!spacedTab && staff?.staffId !== 'score') || !g) return g;
       let room = rooms.get(staff);
       if (room == null) {
@@ -9212,7 +9217,7 @@ const GPV_BOOST = (() => {
       score.tracks.forEach(t => {
         const showLy = showLy0 && (!lyOnly || t === lyricStaff);
         const isBass = partRank(t)===5;
-        const guitar=[2,3,4].includes(partRank(t));
+        const guitar=[2,3,4,4.5].includes(partRank(t));
         const lastChord=new Map();
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
@@ -28824,7 +28829,7 @@ const GPV_BOOST = (() => {
   /* 악기마다 오른쪽에 악보 악기 소리의 볼륨·끄기 (2026-12-19 수호: 「음원연결 메뉴를 좌우로 더 늘리고 그 각 악기 오른쪽에 악기볼륨도 조절하게 끄기도 넣어주고」).
      「소리·악기」 창의 트랙 볼륨·M 과 같은 값. 기타처럼 트랙이 여럿이면 서로의 크기 비율을 지키며 같이 움직인다. 이 악보에 없는 악기는 칸만 비워 둔다 */
   // The recording has one guitar stem. Each score part has its own mixer channel.
-  const scoreGuitars=['일렉기타 1','일렉기타 2','통기타'];
+  const scoreGuitars=['일렉기타 1','일렉기타 2','일렉기타 3','통기타'];
   function scoreChannel(kind){
     if(kind==='일렉기타')return '일렉기타 1';
     return scoreGuitars.includes(kind)?kind:(RM_OF[kind]||'other');
@@ -29693,7 +29698,7 @@ const GPV_BOOST = (() => {
   /* 내 악기가 보컬인 기기는 음원제거 단추가 보컬(마이크 그림)이고, 단추 다섯 개 중 맨 앞에 (2026-12-12 17:17 수호: 「보컬인데 아직 베이스 아이콘이 나오네, 보컬 버튼은 마이크 아이콘으로, 5개 중에 맨 처음 위치로」) */
   /* 음원제거 단추 대상 = 「내 악기」 (2026-12-12 20:59 수호: 「베이스로 내 악기를 바꿨는데 아직 마이크가 있네, 베이스 아이콘으로 바뀌어야지」)
      음원 메뉴에서 다른 악기를 고르면 그 악기로 — 단, 내 악기를 바꾸면 다시 내 악기로(고른 것은 그때의 내 악기와 함께 기억) */
-  const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar', '드럼': 'drums' };
+  const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar', '일렉기타 3': 'guitar', '드럼': 'drums' };
   /* 내 악기(파트): 「모든 파트」로 보는 중이면 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */
   function myPart() { try { const mi = localStorage.getItem('gpv.myInst') || ''; return mi === '모든 파트' ? (localStorage.getItem('gpv.myInstPrev') || '') : mi; } catch (e) { return ''; } }
   function rmTarget() { let t = '', fr = '', mi = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor') || ''; mi = myPart(); } catch (e) { /* 무시 */ }
@@ -29787,7 +29792,7 @@ const GPV_BOOST = (() => {
      끝난 뒤: 녹음 파일로 다시 재고(박자·버릇·빠르기 흔들림·세기 고르기), 틀린 음은 Basic Pitch(이미 있는 mp3-model)로, Claude 버전이면 Claude 조언.
      결과는 알림 창으로 — 전체화면 중에는 들고 있다가 전체화면을 닫으면 보여 준다. 「다시 도전」 = 같은 빠르기로 다시, 색은 지금까지 가장 좋은 점수로 */
   const PRAC_PCTS = [50, 60, 70, 80, 90, 100];
-  const PRAC_STEM = { '보컬': 'vocals', '보컬 2': 'vocals', '드럼': 'drums', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar' };
+  const PRAC_STEM = { '보컬': 'vocals', '보컬 2': 'vocals', '드럼': 'drums', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar', '일렉기타 3': 'guitar' };
   const PRAC = { on: false, pct: 0, ring: [], onsets: [], exp: [], fin: 0, bars: new Map(), tap: null, rec: null, msg: '', stemUndo: '', trkMuted: null, wasArmed: false, seen: false, endT: 0, subT: 0, show: 0 };
   const pracMyInst = () => { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
   function pracKey() { try { const k = (S.fileName || '') + '|' + S.trackIndex; let h = 5381; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; return 'gpv.prac.' + h.toString(36); } catch (e) { return ''; } }
@@ -35588,7 +35593,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -35690,7 +35695,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -35746,7 +35751,7 @@ const GPV_BOOST = (() => {
         if(!melody && files.length===1 && fileKind(files[0])==='pdf' && window.TabScan?.guitarPages){
           await TabScan.ready();
           const pages=await TabScan.pages(files,report);
-          input=await TabScan.guitarPages(pages,Number(selected.match(/기타\s*([12])$/)?.[1]),async labels=>{
+          input=await TabScan.guitarPages(pages,Number(selected.match(/기타\s*([123])$/)?.[1]),async labels=>{
             report(null);
             const n=await viewAsk('PDF에 기타 파트가 차례로 들어 있어요. 어느 파트를 읽을까요?',
               labels.map(value=>({label:'일렉기타 '+value,value,main:value===1})));
@@ -38986,7 +38991,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click',()=>neMode(!NE.on));
 
 
@@ -40390,6 +40395,10 @@ const GPV_BOOST = (() => {
         const k=ts.findIndex(t=>t.staves?.some(st=>st.isPercussion));
         if(k>=0)return k;
       }
+      if(/^일렉기타 [123]$/.test(mi)){
+        const exact=partTrackOf(S.score,mi);
+        if(exact>=0||mi==='일렉기타 3')return exact;
+      }
       const rx = RX[mi.replace(/ 2$/, '') === '보컬' ? '보컬' : mi]; if (!rx || !ts.length) return cur;
       if (ts[cur] && rx.test(ts[cur].name || '')) return cur;
       const hits = []; ts.forEach((t, i) => { if (rx.test(t.name || '')) hits.push(i); });
@@ -40873,7 +40882,7 @@ const GPV_BOOST = (() => {
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if(a==='duet'){
         try{
-          await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+          await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
           const pair=await window.UploadProof.pdfOnce(AT,srcFiles[0],'보컬+베이스',()=>reviewTarget===S.score);
           if(!pair||reviewTarget!==S.score)return true;
           if(pair.layout.measures!==(L.repeat?.from||L.measures))throw Error('AI와 기기가 읽은 원본 마디 수가 다릅니다.');
@@ -41032,8 +41041,8 @@ const GPV_BOOST = (() => {
        음표·싱크·다른 파트는 그대로 두고 파트 이름과 그 파트의 기본 악기 소리만 바꾼다. 고른 파트가 이미 있으면 둘을 서로 바꾼다(어느 악보도 없어지지 않게).
        기타 6줄끼리(통기타·일렉기타 1·2), 줄 없는 악기끼리(보컬·보컬 2·건반)만 — 줄 수가 다른 베이스·드럼은 타브가 맞지 않는다.
        공유 악보와 이어진 곡이면 따로 올라간 파트 파일의 파트도 같이 바꾼다(안 바꾸면 예전 파트가 다시 붙는다). 시험: tests/part-swap.cjs */
-    const SWAP_KIN = [['통기타', '일렉기타 1', '일렉기타 2'], ['보컬', '보컬 2', '건반']];
-    const SWAP_PROG = { '통기타': 25, '일렉기타 1': 30, '일렉기타 2': 30, '보컬': 53, '보컬 2': 53, '건반': 0 };
+    const SWAP_KIN = [['통기타', '일렉기타 1', '일렉기타 2', '일렉기타 3'], ['보컬', '보컬 2', '건반']];
+    const SWAP_PROG = { '통기타': 25, '일렉기타 1': 30, '일렉기타 2': 30, '일렉기타 3': 30, '보컬': 53, '보컬 2': 53, '건반': 0 };
     const swapName = t => { const n = String(t?.name || '').trim(); return PART_ORDER.includes(n) || partNamed(t) ? n : PART_ORDER.find(k => PART_KIND[k] === partRank(t)) || n; };
     function swapKin(t) {
       if (!t || t.isPercussion || t.staves.some(st => st.isPercussion)) return [];
@@ -43068,7 +43077,7 @@ function guestOrder(owner,row,score,kind){
             await entry?.ready;
             if(!live())return;
             data.metadata=entry?.task.metadata;
-            await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+            await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
             if(!live())return;
             let result,hidden=false;
             try{
@@ -43174,7 +43183,7 @@ function guestOrder(owner,row,score,kind){
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
             let pdfMode;
             if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
-              await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+              await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
               const proof=window.UploadProof;
               pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
               if(!pdfMode||target.score!==S.score)return;
@@ -43622,7 +43631,7 @@ function guestOrder(owner,row,score,kind){
     }
     WORK.boot.then(()=>S.resume4?.()).catch(e=>console.warn('이어하기',e));
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=7ae1eecea761','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=cea07e959a90','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));
@@ -44371,7 +44380,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   /* 고르면 단추 글씨 = 고른 악기 이름 + 초록 불 (12-13 01:14 수호: 「고르면 내 악기 글씨가 악기 이름으로 변하고 불이 들어오게 하자」) */
   if (!document.getElementById('miCss')) { var st = document.createElement('style'); st.id = 'miCss'; st.textContent = '#btnMyInst.mi-on{background:var(--mi,#1f9d55)!important;border-color:var(--mi,#1f9d55)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--mi,#1f9d55),0 0 10px var(--mi,#1f9d55)}'; document.head.appendChild(st); }
   /* 악기마다 색 (12-13 01:21 수호: 「악기마다 색깔 다르게 해 줘」) */
-  var COL = { '보컬': '#d6336c', '보컬 2': '#ae3ec9', '드럼': '#e8590c', '베이스': '#1971c2', '건반': '#2f9e44', '통기타': '#a0522d', '일렉기타 1': '#0c8599', '일렉기타 2': '#5f3dc4' };
+  var COL = { '보컬': '#d6336c', '보컬 2': '#ae3ec9', '드럼': '#e8590c', '베이스': '#1971c2', '건반': '#2f9e44', '통기타': '#a0522d', '일렉기타 1': '#0c8599', '일렉기타 2': '#5f3dc4', '일렉기타 3': '#a32773' };
   function lab() { var c = cur(), t = b.querySelector('.btn-text'); if (t) t.textContent = c === '보컬' ? (vv() === 'score' ? '보컬 악보' : '보컬 자막') : (c || '내 악기'); b.classList.toggle('mi-on', !!c); b.style.setProperty('--mi', COL[c] || '#1f9d55'); b.title = c ? '내 악기: ' + c + ' (누르면 바꿀 수 있어요)' : '내 악기: 이 기기에서 연주하는 악기를 골라 두어요'; }
   window.__gpvMyInstLabel = lab; lab();
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }

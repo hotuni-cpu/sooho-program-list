@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2027-01-01 03:09">
+<meta name="sooho-upgrade" content="2027-01-01 03:19">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -122,6 +122,7 @@
   .input4{margin-top:15px;font-size:13px}.input4 label{margin:0;font-weight:700}
   #local4{max-width:100%;font-size:14px;width:220px}.input4 label{display:none}
   .task4{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dae6cd;padding:10px 2px;overflow-wrap:anywhere;font-size:14px}
+  .task4 .thumb{width:min(100%,300px);margin:6px 0}
   .task4>div{min-width:0}.task4 button{flex:none}.task4 strong{display:block;margin-bottom:4px}
   #audioStart4 audio{display:block;width:100%;height:40px;margin:8px 0}
   #drop4{border:2px dashed #69904c;border-radius:14px;padding:14px;background:#f4fbe9;color:#274722;font-weight:bold}
@@ -138,6 +139,8 @@
   .elapsed4{display:inline-block;padding:6px 10px;border-radius:9px;background:#dceecb;color:#214d2d;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
   .rank4{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:10px;background:#315f39;color:white;font-weight:bold}
   .path4{display:block;overflow-wrap:anywhere;padding:8px 14px;color:#52624c}
+  .movie4{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0;font-size:14px}
+  .movie4 button{background:#254b2b;color:white;padding:10px 18px;font-weight:700;border-radius:10px}
   .stills4{display:flex;flex:1 0 100%;width:100%;flex-wrap:wrap;gap:6px;min-height:24px;margin:6px 0;color:#48614a;font-size:13px}
   .stills4 img{width:calc((100% - 12px)/3);aspect-ratio:16/9;object-fit:contain;background:#151915;border-radius:7px;cursor:zoom-in}
   .stills4 img.large4{width:100%;cursor:zoom-out}
@@ -284,8 +287,8 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=8"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=review-54"></script>
-<script src="score4.js?v=apply-56"></script>
+<script src="score4-ai.js?v=movie-59"></script>
+<script src="score4.js?v=movie-60"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -719,6 +722,9 @@
     let id=previous?.id,cancelled=false;
     const start=previous?.start||Date.now();
     const ui=Score4.taskRow(url||'이전 영상',()=>{cancelled=true;ctl.abort();if(id)forget4(id);ui.finish();ui.row.remove();},start);
+    const sourceId=video||videoId(previous?.url||'');
+    const thumb=sourceId?thumbnail(sourceId):null;
+    if(thumb)ui.name.after(thumb);
     ui.state.textContent='영상 다운로드 중';
     try{
       if(!id){
@@ -752,7 +758,7 @@
         ui.finish();ui.row.remove();
         show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();
-        await Score4.completed(id,state.file,models,()=>forget4(id),part,start,outputs);
+        await Score4.completed(id,state.file,models,()=>forget4(id),part,start,outputs,thumb);
         return;
       }
     }catch(e){show('err',e.message);}

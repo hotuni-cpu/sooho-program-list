@@ -9,4 +9,12 @@ with tempfile.TemporaryDirectory() as d:
     frames=s.snapshots(base,key)['frames']
     assert len({f['jpeg'] for f in frames})==3
     assert all(base64.b64decode(f['jpeg']).startswith(b'\xff\xd8') for f in frames)
-    print('3 snapshots PASS')
+    from unittest.mock import patch
+    with patch.object(s.os,'startfile',create=True) as player:
+        assert s.open_video(base,key)['opened']
+        player.assert_called_once_with(str(s.original_video(base,key)),'open')
+        try:s.open_video(base,'../unexpected')
+        except ValueError:pass
+        else:raise AssertionError()
+        assert player.call_count==1
+    print('3 snapshots and original video selection PASS')

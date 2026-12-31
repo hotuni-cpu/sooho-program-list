@@ -91,6 +91,17 @@ let chosenViewer='',lastDisplay;
 const introModes=new Map(),destinations=new Map();
 const strings4=['통기타','일렉기타 1','일렉기타 2','일렉기타 3','베이스'];
 const destination=i=>destinations.get(i.id)||i.part;
+function movie4(id){
+  const line=node('div','','movie4'),state=node('span','');
+  state.setAttribute('role','status');
+  const play=button('▶ 동영상 보기',async()=>{
+    state.textContent='원본 영상 여는 중…';
+    try{await Score4AI.openVideo(id);state.textContent='PC 플레이어로 열었습니다.';}
+    catch(e){state.textContent=e.message;}
+  },'home');
+  line.append(play,state);
+  return line;
+}
 const stills4=new Map();
 let frameQueue=Promise.resolve();
 const visible4=new IntersectionObserver(entries=>{
@@ -98,9 +109,13 @@ const visible4=new IntersectionObserver(entries=>{
     visible4.unobserve(target);target.loadFrames();
   }
 },{rootMargin:'180px'});
-function snapshots4(id,immediate=false){
+function snapshots4(id,immediate=false,thumb=null){
   const view=node('div','영상 장면 불러오는 중…','stills4');
   view.loadFrames=async()=>{
+    if(view.loading)return;
+    view.loading=true;
+    delete view.dataset.failed;
+    view.textContent='영상 장면 불러오는 중…';
     if(!stills4.has(id)){
       const task=frameQueue.then(()=>Score4AI.snapshots(id));
       stills4.set(id,task);
@@ -112,6 +127,7 @@ function snapshots4(id,immediate=false){
       view.replaceChildren();
       for(const frame of frames){
         const img=document.createElement('img');
+        if(thumb)img.onload=()=>thumb.remove();
         img.src='data:image/jpeg;base64,'+frame.jpeg;
         img.alt=Math.floor(frame.time/60)+':'+String(Math.floor(frame.time%60)).padStart(2,'0');
         img.tabIndex=0;img.role='button';
@@ -124,11 +140,25 @@ function snapshots4(id,immediate=false){
         img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click();}};
         view.append(img);
       }
-    }catch(e){view.textContent=e.message;}
+    }catch(e){
+      view.textContent=e.message;
+      view.dataset.failed='1';
+      if(e.offline||e.retrySnapshots||e.name==='TimeoutError'){
+        const delay=Math.min(60000,3000*2**(view.tries||0));
+        view.tries=(view.tries||0)+1;
+        setTimeout(()=>{if(view.isConnected&&view.dataset.failed&&!document.hidden)view.loadFrames();},delay);
+      }
+    }finally{view.loading=false;}
   };
   if(immediate)void view.loadFrames();else visible4.observe(view);
   return view;
 }
+function retryStills4(){
+  if(!document.hidden)for(const v of document.querySelectorAll('.stills4[data-failed]'))void v.loadFrames();
+}
+document.addEventListener('visibilitychange',retryStills4);
+window.addEventListener('focus',retryStills4);
+window.addEventListener('online',retryStills4);
 const introMode=items=>introModes.get(items.find(i=>i.part==='드럼')?.id)||'auto';
 let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||(bridge?.resume?.selected4&&JSON.stringify(bridge.resume.selected4))||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
@@ -389,7 +419,7 @@ async function draw(arrived){
     const finalOnly=group.some(i=>i.finalOnly);
     const waiting=finalOnly&&watching.has(first.request);
     const review=node('strong','');
-    head.append(snapshots4(first.request,box.open));box.append(review);
+    head.append(snapshots4(first.request,box.open));box.append(movie4(first.request),review);
     const chosen=()=>group.filter(i=>selected.has(i.id));
     const actions=node('div','','actions4');
     const feedback=node('div','','feedback4');
@@ -531,11 +561,12 @@ function taskRow(title,cancel,start=Date.now()){
   info.append(name,clock,state,files);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
   return {row,name,state,files,reset(t){start=t;tick();},finish(){clearInterval(timer);tick();}};
 }
-async function run(getFile,providers=models(),title='영상 준비 중',registered,part='',start=Date.now(),formats=outputs()){
+async function run(getFile,providers=models(),title='영상 준비 중',registered,part='',start=Date.now(),formats=outputs(),thumb=null){
   if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
   const ctl=new AbortController(),{signal}=ctl;
   let activeId;
   const ui=taskRow(title,()=>ctl.abort(),start);
+  if(thumb)ui.name.after(thumb);
   const received=new Map();
   function renderFiles(done=false){
     ui.files.replaceChildren();
@@ -566,7 +597,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     if(file.resume)formats=file.outputs||['pdf','gp'];
     await Score4AI.send(file,{outputs:formats,models:providers,signal,say:report,hint,
       registered:async id=>{
-        ui.files.after(snapshots4(id,true));
+        ui.files.after(movie4(id),snapshots4(id,true,thumb));
         if(!file.resume){
           try{localStorage.setItem('score4.start.'+id,String(start));}catch{}
           activeId=id;watching.add(id);if(finalOnly)reviewVideos.add(id);
@@ -647,13 +678,13 @@ window.Score4={reuseVideo,outputs,wake:()=>scheduleGP(),
     pendingGP.length=0;requestedParts.clear();reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
-  completed:(id,name,providers,registered,part,start,formats)=>run(async signal=>{
+  completed:(id,name,providers,registered,part,start,formats,thumb)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:id})});
     if(!r.ok||!r.headers.get('Content-Type')?.startsWith('video/'))throw Error('PC 도우미에서 원본을 받지 못했습니다. 내 영상 선택으로 불러오세요.');
     const blob=await r.blob();
     return new File([blob],name||'영상.mp4',{type:blob.type});
-  },providers,name,registered,part,start,formats)
+  },providers,name,registered,part,start,formats,thumb)
 };
 if(bridge){
   const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';
@@ -671,6 +702,7 @@ async function reconnect(manual=false){
   try{
     if(stopped||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
     const missing=await Score4AI.discover();
+    retryStills4();
     if(stopped)return;
     await Score4State.set('score4.waiting',null);
     if(manual)say(missing.length?'PC 작업 연결 확인 · '+missing.length+'건':'새로 받을 파일이 없습니다.');

@@ -119,10 +119,17 @@ async function lookup(video,signal){
 async function snapshots(id){
   const signal=AbortSignal.timeout(45000);
   const {key,version}=await request('open','connect',{},signal);
-  if(!(version>=5))throw Error('영상 스냅샷을 보려면 PC 도우미를 업데이트하세요.');
+  if(!(version>=5))throw Object.assign(Error('PC 도우미 v5 연결 대기 중 · 연결되면 사진을 다시 불러옵니다.'),{retrySnapshots:true});
   const {frames}=await request('result',key,{id,snapshots:true},signal);
   if(!frames?.length)throw Error('원본 영상에서 장면을 찾지 못했습니다.');
   return frames;
 }
-window.Score4AI={send,discover,lookup,snapshots};
+async function openVideo(id){
+  const signal=AbortSignal.timeout(12000);
+  const {key,version}=await request('open','connect',{},signal);
+  if(!(version>=6))throw Error('동영상 보기는 PC 도우미 v6부터 지원합니다.');
+  const result=await request('result',key,{id,openVideo:true},signal);
+  if(!result.opened)throw Error('원본 영상을 열지 못했습니다.');
+}
+window.Score4AI={send,discover,lookup,snapshots,openVideo};
 })();

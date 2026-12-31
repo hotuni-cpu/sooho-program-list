@@ -35,13 +35,19 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  await f.locator('#fold4').click();
  assert(await f.locator('#history4').isVisible());
  await f.locator('#fold4').click();
+ const fixture=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=960x540','-frames:v','1','-f','image2pipe','-c:v','mjpeg','pipe:1']).toString('base64');
+ let outdated=true;
  const calls=[];let second=false,release;const finished=new Promise(resolve=>release=resolve);
  await p.route('http://127.0.0.1:47863/score4-*',async route=>{
    const req=route.request(),op=req.url().split('score4-').pop();
    if(req.method()==='OPTIONS')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}});
+   if(op==='result'&&req.postDataJSON().openVideo){
+     assert.equal(req.postDataJSON().id,'a');
+     return route.fulfill({json:{opened:true},headers:{'Access-Control-Allow-Origin':'*'}});
+   }
    if(op==='result'&&req.postDataJSON().snapshots){
      assert(['a','b'].includes(req.postDataJSON().id));
-     return route.fulfill({json:{frames:[1,2,3].map(time=>({time,jpeg:'AA=='}))},headers:{'Access-Control-Allow-Origin':'*'}});
+     return route.fulfill({json:{frames:[1,2,3].map(time=>({time,jpeg:fixture}))},headers:{'Access-Control-Allow-Origin':'*'}});
    }
    calls.push(op);
    if(op==='run'){
@@ -49,7 +55,7 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
      assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later:'+encodeURIComponent('연습'):'original:'));
    }
    if(second&&op==='result'&&req.postDataJSON().ai==='claude'){assert.equal(req.postDataJSON().revision,0);await finished;}
-   const json=op==='open'?{key:'key',version:5}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
+   const json=op==='open'?{key:'key',version:outdated?4:6}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
      {folder:'AI',parts:parts.map((part,i)=>({part,gp:gps[i],pdf:Buffer.from('%PDF-test').toString('base64')}))};
    await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
  });
@@ -61,9 +67,17 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  assert.deepEqual(calls.filter(x=>x!=='open'),['run','result','result']);
  assert.match(await f.locator('#state4').textContent(),/오프라인/);
  assert.equal(await f.getByText('영상 스냅샷',{exact:true}).count(),0);
+ await f.locator('#queue4 .stills4[data-failed]').first().waitFor();
+ outdated=false;
+ await f.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await f.locator('#queue4 .stills4 img').first().waitFor();
+ await f.waitForFunction(()=>document.querySelectorAll('.stills4 img').length===6&&[...document.querySelectorAll('.stills4 img')].every(i=>i.naturalWidth===960&&i.clientWidth>0));
  await f.locator('.group4 summary img').first().click();
  assert.equal(await f.locator('.group4 img').count(),3);
+ for(const area of ['#queue4','.group4']){
+   await f.locator(area+' .movie4 button').first().click();
+   await f.locator(area+' .movie4 span').filter({hasText:'PC 플레이어로 열었습니다.'}).first().waitFor();
+ }
  await f.locator('.group4 summary img.large4').click();
  for(const name of ['PDF 저장','GP 저장','✓ 선택됨'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
@@ -112,13 +126,17 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, POST'};
    if(req.method()==='OPTIONS')return r.fulfill({headers});
    downloads.push(path);
-   if(path==='/dl')assert.equal(req.postDataJSON().source,4);
+   if(path==='/dl'){
+     assert.equal(req.postDataJSON().source,4);
+     assert.match(await later.locator('#queue4 .thumb img').first().getAttribute('src'),/testonly004/);
+   }
    if(path==='/score4-source'){
      assert.equal(req.postDataJSON().job,'test4');
      return r.fulfill({contentType:'video/mp4',headers,body:'original video'});
    }
    return r.fulfill({headers,json:path==='/dl'?{id:'test4'}:path==='/status'?{state:'done',file:'later.mp4'}:{}});
  });
+ await p.route('https://i.ytimg.com/**',r=>r.fulfill({contentType:'image/jpeg',body:Buffer.from(fixture,'base64')}));
  await later.locator('#url').fill('https://youtu.be/testonly004');
  await later.locator('#addJob4').click();
  await later.locator('#arrival4').waitFor();

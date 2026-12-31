@@ -67,8 +67,20 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
     const c=await st();assert.notDeepEqual(c.x,[a.x[2]]);await swap(0,'통기타');const d=await st();
     assert.equal(d.file,'혼자(통기타).gp');assert.deepEqual(d.n,['통기타']);assert.deepEqual(d.x,c.x);assert.equal(d.mine,'통기타');
     assert.deepEqual(await page.evaluate(async()=>notes(read(await viewerTest.S.curFiles[0].arrayBuffer()).tracks[0])),a.x[2]);console.log('파트 하나인 파일·조옮김 OK');
-    // 5. 베이스·드럼에는 단추가 없다
-    await open(T.b+T.g1,'줄.gp');assert.equal(await page.locator('[aria-label="트랙 1 파트 바꾸기"]').count(),0);assert.equal(await page.locator('[aria-label="트랙 2 파트 바꾸기"]').count(),1);
+
+    await open(T.b+T.g2.replace('일렉기타 2','일렉기타 3'),'줄.gp');
+    await page.evaluate(()=>{localStorage.setItem('gpv.myInst','모든 파트');window.__gpvAllParts('일렉기타 3','모든 파트',true)});
+    const before=await st();
+    await page.locator('.part-hit[aria-label^="일렉기타 3"]').first().click({force:true});
+    await page.locator('#partMix [data-do=part]',{hasText:'파트 교체'}).click();
+    for(const label of ['일렉기타 1','일렉기타 2','통기타','베이스'])assert.equal(await page.locator('#viewAsk button',{hasText:label}).count(),1);
+    await page.locator('#viewAsk button',{hasText:'베이스'}).click();
+    await page.waitForFunction(()=>viewerTest.S.score.tracks[1].name==='베이스'&&!viewerTest.part.busy);
+    await ready();
+    const after=await st();
+    assert.deepEqual(after.n,['일렉기타 3','베이스']);assert.deepEqual(after.x,before.x);assert.deepEqual(after.p,[30,33]);
+    await swap(1,'일렉기타 2');assert.deepEqual((await st()).n,['일렉기타 3','일렉기타 2']);
+    await swap(0,'통기타');assert.deepEqual((await st()).n,['통기타','일렉기타 2']);assert.deepEqual((await st()).x,before.x);
     assert.deepEqual(errors,[]);console.log('모두 통과');
     if(process.env.SHOT){await open(T.b+T.g1+T.g2,'그림.gp');await page.setViewportSize({width:435,height:900});await page.evaluate(()=>{const l=document.querySelector('.track');const d=l.closest('.drawer,.popover');d.hidden=false;l.scrollIntoView();});await page.waitForTimeout(600);await page.screenshot({path:process.env.SHOT+'1.png'});await page.locator('.part-swap').nth(1).click();await page.waitForTimeout(300);await page.screenshot({path:process.env.SHOT+'2.png'});}
   }finally{await browser.close();}

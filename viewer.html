@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 00:45">
+  <meta name="sooho-upgrade" content="2027-01-01 00:52">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -13510,7 +13510,7 @@ const GPV_BOOST = (() => {
     d.innerHTML=`<header><strong id="pmName"></strong><button type="button" data-do="close">닫기 ×</button></header>
       <div class="pm-main">
         <button type="button" class="pm-tone" data-do="tone"><span>악기 소리</span><b></b></button>
-        <button type="button" class="pm-tone" data-do="part"><span>파트 바꾸기</span><b></b></button>
+        <button type="button" class="pm-tone" data-do="part"><span>파트 교체</span><b></b></button>
         <label>음원 볼륨<input data-pm="1" type="range" min="0" max="200" step="20" aria-label="음원 볼륨"><output></output></label>
         <label>악기 볼륨<input data-pm="1" type="range" min="0" max="200" step="20" aria-label="악기 볼륨"><output></output></label>
         <div class="pm-actions"><button data-do="mute">음소거</button><button data-do="solo">솔로</button><button data-do="remove" style="color:#b42318">파트 삭제</button></div>
@@ -41068,15 +41068,16 @@ const GPV_BOOST = (() => {
     { const bb = $('btnNeBack'); if (bb) bb.addEventListener('click', () => { scoreBack(); }); }
     /* ---------- 파트 바꾸기 (2026-12-24 수호: 「일렉기타2를 통기타로 바꾸고 싶어 언제든지 악기끼리 파트를 바꿀수 있게 해줘」「파트가 바뀌면 자동으로 기본 그 악기 음원으로 바뀌게」) ----------
        음표·싱크·다른 파트는 그대로 두고 파트 이름과 그 파트의 기본 악기 소리만 바꾼다. 고른 파트가 이미 있으면 둘을 서로 바꾼다(어느 악보도 없어지지 않게).
-       기타 6줄끼리(통기타·일렉기타 1·2), 줄 없는 악기끼리(보컬·보컬 2·건반)만 — 줄 수가 다른 베이스·드럼은 타브가 맞지 않는다.
+       기타·베이스 교체 시 원래 줄과 조율을 유지한다.
        공유 악보와 이어진 곡이면 따로 올라간 파트 파일의 파트도 같이 바꾼다(안 바꾸면 예전 파트가 다시 붙는다). 시험: tests/part-swap.cjs */
-    const SWAP_KIN = [['통기타', '일렉기타 1', '일렉기타 2', '일렉기타 3'], ['보컬', '보컬 2', '건반']];
-    const SWAP_PROG = { '통기타': 25, '일렉기타 1': 30, '일렉기타 2': 30, '일렉기타 3': 30, '보컬': 53, '보컬 2': 53, '건반': 0 };
+    const SWAP_KIN = [['통기타', '일렉기타 1', '일렉기타 2', '일렉기타 3', '베이스'], ['보컬', '보컬 2', '건반']];
+    const SWAP_PROG = { '베이스': 33, '통기타': 25, '일렉기타 1': 30, '일렉기타 2': 30, '일렉기타 3': 30, '보컬': 53, '보컬 2': 53, '건반': 0 };
     const swapName = t => { const n = String(t?.name || '').trim(); return PART_ORDER.includes(n) || partNamed(t) ? n : PART_ORDER.find(k => PART_KIND[k] === partRank(t)) || n; };
     function swapKin(t) {
       if (!t || t.isPercussion || t.staves.some(st => st.isPercussion)) return [];
       const n = t.staves[0]?.tuning?.length || 0;
-      return n === 6 ? SWAP_KIN[0] : n ? [] : SWAP_KIN[1];
+      if (SWAP_KIN[0].includes(swapName(t)) || n === 6) return SWAP_KIN[0];
+      return n ? [] : SWAP_KIN[1];
     }
     // 화면에 있는 모든 파트: 연 파일의 트랙과, 모든 파트로 펼친 다른 공유 파일의 파트
     function swapParts() {
@@ -41212,7 +41213,7 @@ const GPV_BOOST = (() => {
       if (!S.score || S.mode === 'doc' || PART.busy || ENS.on || REC.busy) return;
       if (AUX.busy || S.partsReading?.()) { toast('지금 하는 작업이 끝난 뒤에 바꿀 수 있어요.'); return; }
       const score = S.score, from = swapName(t), have = new Set(swapParts().map(p => p.name));
-      const to = await viewAsk('「' + from + '」 악보를 어느 파트로 바꿀까요?', swapKin(t).filter(n => n !== from).map(n => ({ value: n, label: n + (have.has(n) ? ' — 지금 「' + n + '」 악보와 서로 바꾸기' : '') })));
+      const to = await viewAsk('「' + from + '」 악보를 어느 파트로 교체할까요? 음표와 조율은 그대로 유지됩니다.', swapKin(t).filter(n => n !== from).map(n => ({ value: n, label: n + (have.has(n) ? ' — 지금 「' + n + '」 악보와 서로 바꾸기' : '') })));
       if (to && S.score === score && !PART.busy) await swapPart(from, to);
     };
     // 악보에서 읽은 값과 직접 올린 GP의 시작 표시만 쓴다. 변환기가 채운 기본값은 제외한다.

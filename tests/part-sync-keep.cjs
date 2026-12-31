@@ -7,6 +7,39 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
   try{
     const page=await viewerPage(browser);page.setDefaultTimeout(20000);
     page.on('pageerror',e=>console.error('page',e.message));
+    // 공유 파트가 있는 곡은 원본 GP와 실제 렌더링된 악기 목록을 모두 확인한다.
+    if(process.argv.includes('--ensemble-only')){
+      await page.evaluate(async()=>{
+       const {AT,S,openFiles}=viewerTest;
+       window.makeGP=(label,instrument,notes)=>{
+       const score=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . \\track "'+label+'" \\staff '+instrument+' '+Array(8).fill(notes).join(' | '),S.api.settings);
+       return new AT.exporter.Gp7Exporter().export(score,S.api.settings)};
+       window.guitar=n=>makeGP('일렉기타 1','{tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 29',':4 '+n+'.3 5.2 5.1 4.2');
+       await openFiles([new File([guitar(3)],'테스트(통기타).gp')]);
+      });
+      await page.waitForFunction(()=>viewerTest.S.layoutReady&&!viewerTest.S.isSample);
+      await page.evaluate(async()=>{
+       const {S,LAST}=viewerTest;localStorage.setItem('gpv.myInst','모든 파트');
+       const rows=[];
+       for(const [id,part,b] of [['a','베이스',makeGP('베이스','{tabs} \\tuning G2 D2 A1 E1 \\instrument 33',':4 5.3 6.2 5.1 4.2')],['b','드럼',makeGP('드럼','{score} \\instrument percussion',':4 36 38 36 38')]]){
+       const row={id,at:100,part,title:'테스트('+part+')',gp:true,_m:{part,title:'테스트('+part+')'}};
+       rows.push(row);await LAST.putKey('partgp:'+id,{at:100,gp:new Blob([b])})}
+       await S.readParts(true,{others:rows,group:{tracks:rows}});
+      });
+      await page.waitForFunction(()=>document.querySelector('.part-hit[aria-label^="드럼"]'));
+      const state=()=>page.evaluate(()=>{const {S}=viewerTest;return {mode:localStorage.getItem('gpv.myInst'),base:S.score.tracks.map(t=>t.name),guests:[...S.partSheet?.extra?.keys()||[]],shown:[...new Set(Array.from(document.querySelectorAll('.part-hit'),b=>b.ariaLabel.split(' 소리')[0]))],fret:S.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret}});
+      assert.deepEqual((await state()).guests.sort(),['드럼','베이스']);
+      await page.evaluate(()=>{const {S,partAdd}=viewerTest;window.done=partAdd(guitar(9),S.fileName,'일렉기타 1','',{directGP:true,selectedPart:'일렉기타 1',sourceIndex:0})});
+      await page.locator('#viewAsk .primary').click();await page.evaluate(()=>window.done.then(()=>true));await page.waitForFunction(()=>viewerTest.S.layoutReady);
+      const result=await state();assert.equal(result.mode,'모든 파트');assert.equal(result.fret,9);for(const n of ['베이스','드럼','일렉기타 1'])assert(result.shown.includes(n));
+      await page.locator('.part-hit[aria-label*="드럼"]').first().evaluate(b=>b.click());
+      await page.locator('#partMix [data-do=remove]').click();await page.locator('#viewAsk .primary').click();await page.waitForFunction(()=>viewerTest.S.score.__removedParts?.includes('드럼')&&viewerTest.S.layoutReady&&!viewerTest.part.busy);
+      const del=await state();console.log('delete',del);assert(!del.shown.includes('드럼'));assert(del.shown.includes('베이스'));
+      await page.evaluate(async()=>{const {S,openFiles}=viewerTest;await openFiles([new File([guitar(4)],'다른곡.gp')])});
+      await page.waitForFunction(()=>viewerTest.S.fileName==='다른곡.gp'&&viewerTest.S.layoutReady);const other=await state();console.log('unrelated',other);assert.equal(other.guests.length,0);assert.equal(other.fret,4);
+      console.log('모든 파트 교체·삭제·곡 전환 통과');
+      return;
+    }
     const idle=()=>page.waitForFunction(()=>{const {S,NEB,AUX}=viewerTest;return !NEB.busy&&S.layoutReady&&AUX.sync&&AUX.bytes&&!S.restoringSound;});
     const open=async(bass,guitar)=>{
       await page.evaluate(([bass,guitar])=>{

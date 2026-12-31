@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 23:56">
+  <meta name="sooho-upgrade" content="2027-01-01 00:03">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -7278,13 +7278,17 @@ const GPV_BOOST = (() => {
     S.decoded = null; S.synthL = null; S.synthR = null; S.synthKey = ''; S.mixReady = false;
     S.origAutomations = new Map();
     const barEdit = NEB.reopen && NEB.reopen.file === S.curFiles?.[0] ? NEB.reopen : null;
-    S.cancelPartRead?.(!!barEdit);
+    // 같은 곡의 파트 편집은 GP만 다시 연다. 원본 GP에 없는 합주 파트의
+    // 재조립 함수는 cancelPartRead가 이전 표시 악보를 비우기 전에 보존한다.
+    const carriedPart = S.keepPartViewFile && S.keepPartViewFile === S.curFiles?.[0];
+    const priorSheet=carriedPart && S.partSheet?.owner===S.score && allPartsOn() ? S.partSheet : null;
+    const rebuildParts=barEdit?.rebuild || priorSheet?.rebuild;
+    S.cancelPartRead?.(!!barEdit || !!rebuildParts);
     if (barEdit) {
       try { if (barEdit.mode) localStorage.setItem('gpv.myInst',barEdit.mode); window.__gpvMyInstLabel?.(); } catch (_) {}
     }
     else NE.sharedSelection = null;
     S.fileName = fileName; S.isSample = !!isSample;
-    const carriedPart = S.keepPartViewFile && S.keepPartViewFile === S.curFiles?.[0];
     // 마디 편집으로 다시 연 파일만 원래 편집 트랙을 사용한다. 파일명의 파트는 다를 수 있다.
     const barFocus = carriedPart && NEB.focus.get(S.curFiles[0]);
     S.keepPartViewFile = null;
@@ -7390,9 +7394,6 @@ const GPV_BOOST = (() => {
     const files=S.curFiles;
     const renderFirst=()=>{
       if (tok !== S.loadTok || files!==S.curFiles) return;
-      if(barEdit?.rebuild && allPartsOn() && !S.partSheet){
-        try{S.partSheet=barEdit.rebuild(score);}catch(err){console.warn('편집 파트 복원',err);toast('추가 파트를 다시 열지 못했어요.');}
-      }
       try { S.api.renderScore(score, viewIdx(score)); }
       catch(err){
         console.error('첫 악보 그리기',err);
@@ -7408,7 +7409,17 @@ const GPV_BOOST = (() => {
       }finally { S.renderingSong = false; }
       S.loadChords?.(); if (Object.entries({ ...S.personalMix?.tracks, ...mixAllRead().parts }).some(([k, v]) => k.startsWith('solo:') && v?.mute === false)) S.readSolo?.();   // 켜 둔 다른 파트
     };
-    const sharedAll = S.resumeParts===score || (!barEdit && S.shItem?.fileName===fileName && allPartsOn());
+    // 새 기타나 드럼은 새 GP에서, 그 밖의 공유 파트는 이미 받은 파일에서 읽는다.
+    // 이전 score 객체를 재사용하면 대체·삭제한 악기까지 다시 표시된다.
+    let rebuilt=false;
+    if(rebuildParts && allPartsOn()){
+      try{
+        S.partSheet=rebuildParts(score);
+        rebuilt=true;
+        S.resumeParts=null;
+      }catch(err){console.warn('편집 파트 복원',err);toast('다른 파트를 다시 불러옵니다.');}
+    }
+    const sharedAll = !rebuilt && (S.resumeParts===score || !!priorSheet?.rebuild || (!barEdit && S.shItem?.fileName===fileName && allPartsOn()));
     if (!isSample && sharedAll && allPartsOn() && !NE.on && window.__gpvShared?.canReadParts?.() && S.readParts) {
       // Read guest tracks while fonts load. Keep the player's score and the file being edited separate.
       S.resumeParts=null;

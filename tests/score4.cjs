@@ -175,7 +175,8 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
    await standalone.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
    for(const id of ['home4','viewer4','return4']){
      const r=await standalone.locator('#'+id).boundingBox();
-     assert(r&&r.y>=0&&r.y<60&&r.x>=0&&r.x+r.width<=width);
+     assert(r&&r.y>=0&&r.y<32&&r.height===28&&r.x>=0&&r.x+r.width<=width);
+     assert.equal(await standalone.locator('nav').evaluate(n=>n.offsetHeight),32);
    }
  }
  const toggles=standalone.locator('.group4').first().locator('.apply4');

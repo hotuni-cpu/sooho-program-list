@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 01:07">
+  <meta name="sooho-upgrade" content="2027-01-01 00:52">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -8694,28 +8694,6 @@ const GPV_BOOST = (() => {
     };
     r.staff.registerOverflowBottom(Math.ceil(mid+glyph.height/2+3));
   }
-  // 첫 박의 빠르기만 마디 왼쪽에 둔다. 가사 줄과 마디 중간의 변속은 원래 배치를 쓴다.
-  function leftTempo(r){
-    const layout=r.doLayout;
-    r.doLayout=function(){
-      this.topEffects.infos=this.topEffects.infos.map(b=>{
-        const effect=b.effect;
-        if(effect.notationElement!==AT.NotationElement.EffectTempo || effect.leftAligned)return b;
-        const aligned=Object.create(effect,{leftAligned:{value:true},createNewGlyph:{value:function(...args){
-          const glyph=effect.createNewGlyph.apply(this,args);
-          const paint=glyph.paint;
-          glyph.paint=function(x,y,canvas){
-            const marks=r.bar.masterBar.tempoAutomations.filter(a=>a.isVisible);
-            if(marks.length===1&&!marks[0].ratioPosition&&!turned())x+=8-r.getRatioPositionX(0);
-            return paint.call(this,x,y,canvas);
-          };
-          return glyph;
-        }}});
-        return {...b,effect:aligned};
-      });
-      return layout.apply(this,arguments);
-    };
-  }
   const tempoBands=new WeakMap();
   function lyricStaffLayout(r) {
     const layout=r.doLayout;
@@ -9002,7 +8980,6 @@ const GPV_BOOST = (() => {
           installBarWidth(r,renderer,bar);
           if(factory.staffId==='score' || factory.staffId==='tab')barNotation(r,bar);
           if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
-          if(bar.index===0 && !lyricRows.has(bar.staff.track) && r.topEffects)leftTempo(r);
           partGap(r,bar,renderer.tracks);
           if(factory.staffId!=='score')return r;
           scoreInk(r);
@@ -29561,10 +29538,6 @@ const GPV_BOOST = (() => {
       if(!st && sy.staffs?.length)return;
       const sTop = sy.y + (st ? st.y : 60), top = Math.max(sy.y, sTop - 70), h = Math.max(24, sTop - 28 - top), i = document.createElement('b');   // 빠르기 표시는 오선(타브) 위 리듬 줄보다 더 위
       i.className = 'tempo-hit'; i.title = '누르면 빠르기를 고쳐요'; i.style.cssText = 'position:absolute;pointer-events:auto;cursor:pointer;left:' + (bb.x + 30) + 'px;top:' + top + 'px;width:90px;height:' + h + 'px';
-      if(bb.index===0&&!turned()){
-        i.style.left=bb.x+'px';
-        i.style.width='120px';
-      }
       if(bb.inlineTempo){
         const scale=S.scale||1, row=sy.staffs[0], {width,mid,inset}=bb.inlineTempo;
         const center=sy.y+row.y+row.h+mid*scale, height=Math.max(22,mid*2*scale);

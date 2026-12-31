@@ -31150,70 +31150,6 @@ const GPV_BOOST = (() => {
     }
     return confirmed.size;
   }
-
-  let cancelCohere = null;
-  async function cohereWorker() {
-    self.onmessage = async ({data:{audio,lang}})=>{
-      try {
-        const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0/dist/transformers.min.js');
-        env.allowLocalModels=false;
-        env.backends.onnx.wasm.numThreads=1;
-        const asr=await pipeline('automatic-speech-recognition','onnx-community/cohere-transcribe-2.0-ONNX',{
-          revision:'03597dd031704c6ca168d70cfe7026176dd952b5',dtype:'q4',device:'wasm',
-          progress_callback:m=>{if(m.status==='progress'&&Number.isFinite(m.progress))
-            postMessage({status:'모델 준비 · '+m.file.split('/').pop()+' '+Math.floor(m.progress)+'%'})}
-        });
-        postMessage({status:'Transcribe 2.0으로 받아 적는 중…'});
-        const result=await asr(audio,{language:lang,return_timestamps:'word'});
-        postMessage({chunks:result.chunks||[]});
-      } catch(e){postMessage({error:String(e.message||e)})}
-    };
-  }
-  function cohereLines(chunks){
-    const segs=[];
-    for(const c of chunks){
-      const [start,end]=c.timestamp||[], word=String(c.text||'').trim();
-      if(!word||!Number.isFinite(start)||!Number.isFinite(end)||end<start)continue;
-      let s=segs[segs.length-1];
-      if(!s||start-s.end>0.7||start-s.start>=5||s.words.length>=10){
-        s={start,end,text:'',words:[]};segs.push(s);
-      }
-      s.end=Math.max(s.end,end); s.words.push([start,word,1]); s.text+=(s.text?' ':'')+word;
-    }
-    return segs;
-  }
-  async function runCohere(mono,sr,opt){
-    const t=Date.now();
-    opt.onStatus('Transcribe 2.0 모델 준비 중… 첫 다운로드 약 2.3GB');
-    const audio=await new Promise((resolve,reject)=>{
-      cancelCohere=()=>reject(Object.assign(new Error('멈췄어요'),{code:'cancelled'}));
-      (async()=>{
-        if(!window.WhisperCore)await loadJs('whisper-core.js?v=1.7.1');
-        if(sr===16000)return new Float32Array(mono);
-        const ctx=new OfflineAudioContext(1,Math.ceil(mono.length*16000/sr),16000);
-        const src=ctx.createBufferSource();src.buffer=ctx.createBuffer(1,mono.length,sr);
-        src.buffer.copyToChannel(mono,0);src.connect(ctx.destination);src.start();
-        return (await ctx.startRendering()).getChannelData(0).slice();
-      })().then(resolve,reject);
-    }).finally(()=>{cancelCohere=null});
-    const url=URL.createObjectURL(new Blob(['('+cohereWorker.toString()+')()'],{type:'text/javascript'}));
-    let worker;
-    try{
-      worker=new Worker(url,{type:'module'});
-      const chunks=await new Promise((resolve,reject)=>{
-        cancelCohere=()=>reject(Object.assign(new Error('멈췄어요'),{code:'cancelled'}));
-        worker.onerror=e=>reject(new Error(e.message||'Transcribe 2.0 실행 실패'));
-        worker.onmessage=({data:m})=>{
-          if(m.status)opt.onStatus(m.status);
-          else if(m.error)reject(new Error('Transcribe 2.0 · '+m.error));
-          else resolve(m.chunks);
-        };
-        worker.postMessage({audio,lang:opt.lang},[audio.buffer]);
-      });
-      const segs=cohereLines(chunks);
-      return {segs,lrc:window.WhisperCore.toLrc(segs),ms:Date.now()-t,backend:'Cohere Transcribe 2.0 Q4'};
-    }finally{cancelCohere=null;worker?.terminate();URL.revokeObjectURL(url)}
-  }
   async function lySttRun(p) {
     if (lyDoneStop()) return;
     S.apOk = 0; if (S.pendingSeek && S.pendingSeek.done) S.pendingSeek.play = false;
@@ -31221,27 +31157,24 @@ const GPV_BOOST = (() => {
     const sameTake=()=>inputBytes===AUX.bytes&&inputName===S.fileName;
     const btn = p.querySelector('.stt'), msg = p.querySelector('#lySttMsg'), ta = p.querySelector('#lySyncText');
     const say = t => { msg.textContent = t; if (STT.busy) busy('🎤 ' + String(t).replace(/\s*[·—]\s*남은 시간[^)·]*/g, '')); };   // 남은 시간은 게이지가 따로 셈   // 악보 맨 위 게이지에도 (2026-12-09 수호: 「상단에 진행상황 보여줘」)
-    if (STT.busy) { if(cancelCohere){cancelCohere();return;} try { window.WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } say('멈추는 중…'); return; }
+    if (STT.busy) { try { window.WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } say('멈추는 중…'); return; }
     if (!AUX.bytes && !window.__gpvSttAudio) { say('먼저 소리 파일을 연결해 주세요.'); return; }
     /* 글 칸에 가사가 있으면 바꾸기 전에 따로 보관만 한다 — 아티팩트 안에서는 confirm 창이 막혀서(늘 「아니요」) 눌러도 아무 일이 없었다 (2026-12-08) */
     if (ta.value.trim()) { lyHistPush(ta.value, '받아 적기 전'); try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ } }
     /* 받아 적기 = 늘 처음부터 (2026-12-12 22:48 수호: 「받아 적기 버튼을 누르면 다 비우고 처음부터 다시 받아 적게, 그 전 수정 데이터도 지워 줘」)
        글 칸을 비우고(지운 글은 「↩ 전 가사」에만 보관), 이 곡의 보컬 완성 자막·맞춘 가사 글(이 기기·기록)도 지운다 */
-    const useCohere=p.querySelector('#lyEngine')?.value==='cohere';
-    const clearOld=()=>{    ta.value = ''; lyDraftSave(); try { localStorage.removeItem(lyDraftKey() + '.stt'); } catch (e) { /* 무시 */ } try { lyEditReset(); } catch (e) { console.warn('전 수정 지우기', e); } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
-    };
-    if(!useCohere)clearOld();
+    ta.value = ''; lyDraftSave(); try { localStorage.removeItem(lyDraftKey() + '.stt'); } catch (e) { /* 무시 */ } try { lyEditReset(); } catch (e) { console.warn('전 수정 지우기', e); } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
     STT.busy = true; btn.classList.add('on'); btn.textContent = '⏹ 멈추기';
     /* 단계 몫(대략의 걸리는 시간): 글이 있으면 시각만 다시 재기(실마리 받아 적기 → 글자 시각), 없으면 받아 적기 → 글자 시각 → Claude 검토 */
     { const du = songSecs(); gaugeJobStart(du ? 'stt' : 'stt#1', du || 1, [{ re: /준비/, w: 3 }, { re: /받아 적|모델|엔진|불러오/, w: 62 }, { re: /시각을 재|글자마다/, w: 30 }, { re: /Claude/, w: 5 }]); }   // 전에 받아 적는 데 걸린 시간(곡 길이 1초당)으로 어림 (12-13 23:26 수호)
     try {
       /* 글 칸에 가사가 있으면 그 가사는 그대로 두고 시각만 새로 잰다 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어, 직접 지우기 전까지 지우지 마」
          — 받아 적기가 고쳐 둔 「퇴사」를 「됐어」로 다시 적어 덮었다). 새로 받아 적으려면 글 칸을 직접 비운다 */
-      if (!useCohere && !window.WhisperEngine) await loadJs('whisper.js?v=bc1025c46fb9');
+      if (!window.WhisperEngine) await loadJs('whisper.js?v=bc1025c46fb9');
       say('보컬 소리를 준비하는 중…');
       const a = await lySttAudio(); if (!a) throw new Error('소리를 읽지 못했어요');
       const lang = p.querySelector('#lySttLang').value || 'ko'; let sttT0 = 0, sttF0 = 0;
-      const r = await (useCohere ? runCohere : window.WhisperEngine.transcribe)(a.mono, a.sr, { lang,
+      const r = await window.WhisperEngine.transcribe(a.mono, a.sr, { lang,
         onStatus: t => say(t),
         onProgress: m => { /* 예상 남은 시간 (2026-12-06 수호: 「가사 자동 맞추기 예상 남은시간 보여줘」): 지금까지 걸린 시간 ÷ 한 만큼 × 남은 만큼. 처음 3% 까지는 들쭉날쭉해서 「계산 중」 */
           const now = Date.now(); if (!sttT0 || m.f < sttF0) { sttT0 = now; sttF0 = m.f; }
@@ -31264,7 +31197,6 @@ const GPV_BOOST = (() => {
           if (!why) { if (k === prev) { same++; if (same >= 2) why = '같은 줄 3번째'; } else { same = 0; prev = k; } }
           if (why) { dropped.push(why + ': ' + String(t).slice(0, 30)); return false; } return true; });
         if (dropped.length) { STT.dropped = dropped; try { const fm = t => { const m = Math.floor(t / 60), ss = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + ss.toFixed(2).padStart(5, '0') + ']'; }; r.lrc = (window.WhisperCore && WhisperCore.toLrc) ? WhisperCore.toLrc(r.segs) : r.segs.map(sg => fm(sg.start) + ' ' + (sg.text != null ? sg.text : (sg.words || []).map(w => w[1]).join(' '))).join('\n'); } catch (e) { /* 무시 */ } console.log('받아쓰기에서 버린 줄', before, '→', r.segs.length, dropped); } }
-      if(useCohere){if(!sameTake())return;if(r.segs.length)clearOld();}
       if (!r.segs.length) { say('노래 소리를 찾지 못했어요.'); return; }
       /* 🎯 받아 적은 글로 낱말마다 시각을 다시 잰다(강제 정렬) — 받아 적기의 낱말 시각보다 정확하다. 실패하면 받아 적은 시각 그대로 */
       let alN = 0;
@@ -31317,7 +31249,7 @@ const GPV_BOOST = (() => {
       lyDraftSave();
       try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       /* 받아 적은 낱말 시각을 프로그램 기록(sttLog/)에도 남긴다 — 틀렸을 때 Claude 가 실제 값을 보고 고칠 수 있게 (2026-12-06) */
-      try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttLog/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ dropped: STT.dropped || [], t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: useCohere ? r.backend : (window.WhisperEngine && WhisperEngine.VERSION) || '', lang, vocal: !!a.vocal, ms: r.ms, n: r.segs.length,
+      try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttLog/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ dropped: STT.dropped || [], t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', lang, vocal: !!a.vocal, ms: r.ms, n: r.segs.length,
         segs: r.segs.slice(0, 40).map(s => ({ s: s.start, e: s.end, x: s.text, w: (s.words || []).map(q => q[0] + (q[2] ? '' : '?') + ' ' + q[1] + ' (' + (q[3] || 0) + '%' + (q[4] != null ? ' ' + q[4] : '') + ')').join(' | ') })) }))); } catch (e) { /* 무시 */ }
       let wAll = 0, wMeas = 0; try { r.segs.forEach(s => (s.words || []).forEach(x => { wAll++; if (x[2]) wMeas++; })); } catch (e) { /* 무시 */ }
       say('받아 적었어요 (' + r.segs.length + '줄, ' + Math.round(r.ms / 1000) + '초' + (wAll ? ' · 낱말 ' + wAll + '개 중 ' + wMeas + '개는 시각을 직접 쟀어요 — 한 줄이 한 마디예요. 줄 머리의 「○마디」 숫자를 고치면 그 마디로 옮겨지고, 낱말 앞 <분:초> 는 그 낱말을 부르는 시각이에요' : ' · 낱말 시각 없음') + (alN ? ' · 🎯 ' + alN + '줄은 글자 시각을 다시 쟀어요' : '') + (a.vocal ? '' : ' · 보컬만 나누면 더 정확해요') + '). 틀린 글자를 고친 뒤 「맞추기」를 누르세요.');
@@ -31361,7 +31293,7 @@ const GPV_BOOST = (() => {
       const st = document.createElement('style');
       st.textContent = '#lySyncDlg{position:fixed;z-index:63;box-sizing:border-box;top:calc(var(--menuBottom,56px) + 4px);max-height:calc(100vh - var(--menuBottom,56px) - var(--stageGap,0px) - 8px);overflow-y:auto;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(55vh,460px);flex:0 1 auto;min-height:90px;font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
       document.head.appendChild(st);
-      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lyEngine" aria-label="받아쓰기 엔진"><option value="whisper">Whisper</option><option value="cohere">Transcribe 2.0 · 첫 설치 약 2.3GB</option></select><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크 시간만 다시 맞추기</button><button type="button" class="lydone" aria-pressed="false" title="가사 싱크가 다 맞으면 눌러 주세요. 가사 완성 — 이제부터 이 곡의 가사를 프로그램이 바꾸지 않아요(받아 적기·맞추기·다시 맞추기·자동완성 모두)">✅ 가사 싱크 완료</button><button type="button" class="lycheck" title="LRCLIB·Lyrics.ovh와 이 PC의 잔잔 자료를 대조합니다. 빈 칸에는 확인된 가사를 불러오고, 기존 가사에는 누락된 줄을 보충합니다.">🔍 인터넷 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
+      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크 시간만 다시 맞추기</button><button type="button" class="lydone" aria-pressed="false" title="가사 싱크가 다 맞으면 눌러 주세요. 가사 완성 — 이제부터 이 곡의 가사를 프로그램이 바꾸지 않아요(받아 적기·맞추기·다시 맞추기·자동완성 모두)">✅ 가사 싱크 완료</button><button type="button" class="lycheck" title="LRCLIB·Lyrics.ovh와 이 PC의 잔잔 자료를 대조합니다. 빈 칸에는 확인된 가사를 불러오고, 기존 가사에는 누락된 줄을 보충합니다.">🔍 인터넷 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').title='닫아도 진행 중인 가사 작업은 계속됩니다.';

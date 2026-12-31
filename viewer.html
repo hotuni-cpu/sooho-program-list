@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 18:11">
+  <meta name="sooho-upgrade" content="2026-12-31 18:18">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -7362,7 +7362,19 @@ const GPV_BOOST = (() => {
       if(barEdit?.rebuild && allPartsOn() && !S.partSheet){
         try{S.partSheet=barEdit.rebuild(score);}catch(err){console.warn('편집 파트 복원',err);toast('추가 파트를 다시 열지 못했어요.');}
       }
-      try { S.api.renderScore(score, viewIdx(score)); } finally { S.renderingSong = false; }
+      try { S.api.renderScore(score, viewIdx(score)); }
+      catch(err){
+        console.error('첫 악보 그리기',err);
+        try{
+          S.api.renderScore(score,[S.trackIndex||0]);
+          toast('전체 악보를 그리지 못해 선택한 파트부터 열었어요. '+(err?.message||err),6500);
+        }catch(retry){
+          busy(null);cancelPlayWait();
+          window.dispatchEvent(new Event('sooho-score-failed'));
+          toast('악보를 그리지 못했어요. '+(retry?.message||retry),8000);
+          return;
+        }
+      }finally { S.renderingSong = false; }
       S.loadChords?.(); if (Object.entries({ ...S.personalMix?.tracks, ...mixAllRead().parts }).some(([k, v]) => k.startsWith('solo:') && v?.mute === false)) S.readSolo?.();   // 켜 둔 다른 파트
     };
     const sharedAll = S.resumeParts===score || (!barEdit && S.shItem?.fileName===fileName && allPartsOn());
@@ -7370,7 +7382,7 @@ const GPV_BOOST = (() => {
       // Read guest tracks while fonts load. Keep the player's score and the file being edited separate.
       S.resumeParts=null;
       const opening={score,tok,waiting:true};
-      const ready=S.readParts(false,sharedPartSelections.get(files?.[0]),opening);
+      const ready=Promise.resolve().then(()=>S.readParts(false,sharedPartSelections.get(files?.[0]),opening)).catch(err=>console.warn("공유 파트 열기",err));
       fontGateThen(()=>{
         let timer;
         const finish=()=>{
@@ -8392,8 +8404,16 @@ const GPV_BOOST = (() => {
           if(TTIE_PROTO.isPrototypeOf(this)&&this.startNote?.string>0&&this.startNote.string===this.endNote?.string&&gap>0){
             const prior=canvas.__tabTieGap,priorY=canvas.__tabTieLine;
             canvas.__tabTieGap=gap;
-            const note=this.startNote.beat.voice.bar===this.renderer.bar?this.startNote:this.endNote;
-            canvas.__tabTieLine=y+this.renderer.y+this.renderer.getNoteY(note,2); // 줄 중심
+            // 시스템 경계와 합친 악보에서는 양 끝 모두 현재 렌더러에 없을 수 있다.
+            canvas.__tabTieLine=undefined;
+            try{
+              const r=this.renderer;
+              const note=[this.startNote,this.endNote].find(n=>n?.beat?.voice?.bar===r.bar);
+              if(note&&typeof r.getNoteY==='function'){
+                const line=y+r.y+r.getNoteY(note,2);
+                if(Number.isFinite(line))canvas.__tabTieLine=line;
+              }
+            }catch(err){ /* 이음줄의 원래 좌표를 사용한다. */ }
             const ink=canvas.color;
             try{
               if(b?.__backGray||b?.graceType||b?.__restGray)canvas.color=graceColor();

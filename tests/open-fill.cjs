@@ -43,7 +43,8 @@ const {chromium,viewerPage}=require('./viewer-browser');
     check(!keep(prior,{audioHash:'b'}),'other audio');
     const tempoScore=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 150 . :4 1.3 r r r | :4 2.3 r r r',S.api.settings);
     const y={...other,bpm:150,scoreBpm:150};
-    viewerTest.auxApply(tempoScore,y);
+    const mode=S.tmForce;S.tmForce="audio";
+    try{viewerTest.auxApply(tempoScore,y);}finally{S.tmForce=mode;}
     check(tempoScore.masterBars.map(b=>b.tempoAutomations[0]?.value).join()==='80,60','actual tempo map');
     chooseFill('add');check(S.score===score,'no extra bar');
     const es=[0,1,2].map(index=>({index,start:index*3840,end:(index+1)*3840}));

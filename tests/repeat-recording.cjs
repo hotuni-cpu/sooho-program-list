@@ -36,18 +36,28 @@ const assert=require('node:assert/strict');
   await p.evaluate(async()=>{
     const {S,LAST}=viewerTest;
     S.repeatAll=true;
-    await LAST.putKey('recTl:'+it.name,{file:S.fileName,micOnly:true,lat:0,adj:0,pts:[[0,3840],[.3,4400],[.6,5000]]});
+    window.launches=[];
+    const play=S.api.play.bind(S.api);
+    S.api.play=()=>{setTimeout(play,320);return true;};
+    const mediaPlay=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){const e={target:this};
+      if(e.target===recTest.REC.audio)launches.push({playing:S.playing,position:e.target.currentTime});
+      return mediaPlay.call(this);};
+    await LAST.putKey('recTl:'+it.name,{file:S.fileName,micOnly:true,lat:0,adj:0,pts:[[.08,3840],[.3,4400],[.6,5000]]});
     await run();
   });
   await p.waitForFunction(()=>ends>=1&&!clip.paused);
+  const starts=await p.evaluate(()=>launches);
+  console.log(starts);
+  assert(starts.length>=2&&starts.every(x=>x.playing&&Math.abs(x.position-.08)<.001),'recording started before score');
   assert(await p.evaluate(()=>recTest.REC.withScore&&clip===recTest.REC.audio));
   await p.evaluate(async()=>{
     const {S}=viewerTest;
     if(!S.recFinishSong(true))throw Error('score ended without replay');
-    if(S.lastTick!==3840)throw Error('unexpected position '+S.lastTick);
-    await clip.play();
+
     if(!recTest.REC.withScore||clip!==recTest.REC.audio)throw Error('lost recording');
   });
+  await p.waitForFunction(()=>launches.length>=3&&viewerTest.S.playing&&!clip.paused);
+  assert(await p.evaluate(()=>launches.every(x=>x.playing)));
   await p.evaluate(async()=>{
     const {syncNudge,recBtLat,REC,latMode,stopPlay,playItem}=recTest;
     await syncNudge(-.010);

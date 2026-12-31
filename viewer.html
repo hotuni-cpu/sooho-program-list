@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 14:50">
+  <meta name="sooho-upgrade" content="2026-12-31 14:56">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -39182,7 +39182,7 @@ const GPV_BOOST = (() => {
       }
       function positionRecording(a,w) {
         cancelRecDelay();
-        a.currentTime = Math.max(0,w);
+        if(a.ended || Math.abs(a.currentTime-Math.max(0,w))>.0001)a.currentTime = Math.max(0,w);
         if(w>=0) return a.play();
         a.pause();
         REC.delayUntil=performance.now()-w*1000;
@@ -39278,9 +39278,52 @@ const GPV_BOOST = (() => {
           const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; songVolApply(); REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); if (!tl.manualLatency && tl.auto?.preview && tl.previewBase == null) recTryOffset(tl); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
-          const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
-            try { if (S.api && S.api.playerState === AT.synth.PlayerState.Playing) { S.api.pause(); await recSoundReady(() => S.api.playerState !== AT.synth.PlayerState.Playing, 1500); } } catch (e) { /* 무시 */ }
-            if (REC.audio !== a) return;
+          const startOffset=()=>first[0]+(tl.lat||0)+(tl.adj||0)+recMicCorr(tl,first[0]);
+          const prepareClip=()=>new Promise(resolve=>{
+            const stop=ok=>{clearTimeout(limit);events.abort();resolve(ok);};
+            const events=new AbortController(), opts={signal:events.signal};
+            const limit=setTimeout(()=>stop(false),15000);
+            let positioned=false;
+            const check=()=>{
+              if(a.error||ctl.signal.aborted)return stop(false);
+              if(a.readyState<1)return;
+              if(!positioned){
+                positioned=true;
+                const at=Math.max(0,startOffset());
+                if(a.ended||Math.abs(a.currentTime-at)>.0001)a.currentTime=at;
+              }
+              if(!a.seeking && a.readyState>=3)stop(true);
+            };
+            ctl.signal.addEventListener('abort',()=>stop(false),opts);
+            for(const event of ['loadedmetadata','canplay','seeked','error'])a.addEventListener(event,check,opts);
+            a.preload='auto';
+            check();
+          });
+          let waitingForScore=false, starting=false;
+          const scoreGo = async () => {
+            if (starting || waitingForScore) return;
+            starting=true;
+            cancelReturnToStart();
+            cancelRecDelay();
+            a.pause();
+            D.length=0; REC.forceSync=false; REC.pbPaused=false; REC.delayLeft=0;
+            REC.pbStarted=false;
+            if (CLK.silent) silentStop();
+            if (S.playing || S.api.playerState===AT.synth.PlayerState.Playing) {
+              S.api.pause();
+              await recSoundReady(()=>!S.playing && S.api.playerState!==AT.synth.PlayerState.Playing,3000);
+            }
+            if(REC.audio!==a || S.score!==owner)return;
+            if(!await prepareClip()){
+              if(REC.audio===a){stopPlay();toast('녹음 파일을 재생할 준비가 되지 않았어요.');}
+              return;
+            }
+            if(!ready()&&!isMuted())await recSoundReady(ready,15000);
+            if(REC.audio!==a || S.score!==owner)return;
+            if(S.playing||(!ready()&&!isMuted())){stopPlay();toast('악기 재생 준비를 마치지 못했어요.');return;}
+            starting=false;
+            waitingForScore=true;
+            armLimit();
             /* 진단: 악보 재생이 안 시작되는 까닭 (2026-12-09 06:15 기록: 틀어도 playing false, 플레이어 상태 0, 숨은 <audio> 멈춤) */
             const D2 = (REC.dbg = REC.dbg || []); const ae = (() => { try { return S.api.player.output.audioElement; } catch (e) { return null; } })();
             D2.push({ k: 'go', t: Date.now(), ready: !!ready(), pend: S.pendingSeek ? JSON.stringify({ t: S.pendingSeek.tick, p: !!S.pendingSeek.play }) : '', stalled: (() => { try { return playerStalled(); } catch (e) { return 'x'; } })(), ci: !!S.ciMode, met: !!(MET && MET.counting), ne: !!NE.on, ens: !!ENS.on, end: !!endTimer, muted: !!isMuted() });
@@ -39295,16 +39338,24 @@ const GPV_BOOST = (() => {
              악보를 멈추면 녹음도 그 자리에서 기다리고 다시 틀면 이어 간다. 이 부분이 지워져 녹음과 악보가 따로 놀았다. (2026-12-29 22:53 수호: 「실행 경로가 끊긴 기능을 찾아 … 이벤트 형식으로 최대한 원래 기능을 되살린다」) */
           let t0=performance.now();const D=[]; REC.pbStarted = false; REC.pbPaused = false;
           const owner=S.score;
-          restartScore=()=>{
-            if(S.score!==owner){stopPlay();return;}
-            cancelReturnToStart();
-            D.length=0; REC.forceSync=false; REC.pbPaused=false; REC.delayLeft=0;
-            REC.tSeek=t0=performance.now();
-            seekTick(first[1],true);
-            return positionRecording(a,first[0]+(tl.lat||0)+(tl.adj||0)+recMicCorr(tl,first[0]));
-          };
+          restartScore=scoreGo;
           S.recReplayEnd=()=>finishListen(true);
-          const follow2 = () => { if (REC.audio !== a || restarting) return; songVolApply();
+          // 첫 재생과 반복 모두 악보가 실제로 재생 상태가 된 뒤 같은 녹음 시각에서 시작한다.
+          const follow2 = () => {
+            if(REC.audio!==a || starting || S.score!==owner)return;
+            if(waitingForScore){
+              if(!S.playing)return;
+              waitingForScore=false;
+              REC.pbStarted=true; clearTimeout(REC.pbLimit);
+              REC.tSeek=t0=performance.now();
+              songVolApply();
+              const w=startOffset();
+              const fail=err=>{if(REC.audio===a&&!REC.pbPaused&&!starting){stopPlay();toast('녹음 재생 실패 · '+err.message);}};
+              try {positionRecording(a,w)?.catch(fail);}catch(err){fail(err);}
+              return;
+            }
+            if(restarting)return;
+            songVolApply();
             if (!S.playing) { if (REC.pbStarted) { if(REC.delayTimer!=null)REC.delayLeft=Math.max(0,REC.delayUntil-performance.now()); cancelRecDelay(); if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } REC.pbPaused = true; } return; }
             REC.pbStarted = true; clearTimeout(REC.pbLimit);
             if (REC.pbPaused) { REC.pbPaused = false; REC.forceSync = true; REC.tSeek = performance.now(); try { if(REC.delayLeft>0){positionRecording(a,-REC.delayLeft/1000);REC.delayLeft=0;}else a.play().catch(() => {}); } catch (e) { /* 무시 */ } }
@@ -39319,11 +39370,17 @@ const GPV_BOOST = (() => {
             if (Math.abs(D[D.length - 1]) > 0.25) { try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } D.length = 0; }
             else if (a.playbackRate === 1) { if (D.length >= 5 && Math.abs(md) > 0.025) { try { a.preservesPitch = false; a.playbackRate = md > 0 ? 0.98 : 1.02; } catch (e) { /* 무시 */ } } }
             else if ((a.playbackRate < 1 && md <= 0.003) || (a.playbackRate > 1 && md >= -0.003)) { try { a.playbackRate = 1; } catch (e) { /* 무시 */ } D.length = 0; } };
-          const ctl = new AbortController(); REC.pbOff = () => ctl.abort();
+          const ctl = new AbortController(); REC.pbOff = () => {ctl.abort();if(waitingForScore&&S.playWait?.atPosition)cancelPlayWait();};
           window.addEventListener('sooho-play-state', follow2, { signal: ctl.signal }); S.recFollow = follow2;
-          clearTimeout(REC.pbLimit); REC.pbLimit = setTimeout(() => { if (REC.audio === a && !REC.pbStarted) { const why = ((REC.dbg || []).filter(x => x.k === 'seek-err' || x.k === 'ae.play-err').pop() || {}).e || ''; stopPlay(); toast('악보(음원) 재생이 시작되지 않아 녹음도 멈췄어요. 다시 눌러 주세요.' + (why ? ' (' + why.slice(0, 80) + ')' : ''), 6000); } }, 3500);   // 신호가 안 올 때 빠져나오는 제한
-          await scoreGo(); if (REC.audio !== a) return; songVolApply();
-          try { await positionRecording(a,first[0] + lat + (tl.adj || 0)); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } }
+          const armLimit=()=>{
+            clearTimeout(REC.pbLimit);
+            REC.pbLimit=setTimeout(()=>{
+              if(REC.audio===a && waitingForScore){
+                stopPlay(); toast('악보 재생이 시작되지 않아 녹음도 멈췄어요.');
+              }
+            },15000);
+          };
+          await scoreGo();
           return;
         }
         try { await a.play(); } catch (e) { if (REC.audio === a) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); } return; }

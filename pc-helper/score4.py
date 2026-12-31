@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
+HELPER_VERSION = 5
 PARTS = ('보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','일렉기타 3','베이스','드럼')
 VIDEO = ('.mp4','.m4v','.mov','.mkv','.webm')
 
@@ -314,7 +315,7 @@ def handle(h,execute,base):
             size=int(h.headers.get('Content-Length','0'))
             if size>512 or size<0:return reply(400,{})
             if size:h.rfile.read(size)
-            return reply(200,dict(key=KEY,version=5,jobs=inventory()))
+            return reply(200,dict(key=KEY,version=HELPER_VERSION,jobs=inventory()))
         if not secrets.compare_digest(fields[0],KEY):
             return reply(403,{})
         size=int(h.headers['Content-Length'])

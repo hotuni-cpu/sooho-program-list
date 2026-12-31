@@ -1569,7 +1569,12 @@ def home_start():
 
 
 if __name__=='__main__':
-    print('수호 악보 AI 도우미 ('+' / '.join(NAMES.values())+') · 이 창을 닫으면 연결이 종료됩니다.',flush=True)
+    import score4
+    banner=f'수호 악보 AI 도우미 v{score4.HELPER_VERSION}'
+    if os.name=='nt':
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleTitleW(ctypes.c_wchar_p(banner))
+    print(banner+' ('+' / '.join(NAMES.values())+') · 이 창을 닫으면 연결이 종료됩니다.',flush=True)
     ThreadingHTTPServer.allow_reuse_address=os.name!='nt'   # Windows 에서는 이것이 켜져 있으면 두 개가 같이 떠 버린다
     try:
         server=ThreadingHTTPServer((HOST,PORT),Handler)
@@ -1584,9 +1589,8 @@ if __name__=='__main__':
         if handle:
             kernel.SetEvent(ctypes.c_void_p(handle))
             kernel.CloseHandle(ctypes.c_void_p(handle))
-    note('도우미 켜짐')
+    note(banner+' 켜짐')
     home_start()
-    import score4
     score4.recover(score4.BASE,run_score4)
     # Block in the OS until a local request arrives, without periodic wakeups.
     while True:

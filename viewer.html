@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 01:34">
+  <meta name="sooho-upgrade" content="2026-12-31 12:00">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -16080,6 +16080,9 @@ const GPV_BOOST = (() => {
     p.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'barcancel') { neSelect(null); return; }
+      if (NE.at?.side && !['left','right','rest','ins','insb','undo','redo','close','save','fix'].includes(b.dataset.a)) {
+        toast('음표를 고르거나 쉼표를 넣어 주세요.'); return;
+      }
       if(NE.barRange && ['del','rest'].includes(b.dataset.a))return neBarStruct('del',null,'rest');
       if (neMultiOn() && !/^(up|down|sup|sdn|shorter|longer|del|bardel|undo|redo|save|fix|close|copy)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }   /* copy: 📋 복사 단추가 네모로 고른 것을 먼저 풀어 버려 박 하나만 복사됐다 (2026-12-07 수호: 「마디복사 붙여넣기 했는데 저렇게 됐어」) — Ctrl+C 는 됐음 */
       if (b.dataset.d != null) { neType(b.dataset.d); return; }
@@ -16158,6 +16161,15 @@ const GPV_BOOST = (() => {
         const cy = B.kind === 'tab' ? B.y1 + neDy(B) - (a.str - 1) * B.gap : bo.y + neDy(bo) + bo.h / 2;
         cur.style.left = (bo.x - ww / 2) + 'px'; cur.style.top = (cy - hh / 2) + 'px'; cur.style.width = ww + 'px'; cur.style.height = hh + 'px';
         cur.style.background = 'rgba(30,111,224,.12)'; cur.style.fontSize = Math.max(9, hh * 0.6) + 'px'; cur.textContent = tied ? '⌣' : ''; cur.hidden = false;
+      }
+    }
+    if (a.side && !neMultiOn()) {
+      const label = a.side < 0 ? '앞' : '뒤';
+      document.getElementById('neVal').textContent = label;
+      document.getElementById('neInfo').textContent = (a.bi+1)+'마디 · 음표 '+label+'에 쉼표 넣기';
+      if (!cur.hidden) {
+        const x = parseFloat(cur.style.left) + (a.side < 0 ? -5 : parseFloat(cur.style.width)+2);
+        cur.style.left = x+'px'; cur.style.width = '3px'; cur.style.background = '#1e6fe0'; cur.textContent = '';
       }
     }
     if (neMultiOn()) cur.hidden = true;   // 범위를 고른 동안은 파란 네모들로 보여 줌
@@ -16683,6 +16695,7 @@ const GPV_BOOST = (() => {
   }
   function neDot() { const bt = neCurBeat(); if (!bt) return; neEdit(NE.at.bi, () => { bt.dots = bt.dots ? 0 : 1; }); }
   function neRest() {
+    if (NE.at?.side) return neInsert(NE.at.side < 0);
     const bt = neCurBeat(); if (!bt) return; if (bt.isRest && !bt.isEmpty) { neEdit(NE.at.bi, () => neWholeRest(NE.at.bi)); neShow(); return; }
     neEdit(NE.at.bi, () => { bt.notes.slice().forEach(n => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); }); bt.isEmpty = false; bt.text = bt.text || null; neWholeRest(NE.at.bi); });
   }
@@ -17412,6 +17425,7 @@ const GPV_BOOST = (() => {
     return true;
   }
   function neInsert(before) {
+    if (NE.at?.side) before = NE.at.side < 0;
     const bt = neCurBeat(); if (!bt) return; const v = bt.voice, a = NE.at, at = bt.index + (before ? 0 : 1);
     neEdit(a.bi, () => { const nb = new AT.model.Beat(); nb.duration = bt.duration; nb.isEmpty = false; nb.__ly = null; nb.voice = v; v.beats.splice(at, 0, nb); NE.at = { bi: a.bi, bx: at, str: a.str }; });
   }
@@ -17799,6 +17813,12 @@ const GPV_BOOST = (() => {
   // 옆 박으로 커서 옮기기(쉼표도 지나간다). 줄은 그대로
   function neMove(dir) {
     const bt = neCurBeat(); if (!bt) return;
+    neMultiClear();
+    const side = NE.at.side || 0;
+    if ((side && side !== dir) || (!side && bt.notes.length)) {
+      NE.at = {...NE.at, side:side ? 0 : dir};
+      NE.typed = ''; neShow(); return;
+    }
     let nb = dir > 0 ? bt.nextBeat : bt.previousBeat, g = 0;
     while (nb && nb.graceType !== 0 && g++ < 8) nb = dir > 0 ? nb.nextBeat : nb.previousBeat;
     if (!nb) return;
@@ -17807,10 +17827,18 @@ const GPV_BOOST = (() => {
   function neReveal(x) {   // 고른 박(음)이 다른 쪽에 있으면 그 쪽으로
     try { const bi = x.voice ? x.voice.bar.index : x.beat.voice.bar.index, pg = S.barToPage && S.barToPage.get(bi); if (pg != null && pg !== S.page && !isFlow()) showPage(pg, true); } catch (e) { /* 무시 */ }
   }
-  /* 키보드: ↑↓ 프렛, ←→ 한 마디, PageUp/Down 한 줄, 숫자, ⌫, + 길게, − 짧게, . 점, R 쉼표, L 붙임줄, Insert 앞에 박 끼워 넣기(INSERT), Delete 지우기, Z 되돌리기, S 저장, Esc 닫기
+  /* 키보드: ↑↓ 프렛, ←→ 음표 앞뒤, Ctrl+←→ 한 마디, PageUp/Down 한 줄, 숫자, ⌫, + 길게, − 짧게, . 점, R 쉼표, L 붙임줄, Insert 앞에 박 끼워 넣기(INSERT), Delete 지우기, Z 되돌리기, S 저장, Esc 닫기
      (기타프로와 비슷하지만 + − 는 반대: 수호 요청 「−키를 누르면 음이 더 짧아지고 +를 누르면 길어지는 거야」) */
   function neKey(e) {
     const k = e.key;
+    if (!e.ctrlKey && !e.metaKey && (k === 'ArrowLeft' || k === 'ArrowRight') &&
+        (!NE.barRange || (NE.barRange.lo===NE.barRange.hi && NE.barRange.track!=null))) {
+      neMove(k === 'ArrowLeft' ? -1 : 1); e.preventDefault(); return true;
+    }
+    if (NE.at?.side && !e.ctrlKey && !e.metaKey && !/^(r|R|ㄱ|Escape|Insert|PageUp|PageDown|[zZyYsSㅋㅛㄴ])$/.test(k)) {
+      if (k==='Delete' || k==='Backspace') { NE.at.side=0; neShow(); }
+      e.preventDefault(); return true;
+    }
     if (NE.barRange) {
       if (k === 'Escape') neSelect(null);
       else if (k === 'Delete' || k === 'Backspace') {if(!e.repeat)neBarStruct('del',null,e.ctrlKey||e.metaKey?'delete':'rest');}

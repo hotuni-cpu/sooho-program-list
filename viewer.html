@@ -1341,7 +1341,7 @@ body { font-size: 13px; }
 .topbar .tools > .btn.primary { font-weight:600; }
 .tools #btnAux { width:10.8em; }
 .tools #btnEdit { width:8em; }
-.tools #btnStaves { width:5.2em; }
+#btnGuitarTone, #btnStaves { display:none !important; }
 .tools #btnEns { width:9em; }
 .tools #btnRec { width:10em; }
 .tools #btnRecPlay { width:6.5em; padding-inline:3px; }
@@ -2074,6 +2074,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 #libVisitStatus{padding:6px;overflow-wrap:anywhere}
 </style>
 <aside id="fileMenu" hidden aria-label="파일 열기">
+<button class="btn" type="button" id="newWork"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>새 작업</button>
 <button class="btn" type="button" id="openDevice">      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
 이 기기에서 열기</button>
 <button class="btn" id="libResumeVisit" type="button">↩ 이전 작업 이어하기</button>
@@ -35487,6 +35488,25 @@ const GPV_BOOST = (() => {
       const item=e.target.closest('.btn');
       if(item&&item.id!=='libResumeVisit')hideFileMenu();
     },true);
+    $('newWork').onclick=async()=>{
+      if(!S.api || !AT?.importer) return toast('악보 준비가 끝나면 다시 눌러 주세요.');
+      if(!S.isSample && (S.fileName || S.curFiles?.length) &&
+         !await viewAsk('빈 악보로 새 곡을 시작할까요?\n저장하지 않은 변경 사항은 사라질 수 있습니다.',[{label:'새 곡 시작',value:true,main:true}],'취소')) return;
+      try {
+        const cfg=S.api.settings;
+        const tex=String.raw`\title "새 곡"
+\tempo 100
+.
+\track "Guitar"
+\staff {score tabs} \tuning E4 B3 G3 D3 A2 E2 \instrument 25
+\ts 4 4 `+Array(8).fill('r.1').join(' | ');
+        const blank=AT.importer.ScoreLoader.loadAlphaTex(tex,cfg);
+        const bytes=new AT.exporter.Gp7Exporter().export(blank,cfg);
+        const check=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,cfg);
+        if(check.masterBars.length!==8 || check.tracks.length!==1) throw Error('빈 악보 확인 실패');
+        openFiles([new File([bytes],'새 곡 '+Date.now()+'.gp',{type:'application/octet-stream'})]);
+      } catch(e) { toast('새 곡을 열 수 없습니다. '+e.message); }
+    };
     $('openDevice').onclick=()=>el.fileInput.click();
     /* 악보 사진 인식 → 기타프로 악보로 열기 (공용 엔진 tabscan.js·tabgp.js, 2026-11-29) */
     window.__gpvOpen = files => openFiles(files);

@@ -3,7 +3,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
   const page=await viewerPage(b);
-  console.log(await page.evaluate(()=>{
+  console.log(await page.evaluate(async()=>{
     const {S,AT,OPENING,openBegin,openTick,openHold,chooseFill,fillInfo,songSelectionHold,CLK}=viewerTest;
     const check=(x,msg)=>{if(!x)throw Error(msg)};
     const btn=document.querySelector('#btnPlay');
@@ -29,8 +29,22 @@ const {chromium,viewerPage}=require('./viewer-browser');
     const prior={sync:{ok:20},sharedHash:'a'},keep=viewerTest.keepConfirmedClock;
     check(keep(prior,{syncAt:30,sync:{ok:10}}),'old sync republished');
     check(keep(prior,{syncAt:30,sync:{}}),'unconfirmed');
-    check(!keep(prior,{sync:{ok:31}}),'new confirmation');
+    check(keep(prior,{sync:{ok:31}}),'local confirmation wins');
+    const {rememberTempo,sourceBpms,audioTempoKey,loadTempo,LAST}=viewerTest;
+    const clock={pts:[0,2,5,9],barBpm:[120,80,60]};
+    rememberTempo(clock);
+    check(sourceBpms({...clock,pts:[0,2,5]}).join()==='120,80','score only');
+    check(sourceBpms({...clock,pts:[0,2,6],skips:[[2,5]]}).join()==='120,60','audio cut');
+    const bytes=new Uint8Array([1,2,3]),key=await audioTempoKey(bytes);
+    const other={pts:[2,5,9],barBpm:[40,40]};
+    check(key&&await LAST.putKey(key,clock.audioTempo),'store');
+    await loadTempo(other,bytes);
+    check(other.barBpm.join()==='80,60','different score');
     check(!keep(prior,{audioHash:'b'}),'other audio');
+    const tempoScore=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 150 . :4 1.3 r r r | :4 2.3 r r r',S.api.settings);
+    const y={...other,bpm:150,scoreBpm:150};
+    viewerTest.auxApply(tempoScore,y);
+    check(tempoScore.masterBars.map(b=>b.tempoAutomations[0]?.value).join()==='80,60','actual tempo map');
     chooseFill('add');check(S.score===score,'no extra bar');
     chooseFill('hide');check(S.score.masterBars.length===2,'one removed');
     check(S.score.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0].fret===2,'second retained');

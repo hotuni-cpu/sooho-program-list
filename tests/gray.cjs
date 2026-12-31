@@ -17,7 +17,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  return svg;
  });
  const assert=require('node:assert/strict');
- assert.match(svg, /<path d="[^"]* C[^"]*" fill="#9E9E9E"/);
+ assert.match(svg, /<path d="[^"]* C[^"]*" stroke="#9E9E9E"/);
  assert.match(svg, /<path d="[^"]* L[^"]*" stroke="#9E9E9E"/);
  for(const glyph of [58597,59523,57508]) assert.ok(svg.split('<text ').some(t=>t.split('<\/text>')[0].includes('&#'+glyph+';') && t.split('>')[0].includes('fill="#9E9E9E"')));
  assert.match(svg, /<rect [^>]+fill="#252A2E"/);

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 17:48">
+  <meta name="sooho-upgrade" content="2026-12-31 17:53">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -581,7 +581,7 @@ button { cursor: pointer; }
 #ciDialog .fill-options button{flex:1 1 44%;padding:6px 2px;font-size:14px}
 #ciDialog .fill-options small{width:100%;margin:3px 0 0;font-weight:700;color:#12579b}
 #at svg path[stroke]{shape-rendering:geometricPrecision;stroke-linejoin:round}
-#drumPatterns{padding:0;width:min(94vw,990px);max-height:88dvh;border:1px solid #aac6df;border-radius:16px;color:#163853;background:white;box-shadow:0 16px 65px #001f4140}
+#drumPatterns{padding:0;width:min(96vw,1220px);max-height:88dvh;border:1px solid #aac6df;border-radius:16px;color:#163853;background:white;box-shadow:0 16px 65px #001f4140}
 #drumPatterns::backdrop{background:#0b29484f}
 #drumPatterns header{position:sticky;top:0;background:white;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #d9e4ef}
 #drumPatterns button{border:1px solid #c6d8e7;border-radius:9px;padding:9px;background:#f6faff;color:inherit;cursor:pointer}
@@ -589,12 +589,12 @@ button { cursor: pointer; }
 #drumPatterns button:disabled{opacity:.5}
 .drumChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px}
 .drumChoices button{text-align:left;white-space:normal;font-size:13px}
-.drumChoices span{display:flex;margin-top:8px;color:#89510a}
-.drumChoices i{font:600 12px sans-serif;min-width:0;text-align:center}
-.drumChoices i[data-key=S]{color:#bf3737}
-.drumChoices i[data-key=K]{color:#175cbd}
+.drumChoices svg{display:block;width:100%;height:clamp(68px,10vh,100px);margin-top:3px}
+.drumChoices g.at{font:36px alphaTab,Bravura;dominant-baseline:alphabetic}
+#drumPatterns .drumChoices button{background:white;padding:7px;overflow:hidden}
+#drumPatterns .drumChoices button:is(:hover,:focus-visible){background:#ecf6ff}
 @media(max-width:900px){.drumChoices{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:460px){.drumChoices{padding:5px;gap:4px}.drumChoices i{font-size:9px}#drumPatterns .drumChoices button{padding:5px}}
+@media(max-width:460px){.drumChoices{padding:5px;gap:4px}#drumPatterns .drumChoices button{padding:5px}}
 #ciDialog .ci-done{width:100%;background:#1266c3;color:white;border:0}
 #btnCountGo.ci-on { background: #ffd54a; border-color: #e0a800; color: #3a2a00; box-shadow: 0 0 0 2px rgba(245,196,0,.45), 0 0 10px rgba(245,196,0,.6); }   /* 카운트 모드 불 */   /* 공유 악보에서 받은 파일 (2026-12-08 수호: 「공유 악보에서 받은 파일은 아이콘에 노란색 테두리」) */
 .gd-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -17604,6 +17604,33 @@ const GPV_BOOST = (() => {
     }
     return {items:items.slice(0,20),ids};
   }
+  // 같은 드럼 키트와 채보 색상을 사용하되, 미리보기는 원본과 독립된 한 마디로 만든다.
+  function drumStaffPreview(st,m,steps,ids){
+    const base=S.api.settings,settings=Object.create(base);
+    settings.notation=Object.assign(Object.create(base.notation),{elements:new Map(base.notation.elements).set(AT.NotationElement.EffectDynamics,false)});
+    settings.core=Object.assign(Object.create(base.core),{engine:'svg',useWorkers:false,enableLazyLoading:false});
+    settings.display=Object.assign(Object.create(base.display),{scale:1,padding:[3,3,3,3],layoutMode:AT.LayoutMode.Horizontal,staveProfile:AT.StaveProfile.Score});
+    const rhythm=steps.map(([key,d])=>':'+d+' '+(key==='-'?'r':drumKeys[key][0])).join(' ');
+    const tex='\\track "Drum" \\staff {score} \\instrument percussion \\ts '+m.timeSignatureNumerator+' '+m.timeSignatureDenominator+' '+rhythm;
+    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,settings),track=score.tracks[0];
+    track.name=track.shortName='';
+    if(steps.every(([k])=>k==='-'||ids[k]>=0)){
+      track.percussionArticulations=st.track.percussionArticulations||[];
+      track.staves[0].bars[0].voices[0].beats.forEach((bt,j)=>{
+        if(bt.notes.length)bt.notes[0].percussionArticulation=ids[steps[j][0]];
+      });
+    }
+    window.SoohoDrums.notation(score,AT);
+    const renderer=new AT.rendering.ScoreRenderer(settings),box=document.createElement('div');
+    renderer.width=340;
+    renderer.partialRenderFinished.on(e=>{if(typeof e.renderResult==='string')box.insertAdjacentHTML('beforeend',e.renderResult);});
+    try{renderer.renderScore(score,[0]);}finally{renderer.destroy?.();}
+    const svg=box.querySelector('svg');
+    svg.setAttribute('viewBox','0 0 '+parseFloat(svg.getAttribute('width'))+' '+parseFloat(svg.getAttribute('height')));
+    svg.setAttribute('aria-hidden','true');
+    svg.removeAttribute('width');svg.removeAttribute('height');
+    return svg;
+  }
   function drumPatternPicker(){
     if(!NE.on||!NE.at||NE.barRange||neMultiOn()||!neCurBeat()||!neStaff().isPercussion)return false;
     const st=neStaff(),bi=NE.at.bi,bar=st.bars[bi],owner=S.score;
@@ -17619,14 +17646,10 @@ const GPV_BOOST = (() => {
     const grid=dialog.lastElementChild;
     items.forEach(({name,steps,source},i)=>{
       const btn=document.createElement('button');btn.type='button';
-      const line=document.createElement('b'),row=document.createElement('span');
+      const line=document.createElement('b');
       line.textContent=String(i+1).padStart(2,'0')+'　'+name+(source?' · '+source+'마디':'');
-      btn.append(line,row);grid.append(btn);
       const missing=steps.find(([ch])=>ch!=='-'&&ids[ch]<0);
-      for(const [ch,len] of steps){
-        const el=document.createElement('i');el.textContent=ch==='-'?'·':({H:'×',R:'딱',S:'스',K:'킥',T:'고',M:'중',F:'저',C:'✳'})[ch];
-        el.style.flex=String(128/len);el.title=drumNames[ch];el.dataset.key=ch;row.appendChild(el);
-      }
+      btn.append(line,drumStaffPreview(st,m,steps,ids));grid.append(btn);
       btn.title=steps.map(([ch])=>drumNames[ch]).join(' · ');
       if(missing){btn.disabled=true;line.textContent+=' · '+drumNames[missing[0]]+' 없음';}
       btn.onclick=()=>{

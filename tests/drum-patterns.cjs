@@ -22,6 +22,8 @@ const assert=require('node:assert/strict');
  for(const i of [3,4,1]){
   await p.evaluate(i=>pick(i),i);
   assert.equal(await p.locator('.drumChoices button:enabled').count(),20);
+  assert.equal(await p.locator(".drumChoices button svg").count(),20);
+  for(const color of ["#C33E31","#255BBD","#14BE64","#A45607"])assert(await p.locator('.drumChoices svg [fill="'+color+'"]').count());
   if(i!==1){await p.keyboard.press('Escape');await p.waitForSelector('#drumPatterns',{state:'detached'});}
  }
  console.log(await p.locator('.drumChoices b').first().innerText());

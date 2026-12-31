@@ -38,6 +38,6 @@ const assert=require('node:assert/strict');
   const pts=recProject([[0,0],[2,3840],[3.4,6528],[3.6,6912],[5.5,10560]],grid,entries());
   return {edit,grid,pts,parts:S.score.tracks.map(t=>t.staves[0].bars[1].masterBar.timeSignatureNumerator),midi:recMeterMidi(S.score,grid)};
  });
- console.log(output);assert.deepEqual(output.parts,[4,4]);assert.deepEqual(output.edit,[1,0]);assert.ok(output.pts.some(([t,k])=>t===3.5&&k===7680));
+ console.log(output);assert.deepEqual(output.parts,[4,4]);assert.deepEqual(output.edit,[1,2]);assert.ok(output.pts.some(([t,k])=>t===3.5&&k===7680));
  }finally{await browser.close()}
 })();

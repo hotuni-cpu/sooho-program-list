@@ -1,0 +1,27 @@
+const {chromium,viewerPage}=require('./viewer-browser');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+ try{
+ const p=await viewerPage(browser);
+ const svg=await p.evaluate(()=>{
+ const {AT,S,graceStyle}=viewerTest;
+ viewerTest.protoProbe();
+ const st=S.api.settings,imp=new AT.importer.AlphaTexImporter();
+ imp.initFromString('\\track "기타"\\staff {tabs} :1 (1.1 2.2 3.3 1.4) | (-.1 -.2 -.3 -.4)',st);
+ const sc=imp.readScore();
+ st.core.engine='svg';st.display.staveProfile=AT.StaveProfile.Tab;
+ const r=new AT.rendering.ScoreRenderer(st);r.width=800;
+ let svg='';r.partialRenderFinished.on(e=>svg+=e.renderResult);r.renderScore(sc,[0]);
+ return svg;
+ });
+ const assert=require('node:assert/strict');
+ const curves=svg.match(/<path d="[^"]* C[^"]*"[^>]*>/g)||[];
+ assert.equal(curves.length,4);
+ for(const c of curves){
+   assert.equal(c.split(' C').length,2);
+   assert(c.includes('stroke-width="0.85"')&&c.includes('fill: none'));
+   const [,y,,cy]=c.match(/[0-9.]+/g).map(Number);assert(Math.abs(cy-y)<3);
+ }
+ console.log('single thin tab curves PASS');
+ }finally{await browser.close()}
+})();

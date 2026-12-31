@@ -8,7 +8,7 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   await c.route('**/*',r=>{const u=new URL(r.request().url()),q=u.pathname;if(q.endsWith('/alphaTab.min.js'))return r.fulfill({path:dist?dist+'/alphaTab.min.js':root+'/alphatab-sooho.js',headers:{'Access-Control-Allow-Origin':'*'}});if(u.hostname!=='test.invalid')return r.abort();if(q==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});if(/^\/[\w.-]+\.js$/.test(q)&&fs.existsSync(root+q))return r.fulfill({path:root+q});return r.fulfill({status:404});});
   await p.addInitScript(hz=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'gpv.myInst':'베이스','gpv.hzOne':hz,'gpv.phoneHere':'1','gpv.phone':'pc','gpv.lyricOn':'1'});},hz);
   await p.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.T?.S.api);
-  p.on('pageerror',e=>console.error(e.message));
+  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,380))});
   p.on('console',m=>{if(m.type()==='warning'&&/파트 보기|마디 고치기/.test(m.text()))console.log(m.text())});
   await p.evaluate(async cached=>{
     const {S,AT,LAST,loadScore,gpExportBytes}=T;
@@ -55,12 +55,34 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
     console.log('tap',t);if(hz==='1')await p.touchscreen.tap(t.x,t.y);else await p.mouse.click(t.x,t.y);
     await p.locator('#nePad').waitFor({state:'visible',timeout:2500});
     assert(!await p.locator('#lyPad').isVisible());
-    assert.equal(await p.evaluate(()=>T.NE.barRange?.tracks?.[0]),t.guest);
+    assert(await p.evaluate(()=>!T.NE.barRange&&T.NE.at?.bi===0));
+    await p.keyboard.press("Escape");assert(!await p.locator("#nePad").isVisible());
+    if(hz==="1")await p.touchscreen.tap(t.x,t.y);else await p.mouse.click(t.x,t.y);
     await p.locator('#nePad [data-a=lyrics]').click({timeout:2500});
     assert(await p.locator('#lyPad').isVisible());
     await p.locator('#lyPad [data-a=lycancel]').click({timeout:2500});
   }
-  await c.close();
+  assert.equal(await p.evaluate(()=>T.S.score.tracks.length),1);
+  if(hz==='0'){
+    const xy=await p.evaluate(()=>{
+      const b=T.NE.boxes.find(b=>T.guestKeys.has(b.note.beat.voice.bar.staff.track));
+      const {r,k}=T.neScale();return [r.left+(b.x+b.w/2)*k,r.top+(b.y+(b.sys?.dy||0)+b.h/2)*k];
+    });
+    await p.mouse.click(...xy);
+    assert(await p.evaluate(()=>T.NE.sel?.fret===3&&!T.NE.barRange&&T.S.score.tracks.length===1));
+    await p.keyboard.press('6');
+    await p.waitForFunction(()=>T.NE.sel?.fret===6&&!T.NE.pending,null,{timeout:3500});
+    const frets=await p.evaluate(()=>{
+      const {S,AT,gpExportBytes}=T;
+      const read=AT.importer.ScoreLoader.loadScoreFromBytes(gpExportBytes(true).bytes,S.api.settings);
+      return read.tracks.map(t=>t.staves[0].bars[0].voices[0].beats[0].notes[0].fret);
+    });
+    assert.deepEqual(frets,[3,6]);
+    await p.keyboard.press('Escape');
+    assert(!await p.locator('#nePad').isVisible());
+    console.log('guest note edit and export PASS');
+  }
+  assert.deepEqual(errors,[]);await c.close();
  }
  await b.close();
 })().catch(e=>{console.error(e);process.exit(1)});

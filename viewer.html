@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 22:21">
+  <meta name="sooho-upgrade" content="2026-12-31 22:49">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -41825,6 +41825,26 @@ function guestOrder(owner,row,score,kind){
             item.match=pickup?'1마디 드럼만 · 2마디부터 합주':'첫 연주 '+(1+order.indexOf(full.indexOf(true)))+'마디'+(offset==null?' · GP 시작 위치 유지':'');
           }
         }
+        // Only compare import labels here. Keep stored song names and sync keys unchanged.
+        function matchingPartTitle(a,b,from4){
+          const key=s=>String(s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+          const title=sc=>shSongs.parse(sc.title||'').base;
+          const x=title(a),y=title(b);
+          if(key(x)===key(y))return true;
+          if(!from4)return false;
+          const artists=new Set([a.artist,b.artist].map(key).filter(v=>v&&!['unknown','unknownartist','미상','아티스트미상'].includes(v)));
+          function labelled(full,short){
+            const m=full.normalize('NFKC').match(/^(.+?)\s+[-–—−]\s+(.+)$/);
+            if(!m||key(m[1])!==key(short))return false;
+            const suffix=m[2].trim();
+            if(artists.size===1&&artists.has(key(suffix)))return true;
+            const alias=suffix.match(/^([^()]+?)\s*\(([^()]+)\)$/);
+            if(!alias)return false;
+            if(artists.size)return [...artists].every(v=>[suffix,alias[1],alias[2]].map(key).includes(v));
+            return /[가-힣]/.test(alias[1])&&/^[A-Za-z][A-Za-z .&'-]*$/.test(alias[2])&&!/^(live|remix|version|cover|instrumental)$/i.test(alias[2].trim());
+          }
+          return labelled(x,y)||labelled(y,x);
+        }
         // Both import dialogs use the same validated viewer transaction.
         async function placePreparedParts(items,{current,score,newSong,part,beforeOpen}){
             const settings=S.api.settings,read=b=>AT.importer.ScoreLoader.loadScoreFromBytes(b,settings);
@@ -41853,7 +41873,6 @@ function guestOrder(owner,row,score,kind){
               const prior=newSong?[]:(await currentOriginal(S.fileName))?.files||[];
               if(!current())return;
               const used=new Set(),sources=[];
-              const songTitle=sc=>shSongs.parse(sc.title||'').base.replace(/\s+/g,'').toLowerCase();
               for(const item of items){
                 const role=item.part,ns=read(item.bytes),t=ns.tracks[0];
                 if(!PART_ORDER.includes(role)||used.has(role)||part&&role!==part||
@@ -41863,7 +41882,7 @@ function guestOrder(owner,row,score,kind){
                   throw Error('파트 구성을 확인하세요. '+role);
                 const placeholder=item.from4&&/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(String(ns.title||'').trim());
                 if(placeholder&&!item.confirmedTarget)throw Error('4번을 새로 열고 적용할 악보 제목을 확인하세요.');
-                if(!placeholder&&songTitle(base)&&songTitle(ns)&&songTitle(base)!==songTitle(ns))
+                if(!placeholder&&!matchingPartTitle(base,ns,item.from4))
                   throw Error(role+' · 받은 곡 ‘'+ns.title+'’과 현재 곡 ‘'+base.title+'’이 다릅니다. 1번에서 해당 곡을 열고 다시 적용하세요.');
                 // 4번은 연주 트랙만 가져오고 1번의 마디별 빠르기를 그대로 쓴다.
                 if(item.from4){

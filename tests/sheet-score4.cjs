@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
     const {AT,S}=parent.viewerTest;
     const parts=['일렉기타 1','베이스'].map((part,i)=>{
       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\track "'+part+'" \\staff {tabs} \\instrument '+(i?33:27)+' :4 3.3 3.3 3.3 3.3',S.api.settings);
+      sc.title=i?"뭐라할까":"뭐라할까 - 브리즈(The Breeze)";
       const gp=new Blob([new AT.exporter.Gp7Exporter().export(sc,S.api.settings)]);
       return {part,gp,pdf:new Blob(['%PDF-sample-'+part]),title:'Test'};
     });

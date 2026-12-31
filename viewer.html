@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 13:16">
+  <meta name="sooho-upgrade" content="2026-12-31 13:28">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -22585,14 +22585,79 @@ const GPV_BOOST = (() => {
   // 마디 시각이나 시작점이 있어야 소리를 붙일 수 있다. {keep:true} 처럼 속이 빈 싱크는 「있음」으로 치지 않는다 (12-19 19:56 「소리 연결은 왜 안되는거야」)
   const syncUsable = y => !!y && (Array.isArray(y.pts) || Number.isFinite(parseFloat(y.off)));
   // 공유에서 연 곡인데 이 기기에 쓸 수 있는 소리가 없을 때(합주 중에 열어 음원을 건너뛴 곡, 싱크가 오기 전에 받은 곡) 공유 음원과 싱크를 가져온다
+  // 악보의 편집본 키는 그대로 두고, 원음 탐색에만 제목을 사용한다.
+  function audioTitleMatch(file,score,name){
+    const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[\s_]+/g,'');
+    const artist=norm(score?.artist),title=score?.title?norm(shSongs.parse(score.title).base):'';
+    const parse=v=>{
+      const raw=String(v||'').replace(/\.(?:mp3|wav|ogg|flac|m4a|aac|mp4|webm)$/i,'');
+      const p=shSongs.parse(raw),base=norm(p.base);
+      return {base,version:p.version,live:/(?:라이브|\blive\b)/i.test(raw)};
+    };
+    const f=parse(file),a=parse(name);
+    if(!name||!a.base||['악보','untitled','제목없음','audio'].includes(a.base)||a.version!==f.version||a.live!==f.live)return 0;
+    if(a.base===f.base)return 4;
+    const clean=b=>b.replace(/[–—－]/g,'-');
+    const strip=b=>artist&&b.startsWith(artist+'-')?b.slice(artist.length+1):artist&&b.endsWith('-'+artist)?b.slice(0,-artist.length-1):b;
+    const candidate=strip(clean(a.base)),base=strip(clean(f.base));
+    if(candidate===base||candidate===title)return candidate===a.base?2:3;
+    return 0;
+  }
+  function fitAudioClock(y,n){
+    const p=y?.pts;
+    if(!Array.isArray(p)||p.length<2||!n||p.length===n+1)return y;
+    const old=p.length-1,delta=p[old]-p[old-1];
+    if(!(delta>0))return y;
+    const next={...y,pts:p.slice(0,n+1)};
+    while(next.pts.length<=n)next.pts.push(next.pts.at(-1)+delta);
+    for(const k of ['grid','beats','barBpm','bars','clear'])if(y[k]?.length===old)
+      next[k]=Array.from({length:n},(_,i)=>y[k][i]??(['bars','barBpm'].includes(k)?0:null));
+    if(syncIsOk(y))next.okSig=syncSigOf(next);
+    return next;
+  }
+  async function audioByTitle(file,score,key,link){
+    const db=await LAST.open(),hits=[];
+    const detached=await new Promise((resolve,reject)=>{
+      const q=db.transaction('kv').objectStore('kv').openCursor(IDBKeyRange.bound('aud:','aud:\uffff'));
+      q.onerror=()=>reject(q.error);
+      q.onsuccess=()=>{
+        const c=q.result;if(!c)return resolve(false);
+        const v=c.value;
+        if(c.key===key&&v===null)return resolve(true);
+        if(v?.blob?.size&&syncUsable(v.sync)&&!v.sync.skips?.length){
+          const hash=v.six?.audioHash||v.sharedHash;
+          const rank=audioTitleMatch(file,score,v.name);
+          if(rank&&!(hash&&link?.audioHash&&hash!==link.audioHash))
+            hits.push({key:c.key,rank:rank+(hash&&hash===link?.audioHash?10:0),id:hash||v.stemKey||v.name+'|'+v.blob.size,ok:v.sync.ok||0,at:v.at||0});
+        }
+        c.continue();
+      };
+    });
+    if(detached||!hits.length)return null;
+    hits.sort((a,b)=>b.rank-a.rank||b.ok-a.ok||b.at-a.at);
+    const h=hits[0];
+    if(hits.some(x=>x.rank===h.rank&&x.id!==h.id))return null;
+    const record=await LAST.getKey(h.key);
+    return record?.blob?{...record,sync:fitAudioClock(record.sync,score.masterBars.length)}:null;
+  }
+  function linkedSongAudio(d,src){
+    const linked=shSongs.withAudio(d,src);
+    if(!syncUsable(linked.sync)&&syncUsable(src?.sync)&&(!d.audioHash||!src.audioHash||d.audioHash===src.audioHash)&&
+       (audioTitleMatch(d.gpName||d.title,d,src.name)||audioTitleMatch(d.gpName||d.title,d,src.title)))
+      return {...linked,sync:fitAudioClock(src.sync,+keyBars(d.key))};
+    return linked;
+  }
   async function sharedSound(aKey, fileName, local, wanted) {
     if (ensLight()) return null;
     const link = (S.shItem?.fileName === fileName && S.shItem) || S.partResumeLink;
     if (!link?.id) return null;
     let d = (await BOX.get(link.id).catch(() => null))?.meta;
     if (!syncUsable(d?.sync)) d = await shGet(link.id + '.json', true);
-    if (!d?.hasAudio || d.key !== aKey || !syncUsable(d.sync) || !wanted()) return null;
-    return sixRecord(link.id,d);
+    if (!d?.hasAudio || !syncUsable(d.sync) || !wanted()) return null;
+    if(d.key!==aKey&&!audioTitleMatch(fileName,S.score,d.name)&&!audioTitleMatch(fileName,S.score,d.title))return null;
+    const rec=await sixRecord(link.id,d);
+    if(!wanted())return null;
+    return {...rec,sync:fitAudioClock(rec.sync,S.score.masterBars.length)};
   }
   function deviceRecord(d, audio) {
     return { name: d.name, type: d.type, fromVideo: !!d.fromVideo,
@@ -22790,9 +22855,9 @@ const GPV_BOOST = (() => {
       else if (rec && rec.gp && rec.meta && !(it.at>rec.at)) { d = rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; boxRefresh(it, rec); }
       else d = it._m?.gp && it._m.at===it.at ? it._m : await shGet(it.id + '.json', true);
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
-      if (it.songSource && !d.hasAudio) {
-        d=shSongs.withAudio(d,it.songSource);
-        if (d.hasAudio && d.name) d.name=it.songTitle+(d.name.match(/\.[a-z0-9]{1,6}$/i)?.[0] || '');
+      if (it.songSource && (!d.hasAudio||!syncUsable(d.sync))) {
+        d=linkedSongAudio(d,it.songSource);
+        if (d.hasAudio && d.name && it.songTitle) d.name=it.songTitle+(d.name.match(/\.[a-z0-9]{1,6}$/i)?.[0] || '');
       }
       const pend = rec && rec.meta ? (rec.at !== d.at ? shDiff(rec.meta, d, rec.pend) : rec.pend) : null;
       if (pend) await shPendApply(d, pend);
@@ -23849,10 +23914,10 @@ const GPV_BOOST = (() => {
       const src=match?.group?.audio;
       if(!current())return null;
       if(src && match.anchor?.id===link.id && gpRev(match.anchor._m)===gpRev(meta))
-        d=shSongs.withAudio(d,{...src._m,id:src.id});
+        d=linkedSongAudio(d,{...src._m,id:src.id});
     }
     if(!d.hasAudio)return prior;
-    if(d.key && d.key!==key && keyBars(d.key)!==keyBars(key))throw Error('공유 악보와 음원의 마디 수가 달라요');
+    if(d.key&&d.key!==key&&!audioTitleMatch(file.name,S.score,d.name)&&!audioTitleMatch(file.name,S.score,d.title))throw Error('공유 악보와 음원의 제목이 달라요');
     link.audioId=d.audioId||link.id;
     link.audioHash=shSongs.hash(d);
     return prepareSharedSound(link.id,{...d,key,name:d.name||d.title||file.name},null,prior,undefined,current);
@@ -24039,17 +24104,24 @@ const GPV_BOOST = (() => {
           if(!got0?.blob?.size || !syncUsable(got0.sync) ||
              (got0.six && got0.six.audioId!==S.shItem?.audioId) ||
              (S.shItem?.audioHash && got0.sharedHash!==S.shItem.audioHash)){
-            toast('공유 음원을 연결하지 못했어요. '+e.message,5500);
-            return;
+            got0=await audioByTitle(fileName,score,aKey,S.shItem).catch(()=>null);
+            if(!active())return;
+            if(!got0){toast('공유 음원을 연결하지 못했어요. '+e.message,5500);return;}
           }
         }
       }
       // 예전 방식(파일 이름 그대로)으로 저장해 둔 소리도 찾는다
       let got = got0;
       const shared=S.shItem?.fileName===fileName?S.shItem:null;
+      let byTitle=false;
+      if(!shared?.skipAudio&&!file?.isCover&&(!got?.blob||!syncUsable(got.sync))&&!score.backingTrack?.rawAudioFile?.length){
+        const match=await audioByTitle(fileName,score,aKey,shared).catch(e=>{console.warn('제목으로 음원 찾기',e);return null;});
+        if(!current())return;
+        if(match){got=match;byTitle=true;}
+      }
       const verifiedLocal=!!(got?.blob?.size && syncUsable(got.sync) && shared?.audioHash &&
         got.sharedHash===shared.audioHash && !got.six);
-      if(shared?.sixError && !verifiedLocal || shared?.skipAudio && !got?.six){
+      if(shared?.sixError && !verifiedLocal && !byTitle || shared?.skipAudio && !got?.six){
         if(score.backingTrack)score.backingTrack=null;
         return;
       }
@@ -24122,6 +24194,7 @@ const GPV_BOOST = (() => {
       const edit=score.__audioEdit;
       if(edit && JSON.stringify(edit.skips)!==JSON.stringify(rec.sync?.skips))
         rec={...rec,sync:syncCopy(edit)};
+      rec.sync=fitAudioClock(rec.sync,score.masterBars.length);
       await loadTempo(rec.sync,restoredBytes);
       if(!current())return;
       AUX.bytes = restoredBytes; AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.saved = syncCopy(rec.sync); AUX.stemKey = rec.stemKey || '';

@@ -9,7 +9,7 @@ function section(a,b) {
 const common=section('  function partOf(title)','  function partNorm(')+section('  function songKey(name)','  function auxKeyOld(');
 const songs=section('  const shSongs =','  async function shCatalog');
 const gp=section('  const ZCRC =','  window.__gpvGpSrc =');
-const logic=common+gp+section('  function auxKey(fileName','\n  ').trim()+'\n'+
+const logic=common+gp+section('  function auxKey(fileName','\n  }')+'\n  }'.trim()+'\n'+
   section('  const shSongs =','  /* 공유 올리기 단계마다')+section('  async function sharedUpload0(','  async function sharedUploadDoc(')+
   section('  function shUpName() {','\n  }\n')+'\n  }\n'+section('  function shTrackPart(','  async function shRenName(');
 const records=new Map(), files=new Map(), writes=[];

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
- const p=await viewerPage(b,false,page=>page.route('**/score4.html*',r=>r.fulfill({path:'score4.html'})));
+ const p=await viewerPage(b,false,page=>page.route('**/score4.html*',r=>r.fulfill({contentType:'text/html',body:require('fs').readFileSync('score4.html','utf8').replace('  Score4.addVideo=addVideo4;',"  window.realRun=Score4.run; Score4.run=async(get,models,title,registered,part)=>{window.last4=[(await get()).name,part];}; Score4.addVideo=addVideo4;")})));
  p.setDefaultTimeout(6000);
  p.on('pageerror',e=>console.error(e.message));
  const result=await p.evaluate(()=>{
@@ -22,7 +22,7 @@ const assert=require('node:assert/strict');
   };
   simDrop(document.body,['a.wav','b.wav']);
   if(AUX.busy||S.score!==score)throw Error('mixed files');
-  S.isSample=false;
+  S.isSample=false;S.fileName='t.gp';
   simDrop(document.body,['a.wav']);
   return !!document.querySelector('#viewAsk')&&score===S.score;
  });
@@ -61,10 +61,26 @@ const assert=require('node:assert/strict');
  assert.ok(files);
  await p.evaluate(()=>simDrop(document.querySelector('.sheetDrop'),['cover.mp4']));
  await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
- await p.waitForSelector('#coverVideo',{timeout:3000});
- assert.equal(await p.evaluate(()=>document.querySelector('#coverVideo iframe').soohoCover.quick.file.name),'cover.mp4');
- await p.evaluate(()=>{document.querySelector('#coverVideo iframe').soohoCover.close(true);});
- await p.waitForSelector('#coverVideo',{state:'detached',timeout:4000});
+ const sent=async(name,part)=>{
+   await p.waitForFunction(([n,r])=>{
+     const f=document.querySelector('#score4Window[open] iframe');
+     return f?.contentWindow.last4?.[0]===n&&f.contentWindow.last4[1]===r;
+   },[name,part]);
+   assert.deepEqual(await p.evaluate(()=>{const f=document.querySelector('#score4Window iframe');return [f.score4.isNew(),viewerTest.AUX.name,!!document.querySelector('#coverVideo')]}),[false,'a.wav',false]);
+   await p.evaluate(()=>document.querySelector('#score4Window iframe').score4.close());
+ };
+ await sent('cover.mp4','드럼');
+ await p.evaluate(()=>simDrop(document.body,['song_기타3.MP4']));
+ await sent('song_기타3.MP4','일렉기타 3');
+ await p.setInputFiles('#auxInput',{name:'song_Bass.mp4',mimeType:'audio/mp4',buffer:Buffer.from('mock')});
+ await sent('song_Bass.mp4','베이스');
+ await p.evaluate(()=>simDrop(document.body,['기타1+2.mp4']));
+ await p.locator('#viewAsk').getByRole('button',{name:'취소'}).click();
+ await p.evaluate(()=>simDrop(document.querySelector('#btnSheetUp'),['sound.MP3']));
+ await p.waitForFunction(()=>viewerTest.AUX.name==='sound.MP3');
+ assert.equal(await p.locator('#viewAsk,#score4Window[open]').count(),0);
+ await p.evaluate(()=>viewerTest.AUX.pad.hidden=true);
+ console.log('MP3 음원 연결, MP4 4번 파트 지정과 취소 통과');
  await p.click('#btnSheetUp');
  await p.locator('#viewAsk').getByRole('button',{name:'베이스',exact:true}).evaluate(el=>dropLink(el,'text/uri-list','https://www.youtube.com/watch?v=abcdefghijk&t=3'));
  const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
@@ -82,7 +98,7 @@ const assert=require('node:assert/strict');
      await o.registered('fixture');
      await o.receive(['드럼','베이스'].map(part=>({part,gp,pdf,title:'Test'})),{id:'fixture',ai:'astra',label:'AI',folder:'test'});
    };
-   await Score4.run(()=>new File(['fixture'],'fixture.mp4'),['astra'],'Test',null,bridge.requestedPart);
+   await realRun(()=>new File(['fixture'],'fixture.mp4'),['astra'],'Test',null,bridge.requestedPart);
    const rows=await CoverFiles.recent();
    return [applied,rows.filter(i=>i.request==='fixture'&&i.pdf?.size&&i.gp?.size).length];
  });

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-31 22:53">
+<meta name="sooho-upgrade" content="2027-01-01 01:57">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -773,15 +773,21 @@
       $('models4').scrollIntoView({block:'center'});
       return show('err','영상을 보낼 AI를 한 명 이상 선택하세요.');
     }
-    if(file)return Score4.run(()=>file,providers,file.name);
+    if(file)return Score4.run(()=>file,providers,file.name,null,part);
     return videoJob4('https://youtu.be/'+id,providers,null,part);
   }
   Score4.addVideo=addVideo4;
+  if(bridge4?.localVideo)addVideo4('',bridge4.localVideo,bridge4.requestedPart);
+  if(bridge4?.receiveLocal)$('local4').addEventListener('change',e=>{
+    const f=e.target.files[0];
+    if(f&&/\.mp[34]$/i.test(f.name)){e.stopImmediatePropagation();e.target.value='';bridge4.receiveLocal(f);}
+  },true);
   window.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';});
   window.addEventListener('drop',e=>{
     e.preventDefault();
     if(document.querySelector('dialog[open]'))return;
     const d=e.dataTransfer;
+    if(d.files.length===1&&/\.mp[34]$/i.test(d.files[0].name)&&bridge4?.receiveLocal)return bridge4.receiveLocal(d.files[0]);
     const url=bridge4?.parseDrop(d)||['text/uri-list','text/plain','text/x-moz-url'].flatMap(k=>d.getData(k).split(/\r?\n/)).find(videoId);
     if(url)return addVideo4(url);
     const files=[...d.files].filter(f=>/\.(mp4|webm|mkv|m4v|mov)$/i.test(f.name));

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 01:51">
+  <meta name="sooho-upgrade" content="2027-01-01 01:57">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -22708,7 +22708,16 @@ const GPV_BOOST = (() => {
   }
   /* 동영상 파일(2026-12-01 수호: 「유튜브에서 다운받은 동영상 파일도 열 수 있게」): 동영상에서 소리만 꺼내 WAV 로 바꿔 연결한다.
      그림은 쓰지 않으므로 원래 동영상 파일은 기억하지 않는다(크기 절약). 아주 길면 표본 수를 반으로, 그래도 크면 한쪽 소리(모노)로 줄인다. */
-  function auxIsVideo(file) { return /^video\//.test(file.type || '') || /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv)$/i.test(file.name || ''); }
+  const mediaExt=file=>/\.(mp3|mp4)$/i.exec(file?.name||'')?.[1].toLowerCase();
+  function moviePart(file){
+    const name=file.name.replace(/\.mp4$/i,'').replace(/_/g,' ');
+    const numbers=[...name.matchAll(/(?:기타|guitar|gtr|일렉)\s*[-#]?\s*([123])(?!\d)/gi)];
+    if(new Set(numbers.map(m=>m[1])).size>1||/(?:기타|guitar|gtr)\s*[123]\s*[+,·&/]\s*[123]/i.test(name))return '';
+    const label=instrumentLabel(name);
+    if(numbers.length&&label!=='일렉기타 '+numbers[0][1])return '';
+    return PART_ORDER.includes(label)?label:'';
+  }
+  function auxIsVideo(file) { if(mediaExt(file))return mediaExt(file)==='mp4'; return /^video\//.test(file.type || '') || /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv)$/i.test(file.name || ''); }
   function auxWav(buf) {
     const LIM = 90 * 1048576, sr0 = buf.sampleRate, n0 = buf.length; let ch = Math.min(2, buf.numberOfChannels), dec = 1;
     if (n0 * ch * 2 > LIM && sr0 >= 40000) dec = 2;
@@ -22823,6 +22832,7 @@ const GPV_BOOST = (() => {
       nudge:0,shifts:[],videoMarks:m.length,drumMatch:match||null};
   }
   async function auxAttach(file,clock=null,preferDrums=false,deferReview=false) {
+    if(mediaExt(file)==='mp4')return S.importMedia(file);
     if (!S.score || S.mode === 'doc') { toast('먼저 기타프로 악보를 열어 주세요. (PDF·사진은 「수정」으로 바꾼 뒤에)'); return; }
     if (AUX.busy || S.readingScore) return;
     const rev = S.connecting = mediaHold();
@@ -35963,6 +35973,7 @@ const GPV_BOOST = (() => {
       convertToGp(fs, false).then(() => { setTimeout(() => { if (NE.wantOn && S.mode === 'doc') NE.wantOn = false; }, 4000); });
     });
     async function openDeviceScore(files){
+      if(files.some(mediaExt))return files.length===1?S.importMedia(files[0]):toast('MP3 또는 MP4는 한 번에 한 개씩 선택하세요.');
       const file=files[0],score=S.score,audio=AUX.bytes;
       if(files.length!==1 || !/\.gp[345x]?$/i.test(file?.name) || !score || S.isSample ||
          S.mode==='doc' || !audio || !AUX.name || !S.addLinkedGP)return openFiles(files);
@@ -36543,6 +36554,7 @@ const GPV_BOOST = (() => {
       e.preventDefault();
       resetDrop();
       const files=Array.from(e.dataTransfer.files);
+      if(files.length===1&&mediaExt(files[0])&&!document.querySelector('#viewAsk .sheetDrop'))return S.importMedia(files[0]);
       const target=document.querySelector('#viewAsk .sheetDrop')||e.target.closest?.('#btnSheetUp');
       if(target?.receiveSheet){target.receiveSheet(files);return;}
       const media=f=>auxIsVideo(f)||/^audio\//i.test(f.type)||/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i.test(f.name);
@@ -42616,7 +42628,31 @@ function guestOrder(owner,row,score,kind){
           const append={label:'현재 악보에 파트 추가',value:'append',main:!audio};
           return viewAsk((audio?'음원에 연결하겠습니까?':'현재 악보에 파트를 추가하시겠습니까?')+'\n'+(label||url)+'\n\n현재 악보 · '+S.fileName+'\n파트 추가 시 현재 악보를 유지합니다.\n저장 권한이 있는 영상만 이용해 주세요.',audio?[a,start,append,b]:[append,a,start,b],'취소');
         }
+        S.importMedia=async(file,chosen='',inside=null)=>{
+          const kind=mediaExt(file), score=S.score;
+          if(!kind)return;
+          if(PART.busy||PART.reading||S.readingScore||AUX.busy||AUX.sep||PART.cover&&!inside)
+            return toast('진행 중인 작업이 끝나면 다시 선택해 주세요.');
+          if(kind==='mp3'){
+            if(inside)inside.close();
+            return auxAttach(file);
+          }
+          if(ENS.on||S.mode==='doc')return toast('합주 또는 문서 보기를 종료한 후 영상 악보를 넣어 주세요.');
+          let part=chosen||moviePart(file);
+          if(!part){
+            const pick=viewAsk('이 MP4는 어느 파트의 악보인가요?\n'+file.name,PART_ORDER.map(label=>({label,value:label})),'취소');
+            if(inside)inside.win.append($('viewAsk'));
+            part=await pick;
+          }
+          if(!part||score!==S.score||PART.busy||PART.reading||S.readingScore)return;
+          if(inside)return inside.send(file,part);
+          const append=!!(score&&!S.isSample&&S.fileName);
+          if(active4&&!active4.busy())active4.dispose();
+          if(active4&&active4.creating()===append)return toast('4번에서 진행 중인 작업을 먼저 마쳐 주세요.');
+          return openScore4(null,'',append,null,null,part,file);
+        };
         async function stageAudio4(file){
+          if(mediaExt(file))return S.importMedia(file);
           if(active4?.busy()||PART.cover||S.readingScore||AUX.busy||AUX.sep)
             return toast('진행 중인 작업은 4번에서 확인하세요.');
           if(S.playing)togglePlay();
@@ -42655,7 +42691,7 @@ function guestOrder(owner,row,score,kind){
           if(videoDrag4(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';}
         },true);
         window.addEventListener('drop',async e=>{
-          if(!videoDrag4(e))return;
+          if(e.dataTransfer?.files?.length||!videoDrag4(e))return;
           const url=droppedVideo4(e.dataTransfer);
           if(!url)return;
           e.preventDefault();e.soohoLink=true;
@@ -42698,13 +42734,13 @@ function guestOrder(owner,row,score,kind){
           return title+'\n마지막 저장 · '+new Date(state.at).toLocaleString('ko-KR')+'\n남은 작업 · '+todo.join(' / ')+
             '\n계속하려면 「파일 열기 → 4번 · 이전 작업 이어하기」를 누르세요. 이미 끝났거나 필요 없으면 무시해도 됩니다.';
         }
-        function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null,requestedPart=''){
+        function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null,requestedPart='',localVideo=null){
           if(fillActive()){fillReset();toast('원본 보기로 돌아왔습니다. 다시 4번을 열어 주세요.');return;}
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
           if(active4&&(audio||videoURL&&!appendToCurrent)&&!active4.busy())active4.dispose();
-          if(active4){active4.show(videoURL,requestedPart);return;}
-          let newSong=resume?resume.newSong:!!audio||!!videoURL&&!appendToCurrent;
+          if(active4){active4.show(videoURL,requestedPart,localVideo);return;}
+          let newSong=resume?resume.newSong:!!audio||!!(videoURL||localVideo)&&!appendToCurrent;
           const workspace=resume?.id||crypto.randomUUID();
           let snapshot=resume||{id:workspace},warned=false;
           let savedAudio=resume?.audio||audio;
@@ -42970,14 +43006,14 @@ function guestOrder(owner,row,score,kind){
           ctl.signal.addEventListener('abort',()=>{resetLyrics();shortcut.removeAttribute('aria-busy');},{once:true});
           active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying||lyricsBusy()||!frame.contentWindow?.Score4),
             creating:()=>newSong,
-            dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url,part=''){
+            dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url,part='',movie=null){
             if(applying){
               if(!win.open){PART.cover=true;win.showModal();}
-              if(url)frame.contentWindow.Score4?.addVideo(url,null,part);
+              if(url||movie)frame.contentWindow.Score4?.addVideo(url||'',movie,part);
               return;
             }
             if(!current()&&!active4.busy()){
-              active4.dispose();openScore4(null,url||'',!!url,null,null,part);return;
+              active4.dispose();openScore4(null,url||'',!!(url||movie),null,null,part,movie);return;
             }
             if(!current()){
               if(!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요? 이전 결과는 수동 적용으로 전환됩니다.'))return;
@@ -42985,14 +43021,14 @@ function guestOrder(owner,row,score,kind){
             }
             score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
             unseenScore=false;frame.contentWindow.Score4?.target();shortcut.textContent=normal;
-            if(url)frame.contentWindow.Score4?.addVideo(url,null,part);
+            if(url||movie)frame.contentWindow.Score4?.addVideo(url||'',movie,part);
           }};
           function notify(message){
             if(win.open)return;
             unseenScore=true;shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={requestedPart,stateChanged:updateBackground,displayTitle:()=>!newSong&&!fresh()?shSongs.parse(S.fileName).base:null,workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
+          frame.score4={localVideo,receiveLocal:file=>S.importMedia(file,'',{win,close,send:(f,p)=>frame.contentWindow.Score4.addVideo('',f,p)}),requestedPart,stateChanged:updateBackground,displayTitle:()=>!newSong&&!fresh()?shSongs.parse(S.fileName).base:null,workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
             fallback.remove();
             if(audio||videoURL||resume)checkpoint()?.then(async()=>{
               if(!audio||warned||!window.Progress4)return;
@@ -43002,7 +43038,7 @@ function guestOrder(owner,row,score,kind){
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=part-name-48';
+          frame.src='score4.html?viewer=1&v=local-part-49';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);
@@ -43299,6 +43335,7 @@ function guestOrder(owner,row,score,kind){
           const target = PART.target;
           if (!target || target.source!==k) return;
           PART.target = null;
+          if(fl.length===1&&mediaExt(fl[0]))return S.importMedia(fl[0],target.part);
           return importSheet(k,fl,target);
         }));
         S.addLinkedGP=async(file,score,incoming)=>{
@@ -43391,6 +43428,7 @@ function guestOrder(owner,row,score,kind){
         const sheetHint='PDF · GP · 동영상 한 개 또는 사진 여러 장';
         ub.title='악보 올리기 · 이 버튼에 파일을 끌어다 놓아도 됩니다';
         ub.receiveSheet=files=>{
+          if(files.length===1&&mediaExt(files[0]))return S.importMedia(files[0]);
           const doc=readSheet(files);
           if(!doc)return toast(sheetHint,4000);
           chooseSheet(doc);
@@ -43501,6 +43539,10 @@ function guestOrder(owner,row,score,kind){
                 });
               };
               zone.receiveSheet=files=>{
+                if(files.length===1&&mediaExt(files[0])){
+                  pending={kind:'media',files};
+                  w.finishAsk(first?'media':'drop');return;
+                }
                 const doc=readSheet(files);
                 if(!doc||(videoOnly&&doc.kind!=='video')){
                   pending=null;draw();zone.dataset.error='';tip.textContent=videoOnly?'동영상 한 개를 놓아 주세요.':sheetHint+'만 놓아 주세요.';
@@ -43514,6 +43556,7 @@ function guestOrder(owner,row,score,kind){
             const take=part=>{
               if(!pending||S.score!==score||PART.busy||PART.reading||PART.cover)return;
               const {kind,files}=pending;
+              if(kind==='media')return S.importMedia(files[0],part==='media'?'':part);
               if(kind==='youtube'){
                 if(S.readingScore||ENS.on)return toast('악보 로딩이나 합주가 끝나면 다시 열어 주세요.');
                 const append=!!(score&&!S.isSample&&S.fileName);
@@ -43539,6 +43582,7 @@ function guestOrder(owner,row,score,kind){
               picker.oncancel=()=>picker.remove();
               picker.onchange=()=>{
                 const f=picker.files[0];picker.remove();
+                if(f&&score===S.score&&mediaExt(f))return S.importMedia(f,part);
                 if(f&&score===S.score&&!PART.cover&&!PART.busy&&!PART.reading)coverVideo(score,part,f);
               };
               picker.click();return;

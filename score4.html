@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-31 19:45">
+<meta name="sooho-upgrade" content="2026-12-31 20:09">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -164,6 +164,7 @@
     <small>이번에 요청한 파트를 하나씩 적용합니다. 싱크는 모두 끝난 뒤 확인하세요.</small>
     <div id="autoList4" role="status" style="line-height:1.65;overflow-wrap:anywhere"></div>
   </section>
+  <button type="button" class="home" id="retry4">결과 다시 확인</button>
   <div id="queue4" aria-live="polite"></div>
   <div id="target4" style="margin:12px 0;font-size:16px;font-weight:bold" aria-live="polite"></div>
   <section class="card hero">
@@ -274,8 +275,8 @@
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
-<script src="score4-ai.js?v=bdfc2aacc464"></script>
-<script src="score4.js?v=f1d7502221fd"></script>
+<script src="score4-ai.js?v=ae2e65fe428f"></script>
+<script src="score4.js?v=70714d563ff6"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -323,7 +324,7 @@
   function goApp(u){ location.href = u; }
   async function helper(path, data){
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),path.startsWith('/status?')?910000:10000);
+    const timeout=setTimeout(()=>controller.abort(),path.startsWith('/status?finish=1')?910000:10000);
     try{
       const response=await fetch("http://127.0.0.1:47322"+path,{
         method:data?"POST":"GET",cache:"no-store",signal:controller.signal,
@@ -719,10 +720,19 @@
       }
       {
         if(cancelled)return;
-        const state=await helper('/status?finish=1&id='+encodeURIComponent(id));
+        let state;
+        while(!cancelled){
+          try{state=await helper('/status?id='+encodeURIComponent(id));}
+          catch(e){
+            if(!['TypeError','AbortError'].includes(e.name))throw e;
+            ui.state.textContent='영상 도우미 재연결 중';
+          }
+          if(state?.state==='done'||state?.state==='error')break;
+          await new Promise(resolve=>setTimeout(resolve,5000));
+        }
         if(cancelled)return;
         if(state.state==='error')throw Error(state.error||'영상 다운로드 실패');
-        if(state.state!=='done'){id=null;return show('run','다운로드 요청됨 · 완료 후 4번을 다시 열어 주세요.');}
+
         ui.row.remove();
         show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();

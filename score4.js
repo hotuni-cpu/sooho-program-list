@@ -431,6 +431,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
         }
         await registered?.(id);
       },receive:(parts,meta)=>store(file,parts,signal,meta)});
+    say(ui.state.textContent);
     ui.row.remove();
   }catch(e){
     report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);if(!signal.aborted)say(e.message);
@@ -512,14 +513,20 @@ if(bridge){
   bridge.ready();
 }
 target();
-async function reconnect(){
+$('retry4').onclick=async()=>{
+  stopped=false;
+  $('retry4').disabled=true;
+  try{await reconnect(true);}finally{$('retry4').disabled=false;}
+};
+async function reconnect(manual=false){
   try{
     if(stopped||/Android|iPhone|iPad/i.test(navigator.userAgent))return;
     const missing=await Score4AI.discover();
     if(stopped)return;
     await Score4State.set('score4.waiting',null);
+    if(manual)say(missing.length?'PC 작업 연결 확인 · '+missing.length+'건':'새로 받을 파일이 없습니다.');
     for(const item of missing){
-      if(!sessionRequests.has(item.id)||restored?.requests?.includes(item.id))follow(item);
+      follow(item);
     }
   }catch(e){
     if(!stopped)say(e.message);

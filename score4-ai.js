@@ -18,6 +18,14 @@ async function request(path,key,body,signal){
 }
 const decode=(s,type)=>new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],{type});
 
+function pause(ms,signal){
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},ms);
+    function cancel(){clearTimeout(timer);reject(signal.reason);}
+    signal.addEventListener('abort',cancel,{once:true});
+  });
+}
 async function send(file,{models,signal,say,receive,hint,registered}){
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['mp4','webm','mkv','m4v','mov'].includes(ext))throw Error('MP4, WebM, MKV, M4V, MOV 영상을 선택하세요.');
@@ -42,15 +50,39 @@ async function send(file,{models,signal,say,receive,hint,registered}){
   update();
   const results=await Promise.allSettled(models.map(async ai=>{
     try{
-      const data=await request('result',key,{id,ai,revision:0,finish:true},signal);
-      if(data.wait)throw Error('작업 중 · 완료 후 4번을 다시 열어 결과를 확인하세요.');
-      const parts=partsOf(data);
-      const count=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
-      if(count)await receive(parts,{ai,label:names[ai],folder:data.folder,id,startedAt});
-      if(data.pending)throw Error(count+'개 파일 도착 · 나머지는 4번을 다시 열어 확인하세요.');
-      states.set(ai,count+'개 파일 저장 완료'+(data.note?' · '+data.note:''));
-      update();
-
+      let revision=0,token=key,retries=0,count=0;
+      for(;;){
+        signal.throwIfAborted();
+        let data;
+        try{
+          const limit=AbortSignal.any([signal,AbortSignal.timeout(45000)]);
+          if(!token)token=(await request('open','connect',{},limit)).key;
+          data=await request('result',token,{id,ai,revision},limit);
+          if(!data.wait&&!Array.isArray(data.parts))throw new TypeError('결과 응답이 비어 있습니다.');
+          retries=0;
+        }catch(e){
+          signal.throwIfAborted();
+          if(!(e.offline||e.status===403||e.status>=500||['TimeoutError','TypeError'].includes(e.name)))throw e;
+          token=null;
+          states.set(ai,'연결 재시도 중 · '+(++retries)+'회');update();
+          await pause(Math.min(30000,3000*retries),signal);
+          continue;
+        }
+        if(!data.wait){
+          const parts=partsOf(data);
+          const total=parts.reduce((n,p)=>n+!!p.gp+!!p.pdf,0);
+          if(total&&(total!==count||data.revision>revision))await receive(parts,{ai,label:names[ai],folder:data.folder,id,startedAt});
+          count=Math.max(count,total);
+          revision=data.revision??count;
+          if(!data.pending){
+            if(!count)throw Error(data.note||'완료된 작업에 악보 파일이 없습니다.');
+            states.set(ai,count+'개 파일 저장 완료'+(data.note?' · '+data.note:''));update();
+            break;
+          }
+        }
+        states.set(ai,(count?count+'개 저장 · 추가 결과 대기':data.queued?'순서 대기 중':'분석 중')+' · '+new Date().toLocaleTimeString('ko-KR')+' 확인');update();
+        await pause(5000,signal);
+      }
     }catch(e){states.set(ai,e.message);update();throw e;}
   }));
   signal.throwIfAborted();

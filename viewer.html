@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 15:13">
+  <meta name="sooho-upgrade" content="2026-12-31 15:14">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1328,7 +1328,7 @@ body { font-size: 13px; }
 .tools #btnStaves { width:5.2em; }
 .tools #btnEns { width:9em; }
 .tools #btnRec { width:10em; }
-.tools #btnRecPlay { width:6.5em; }
+.tools #btnRecPlay { width:6.5em; padding-inline:3px; }
 .tools #btnView2 { width:8.5em; }
 .tools #btnMyInst { width:7.4em; }
 .tools #btnMyInst .btn-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -39301,7 +39301,7 @@ const GPV_BOOST = (() => {
         if(edited && S.score===edited && S.api.score===edited && S.sound==='midi')S.api.loadMidiForScore();
         if (REC.rmBack && !keepStem) recStemBack();
         if (!keepStem && REC.listenGo) { REC.listenGo = false; setTimeout(() => { try { S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); }
-        REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
+        REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.removeAttribute('aria-label'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       /* 녹음 중 마이크 늦음이 가운데값보다 얼마나 달랐는지(초) — 녹음 시각 t 자리 */
       const recMicCorr = (tl, t) => { if(tl?.manualLatency)return 0; const M = tl && tl.mic; if (!M || !M.length || tl.micMed == null) return 0; let i = 0; while (i + 1 < M.length && M[i + 1][0] <= t) i++; const d = (M[i][1] - tl.micMed) / 1000; return Math.abs(d) < 1 ? d : 0; };
@@ -39373,7 +39373,9 @@ const GPV_BOOST = (() => {
           }catch(e){failed(e);}
           return true;
         }
-        a.onended=()=>{if(a.ended)finishListen();}; pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
+        a.onended=()=>{if(a.ended)finishListen();}; pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '준비 중';
+        pb.setAttribute('aria-label','녹음 재생 멈추기');
+        a.addEventListener('playing',()=>{if(REC.audio===a)pb.querySelector('.btn-text').textContent='▶ 재생중/■';},{once:true}); drawList();
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
         const grid=recMeter(tl,S.score);

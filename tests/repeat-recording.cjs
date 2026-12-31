@@ -42,6 +42,7 @@ const assert=require('node:assert/strict');
       clip.addEventListener('playing',()=>cycles.push(clip.currentTime));
     },micOnly);
     await p.waitForFunction(()=>cycles.length>=2);
+    assert.equal(await p.locator('#btnRecPlay .btn-text').textContent(),'▶ 재생중/■');
     const pos=await p.evaluate(()=>cycles);console.log('range',micOnly,pos);
     assert(pos.every(t=>Math.abs(t-.12)<.04));
     assert.equal(await p.evaluate(()=>ends),0);

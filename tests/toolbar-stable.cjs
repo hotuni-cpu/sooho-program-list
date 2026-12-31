@@ -3,12 +3,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chromium}=require('playwright');
 const html=fs.readFileSync(path.join(__dirname,'../viewer.html'),'utf8');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
  try{
   for(const [width,phone] of [[960,false],[1366,false],[390,true]]){
    const p=await browser.newPage({viewport:{width,height:1100},serviceWorkers:'block'});
    await p.route('**/*',r=>r.abort());
-   await p.setContent(html.slice(0,html.indexOf('<style>.topbar.gpv-boot')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+'</header></div>');
+   await p.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+'</header></div>');
    const result=await p.evaluate(async phone=>{
      const $=id=>document.getElementById(id),app=document.querySelector('.app');
      document.documentElement.classList.toggle('phone-mode',phone);
@@ -27,7 +27,7 @@ const html=fs.readFileSync(path.join(__dirname,'../viewer.html'),'utf8');
        $('btnStavesText').textContent='2단으로';
        $('ensText').textContent='합주 12 🎤';
        $('btnRec').querySelector('.btn-text').textContent='⏸ 멈춤 00:59';
-       $('btnRecPlay').querySelector('.btn-text').textContent='■ 멈추기';
+       $('btnRecPlay').querySelector('.btn-text').textContent='▶ 재생중/■';
        for(const b of buttons)b.classList.toggle('lit');
        app.classList.toggle('ne-on');
        for(const id of ['btnOrig','btnView2','btnHelp'])$(id).hidden=!$(id).hidden;

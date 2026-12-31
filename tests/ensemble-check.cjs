@@ -147,7 +147,22 @@ async function main(){
  }
  await wait(a,()=>inspectEnsemble.viewBar()===3);
  assert.equal((await state(a)).bar,3);
+ if(!backup){
+   await a.evaluate(()=>{
+     const {S,run}=inspectEnsemble;
+     S.shItem=null;run('VIEW.alt=null');
+     window.__gpvShared.title=()=> '첫 곡 - 시험가수';
+   });
+   assert(await a.evaluate(()=>inspectEnsemble.run("viewKey('첫 곡')===viewKey('첫곡(베이스)')&&!viewCandidate('첫 곡 - 시험가수','첫곡 - 음원 2')&&!viewCandidate('첫 곡 - 시험가수','다음곡')")));
+ }
+ if(await a.locator('#soohoChat .sc-close').isVisible())await a.locator('#soohoChat .sc-close').click();
+ await a.setViewportSize({width:1920,height:1080});
  await click(a,'#btnView2');
+ if(!backup){
+   await a.locator('#viewAsk button',{hasText:'첫곡(베이스)'}).click();
+   await wait(a,()=>window.__gpvView.state().sentSid!=='' );
+   assert.equal(await a.evaluate(()=>window.__gpvView.state().sentSid),id(1));
+ }
  await b.locator('#viewAsk').waitFor({timeout:4500});
  await wait(a,()=>inspectEnsemble.viewPending().length>0);
  await report('picking');

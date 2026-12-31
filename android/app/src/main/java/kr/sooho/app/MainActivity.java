@@ -146,6 +146,17 @@ public class MainActivity extends Activity {
         if (!screenHeld) updateScreen();
     }
 
+    // Only explicit launches restore a list. Resuming a live activity keeps its current page.
+    private void restoreList(Intent request) {
+        if (BuildConfig.CLAUDE || request == null || !Intent.ACTION_MAIN.equals(request.getAction())
+                || !getSharedPreferences("sooho", MODE_PRIVATE).getBoolean("lastListGames", false)) return;
+        try {
+            startActivity(new Intent(this, GamesActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (RuntimeException failure) {
+            getSharedPreferences("sooho", MODE_PRIVATE).edit().putBoolean("lastListGames", false).apply();
+        }
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -171,6 +182,7 @@ public class MainActivity extends Activity {
             if (gi != null && ACT_INSTALLED.equals(gi.getAction())) handleInstalled(gi);
             // Only the user's update button can initiate a download.
             checkYellowUpdate(false);
+            if (saved == null) restoreList(gi);
             return;
         }
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -580,6 +592,7 @@ public class MainActivity extends Activity {
         if (openFiles(it)) return;
         if (!BuildConfig.CLAUDE) ensureYellowHome();
         if (handleInstalled(it)) return;
+        restoreList(it);
         // 홈 아이콘/최근 앱에서 돌아올 때 같은 Activity의 WebView를 그대로 보여 준다.
         // loadUrl, reload, updateGate, finish를 호출하지 않는다.
         if (web != null) bars();

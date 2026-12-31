@@ -46,6 +46,7 @@ public class GamesActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        getSharedPreferences("sooho", MODE_PRIVATE).edit().putBoolean("lastListGames", true).apply();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         root = new FrameLayout(this); root.setBackgroundColor(0xff10312f); setContentView(root);
@@ -85,7 +86,7 @@ public class GamesActivity extends Activity {
                 if (isGame(u.toString())) return false;
                 if (!r.isForMainFrame()) return false;
                 if (!r.hasGesture()) return true;
-                if (HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/sooho-program-list")) { finish(); return true; }   // 0번 = 수호의 프로그램 리스트로 돌아가기
+                if (HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/sooho-program-list")) { showProgramList(); return true; }   // 0번 = 수호의 프로그램 리스트로 돌아가기
                 if ("https".equals(u.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
                 return true;
             }
@@ -170,9 +171,13 @@ public class GamesActivity extends Activity {
         if (tts != null) tts.stop();
         super.onPause();
     }
+    private void showProgramList() {
+        getSharedPreferences("sooho", MODE_PRIVATE).edit().putBoolean("lastListGames", false).apply();
+        finish();
+    }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (full != null) { if (web != null) web.evaluateJavascript("try{document.exitFullscreen()}catch(e){}", null); return; }
-        if (web != null && web.canGoBack()) web.goBack(); else finish();
+        if (web != null && web.canGoBack()) web.goBack(); else showProgramList();
     }
     @Override protected void onDestroy() {
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }

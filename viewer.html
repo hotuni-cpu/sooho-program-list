@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 23:33">
+  <meta name="sooho-upgrade" content="2026-12-31 23:36">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2911,6 +2911,7 @@ const GPV_BOOST = (() => {
       };
       score=load();
     }finally{proto.finish=finish;}
+    if(score.title?.includes('�'))score.title=name.replace(/\.gp5$/i,'').replace(/_Guitar\d+(?:\+\d+)*$/i,'');
     if(repaired)bytes=new AT.exporter.Gp7Exporter().export(score,cfg);
     return {score,bytes};
   }
@@ -41186,12 +41187,19 @@ const GPV_BOOST = (() => {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
       const scoreAtStart = S.score;
       let rollbackFile=null, openedFile=null, transfer=null, validated=false;
+      const linkedAtStart=AUX.name && AUX.bytes ? AUX.bytes : null;
+      const linkedName=AUX.name;
+      const checkLink=()=>{
+        if(linkedAtStart && (AUX.bytes!==linkedAtStart || AUX.name!==linkedName || !AUX.sync))
+          throw Error('기존 음원과 싱크를 확인할 수 없어 교체를 중단합니다.');
+      };
       const log = { title: recTitle(), file: srcName, part };
       /* 넣는 동안에는 기다리던 저절로 올리기를 막는다 — 악보를 다시 여는 사이에 그전 상태로 올리다 멈추는 것을 시험에서 봄(「공유 악보는 바꾸지 못했어요」가 뜸). 다 넣은 뒤 제 올리기를 한다 */
       const swapName = S.fileName; SHA.swapping = swapName; 
       try {
         if (S.playing) togglePlay();
         try { if (NE.pending) neRender(); neSave(null, true); } catch (e) { /* 무시 */ }
+        checkLink();
         const name = S.fileName, n = S.score.masterBars.length, tracks0 = S.score.tracks.length;
         const incomingSources=await gpExtractSrc(bytes);
         const priorSources=await currentOriginal(name);
@@ -41390,7 +41398,7 @@ const GPV_BOOST = (() => {
           if (hv != null && (H || h1 !== h0)) localStorage.setItem('gpvne2.hist.' + h1, hv);
           if (H || Tl) { const gk = 'gpv.fitGreen.' + recHash(songKey(name)), g0 = localStorage.getItem(gk); if (g0) { const G = JSON.parse(g0); if (G && Array.isArray(G.green)) { G.green = G.green.map(k => k + H); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) G[f] = new Array(H).fill(0).concat(G[f], new Array(Tl).fill(0)); }); localStorage.setItem(gk, JSON.stringify(G)); } } } } catch (e) { /* 무시 */ }
         if (AUX.bytes && AUX.name && AUX.sync) { try {
-            const kNew = auxKey(name, { masterBars: { length: N }, tracks: { length: tracks1 } }), kOld = auxKey(name, { masterBars: { length: n }, tracks: { length: tracks0 } });
+            const kNew = auxKey(name, { masterBars: { length: N }, tracks: { length: tracks1 } });
             const follow = SY => { let sync = SY;
             if(newBpm && sync.tempoFit){
               let beats=0,minutes=0;
@@ -41420,7 +41428,7 @@ const GPV_BOOST = (() => {
             if(sync&&SY)sync={...sync,lockedTracks:lockIds(SY,scoreAtStart)};
             return keepCompletion(SY,sync,placed); };
             const audio={name:AUX.name,type:AUX.type,fromVideo:!!AUX.fromVideo,bytes:AUX.bytes,stemKey:AUX.stemKey||'',sync:AUX.sync,saved:syncCopy(syncSaved())};
-            partAudio.set(rollbackFile,{key:kOld,audio});
+            partAudio.set(rollbackFile,{key:auxKey(name,scoreAtStart),partMerge:true,bars:n,tracks:tracks0,audio});
             transfer={key:kNew,partMerge:true,bars:N,tracks:tracks1,audio:{...audio,sync:follow(AUX.sync),saved:syncCopy(follow(syncCopy(syncSaved())))}};
           } catch (e) { console.warn('악보 올리기: 소리 넘기기',e);throw Error('음원 연결을 유지할 수 없어 기존 악보를 유지합니다.'); } }
         try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e) { /* 무시 */ }
@@ -41432,6 +41440,8 @@ const GPV_BOOST = (() => {
         if(partOnly && incomingSources.length)partOnly=await gpAddSrc(partOnly,incomingSources);
         const file = new File([out], name, { type: 'application/octet-stream' });
         if(S.score!==scoreAtStart)return;
+        checkLink();
+        if(linkedAtStart && !transfer)throw Error('이전 음원을 넘길 수 없어 악보를 유지합니다.');
         if(transfer){
           if(AUX.bytes!==transfer.audio.bytes)throw Error('음원 연결이 바뀌어 기존 악보를 유지합니다.');
           partAudio.set(file,transfer);
@@ -41452,13 +41462,16 @@ const GPV_BOOST = (() => {
           throw new Error('합친 악보의 화면 준비가 지연돼 이전 악보로 돌아갑니다.');
         if (opened.tracks.length !== tracks1 || opened.masterBars.length !== N)
           throw new Error('합친 악보를 다시 열 때 파트 또는 마디 수가 달라졌어요. 파트 '+tracks1+' → '+opened.tracks.length+', 마디 '+N+' → '+opened.masterBars.length);
-        validated=true;
+        checkLink();
         await S.libFlush?.();
+        if(S.curFiles?.[0]!==file)return;
+        checkLink();
+        validated=true;
 
 
         if(S.curFiles?.[0]!==file)return;
         // 검증과 저장이 끝난 뒤에만 새 연결을 기록한다. 이전 악보의 연결은 되돌리기용으로 유지한다.
-        if(transfer && AUX.bytes===transfer.audio.bytes && AUX.sync===transfer.audio.sync){
+        if(transfer && AUX.bytes===transfer.audio.bytes && AUX.sync){
           const {bytes,saved,...record}=transfer.audio;record.sync=saved;
           try{
             const ok=await LAST.putKey(transfer.key,partSoundRecord(record,bytes));

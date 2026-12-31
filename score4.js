@@ -88,10 +88,42 @@ $('fold4').onclick=()=>{
 const viewers=new Map(),pendingApply=new Map();
 const channel=!bridge&&window.BroadcastChannel?new BroadcastChannel('sooho.score4.viewer.v1'):null;
 let chosenViewer='',lastDisplay;
-const introModes=new Map();
+const introModes=new Map(),destinations=new Map();
+const strings4=['통기타','일렉기타 1','일렉기타 2','일렉기타 3','베이스'];
+const destination=i=>destinations.get(i.id)||i.part;
+function snapshots4(id){
+  const wrap=node('div',''),view=node('div','');
+  const show=button('영상 스냅샷',async()=>{
+    if(view.childElementCount){view.hidden=!view.hidden;return;}
+    show.disabled=true;
+    view.textContent='원본 영상에서 장면을 찾고 있습니다…';
+    try{
+      const frames=await Score4AI.snapshots(id);
+      view.replaceChildren();
+      for(const frame of frames){
+        const img=document.createElement('img');
+        img.src='data:image/jpeg;base64,'+frame.jpeg;
+        img.alt=Math.floor(frame.time/60)+':'+String(Math.floor(frame.time%60)).padStart(2,'0');
+        img.style.cssText='display:block;width:100%;height:auto';
+        const zoom=button(img.alt+' 확대',()=>{
+          const big=zoom.style.width==='100%';
+          zoom.style.width=big?'31%':'100%';
+          zoom.firstChild.textContent=img.alt+(big?' 확대':' 축소');
+        });
+        zoom.style.cssText='display:inline-block;width:31%;min-width:120px;margin:3px;padding:4px';
+        zoom.append(img);view.append(zoom);
+      }
+    }catch(e){view.textContent=e.message;}finally{show.disabled=false;}
+  });
+  wrap.append(show,view);return wrap;
+}
 const introMode=items=>introModes.get(items.find(i=>i.part==='드럼')?.id)||'auto';
 let selected=new Set();
 try{selected=new Set(JSON.parse(bridge?.pending||(bridge?.resume?.selected4&&JSON.stringify(bridge.resume.selected4))||sessionStorage.getItem('score4.selected')||'[]'));}catch{}
+if(bridge?.pending)selected=new Set([...selected].map(x=>{
+  if(typeof x==='string')return x;
+  destinations.set(x.id,x.to);return x.id;
+}));
 function scoreTitle(value,part){
   let name=String(value||'').trim().replace(/[.](?:gp[3-8x]?|pdf)$/i,'');
   for(const tail of ['('+part+')',' - '+part])if(part&&name.endsWith(tail))name=name.slice(0,-tail.length).trim();
@@ -239,7 +271,10 @@ async function apply(items,automatic=false){
   if(applying||!items.length)return;
   if(bridge?.isNew?.()&&items.some(i=>!sessionRequests.has(i.request)&&!reviewed.has(i.request)))return say('새 악보에는 방금 요청한 영상의 파트를 선택해 주세요.',true);
   const ids=items.map(i=>i.id);
-  applying=true;applyingParts=items.map(i=>i.part).join(', ');journal();
+  const roles=items.map(i=>automatic?i.part:destination(i));
+  if(new Set(roles).size!==roles.length)throw Error('같은 적용 파트를 두 번 선택했습니다. 적용 파트를 바꿔 주세요.');
+  const entries=items.map((i,k)=>roles[k]===i.part?i.id:{id:i.id,to:roles[k]});
+  applying=true;applyingParts=roles.join(', ');journal();
   try{
     if(!bridge&&channel&&chosenViewer){
       const before=viewers.get(chosenViewer);
@@ -249,19 +284,19 @@ async function apply(items,automatic=false){
     if(!bridge&&viewers.size){
       const v=viewers.get(chosenViewer);
       if(!v)throw Error('위에서 1번 악보를 선택하세요.');
-      if(!confirm('1번에서 열린 ‘'+v.title+'’ 악보에 '+items.map(i=>i.part).join(', ')+' 파트를 적용할까요?'))return;
-      await applyRemote(v,ids,introMode(items));
+      if(!confirm('1번에서 열린 ‘'+v.title+'’ 악보에 '+roles.join(', ')+' 파트를 적용할까요?'))return;
+      await applyRemote(v,entries,introMode(items));
     }else if(!bridge){
-      sessionStorage.setItem('score4.open',JSON.stringify(ids));
+      sessionStorage.setItem('score4.open',JSON.stringify(entries));
       location.assign('viewer.html?from=4');
       return;
     }else{
       const name=bridge.target();
       const unknown=items.some(i=>/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(i.title.trim()));
-      if(!automatic&&unknown&&!items.every(i=>i.finalOnly)&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+items.map(i=>i.part).join(', ')+'\n\n이 악보에 적용할까요?'))return;
-      if(!await bridge.apply(ids,unknown?name:null,automatic?items[0].part:null,introMode(items)))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
+      if(!automatic&&unknown&&!items.every(i=>i.finalOnly)&&!bridge.isNew?.()&&!confirm('곡 제목 · '+(bridge.displayTitle?.()||name)+'\n작업 파트 · '+roles.join(', ')+'\n\n이 악보에 적용할까요?'))return;
+      if(!await bridge.apply(entries,unknown?name:null,automatic?items[0].part:null,introMode(items)))throw Error('기존 악보를 유지했습니다. 1번에서 적용할 곡과 파트를 확인해 주세요.');
     }
-    for(const i of items)winners.set(i.part,i.id);
+    items.forEach((i,k)=>winners.set(roles[k],i.id));
     await journal();
     for(const id of ids){applied.add(id);selected.delete(id);}
     remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
@@ -340,7 +375,8 @@ async function draw(arrived){
     if(first.folder)box.append(node('small','PC 보관 위치 · '+first.folder,'path4'));
     const finalOnly=group.some(i=>i.finalOnly);
     const waiting=finalOnly&&watching.has(first.request);
-    if(finalOnly)box.append(node('strong',waiting?'영상 분석 중 · 나머지 파트 대기':group.map(i=>i.part).join(' · ')+' — '+(bridge?.target()||'1번 악보')+'에 적용 전 확인'));
+    const review=node('strong','');
+    box.append(snapshots4(first.request),review);
     const chosen=()=>group.filter(i=>selected.has(i.id));
     const actions=node('div','','actions4');
     const feedback=node('div','','feedback4');
@@ -360,6 +396,7 @@ async function draw(arrived){
     const toggles=new Map();
     function update(){
       const n=chosen().length;
+      review.textContent=waiting?'영상 분석 중 · 나머지 파트 대기':chosen().map(destination).join(' · ')+(n?' — '+(bridge?.target()||'1번 악보')+'에 적용 전 확인':'');
       for(const [id,b] of toggles){
         b.setAttribute('aria-pressed',String(selected.has(id)));
         b.textContent=selected.has(id)?'✓ 선택됨':applied.has(id)||group.find(i=>i.id===id)?.appliedAt?'다시 적용 선택':'적용 선택';
@@ -387,6 +424,19 @@ async function draw(arrived){
         pick.value=introModes.get(item.id)||'auto';
         pick.onchange=()=>introModes.set(item.id,pick.value);
         title.append(pick);
+      }
+      if(item.gp&&strings4.includes(item.part)){
+        const label=node('label','적용 파트 '),pick=node('select','','destination4');
+        for(const role of strings4)pick.add(new Option(role,role));
+        pick.value=destination(item);
+        pick.onchange=()=>{
+          if(applying||waiting){pick.value=destination(item);return;}
+          destinations.set(item.id,pick.value);selected.add(item.id);
+          feedback.textContent=pick.value===item.part?'':'원본 음표와 조율은 그대로 유지됩니다.';
+          remember();update();target();
+        };
+        pick.disabled=waiting;
+        label.append(pick);title.append(label);
       }
       row.append(title);
       if(item.pdf)row.append(button('PDF 열기',()=>{

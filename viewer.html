@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 02:25">
+  <meta name="sooho-upgrade" content="2027-01-01 02:50">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -37831,7 +37831,7 @@ const GPV_BOOST = (() => {
       for(const [part,id] of Object.entries(waiting)){
         if(!PART_ORDER.includes(part)||typeof id!=='string')continue;
         const row=await CoverFiles.get(id);
-        if(row?.source!==4||row.part!==part||!row.pdf?.size||!row.gp?.size)continue;
+        if(row?.source!==4||row.id!==id||(row.part!==part&&![row.part,part].every(p=>/^(통기타|일렉기타 [123]|베이스)$/.test(p)))||!row.pdf?.size||!row.gp?.size)continue;
         if(!score?.tracks.some(t=>t.name===part))continue;
         arrived.push({part,blob:row.pdf,name:row.pdf.name,type:'application/pdf'});
         delete waiting[part];
@@ -42355,7 +42355,7 @@ function guestOrder(owner,row,score,kind){
                 if(!PART_ORDER.includes(role)||used.has(role)||part&&role!==part||
                   ns.tracks.length!==1||t.name!==role||(!item.pdf?.size&&!item.from4)||
                   t.staves.some(st=>st.bars.length!==ns.masterBars.length||!!st.isPercussion!==(role==='드럼')||
-                    (/기타/.test(role)&&st.tuning.length!==6)||(role==='베이스'&&st.tuning.length!==4)))
+                    (/기타/.test(item.sourcePart||role)&&st.tuning.length!==6)||((item.sourcePart||role)==='베이스'&&st.tuning.length!==4)))
                   throw Error('파트 구성을 확인하세요. '+role);
                 const placeholder=item.from4&&/^(?:source(?:\.mp4)?|제목 미확인|.*\(추정\))$/i.test(String(ns.title||'').trim());
                 if(!item.manual4&&placeholder&&!item.confirmedTarget)throw Error('4번을 새로 열고 적용할 악보 제목을 확인하세요.');
@@ -42410,7 +42410,7 @@ function guestOrder(owner,row,score,kind){
               const waiting={...(!newSong&&S.curFiles?.[0]?.cover4?.waiting||{})};
               for(const i of items){
                 delete waiting[i.part];
-                if(i.from4&&!i.pdf)waiting[i.part]=i.coverId+':'+i.part;
+                if(i.from4&&!i.pdf)waiting[i.part]=i.coverId+':'+(i.sourcePart||i.part);
               }
               bytes=writeScoreRecord(bytes,{v:1,id:items[0].coverId,parts:[...used],waiting},coverRecord);
               if(clock4)bytes=writeWordClock(bytes,clock4);
@@ -42479,12 +42479,26 @@ function guestOrder(owner,row,score,kind){
             if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)return false;
             applying4=PART.reading=true;
             try{
+              const moves=new Map();
+              ids=ids.map(entry=>{
+                if(typeof entry==='string')return entry;
+                if(autoPart||typeof entry?.id!=='string'||!SWAP_KIN[0].includes(entry.to))throw Error('적용 파트를 확인하세요.');
+                moves.set(entry.id,entry.to);return entry.id;
+              });
+              if(new Set(ids).size!==ids.length)return false;
               const records=await Promise.all(ids.map(id=>CoverFiles.get(id)));
               const items=await Promise.all(records.map(async item=>{
                 if(item?.source!==4||!item.gp?.size||!item.batch||item.batch!==records[0].batch)
                   throw Error('같은 작업에서 받은 파트 파일을 선택하세요.');
-                return {from4:true,manual4:!autoPart,confirmedTarget,part:item.part,bytes:new Uint8Array(await item.gp.arrayBuffer()),pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
+                const part=moves.get(item.id)||item.part;
+                let bytes=new Uint8Array(await item.gp.arrayBuffer());
+                if(part!==item.part){
+                  if(!SWAP_KIN[0].includes(item.part))throw Error('적용할 수 없는 파트입니다.');
+                  bytes=(await gpSwapChecked(bytes,new Map([[0,part]]))).bytes;
+                }
+                return {from4:true,manual4:!autoPart,confirmedTarget,sourcePart:item.part,part,bytes,pdf:item.pdf,name:item.title+'.gp',coverId:item.batch};
               }));
+              if(new Set(items.map(i=>i.part)).size!==items.length)throw Error('같은 파트에 두 파일을 적용할 수 없습니다.');
               if(!current()||(!newSong&&fresh()))return false;
               if(newSong){
                 const title=String(records[0].title||'새 악보').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim()||'새 악보';
@@ -42938,7 +42952,7 @@ function guestOrder(owner,row,score,kind){
               const ok=await apply4Parts(ids,score,current,confirmedTarget===S.fileName,newSong,autoPart,mode);
               if(ok){
                 newSong=false;score=S.score;original=S.curFiles?.[0];
-                await checkpoint({lastApplied:ids});
+                await checkpoint({lastApplied:ids.map(i=>i.id||i)});
                 if(audio){
                   const reopen=!autoPart&&win.open;
                   if(reopen){win.close();PART.cover=false;}
@@ -43010,7 +43024,7 @@ function guestOrder(owner,row,score,kind){
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=video-formats-52';
+          frame.src='score4.html?viewer=1&v=review-54';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

@@ -39,13 +39,17 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  await p.route('http://127.0.0.1:47863/score4-*',async route=>{
    const req=route.request(),op=req.url().split('score4-').pop();
    if(req.method()==='OPTIONS')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'}});
+   if(op==='result'&&req.postDataJSON().snapshots){
+     assert.equal(req.postDataJSON().id,'a');
+     return route.fulfill({json:{frames:[1,2,3].map(time=>({time,jpeg:'AA=='}))},headers:{'Access-Control-Allow-Origin':'*'}});
+   }
    calls.push(op);
    if(op==='run'){
      assert.equal(req.postDataBuffer().toString(),'original video');
-     assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later':'original'));
+     assert.equal(req.headers()['x-sooho-drum'],'key:claude,astra:mp4:'+(second?'later:'+encodeURIComponent('연습'):'original:'));
    }
    if(second&&op==='result'&&req.postDataJSON().ai==='claude'){assert.equal(req.postDataJSON().revision,0);await finished;}
-   const json=op==='open'?{key:'key'}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
+   const json=op==='open'?{key:'key',version:5}:op==='run'?{id:second?'b':'a'}:req.postDataJSON().ai==='claude'&&!second?{error:'오프라인'}:
      {folder:'AI',parts:parts.map((part,i)=>({part,gp:gps[i],pdf:Buffer.from('%PDF-test').toString('base64')}))};
    await route.fulfill({json,headers:{'Access-Control-Allow-Origin':'*'}});
  });
@@ -56,6 +60,10 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  assert.equal(await f.locator('.part4').count(),3);
  assert.deepEqual(calls,['open','run','result','result']);
  assert.match(await f.locator('#state4').textContent(),/오프라인/);
+ await f.getByText('영상 스냅샷',{exact:true}).click();
+ await f.getByText('0:01 확대',{exact:true}).click();
+ assert.equal(await f.locator('.group4 img').count(),3);
+ await f.getByText('0:01 축소',{exact:true}).click();
  for(const name of ['PDF 저장','GP 저장','✓ 선택됨'])assert.equal(await f.getByRole('button',{name,exact:true}).count(),3);
  assert.equal(await p.evaluate(()=>viewerTest.S.fileName),before);
  assert.equal(await f.locator('.apply4[aria-pressed=true]').count(),3);
@@ -159,6 +167,15 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
    await CoverFiles.putBatch([{...row,pdf:new File(['%PDF-right'],'right.pdf',{type:'application/pdf'})}]);
  });
  await p.waitForFunction(()=>viewerTest.S.gpOriginal.rec.files.some(f=>f.name==='right.pdf'));
+ await p.evaluate(()=>{viewerTest.AUX.sync={lockedTracks:[2]};});
+ const bass=standalone.locator('.group4').first().locator('.part4').filter({hasText:/^베이스/}).first();
+ await bass.locator('select.destination4').selectOption('일렉기타 3');
+ standalone.once('dialog',d=>d.accept());
+ await standalone.locator('.finish4').first().click();
+
+
+ await p.waitForFunction(()=>viewerTest.S.score.tracks.some(t=>t.name==='일렉기타 3'));
+ assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),[...parts,'일렉기타 3']);
  await standalone.close();
  assert.deepEqual(errors,[]);
  console.log('PASS 4 opens from 1, collapsible downloads, unchanged before Apply, 3 PDF + 3 GP, target required, batch application');

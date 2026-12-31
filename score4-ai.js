@@ -116,5 +116,13 @@ async function lookup(video,signal){
     return {parts:data.parts?partsOf(data):[],folder:data.folder};
   }};
 }
-window.Score4AI={send,discover,lookup};
+async function snapshots(id){
+  const signal=AbortSignal.timeout(45000);
+  const {key,version}=await request('open','connect',{},signal);
+  if(!(version>=5))throw Error('영상 스냅샷을 보려면 PC 도우미를 업데이트하세요.');
+  const {frames}=await request('result',key,{id,snapshots:true},signal);
+  if(!frames?.length)throw Error('원본 영상에서 장면을 찾지 못했습니다.');
+  return frames;
+}
+window.Score4AI={send,discover,lookup,snapshots};
 })();

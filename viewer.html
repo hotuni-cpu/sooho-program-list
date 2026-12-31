@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 13:35">
+  <meta name="sooho-upgrade" content="2026-12-31 13:42">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -20208,11 +20208,12 @@ const GPV_BOOST = (() => {
     if (!SOUND_AUTO || !soundOn() || shInClaude()) return null;
     const h = await auxHash(key);
     const rj = await fetch(SOUND_HOST + '/s/' + h + '.json');
-    if (!rj.ok) return null;
+    if(rj.status===404)return null;
+    if(!rj.ok)throw Error('음원 정보 · HTTP '+rj.status);
     const meta = await rj.json();
     if (!meta || meta.key !== key || !meta.sync || !wanted()) return null;
     const ra = await fetch(SOUND_HOST + '/s/' + h + '.audio');
-    if (!ra.ok) return null;
+    if(!ra.ok)throw Error('음원 파일 · HTTP '+ra.status);
     return { name: meta.name, type: meta.type || 'audio/mpeg', fromVideo: !!meta.fromVideo, sync: meta.sync, blob: await ra.blob() };
   }
   function soundLabel() {
@@ -21726,7 +21727,26 @@ const GPV_BOOST = (() => {
       finally { if (WARP.busy === key) WARP.busy = ''; try { stemNote(''); } catch (e) { /* 무시 */ } if (!WARP.busy) { prepEnd('warp'); window.dispatchEvent(new Event('sooho-warp-idle')); } }
     }, 30);
   }
-  function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 음원연결됨' : '🎵 음원연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
+  function audioNotice(reason='',info=false,refresh=true){
+    AUX.linkProblem=reason;
+    AUX.linkInfo=info;
+    document.getElementById('audioNotice')?.remove();
+    if(reason){
+      const box=document.createElement('div'),close=document.createElement('button'),msg=document.createElement('span');
+      box.id='audioNotice';
+      box.setAttribute('role',info?'status':'alert');
+      box.style.cssText='position:fixed;z-index:900;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;box-sizing:border-box;background:#fff8e8;color:#712b06;border:1px solid #cb842d;border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:12px;font:600 14px/1.5 sans-serif;box-shadow:0 3px 15px #0002';
+      box.style.top='min(40vh,'+Math.max(8,Math.ceil(document.getElementById('btnAux').getBoundingClientRect().bottom)+8)+'px)';
+      msg.style.cssText='overflow-wrap:anywhere;max-height:34vh;overflow:auto';
+      msg.textContent=(S.score?.title||S.fileName)+' · '+(info?'음원 미연결':'음원 연결 실패')+' — '+reason;
+      close.type='button';close.className='btn';close.textContent='닫기';close.style.flexShrink='0';
+      close.onclick=()=>box.remove();
+      box.append(msg,close);document.body.append(box);
+    }
+    if(refresh)auxLabel();
+  }
+  window.addEventListener("sooho-score-replaced",()=>audioNotice("",false,false));
+  function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.linkProblem ? (AUX.linkInfo?'🎵 음원 미연결':'⚠ 음원 연결 실패') : AUX.name ? '🎵 음원연결됨' : '🎵 음원연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
   /* 음원만 붙었고 악보에 그릴 것이 그대로면 종이는 다시 그리지 않는다 (2026-12-30 11:21 수호: 「같은 악보일 때 껐다가 켰는데도 로딩을 하는 것」)
      전에는 껐다 켜면 같은 악보를 세 번 그렸다(처음 · 음원을 붙이며 · 늘인 음원으로 바꾸며). 빠르기표처럼 음원 때문에 바뀔 수 있는 표시가 하나라도 다르면 전처럼 그린다 */
   function sheetSig(score) { return JSON.stringify([score.tempo, viewIdx(), score.masterBars.map(b => [b.timeSignatureNumerator, b.timeSignatureDenominator, b.isRepeatStart, b.repeatCount, (b.tempoAutomations || []).map(a => [a.ratioPosition, a.value, a.isVisible])])]); }
@@ -21960,12 +21980,12 @@ const GPV_BOOST = (() => {
       if (stale()) return;
       await loadTempo(AUX.sync,bytes);
       if(stale())return;
-      auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
+      auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); audioNotice(); busy(null); auxRerender();
       try { LAST.delKey('audfresh:' + songKey(S.fileName)); } catch (e) { /* 무시 */ }   // 새로 맞췄으면 「음원만 기억」은 지움
       if (AUX.freshSync) { S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; } else syncDoneGo();   // 저절로 다시 연결(곡 열기·새 악보)한 때는 재생 안 함 — 수호가 소리를 연결했을 때만 「완료됨」 + 처음부터 연주 (2026-12-02 「소리 연결됨 되면 바로 처음부터 음악을 연주해 줘」, 12-14 23:17)
       toastOff((videoSync ? '영상 마디 경계 '+sync.videoMarks+'곳'+(sync.drumMatch?.score>=.1?' · 드럼 타격 보정':'') : isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + (recAuto ? ' · 처음 맞춤이 확실하지 않아 더 확실한 「' + recAuto + '」 싱크로 맞췄어요. 들어 보고 틀리면 「다른 싱크 추천」을 눌러 주세요.' : AUX.sync.conf < 1.6 && !AUX.sync.grid ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       painted().then(() => { if (stale()) return; auxPanel(true); stemLook(true); });
-    } catch (e) { if (stale()) return; console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
+    } catch (e) { if (stale()) return; console.error(e); busy(null); audioNotice('파일 연결 중 오류 · '+(e?.message||e)); }
     finally { AUX.busy = false; if (S.connecting === rev) S.connecting = 0; openTick(); }
   }
   /* ---------- 공유 악보 올리기·열기 (2026-12-04 수호) ----------
@@ -22648,7 +22668,7 @@ const GPV_BOOST = (() => {
     if(syncIsOk(y))next.okSig=syncSigOf(next);
     return next;
   }
-  async function audioByTitle(file,score,key,link){
+  async function audioByTitle(file,score,key,link,report=()=>{}){
     const db=await LAST.open(),hits=[];
     const detached=await new Promise((resolve,reject)=>{
       const q=db.transaction('kv').objectStore('kv').openCursor(IDBKeyRange.bound('aud:','aud:\uffff'));
@@ -22666,10 +22686,11 @@ const GPV_BOOST = (() => {
         c.continue();
       };
     });
-    if(detached||!hits.length)return null;
+    if(detached){report('직접 해제한 연결입니다.',true);return null;}
+    if(!hits.length)return null;
     hits.sort((a,b)=>b.rank-a.rank||b.ok-a.ok||b.at-a.at);
     const h=hits[0];
-    if(hits.some(x=>x.rank===h.rank&&x.id!==h.id))return null;
+    if(hits.some(x=>x.rank===h.rank&&x.id!==h.id)){report('같은 제목의 음원이 여러 개입니다. 음원을 직접 선택해 주세요.');return null;}
     const record=await LAST.getKey(h.key);
     return record?.blob?{...record,sync:fitAudioClock(record.sync,score.masterBars.length)}:null;
   }
@@ -22685,7 +22706,8 @@ const GPV_BOOST = (() => {
     const link=(S.shItem?.fileName===fileName&&S.shItem)||S.partResumeLink;
     if(!link?.id)return null;
     let d=(await BOX.get(link.id).catch(()=>null))?.meta;
-    if(!d?.hasAudio||!syncUsable(d.sync))d=await shGet(link.id+'.json',true).catch(()=>null)||d;
+    let lookupError;
+    if(!d?.hasAudio||!syncUsable(d.sync))d=await shGet(link.id+'.json',true).catch(e=>{lookupError=e;return null;})||d;
     if(!wanted())return null;
     if(!d?.hasAudio||!syncUsable(d.sync)){
       const selection=S.partSheet?.owner===S.score&&S.partSheet.selection;
@@ -22699,9 +22721,13 @@ const GPV_BOOST = (() => {
         d=linkedSongAudio({...d,gpName:fileName,title:S.score.title,key:aKey},source);
       }
     }
-    if(!d?.hasAudio||!syncUsable(d.sync)||!wanted())return null;
-    if(link.audioHash&&d.audioHash&&link.audioHash!==d.audioHash)return null;
-    if(d.key!==aKey&&!audioTitleMatch(fileName,S.score,d.name)&&!audioTitleMatch(fileName,S.score,d.title))return null;
+    if(!wanted())return null;
+    if(!d?.hasAudio||!syncUsable(d.sync)){
+      if(lookupError)throw Error('공유 음원 정보 조회 실패 · '+lookupError.message);
+      throw Error(!d?'공유 악보 정보를 찾지 못했습니다.':!d.hasAudio?'공유 기록에서 연결된 음원을 찾지 못했습니다.':'공유 음원의 마디 싱크 정보가 없거나 유효하지 않습니다.');
+    }
+    if(link.audioHash&&d.audioHash&&link.audioHash!==d.audioHash)throw Error('저장한 음원과 공유 음원의 파일 식별값이 다릅니다.');
+    if(d.key!==aKey&&!audioTitleMatch(fileName,S.score,d.name)&&!audioTitleMatch(fileName,S.score,d.title))throw Error('공유 음원의 제목과 악보 제목이 일치하지 않습니다.');
     const rec=await sixRecord(link.id,d);
     if(!wanted())return null;
     return {...rec,sync:fitAudioClock(rec.sync,S.score.masterBars.length)};
@@ -24036,14 +24062,15 @@ const GPV_BOOST = (() => {
     if(S.curFiles?.[0]?.isCover)return null;
     if (!(await cloudInit())) return null;
     const snap = await songDocRef(fileName).get(); if (!snap.exists) return null;
-    const d = snap.data(); if (!d || !d.sound || !d.sync) return null;
+    const d = snap.data(); if(!d?.sound)return null;
+    if(!d.sync)throw Error('저장한 음원의 싱크 기록이 없습니다.');
     let r = null;
     if (CLOUD.r2) {   // 깃허브 버전(R2): 여기서 올린 것은 sound.r2, 클로드에서 옮겨 온 것은 r2files/<곡 문서> 의 이름
       let nm = d.sound.r2 || '';
       if (!nm && window.SoohoR2) { try { const m = await SoohoR2.raw.doc('r2files/' + snap.id).get(); nm = (m.exists && m.data().sound) || ''; } catch (e) { nm = ''; } }
       if (!nm || !wanted()) return null; r = await SONG_R2.get(nm);
     } else { if (!d.sound.url || !wanted()) return null; r = await fetch(d.sound.url); }
-    if (!r || !r.ok) return null;
+    if (!r?.ok) throw Error('저장한 음원 다운로드 실패 · '+(r?'HTTP '+r.status:'응답 없음'));
     return { name: d.name, type: d.type || 'audio/mpeg', fromVideo: !!d.fromVideo, sync: d.sync, blob: await r.blob() };
   }
   // 정확히 이 작업에서 만든 파일에만 음원과 마디 시각을 이어 준다.
@@ -24060,7 +24087,7 @@ const GPV_BOOST = (() => {
   function auxRestore(score, fileName) {
     startMenu=null;
     const file=S.curFiles?.[0], handoff=workScores.get(file);
-    AUX.linkProblem='';
+    audioNotice("",false,false);
     const carry=partAudio.get(file);
     const continuing=carry?.key===auxKey(fileName,score)&&carry.audio.bytes===AUX.bytes;
     if(continuing){
@@ -24112,14 +24139,19 @@ const GPV_BOOST = (() => {
 
       wait();
     }
+    let reason='',silent=false,failed=false;
+    function report(msg,manual=false){reason=msg;silent=manual;}
+    function failure(e){failed=true;report('저장된 음원 복원 실패 · '+(e?.message||e));}
     function restored(){
       if(S.restoringSound!==seq)return;
       S.restoringSound=0;
-      if(!AUX.name&&!AUX.linkProblem&&S.shItem?.fileName===fileName&&!S.shItem.skipAudio)AUX.linkProblem='공유 악보와 같은 곡의 음원 또는 싱크 기록을 찾지 못했습니다.';
       window.dispatchEvent(new Event('sooho-restore-settled'));
       if(S.curFiles?.[0]!==file||seq!==AUX.restoreSeq)return;
-      auxLabel();
-      if(AUX.bytes&&AUX.sync){
+      const shared=S.shItem?.fileName===fileName?S.shItem:null;
+      if(!silent&&!ensLight()&&!file?.isCover&&!S.isSample&&!shared?.skipAudio&&(failed||!AUX.name)){
+        audioNotice(reason||'같은 제목으로 연결할 수 있는 음원 기록을 찾지 못했습니다.',!reason);
+      }else auxLabel();
+      if(!failed&&AUX.bytes&&AUX.sync){
         stpTick();
         if(window.dispatchEvent)window.dispatchEvent(new Event('sooho-audio-ready'));
       }
@@ -24136,7 +24168,7 @@ const GPV_BOOST = (() => {
         }
         await applyRestored(carry.audio);
       }
-      restoreCarry().catch(e=>console.warn('파트 음원 복원',e)).finally(restored);
+      restoreCarry().catch(failure).finally(restored);
       return;
     }
     ENS.held=null;
@@ -24156,7 +24188,7 @@ const GPV_BOOST = (() => {
              (S.shItem?.audioHash && got0.sharedHash!==S.shItem.audioHash)){
             got0=await audioByTitle(fileName,score,aKey,S.shItem).catch(()=>null);
             if(!active())return;
-            if(!got0){toast('공유 음원을 연결하지 못했어요. '+e.message,5500);return;}
+            if(!got0){report('이어받기 음원 연결 실패 · '+e.message);return;}
           }
         }
       }
@@ -24165,14 +24197,14 @@ const GPV_BOOST = (() => {
       const shared=S.shItem?.fileName===fileName?S.shItem:null;
       let byTitle=false;
       if(!shared?.skipAudio&&!file?.isCover&&(!got?.blob||!syncUsable(got.sync))&&!score.backingTrack?.rawAudioFile?.length){
-        const match=await audioByTitle(fileName,score,aKey,shared).catch(e=>{console.warn('제목으로 음원 찾기',e);return null;});
+        const match=await audioByTitle(fileName,score,aKey,shared,report).catch(e=>{report("기기 음원 조회 실패 · "+e.message);console.warn('제목으로 음원 찾기',e);return null;});
         if(!current())return;
         if(match){got=match;byTitle=true;}
       }
       const verifiedLocal=!!(got?.blob?.size && syncUsable(got.sync) && shared?.audioHash &&
         got.sharedHash===shared.audioHash && !got.six);
       if(shared?.sixError&&!verifiedLocal&&!byTitle){
-        AUX.linkProblem=shared.sixError;
+        report(shared.sixError);
         if(!got?.blob?.size)got=null;
       }
       if(shared?.skipAudio && !got?.six){
@@ -24217,11 +24249,11 @@ const GPV_BOOST = (() => {
         try {
           rec = await readOnce('song:' + aKey, async () => {
             if(shared?.id || S.partResumeLink?.id)return sharedSound(aKey,fileName,null,wanted);
-            const cloud = await songCloudGet(fileName, wanted).catch(() => null);
+            const cloud = await songCloudGet(fileName, wanted).catch(e => {if(!silent&&!reason)report('음원 조회 실패 · '+e.message);return null;});
             if (cloud || !wanted()) return cloud;
-            return await soundFetch(aKey, wanted).catch(() => null) || (wanted() ? sharedSound(aKey, fileName, null, wanted) : null);
+            return await soundFetch(aKey, wanted).catch(e => {if(!silent&&!reason)report('음원 조회 실패 · '+e.message);return null;}) || (wanted() ? sharedSound(aKey, fileName, null, wanted) : null);
           });
-        } catch (e) { if(current())AUX.linkProblem=e.message;rec = null; }
+        } catch (e) { if(current()&&!silent)report([reason,e.message].filter(Boolean).join(" · "));rec = null; }
         if (!current()) return;
         if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec));
       }
@@ -24274,12 +24306,13 @@ const GPV_BOOST = (() => {
       AUX.sync = rec.sync;
       await applyRestored(rec);
     }).catch(e=>{
-      if(current())AUX.linkProblem=e.message;
+      failure(e);
       console.warn('소리 복원',e);
       if(current())toast('저장된 음원을 연결하지 못했어요. '+e.message,5000);
     }).finally(restored);
   }
   function auxDetach() {
+    audioNotice();
     fillReset();
     if (!AUX.name) return; if (S.playing) togglePlay();
     try { S.score.backingTrack = undefined; S.score.masterBars.forEach(b => { b.syncPoints = undefined; }); } catch (e) { /* 무시 */ }
@@ -38002,7 +38035,7 @@ const GPV_BOOST = (() => {
     if(ok==='preview'&&S.score===score&&S.editSession===tx&&!NEB.busy)await neBarStructUndo();
   });
     const openAudio = async () => {
-      if(AUX.name)return auxPanel(true);
+      if(AUX.name&&!AUX.linkProblem)return auxPanel(true);
       if(AUX.linkProblem&&S.score&&!S.restoringSound){
         const score=S.score;
         const action=await viewAsk(AUX.linkProblem,[{label:'음원 연결 다시 시도',value:'retry',main:true},{label:'직접 파일 선택',value:'choose'},{label:'닫기',value:'cancel'}]);

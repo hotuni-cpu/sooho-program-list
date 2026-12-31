@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 12:00">
+  <meta name="sooho-upgrade" content="2026-12-31 12:09">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -913,7 +913,7 @@ html.phone-mode #partMix { zoom:1.5; }
 .app.lite .docov .hl, .app.lite .docov .ebar { mix-blend-mode: normal; }
 #ovl .loopbox { position: absolute; background: rgb(30 136 229 / 26%); mix-blend-mode: multiply; border-radius: 3px; }
 #ovl .loopbox.draft { background: rgb(30 136 229 / 34%); outline: 2px solid rgb(30 136 229 / 55%); }
-.app.immersive:not(.is-playing) #ovl .curbar, .app.immersive:not(.is-playing) #ovl .curbeat { visibility: hidden; }
+.app.immersive:not(.is-playing) #ovl .curbar, .app.immersive:not(.is-playing) #ovl .curbeat { visibility: visible; }
 #ovl .curbar.idle { background: rgb(255 214 0 / 16%); }
 #ovl .curbeat.idle { display: none; }
 /* alphaTab 자체 커서는 종이를 옮기면 자리가 어긋나므로 숨기고 위의 것을 쓴다 */
@@ -3868,6 +3868,7 @@ const GPV_BOOST = (() => {
     api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
     try { if (api.playerFinished) api.playerFinished.on(() => { if (api===S.api && S.recFinishSong?.(true)) return; if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
+      if(e.state===AT.synth.PlayerState.Playing) S.keySeek=null;
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       if(wasPlay!==S.playing)queueMicrotask(playbackChanged);
@@ -3890,6 +3891,8 @@ const GPV_BOOST = (() => {
     api.playerPositionChanged.on(e => {
       if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
       if(S.playing&&!CLK.silent)transportPosition();
+      // 정지 중 연속 이동 시 이전 이동의 지연 보고가 현재 키 선택을 덮지 않게 한다.
+      if (!S.playing && S.keySeek?.score===S.score && S.keySeek?.tick===S.lastTick && e.currentTick!==S.lastTick) return;
       if (ENS.on && !S.playing && (MET.counting || (ENS.posTick != null && S.lastTick === ENS.posTick))) return; // 합주 대기 중 늦게 도착한 플레이어 위치로 선택 마디를 덮지 않는다.
       if (S.pendingSeek || CLK.silent || (S.hz && endTimer && !S.playing)) return; // player is reloading; keep showing where we were
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
@@ -7255,7 +7258,7 @@ const GPV_BOOST = (() => {
     try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
       S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
       S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); barLengthUI(); } } catch (e) { /* 무시 */ }
-    S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
+    S.keySeek=null; S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     if(barEdit&&!barEdit.quiet&&score.masterBars.length){
       const target=clamp(barEdit.bi,0,score.masterBars.length-1);
       S.restoreTick=S.lastTick=score.masterBars[target].start;
@@ -14776,6 +14779,7 @@ const GPV_BOOST = (() => {
   }
 
   function seekTick(tick, play) {
+    S.keySeek=null;
     queueMicrotask(()=>{if(!S.playing)window.dispatchEvent(new Event('sooho-seek'));});
     resetCursorBeat();
     if (S.mode !== 'doc' && !S.syncing) {
@@ -15432,6 +15436,41 @@ const GPV_BOOST = (() => {
     neMode(true); lyClose(); neSelect(n, 'tab');
   }
   /* ← → 한 마디씩 (2026-12-25 19:01 수호: 「키변경 좌우가 한마디씩 페이지다운업 한줄씩」). 누르고 있으면 0.12초에 한 마디 */
+  // 정지 상태에서는 악보 클릭이나 재생 시작 없이 현재 위치에서 탐색한다.
+  function idleScoreKey(e) {
+    if (!['Home','End','ArrowLeft','ArrowRight','PageUp','PageDown'].includes(e.key) ||
+        S.mode==='doc' || !S.score || !S.layoutReady || S.playing || MET.counting || NE.at ||
+        e.target?.closest?.('dialog,[aria-modal="true"],#viewAsk,select,textarea,[contenteditable=true],input:not(#rngSpeed):not(#rngVol)')) return false;
+    const es=entries();
+    if(!es.length)return false;
+    const i=Core.findEntry(es,S.lastTick || 0), dir=['Home','ArrowLeft','PageUp'].includes(e.key)?-1:1;
+    let j=i;
+    if(e.key==='Home')j=0;
+    else if(e.key==='End'){
+      const tail=songTail();
+      j=es.length-1;
+      while(j>0 && tail>=0 && es[j].index>tail)j--;
+    }else if(e.key.startsWith('Page')){
+      const bi=adjacentLineBar(es[i].index,dir);
+      if(bi!=null)j=Core.pickOccurrence(es,bi,S.lastTick);
+      else j=dir<0?0:es.length-1;
+    }else j=clamp(i+dir,0,es.length-1);
+    const step=e.key==='Home'?1:e.key==='End'?-1:dir;
+    while(es[j] && !barLayout(es[j].index))j+=step;
+    const target=es[j]||es[i];
+    e.preventDefault();
+    if(PICK.from)pickNote(null);
+    // 정지 중에는 사용자가 지정한 마디 시작을 유지한다. 이전 복원 위치도 이 선택으로 갱신한다.
+
+    if(S.pendingSeek) S.pendingSeek={tick:target.start,play:false};
+    NE.playAfter=false;
+    selectBarStart(target.start);
+    S.keySeek={score:S.score,tick:target.start};
+    const loc=barLayout(target.index);
+    if(loc && S.hz)hzFollow(loc.bb.x,loc.bb.w);
+    else if(loc && isFlow())flowScroll(flowTarget(loc.sy,0),'instant');
+    return true;
+  }
   function stepBarKey(dir, held) {
     if (held && performance.now() - (stepBarKey.at || 0) < 120) return; stepBarKey.at = performance.now();
     if (PICK.from) pickNote(null);
@@ -32043,12 +32082,15 @@ const GPV_BOOST = (() => {
         const kk = e.key; if (/^[cCㅊ]$/.test(kk)) { e.preventDefault(); neCopy(); return; } if (/^[vVㅍ]$/.test(kk)) { e.preventDefault(); nePaste(); return; }
         if (kk === 'Delete') { e.preventDefault(); if (!e.repeat) neBarStruct('del'); return; }   // 기타프로 8: Ctrl+Insert 마디 끼워 넣기 · Ctrl+Delete 마디 지우기 (2026-12-06)
       }
+      if (NE.at && e.ctrlKey && !e.altKey && !e.metaKey && (e.key==='ArrowLeft'||e.key==='ArrowRight') &&
+          !e.target?.closest?.('input,textarea,select,[contenteditable=true]')) { neKey(e); return; }
       if ((e.altKey && !(NE.at && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) || e.ctrlKey || e.metaKey) return;   // Alt+↑↓ 는 수정 모드의 줄↑↓ (2026-12-02 수호: 「단축키 alt+up 은 줄 up 이야」)
       const t = e.target;
       const tag = t && t.tagName;
       const isText = tag === 'INPUT' && (t.type === 'text' || t.type === 'search' || t.type === 'number');
       if (isText || tag === 'TEXTAREA' || t?.isContentEditable) return;
       const isFormControl = tag === 'SELECT' || (tag === 'INPUT' && t.type === 'range');
+      if (!e.defaultPrevented && idleScoreKey(e)) return;
       if (NE.at && S.mode !== 'doc' && !isFormControl && neKey(e)) return;   // 고치는 중: 방향키·숫자키·+ − R L
       /* 재생 중 단축키 (2026-12-08 23:42 수호: 「재생 모드에서 백스페이스를 누르면 방금 시작한 곳에서 다시 시작 — 처음부터 시작했으면 처음부터, 중간부터 시작했으면 중간부터.
          숫자패드를 누르면 그 숫자만큼 전 마디에서 다시 시작」) — 숫자 줄·숫자패드 모두. 0 은 지금 마디 처음 */

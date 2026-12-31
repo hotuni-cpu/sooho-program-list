@@ -122,6 +122,8 @@ function applyRemote(v,ids,intro){
 function remember(){bridge?.checkpoint?.({selected4:[...selected]});sessionStorage.setItem('score4.selected',JSON.stringify([...selected]));}
 // Only files submitted from this frame may change its bound score.
 const restored=bridge?.resume;
+const requestedParts=new Map(restored?.requestedParts||[]);
+const wanted=(item,part)=>!part||item.part===part;
 const pendingGP=[], seenGP=new Set(), winners=new Map(restored?.winners||[]);
 for(const id of restored?.requests||[])sessionRequests.add(id);
 function journal(){
@@ -133,7 +135,7 @@ function journal(){
   const gpParts=[...new Set(pendingGP.filter(x=>!winners.has(x.item.part)).map(x=>x.item.part))];
   if(gpParts.length)stages.push(gpParts.join(', ')+' GP 적용 대기');
   if(applying)stages.push(applyingParts+' GP 적용 확인');
-  return bridge.checkpoint({requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
+  return bridge.checkpoint({requestedParts:[...requestedParts],requests:[...sessionRequests],winners:[...winners],automatic:autoToggle.checked,
     stages,incomplete:stages.length>0});
 }
 const autoToggle=$('autoEnable4'),autoList=$('autoList4');
@@ -151,6 +153,7 @@ function scheduleGP(){
 function offerGP(items){
   if(!bridge?.autoState||!autoToggle.checked)return;
   for(const item of items){
+    if(!wanted(item,requestedParts.get(item.request)))continue;
     if(reviewed.has(item.request)||!sessionRequests.has(item.request)||!item.gp?.size||item.appliedAt||seenGP.has(item.id))continue;
     seenGP.add(item.id);
     if(winners.has(item.part))continue;
@@ -391,7 +394,7 @@ function taskRow(title,cancel){
   info.append(name,state);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
   return {row,name,state};
 }
-async function run(getFile,providers=models(),title='영상 준비 중',registered){
+async function run(getFile,providers=models(),title='영상 준비 중',registered,part=''){
   if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
   const ctl=new AbortController(),{signal}=ctl;
   let activeId;
@@ -410,6 +413,7 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
       registered:async id=>{
         if(!file.resume){
           activeId=id;watching.add(id);
+          if(part)requestedParts.set(id,part);
           sessionRequests.add(id);
           await journal();
           bridge?.prepareLyrics?.();
@@ -437,16 +441,17 @@ function follow(job){
   watching.add(job.id);
   void run(()=>({...job,resume:true}),job.models,job.name).finally(()=>watching.delete(job.id));
 }
-async function reuseVideo(video,signal){
+async function reuseVideo(video,signal,part=''){
   const rows=await CoverFiles.recent();
   const marker='['+video+']';
   async function promote(ids){
-    for(const row of rows.filter(r=>r.source===4&&r.gp?.size&&(ids.has(r.request)||
+    for(const row of rows.filter(r=>r.source===4&&wanted(r,part)&&r.gp?.size&&(ids.has(r.request)||
       r.sourceName?.replace(/\.[^.]+$/,'').endsWith(marker)||r.folder?.includes(marker))).sort((a,b)=>b.gpAt-a.gpAt)){
       try{if(!(await TabGP.unzipEntry(new Uint8Array(await row.gp.arrayBuffer()),'Content/score.gpif')).length)continue;}
       catch{continue;}
       signal.throwIfAborted();
       reviewed.add(row.request);promoted=row.batch;
+      if(part){selected.clear();selected.add(row.id);remember();target();}
       await draw(promoted);journal();
       return true;
     }
@@ -459,14 +464,16 @@ async function reuseVideo(video,signal){
   for(const job of matches)for(const ai of job.models){
     if(!job.counts[ai])continue;
     const result=await read(job,ai).catch(e=>{if(e.status!==400)throw e;});
-    if(!result?.parts.some(p=>p.gp?.size))continue;
+    if(!result?.parts.some(p=>wanted(p,part)&&p.gp?.size))continue;
     promoted=job.id+'-'+ai;reviewed.add(job.id);
+    if(part){selected.clear();selected.add(promoted+':'+part);remember();target();}
     await store(job,result.parts,signal,{ai,id:job.id,label:ai==='astra'?'아스트라 6.3':'클로드 오푸스 5.6',folder:result.folder});
     return found;
   }
   signal.throwIfAborted();
   const active=matches.find(j=>j.running.length);
   if(active){
+    if(part)requestedParts.set(active.id,part);
     sessionRequests.add(active.id);journal();
     follow({...active,models:active.running});
     return '같은 영상의 AI 작업이 진행 중입니다. 완료되면 여기에 표시됩니다.';
@@ -476,16 +483,16 @@ async function reuseVideo(video,signal){
 window.Score4={reuseVideo,wake:()=>scheduleGP(),
   target,models,busy,run,downloads,refresh,taskRow,journal,
   resetAuto(){
-    pendingGP.length=0;reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
+    pendingGP.length=0;requestedParts.clear();reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
-  completed:(id,name,providers,registered)=>run(async signal=>{
+  completed:(id,name,providers,registered,part)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:id})});
     if(!r.ok||!r.headers.get('Content-Type')?.startsWith('video/'))throw Error('PC 도우미에서 원본을 받지 못했습니다. 내 영상 선택으로 불러오세요.');
     const blob=await r.blob();
     return new File([blob],name||'영상.mp4',{type:blob.type});
-  },providers,name,registered)
+  },providers,name,registered,part)
 };
 if(bridge){
   const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';

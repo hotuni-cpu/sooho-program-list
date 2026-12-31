@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 18:18">
+  <meta name="sooho-upgrade" content="2026-12-31 19:24">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -42128,12 +42128,12 @@ function guestOrder(owner,row,score,kind){
           return title+'\n마지막 저장 · '+new Date(state.at).toLocaleString('ko-KR')+'\n남은 작업 · '+todo.join(' / ')+
             '\n계속하려면 「파일 열기 → 4번 · 이전 작업 이어하기」를 누르세요. 이미 끝났거나 필요 없으면 무시해도 됩니다.';
         }
-        function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null){
+        function openScore4(pending,videoURL='',appendToCurrent=false,audio=null,resume=null,requestedPart=''){
           if(fillActive()){fillReset();toast('원본 보기로 돌아왔습니다. 다시 4번을 열어 주세요.');return;}
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
           if(active4&&(audio||videoURL&&!appendToCurrent)&&!active4.busy())active4.dispose();
-          if(active4){active4.show(videoURL);return;}
+          if(active4){active4.show(videoURL,requestedPart);return;}
           let newSong=resume?resume.newSong:!!audio||!!videoURL&&!appendToCurrent;
           const workspace=resume?.id||crypto.randomUUID();
           let snapshot=resume||{id:workspace},warned=false;
@@ -42400,14 +42400,14 @@ function guestOrder(owner,row,score,kind){
           ctl.signal.addEventListener('abort',()=>{resetLyrics();shortcut.removeAttribute('aria-busy');},{once:true});
           active4={busy:()=>!!(frame.contentWindow?.Score4?.busy()||applying||lyricsBusy()||!frame.contentWindow?.Score4),
             creating:()=>newSong,
-            dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url){
+            dispose(){frame.contentWindow.Score4?.clearAudio?.();ctl.abort();win.remove();active4=null;},show(url,part=''){
             if(applying){
               if(!win.open){PART.cover=true;win.showModal();}
-              if(url)frame.contentWindow.Score4?.addVideo(url);
+              if(url)frame.contentWindow.Score4?.addVideo(url,null,part);
               return;
             }
             if(!current()&&!active4.busy()){
-              active4.dispose();openScore4(null,url||'',!!url);return;
+              active4.dispose();openScore4(null,url||'',!!url,null,null,part);return;
             }
             if(!current()){
               if(!confirm('4번 작업 대상을 현재 화면의 악보로 변경할까요? 이전 결과는 수동 적용으로 전환됩니다.'))return;
@@ -42415,14 +42415,14 @@ function guestOrder(owner,row,score,kind){
             }
             score=S.score;original=S.curFiles?.[0];PART.cover=true;win.showModal();
             unseenScore=false;frame.contentWindow.Score4?.target();shortcut.textContent=normal;
-            if(url)frame.contentWindow.Score4?.addVideo(url);
+            if(url)frame.contentWindow.Score4?.addVideo(url,null,part);
           }};
           function notify(message){
             if(win.open)return;
             unseenScore=true;shortcut.textContent='4번 · 새 악보 도착';
             toast(message,5500);
           }
-          frame.score4={stateChanged:updateBackground,displayTitle:()=>!newSong&&!fresh()?shSongs.parse(S.fileName).base:null,workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
+          frame.score4={requestedPart,stateChanged:updateBackground,displayTitle:()=>!newSong&&!fresh()?shSongs.parse(S.fileName).base:null,workspace,checkpoint,resume,apply,autoState,prepareLyrics,lyricsBusy,close,notify,videoURL,audio,parseDrop:droppedVideo4,isNew:()=>newSong,signal:ctl.signal,pending,target:()=>newSong?(audio?'새 악보 · '+audio.name:'새 악보 · 영상에서 만들기'):fresh()?'1번에서 악보를 먼저 열어 주세요':S.fileName,ready:()=>{
             fallback.remove();
             if(audio||videoURL||resume)checkpoint()?.then(async()=>{
               if(!audio||warned||!window.Progress4)return;
@@ -42432,7 +42432,7 @@ function guestOrder(owner,row,score,kind){
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=2026-12-292218';
+          frame.src='score4.html?viewer=1&v=sheet-parts-40';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);
@@ -42823,7 +42823,7 @@ function guestOrder(owner,row,score,kind){
               if(first){
                 youtube.id='sheetYoutube';
                 youtube.style.cssText='display:flex;flex-wrap:wrap;gap:6px;flex:none';
-                youtube.innerHTML='<input type="url" aria-label="유튜브 주소" placeholder="https://youtu.be/…" autocomplete="off" style="box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #b9c4d6;border-radius:8px;font-size:16px"><button type="button" class="btn" style="flex:1">링크 붙여넣기</button><button type="button" class="btn primary" style="flex:1">유튜브 주소 올리기</button>';
+                youtube.innerHTML='<input type="url" aria-label="유튜브 주소" placeholder="https://youtu.be/…" autocomplete="off" style="box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #b9c4d6;border-radius:8px;font-size:16px"><button type="button" class="btn" style="flex:1">링크 붙여넣기</button><button type="button" class="btn primary" style="flex:1">4번 AI · 모든 파트</button>';
                 zone.after(youtube);
                 const extension=document.createElement('a');
                 extension.href='sooho-youtube-drag.zip';extension.download='sooho-youtube-drag.zip';
@@ -42858,7 +42858,7 @@ function guestOrder(owner,row,score,kind){
                     input.value=text.trim();input.oninput();if(!input.value)tip.textContent='복사한 주소가 없습니다.';
                   }catch{input.focus();tip.textContent='주소 칸에 직접 붙여넣어 주세요.';}
                 };
-                add.onclick=useLink;
+                add.onclick=()=>{pending=null;useLink();if(pending?.kind==='youtube')w.finishAsk(first&&videoOnly?'autoParts':'all');};
                 // A thumbnail may carry a file as well as a URL. Prefer a verified YouTube ID.
                 const linkDrag=e=>Array.from(e.dataTransfer?.types||[]).some(t=>['text/uri-list','text/plain','text/html','text/x-moz-url'].includes(t));
                 const markPart=el=>{
@@ -42903,7 +42903,7 @@ function guestOrder(owner,row,score,kind){
               }
               const draw=()=>{
                 msg.textContent=pending?.kind==='youtube'?'유튜브 주소 선택됨':pending?pending.files[0].name+(pending.files.length>1?' 외 '+(pending.files.length-1)+'장':''):first?'악보 파일이나 유튜브 링크를 끌어다 놓으세요':'여기에 악보 파일을 끌어다 놓으세요';
-                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':first?'유튜브 화면·링크를 악기 버튼에 놓으면 바로 시작합니다':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
+                tip.textContent=pending?.kind==='youtube'?'4번 AI 영상 악보 · 아래에서 파트를 선택하세요. GP는 연주용, PDF는 파트별 원본으로 보관합니다.':pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':first?'유튜브 화면·링크를 악기 버튼에 놓으면 바로 시작합니다':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
                 box.querySelectorAll(':scope > button').forEach((button,i)=>{
                   const key=options[i]?.value;
                   if(key==='quickVideo')button.hidden=!!pending;
@@ -42924,7 +42924,13 @@ function guestOrder(owner,row,score,kind){
             const take=part=>{
               if(!pending||S.score!==score||PART.busy||PART.reading||PART.cover)return;
               const {kind,files}=pending;
-              if(kind==='youtube'){coverVideo(score,part,null,pending.link);return;}
+              if(kind==='youtube'){
+                if(S.readingScore||ENS.on)return toast('악보 로딩이나 합주가 끝나면 다시 열어 주세요.');
+                const append=!!(score&&!S.isSample&&S.fileName);
+                if(active4&&!active4.busy())active4.dispose();
+                if(active4&&active4.creating()===append)return toast('4번에서 진행 중인 악보 작업을 먼저 마쳐 주세요.');
+                return openScore4(null,pending.link,append,null,null,part);
+              }
               if(kind==='video'){coverVideo(score,part,files[0]);return;}
               if(!score||!S.fileName){toast('먼저 파트를 넣을 악보를 열어 주세요.');return;}
               return importSheet(kind,files,{score,part,source:kind});

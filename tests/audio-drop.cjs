@@ -1,9 +1,10 @@
 const {chromium,viewerPage}=require('./viewer-browser');
 const assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch();
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
  try{
- const p=await viewerPage(b);
+ const p=await viewerPage(b,false,page=>page.route('**/score4.html*',r=>r.fulfill({path:'score4.html'})));
+ p.setDefaultTimeout(6000);
  p.on('pageerror',e=>console.error(e.message));
  const result=await p.evaluate(()=>{
   const {AUX,S}=viewerTest;
@@ -66,8 +67,26 @@ const assert=require('node:assert/strict');
  await p.waitForSelector('#coverVideo',{state:'detached',timeout:4000});
  await p.click('#btnSheetUp');
  await p.locator('#viewAsk').getByRole('button',{name:'베이스',exact:true}).evaluate(el=>dropLink(el,'text/uri-list','https://www.youtube.com/watch?v=abcdefghijk&t=3'));
- await p.waitForSelector('#coverVideo',{timeout:4000});
- assert.deepEqual(await p.evaluate(()=>{const c=document.querySelector('#coverVideo iframe').soohoCover;return [c.part,c.quick.youtube]}),['베이스','https://youtu.be/abcdefghijk']);
+ const f=await p.locator('#score4Window iframe').elementHandle().then(h=>h.contentFrame());
+ await f.waitForFunction(()=>window.Score4&&document.querySelector('dialog[open] h3'));
+ assert.deepEqual(await f.evaluate(()=>{const c=frameElement.score4;return [c.requestedPart,c.videoURL,document.querySelector('dialog[open] h3').textContent]}),['베이스','https://youtu.be/abcdefghijk','베이스 · AI 선택']);
+ const result4=await f.evaluate(async()=>{
+   const bridge=frameElement.score4, {AT,S}=parent.viewerTest;
+   const applied=[];
+   bridge.autoState=()=> 'ready';
+   bridge.apply=async(ids,target,part)=>{applied.push(part);return true;};
+   const score=AT.importer.ScoreLoader.loadAlphaTex(':4 3.3 3.3 3.3 3.3',S.api.settings);
+   const gp=new Blob([new AT.exporter.Gp7Exporter().export(score,S.api.settings)]);
+   const pdf=new Blob(['%PDF-test']);
+   Score4AI.send=async(file,o)=>{
+     await o.registered('fixture');
+     await o.receive(['드럼','베이스'].map(part=>({part,gp,pdf,title:'Test'})),{id:'fixture',ai:'astra',label:'AI',folder:'test'});
+   };
+   await Score4.run(()=>new File(['fixture'],'fixture.mp4'),['astra'],'Test',null,bridge.requestedPart);
+   const rows=await CoverFiles.recent();
+   return [applied,rows.filter(i=>i.request==='fixture'&&i.pdf?.size&&i.gp?.size).length];
+ });
+ assert.deepEqual(result4,[['베이스'],2]);
  console.log('PASS audio, files, links, thumbnails and direct part drop');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

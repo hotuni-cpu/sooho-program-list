@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-29 22:18">
+<meta name="sooho-upgrade" content="2026-12-31 19:24">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -267,7 +267,7 @@
 <script src="cover-files.js?v=7"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=bdfc2aacc464"></script>
-<script src="score4.js?v=093efdf82431"></script>
+<script src="score4.js?v=473b9b786480"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -683,13 +683,13 @@
   const downloads=Score4.downloads;
   const prefix4='score4.pendingDownload.';
   function forget4(id){try{localStorage.removeItem(prefix4+id);}catch{}}
-  async function videoJob4(url,models,previous){
+  async function videoJob4(url,models,previous,part=previous?.part||''){
     if(!models.length)return show('err','AI를 한 명 이상 선택하세요.');
     const video=url&&videoId(url),ctl=new AbortController();
     if(video)url='https://youtu.be/'+video;
     const key=url||previous.id;
     if(downloads.has(key)){
-      const msg=video&&await Score4.reuseVideo(video,ctl.signal).catch(()=>null);
+      const msg=video&&await Score4.reuseVideo(video,ctl.signal,part).catch(()=>null);
       return show('done',msg||'같은 영상의 작업이 이미 진행 중입니다.');
     }
     downloads.add(key);Score4.refresh();Score4.journal();
@@ -700,7 +700,7 @@
       if(!id){
         if(video){
           ui.state.textContent='저장된 GP와 진행 중인 작업 확인 중';
-          const msg=await Score4.reuseVideo(video,ctl.signal);
+          const msg=await Score4.reuseVideo(video,ctl.signal,part);
           if(cancelled)return;
           if(msg)return show('done',msg);
         }
@@ -708,7 +708,7 @@
         id=(await helper('/dl',{url,source:4,kind:'video',reuse:true,quality:$('q').value})).id;
         if(!id)throw Error('작업 번호가 없습니다.');
         if(cancelled)return;
-        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,workspace:bridge4?.workspace}));}catch{}
+        try{localStorage.setItem(prefix4+id,JSON.stringify({id,models,url,part,workspace:bridge4?.workspace}));}catch{}
       }
       {
         if(cancelled)return;
@@ -719,7 +719,7 @@
         ui.row.remove();
         show('done',(state.reused?'기존 영상 사용 · ':'저장 완료 · ')+state.file);
         void loadHistory();
-        await Score4.completed(id,state.file,models,()=>forget4(id));
+        await Score4.completed(id,state.file,models,()=>forget4(id),part);
         return;
       }
     }catch(e){show('err',e.message);}
@@ -746,13 +746,13 @@
   }
   displayAudio4(bridge4?.audio);
   window.Score4.clearAudio=()=>displayAudio4(null);
-  function addVideo4(url,file){
+  function addVideo4(url,file,part=''){
     const id=videoId(url);
     if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
     if(id){$('url').value='https://youtu.be/'+id;preview();}
     const dialog=document.createElement('dialog');
     dialog.style.cssText='border:0;border-radius:18px;padding:22px;width:min(420px,92vw);color:#24381f';
-    const title=document.createElement('h3');title.textContent='파트를 맡길 AI 선택';
+    const title=document.createElement('h3');title.textContent=(part||'모든 파트')+' · AI 선택';
     const note=document.createElement('p');note.textContent=file?.name||$('url').value;
     const group=$('models4').cloneNode(true);group.removeAttribute('id');
     const options=[...group.querySelectorAll('input')];
@@ -765,7 +765,7 @@
       if(!providers.length){note.textContent='AI를 한 명 이상 선택하세요.';return;}
       dialog.close();
       if(file)void Score4.run(()=>file,providers,file.name);
-      else void videoJob4('https://youtu.be/'+id,providers);
+      else void videoJob4('https://youtu.be/'+id,providers,null,part);
     };
     dialog.append(title,note,group,submit,cancel);document.body.append(dialog);
     dialog.onclose=()=>dialog.remove();dialog.showModal();
@@ -831,7 +831,7 @@
   if(incoming4&&videoId(incoming4)){
     $("url").value=incoming4;
     preview();
-    addVideo4(incoming4);
+    addVideo4(incoming4,null,bridge4?.requestedPart);
   }
   $("iosSetup").onclick = function(){ goApp(ashell(SETUP)); };
   $("seg").onclick = function(e){

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-31 13:28">
+  <meta name="sooho-upgrade" content="2026-12-31 13:35">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -22518,13 +22518,42 @@ const GPV_BOOST = (() => {
     return b;
   }
   const hasSix=(m)=>!!m&&STEM()?.SOURCES.every(n=>Object.hasOwn(m.peaks||{},n));
+  async function sixReadyOnDisk(meta){
+    const engine=STEM();
+    if(!hasSix(meta)||!meta.key||!(meta.dur>0))return false;
+    const files=await Promise.all(engine.SOURCES.map(n=>engine.stemBlob(meta.key,n)));
+    return files.every(f=>f?.size>0&&f.size===files[0].size&&Math.abs(f.size/(4*engine.SR)-meta.dur)<.1);
+  }
+  async function rebuildSharedSix(src,d,key,progress){
+    const engine=STEM(),hash=shSongs.hash(d);
+    if(!src||!d.hasAudio)throw Error('분리할 공유 원곡 정보가 없습니다.');
+    progress('분리 파트 누락 · 원곡 확인 중…');
+    const local=hash?await localAudio(hash).catch(()=>null):null;
+    const bytes=local||await shGet(src+'.audio');
+    if(!bytes?.length||hash&&await shHash(bytes)!==hash)throw Error('원곡과 공유 음원 기록이 일치하지 않습니다.');
+    return splitOriginalSix(engine,bytes,key,d.name||d.title,progress);
+  }
+  async function splitOriginalSix(engine,bytes,key,name,progress){
+    const audio=await engine.decode(bytes);
+    if(!audio?.left?.length)throw Error('원곡을 읽을 수 없습니다.');
+    const result=await engine.separate(audio,{overlap:.5,onStatus:t=>progress(t),
+      onProgress:p=>progress('원곡에서 6파트 다시 분리 중 · '+p.done+'/'+p.total)});
+    if(!engine.SOURCES.every(n=>result.stems?.[n]?.length===2&&result.stems[n].every(ch=>ch.length===audio.left.length)))
+      throw Error('다시 분리한 음원의 파트 수 또는 길이가 맞지 않습니다.');
+    const meta=await engine.save({key,name,size:bytes.length,dur:audio.left.length/engine.SR,backend:result.backend,overlap:.5},result.stems);
+    if(!await sixReadyOnDisk(meta))throw Error('분리한 6파트 저장을 확인하지 못했습니다.');
+    if(STP.key===key){stpPost({clear:true});Object.assign(STP,{key:'',bank:null,loaded:[],loading:'',failed:'',ready:false});}
+    return meta;
+  }
   async function sixRecord(id,d,progress=()=>{}){
     const E=STEM(),hash=d.audioHash||'',src=d.audioId||id;
     if(!E||!syncUsable(d.sync))throw Error('분리 음원 또는 싱크 준비 필요');
     const key='six-'+(hash||src+'-'+(d.syncAt||d.at));
     if(!sixJobs.has(key))sixJobs.set(key,(async()=>{
       const cached=await E.find({key});
-      if(hasSix(cached))return cached;
+      if(await sixReadyOnDisk(cached))return cached;
+      if(cached)return rebuildSharedSix(src,d,key,progress);
+      try{
       const alternate=/^[a-f0-9]{64}$/i.test(hash)?'stm1-'+SoohoBand.name(hash.slice(0,24),SoohoBand.is(id)):'';
       let manifest;
       async function fallback(){
@@ -22573,13 +22602,17 @@ const GPV_BOOST = (() => {
         }catch(e){error=e;throw e;}
       };
       const meta=await E.save(info,getters);
-      if(error||!hasSix(meta))throw error||Error('분리 음원 저장 실패');
+      if(error||!await sixReadyOnDisk(meta))throw error||Error('분리 음원 저장 실패');
       return meta;
+      }catch(error){
+        if(error?.name==='QuotaExceededError'||error?.name==='AbortError')throw error;
+        return rebuildSharedSix(src,d,key,progress);
+      }
     })().finally(()=>sixJobs.delete(key)));
     const meta=await sixJobs.get(key);
     const record=deviceRecord({...d,type:'audio/wav',fromVideo:false},stemClock(meta.dur));
     record.stemKey=meta.key;
-    record.six={audioId:src,audioHash:hash,name:d.name,type:d.type,stems:d.stems||[],hasAudio:true,fromVideo:!!d.fromVideo};
+    record.six={audioId:src,audioHash:hash,at:d.at,syncAt:d.syncAt,name:d.name,type:d.type,stems:d.stems||[],hasAudio:true,fromVideo:!!d.fromVideo};
     return record;
   }
   // 마디 시각이나 시작점이 있어야 소리를 붙일 수 있다. {keep:true} 처럼 속이 빈 싱크는 「있음」으로 치지 않는다 (12-19 19:56 「소리 연결은 왜 안되는거야」)
@@ -22647,13 +22680,27 @@ const GPV_BOOST = (() => {
       return {...linked,sync:fitAudioClock(src.sync,+keyBars(d.key))};
     return linked;
   }
-  async function sharedSound(aKey, fileName, local, wanted) {
-    if (ensLight()) return null;
-    const link = (S.shItem?.fileName === fileName && S.shItem) || S.partResumeLink;
-    if (!link?.id) return null;
-    let d = (await BOX.get(link.id).catch(() => null))?.meta;
-    if (!syncUsable(d?.sync)) d = await shGet(link.id + '.json', true);
-    if (!d?.hasAudio || !syncUsable(d.sync) || !wanted()) return null;
+  async function sharedSound(aKey,fileName,local,wanted){
+    if(ensLight()||!wanted())return null;
+    const link=(S.shItem?.fileName===fileName&&S.shItem)||S.partResumeLink;
+    if(!link?.id)return null;
+    let d=(await BOX.get(link.id).catch(()=>null))?.meta;
+    if(!d?.hasAudio||!syncUsable(d.sync))d=await shGet(link.id+'.json',true).catch(()=>null)||d;
+    if(!wanted())return null;
+    if(!d?.hasAudio||!syncUsable(d.sync)){
+      const selection=S.partSheet?.owner===S.score&&S.partSheet.selection;
+      const found=selection?.group?.audio?selection:await window.__gpvShared?.partGroup?.(link,fileName,S.score.title);
+      if(!wanted())return null;
+      const group=found?.group,src=group?.audio;
+      if(src&&group.tracks.some(t=>t.id===link.id)){
+        const source={...src,...src._m,id:src.id};
+        const same=group.tracks.filter(t=>syncUsable(t._m?.sync||t.sync)&&t.hasAudio);
+        if(!syncUsable(source.sync)&&same.length)source.sync=same[0]._m?.sync||same[0].sync;
+        d=linkedSongAudio({...d,gpName:fileName,title:S.score.title,key:aKey},source);
+      }
+    }
+    if(!d?.hasAudio||!syncUsable(d.sync)||!wanted())return null;
+    if(link.audioHash&&d.audioHash&&link.audioHash!==d.audioHash)return null;
     if(d.key!==aKey&&!audioTitleMatch(fileName,S.score,d.name)&&!audioTitleMatch(fileName,S.score,d.title))return null;
     const rec=await sixRecord(link.id,d);
     if(!wanted())return null;
@@ -22790,12 +22837,13 @@ const GPV_BOOST = (() => {
     const key='six-'+(d.audioHash || (d.audioId||id)+'-'+(d.syncAt||d.at));
     if(prior.stemKey!==key || prior.six.audioId!==(d.audioId||id))return false;
     if(!keepConfirmedClock(prior,d) && d.syncAt && d.syncAt>(prior.sync.shareAt||0) && d.syncAt>(prior.sync.ok||0))return false;
-    return hasSix(await STEM()?.find({key}));
+    return sixReadyOnDisk(await STEM()?.find({key}));
   }
   async function prepareSharedSound(id,d,pend,prior,progress,current=()=>true){
     if(await reusableSix(prior,d,id,pend))return prior;
     if(!current())return null;
-    const record=await sixRecord(id,d,progress);
+    const record=await sixRecord(id,d,msg=>{if(current())progress(msg);});
+    if(prior?.sharedHash&&prior.sharedHash===record.sharedHash&&keepConfirmedClock(prior,d))record.sync=prior.sync;
     if(!current())return null;
     if(prior?.six && prior.stemKey===record.stemKey && (!pend?.audio||d.audioHash&&prior.six.audioHash===d.audioHash) && syncUsable(prior.sync) &&
        (keepConfirmedClock(prior,d)||!(d.syncAt>Math.max(prior.sync.shareAt||0,prior.sync.ok||0))))record.sync=prior.sync;
@@ -22876,7 +22924,7 @@ const GPV_BOOST = (() => {
       if (d.hasAudio && d.key && ENS.on && (CLK.silent||isMuted()||S.vol.audio===0))audioSkip=true;
       if (d.hasAudio && d.key && ensLight()) audioSkip = true;
       if (d.hasAudio && d.key && !audioSkip) try {
-        await prepareSharedSound(it.id,d,pend,await LAST.getKey(d.key),busy);
+        await prepareSharedSound(it.id,d,pend,await LAST.getKey(d.key),busy,()=>S.readingScore===rev);
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; audioError = String(e?.message || e); }   // 음원을 못 받아도 악보는 연다
       // 원본(PDF·사진)이 같이 올라와 있으면 이 기기에 기억 → 1번 「📄 원본 열기」「새로 변환」
       let srcHad = null; if (d.src && d.src.ext && (fromBox || ENS.on)) { try { srcHad = await LAST.getKey('src:' + name); } catch (e) { srcHad = null; } }
@@ -24012,6 +24060,7 @@ const GPV_BOOST = (() => {
   function auxRestore(score, fileName) {
     startMenu=null;
     const file=S.curFiles?.[0], handoff=workScores.get(file);
+    AUX.linkProblem='';
     const carry=partAudio.get(file);
     const continuing=carry?.key===auxKey(fileName,score)&&carry.audio.bytes===AUX.bytes;
     if(continuing){
@@ -24066,6 +24115,7 @@ const GPV_BOOST = (() => {
     function restored(){
       if(S.restoringSound!==seq)return;
       S.restoringSound=0;
+      if(!AUX.name&&!AUX.linkProblem&&S.shItem?.fileName===fileName&&!S.shItem.skipAudio)AUX.linkProblem='공유 악보와 같은 곡의 음원 또는 싱크 기록을 찾지 못했습니다.';
       window.dispatchEvent(new Event('sooho-restore-settled'));
       if(S.curFiles?.[0]!==file||seq!==AUX.restoreSeq)return;
       auxLabel();
@@ -24082,7 +24132,7 @@ const GPV_BOOST = (() => {
         if(!AUX.stem&&carry.audio.stemKey&&stemRefs.has(carry.audio.bytes)){
           const meta=await STEM().find({key:carry.audio.stemKey});
           if(seq!==AUX.restoreSeq||file!==S.curFiles?.[0])return;
-          if(hasSix(meta)){AUX.stem=meta;AUX.mix=STEM().getMix(meta.key);}
+          if(await sixReadyOnDisk(meta)){AUX.stem=meta;AUX.mix=STEM().getMix(meta.key);}
         }
         await applyRestored(carry.audio);
       }
@@ -24121,7 +24171,11 @@ const GPV_BOOST = (() => {
       }
       const verifiedLocal=!!(got?.blob?.size && syncUsable(got.sync) && shared?.audioHash &&
         got.sharedHash===shared.audioHash && !got.six);
-      if(shared?.sixError && !verifiedLocal && !byTitle || shared?.skipAudio && !got?.six){
+      if(shared?.sixError&&!verifiedLocal&&!byTitle){
+        AUX.linkProblem=shared.sixError;
+        if(!got?.blob?.size)got=null;
+      }
+      if(shared?.skipAudio && !got?.six){
         if(score.backingTrack)score.backingTrack=null;
         return;
       }
@@ -24167,7 +24221,7 @@ const GPV_BOOST = (() => {
             if (cloud || !wanted()) return cloud;
             return await soundFetch(aKey, wanted).catch(() => null) || (wanted() ? sharedSound(aKey, fileName, null, wanted) : null);
           });
-        } catch (e) { rec = null; }
+        } catch (e) { if(current())AUX.linkProblem=e.message;rec = null; }
         if (!current()) return;
         if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec));
       }
@@ -24181,12 +24235,28 @@ const GPV_BOOST = (() => {
       // 열 때에는 저장된 시각을 그대로 쓴다. 새 음원 연결과 명시적인 다시 맞추기는 별도 경로다.
       if (AUX.partKeep === aKey) AUX.partKeep = '';
       if (!(Array.isArray(rec.sync.pts) || isFinite(+rec.sync.off))) { auxLog({ ev: 'restore-nosync', audio: rec.name || '' }); return; }
+      let recoveredStem=null;
+      if(rec.six){
+        recoveredStem=await STEM()?.find({key:rec.stemKey});
+        if(!current())return;
+        if(!await sixReadyOnDisk(recoveredStem)){
+          const info=rec.six;
+          const replacement=info.audioId?await sixRecord(info.audioId,{...info,sync:rec.sync,name:info.name||rec.name,at:info.at||rec.at},msg=>{if(current())busy(msg);}).finally(()=>{if(current())busy(null);}):await sharedSound(aKey,fileName,rec,current);
+          if(!current())return;
+          if(!replacement)throw Error('기기에 분리 음원이 없고 공유 보관함에서도 음원을 찾지 못했습니다.');
+          if(keepConfirmedClock(rec,{audioHash:replacement.sharedHash}))replacement.sync=rec.sync;
+          rec=replacement;
+          if(rec.six)recoveredStem=await STEM().find({key:rec.stemKey});
+          if(!current())return;
+          await LAST.putKey(aKey,rec);
+        }
+      }
       const restoredBytes = new Uint8Array(await rec.blob.arrayBuffer());
       if (!current()) return;
       if(rec.six){
-        const meta=await STEM().find({key:rec.stemKey});
+        const meta=recoveredStem;
         if(!current())return;
-        if(!hasSix(meta)){toast('분리 음원 준비 필요 · 공유 악보를 다시 열어 주세요.');return;}
+        if(!hasSix(meta))throw Error('분리 음원을 복원할 수 없습니다.');
         stemRefs.set(restoredBytes,rec.six);
         AUX.stem=meta; AUX.mix=STEM().getMix(meta.key);
       }
@@ -24204,6 +24274,7 @@ const GPV_BOOST = (() => {
       AUX.sync = rec.sync;
       await applyRestored(rec);
     }).catch(e=>{
+      if(current())AUX.linkProblem=e.message;
       console.warn('소리 복원',e);
       if(current())toast('저장된 음원을 연결하지 못했어요. '+e.message,5000);
     }).finally(restored);
@@ -27584,6 +27655,16 @@ const GPV_BOOST = (() => {
     if (!meta && AUX.name === name && AUX.bytes === bytes) { try { meta = await stemSame(bytes, name); } catch (e) { meta = null; fe = fe || String(e && e.message || e).slice(0, 120); } }
     stemLogAdd({ ev: meta ? '저장에서 찾음' : '저장에 없음', name, size: bytes.length, want: AUX.stemKey || '', got: meta ? meta.key : '', err: fe });
     if (AUX.name !== name || AUX.bytes !== bytes) return;   // 찾는 동안 다른 악보·소리로 바뀜
+    // 분리 음원 전용 시계 파일은 원곡이 아니다. 기기에 직접 연결한 원곡만 여기에서 다시 분리한다.
+    if(meta&&!stemRefs.has(bytes)&&(AUX.stemKey===meta.key||meta.size===bytes.length)&&!await sixReadyOnDisk(meta)){
+      if(AUX.bytes!==bytes)return;
+      const key=meta.key;
+      if(!sixJobs.has(key))sixJobs.set(key,splitOriginalSix(STEM(),bytes,key,name,t=>{if(AUX.bytes===bytes)stemNote(t);}).finally(()=>sixJobs.delete(key)));
+      try{meta=await sixJobs.get(key);}
+      catch(e){if(AUX.bytes===bytes)toast('원곡 재분리 실패 · '+e.message,5500);return;}
+      finally{if(AUX.bytes===bytes)stemNote('');}
+      if(AUX.bytes!==bytes||AUX.name!==name)return;
+    }
     AUX.stem = meta || null;
     if (meta) { AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key);
       { const sk = meta.key; afterPlay(() => { if (AUX.stem && AUX.stem.key === sk) soundStemsUpload(sk); }, 8000); }   // 이 기기에 나눠 둔 것이 서버에 없으면 올려 둠(다른 기기는 받기만) (2026-12-10 08:27 수호)
@@ -37920,7 +38001,17 @@ const GPV_BOOST = (() => {
     const ok=await viewAsk('마디를 '+(u.kind==='ins'?'추가':'삭제')+'하기 전 악보를 불러올까요? 현재 편집 내용은 바뀝니다. 수정 완료를 눌러야 저장됩니다.',[{label:'복구 미리보기',value:'preview',main:true}],'취소');
     if(ok==='preview'&&S.score===score&&S.editSession===tx&&!NEB.busy)await neBarStructUndo();
   });
-    const openAudio = () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); };
+    const openAudio = async () => {
+      if(AUX.name)return auxPanel(true);
+      if(AUX.linkProblem&&S.score&&!S.restoringSound){
+        const score=S.score;
+        const action=await viewAsk(AUX.linkProblem,[{label:'음원 연결 다시 시도',value:'retry',main:true},{label:'직접 파일 선택',value:'choose'},{label:'닫기',value:'cancel'}]);
+        if(score!==S.score)return;
+        if(action==='retry')return auxRestore(score,S.fileName);
+        if(action!=='choose')return;
+      }
+      $('auxInput').click();
+    };
     $('btnAux').addEventListener('click', openAudio);
     $('btnFsAux').addEventListener('click', e => { e.stopPropagation(); openAudio(); });
     /* 「소리 파일 바꾸기」는 위쪽 줄에 두지 않는다 — 음원 연결 창의 「📂 소리 파일 바꾸기」로 (2026-12-09 수호: 「음원 연결 탭으로 보내고 나머지는 원래대로 복귀해」) */

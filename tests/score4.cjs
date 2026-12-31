@@ -98,6 +98,7 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
  assert.equal(await p.evaluate(()=>viewerTest.S.score.tracks.length),1);
  await g.locator('.finish4').click();
  await p.locator('#score4Window').waitFor({state:'hidden'});
+ assert.match(await p.locator('#appliedNotice4').textContent(),/적용 완료 · 일렉기타 1, 일렉기타 2, 베이스/);
  assert.equal(await p.evaluate(()=>viewerTest.S.score.title),'다른 제목 - 가수');
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),parts);
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.gpOriginal.rec.files.map(t=>t.part)),parts);
@@ -177,6 +178,7 @@ const gps=parts.map((part,i)=>makeGP(part,i,'연습'));
 
  await p.waitForFunction(()=>viewerTest.S.score.tracks.some(t=>t.name==='일렉기타 3'));
  assert.deepEqual(await p.evaluate(()=>viewerTest.S.score.tracks.map(t=>t.name)),[...parts,'일렉기타 3']);
+ await standalone.locator('.applied4').filter({hasText:'적용 완료 · 일렉기타 3'}).first().waitFor();
  await standalone.close();
  assert.deepEqual(errors,[]);
  console.log('PASS 4 opens from 1, collapsible downloads, unchanged before Apply, 3 PDF + 3 GP, target required, batch application');

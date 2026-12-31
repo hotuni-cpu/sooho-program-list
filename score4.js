@@ -311,8 +311,8 @@ async function apply(items,automatic=false){
     items.forEach((i,k)=>winners.set(roles[k],i.id));
     await journal();
     for(const id of ids){applied.add(id);selected.delete(id);}
-    remember();target();say(items.length+'개 파트를 1번 악보에 함께 적용했습니다.');
-    if(!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge?.close();
+    remember();target();say(roles.join(', ')+' · 1번 악보에 적용했습니다.');
+    if(bridge&&!automatic&&!jobs.size&&!downloads.size&&!pendingGP.length&&sessionRequests.size<=1)bridge.close();
     else await draw();
     return true;
   }finally{applying=false;journal();scheduleGP();}
@@ -395,15 +395,21 @@ async function draw(arrived){
     const feedback=node('div','','feedback4');
     feedback.setAttribute('role','alert');
     const finish=button('최종 적용',async()=>{
-      feedback.textContent='1번 악보와 선택한 GP를 확인하고 있습니다. 연결된 음원이 있으면 기타별 첫 연주 위치를 찾습니다…';
+      if(applying){feedback.textContent='다른 파트를 적용하고 있습니다. 잠시 기다려 주세요.';update();return;}
+      const batchItems=chosen(),names=batchItems.map(destination).join(', ');
+      finish.textContent='적용 중…';finish.setAttribute('aria-busy','true');
+      feedback.textContent=names+' · 1번 악보에 적용 중…';
+      feedback.style.color='#0756b5';
+      feedback.scrollIntoView({block:'nearest'});
       try{
-        await apply(chosen());
-        feedback.textContent=chosen().length?'적용을 취소했습니다.':'1번 악보에 적용했습니다.';
+        const ok=await apply(batchItems);
+        feedback.style.color='#126437';
+        feedback.textContent=ok?'✓ 적용 완료 · '+names:'적용을 취소했습니다.';
       }catch(e){
-        feedback.textContent='적용 중단 · '+e.message;
+        feedback.style.color='#883708';feedback.textContent='적용 중단 · '+e.message;
         feedback.scrollIntoView({block:'nearest'});
         throw e;
-      }finally{update();}
+      }finally{finish.removeAttribute('aria-busy');update();}
     },'finish4');
     const save=button('저장만',()=>saveOnly(chosen()),'save4');
     const toggles=new Map();
@@ -428,6 +434,11 @@ async function draw(arrived){
       const stamp=ms=>new Date(ms).toLocaleString('ko-KR',{hour12:false,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
       const times=['gp','pdf'].filter(ext=>item[ext]).map(ext=>({ext,time:item[ext+'At']||item.at}));
       title.append(node('small',times.sort((a,b)=>b.time-a.time).map(t=>t.ext.toUpperCase()+' 도착 '+stamp(t.time)).join(' · '),'time4'));
+      if(item.appliedAt){
+        const badge=node('small','✓ 적용 완료 · '+(item.appliedPart||item.part)+' · '+new Date(item.appliedAt).toLocaleString('ko-KR'),'applied4');
+        badge.style.cssText='display:table;background:#daf4df;color:#14542e;padding:6px 9px;border-radius:8px;font-weight:bold;margin:5px 0';
+        title.append(badge);
+      }
       if(item.part==='드럼'&&item.gp&&(bridge||viewers.size)){
         const pick=node('select','');
         pick.setAttribute('aria-label','드럼 도입부');

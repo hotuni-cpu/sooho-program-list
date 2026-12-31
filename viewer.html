@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 03:03">
+  <meta name="sooho-upgrade" content="2027-01-01 03:09">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -2707,7 +2707,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="astra-link.js?v=b42bb100abce"></script>
 <script src="drum-score.js?v=e731d420ff8a"></script>
 <script src="capture7-core.js?v=f7a33a91343c"></script>
-<script src="cover-files.js?v=7"></script>
+<script src="cover-files.js?v=8"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script>
@@ -42527,7 +42527,17 @@ function guestOrder(owner,row,score,kind){
                   if(!await LAST.putKey('src:'+appliedFile.name,rec))
                     toast('GP에는 PDF가 포함됐지만 원본 악보 저장 공간이 부족합니다.');
                 }
-                try{await CoverFiles.markApplied(ids);}
+                if(!autoPart){
+                  document.getElementById('appliedNotice4')?.remove();
+                  const note=document.createElement('button');
+                  note.id='appliedNotice4';note.type='button';note.setAttribute('aria-live','polite');
+                  note.style.cssText='position:fixed;top:16%;left:50%;transform:translateX(-50%);max-width:92vw;z-index:2147483646;background:#126437;color:white;border:2px solid white;border-radius:14px;padding:14px 22px;font-size:17px;font-weight:700;box-shadow:0 4px 18px #0004;cursor:pointer';
+                  note.textContent='✓ 적용 완료 · '+items.map(i=>i.part).join(', ')+'  ×';
+                  note.onclick=()=>note.remove();
+                  (document.fullscreenElement||document.body).append(note);
+                  setTimeout(()=>note.remove(),12000);
+                }
+                try{await CoverFiles.markApplied(ids,new Map(ids.map((id,k)=>[id,items[k].part])));}
                 catch{toast('악보는 적용했지만 받은 목록에 적용 기록을 남기지 못했습니다.');}
               }
               return ok;
@@ -43024,7 +43034,7 @@ function guestOrder(owner,row,score,kind){
             if(audio||resume?.lyricsPending)void prepareLyrics();
           }};
           win.addEventListener('cancel',e=>{e.preventDefault();close();});
-          frame.src='score4.html?viewer=1&v=stills-55';
+          frame.src='score4.html?viewer=1&v=apply-56';
           win.append(fallback,frame);document.body.append(win);PART.cover=true;win.showModal();
         }
         S.startBlank4=url=>openScore4(null,url);

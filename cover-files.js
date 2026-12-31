@@ -69,14 +69,14 @@ async function putBatch(items){
   });
   refresh();channel?.postMessage('refresh');
 }
-async function markApplied(ids){
+async function markApplied(ids,roles=new Map()){
   const d=await open();
   await new Promise((resolve,reject)=>{
     const t=d.transaction('parts','readwrite'),store=t.objectStore('parts');
     t.oncomplete=resolve;t.onabort=()=>reject(t.error);
     for(const id of ids){
       const req=store.get(id);
-      req.onsuccess=()=>{if(req.result)store.put({...req.result,appliedAt:Date.now()});};
+      req.onsuccess=()=>{if(req.result)store.put({...req.result,appliedAt:Date.now(),appliedPart:roles.get(id)||req.result.part});};
     }
   });
 }

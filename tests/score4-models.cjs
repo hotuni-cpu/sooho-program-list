@@ -36,6 +36,9 @@ const assert=require('node:assert/strict');
   await p.reload();
   assert.deepEqual(await p.evaluate(()=>Score4.models()),[]);
   await p.evaluate(()=>{Score4.run=()=>{throw Error('unexpected submission')};Score4.addVideo('',new File(['test'],'test.mp4'));});
+  await p.evaluate(()=>{window.clockTest=Score4.taskRow('test',()=>{});});
+  await p.waitForFunction(()=>clockTest.row.textContent.includes('경과 1초'),null,{timeout:3500});
+  await p.evaluate(()=>{clockTest.finish();clockTest.row.remove();});
   console.log('saved AI checks PASS');
  }finally{await b.close()}
 })();

@@ -394,22 +394,39 @@ async function store(file,parts,signal,{ai,label,folder,id,startedAt}){
   await draw(batch);
   if(arrivals.length)notify(label,arrivals);
   say(label+' · 받은 파일을 저장했습니다.');
+  return items;
 }
 function refresh(){
   stop.hidden=!jobs.size;
   stop.textContent='전체 대기 중지';
   status.toggleAttribute('data-busy',busy());
 }
-function taskRow(title,cancel){
+function taskRow(title,cancel,start=Date.now()){
   const row=node('div','','task4'),info=node('div',''),name=node('strong',title),state=node('div','준비 중');
-  info.append(name,state);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
-  return {row,name,state};
+  const clock=node('strong',''),files=node('div','');
+  clock.setAttribute('role','timer');clock.setAttribute('aria-live','off');
+  clock.style.cssText='color:#205932;font-size:18px;font-variant-numeric:tabular-nums';
+  const tick=()=>clock.textContent='경과 '+duration4(start,Math.max(start,start+Math.floor((Date.now()-start)/1000)*1000));
+  tick();
+  const timer=setInterval(tick,1000);
+  info.append(name,clock,state,files);row.append(info,button('대기 중지',cancel,'home'));queue.prepend(row);
+  return {row,name,state,files,reset(t){start=t;tick();},finish(){clearInterval(timer);tick();}};
 }
-async function run(getFile,providers=models(),title='영상 준비 중',registered,part=''){
+async function run(getFile,providers=models(),title='영상 준비 중',registered,part='',start=Date.now()){
   if(!providers.length)return say('영상을 보낼 AI를 선택하세요.',true);
   const ctl=new AbortController(),{signal}=ctl;
   let activeId;
-  const ui=taskRow(title,()=>ctl.abort());
+  const ui=taskRow(title,()=>ctl.abort(),start);
+  const received=new Map();
+  function renderFiles(done=false){
+    ui.files.replaceChildren();
+    for(const ext of ['pdf','gp']){
+      const entries=[...received.values()].filter(i=>i[ext]);
+      if(!entries.length)ui.files.append(node('span',ext.toUpperCase()+(done?' 미수신　':' 대기　')));
+      for(const i of entries)ui.files.append(button(i.label+' · '+i.part+' '+ext.toUpperCase()+' 저장',()=>CoverFiles.download(i[ext],status),'home'));
+    }
+  }
+  renderFiles();
   jobs.set(ctl,providers);refresh();journal();
   const report=text=>ui.state.textContent=text;
   try{
@@ -417,12 +434,18 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
     if(!file?.resume&&!file?.size)throw Error('비어 있는 영상 파일입니다.');
     signal.throwIfAborted();
     ui.name.textContent=file.name;
+    if(file.resume){
+      let saved;
+      try{saved=Number(localStorage.getItem('score4.start.'+file.id));}catch{}
+      ui.reset(saved||file.startedAt||start);
+    }
     report(file.resume?'이전 작업 연결 중':'PC 도우미에 영상 전달 중');
     const name=bridge?.target()||viewers.get(chosenViewer)?.title||'';
     const hint=/\.gp(?:[3-8x])?$/i.test(name)?name.replace(/\.gp(?:[3-8x])?$/i,''):'';
     await Score4AI.send(file,{models:providers,signal,say:report,hint,
       registered:async id=>{
         if(!file.resume){
+          try{localStorage.setItem('score4.start.'+id,String(start));}catch{}
           activeId=id;watching.add(id);
           if(part)requestedParts.set(id,part);
           sessionRequests.add(id);
@@ -430,13 +453,16 @@ async function run(getFile,providers=models(),title='영상 준비 중',register
           bridge?.prepareLyrics?.();
         }
         await registered?.(id);
-      },receive:(parts,meta)=>store(file,parts,signal,meta)});
+      },receive:async(parts,meta)=>{
+        for(const item of await store(file,parts,signal,meta))received.set(item.id,item);
+        renderFiles();
+      }});
     say(ui.state.textContent);
-    ui.row.remove();
+    ui.row.lastChild.replaceWith(button('닫기',()=>ui.row.remove(),'home'));
   }catch(e){
     report(signal.aborted?'화면에서 대기를 중지했습니다.':e.message);if(!signal.aborted)say(e.message);
     ui.row.lastChild.remove();ui.row.append(button('닫기',()=>ui.row.remove(),'home'));
-  }finally{if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();}
+  }finally{ui.finish();renderFiles(true);if(activeId)watching.delete(activeId);jobs.delete(ctl);refresh();journal();}
 }
 let stopped=false;
 const stopAll=()=>{stopped=true;for(const ctl of jobs.keys())ctl.abort();};
@@ -498,13 +524,13 @@ window.Score4={reuseVideo,wake:()=>scheduleGP(),
     pendingGP.length=0;requestedParts.clear();reviewed.clear();promoted="";winners.clear();sessionRequests.clear();autoList.replaceChildren();
   },
   mobile:()=>say('영상 분석은 PC 도우미에서 실행됩니다.'),
-  completed:(id,name,providers,registered,part)=>run(async signal=>{
+  completed:(id,name,providers,registered,part,start)=>run(async signal=>{
     const r=await fetch('http://127.0.0.1:47322/score4-source',{method:'POST',signal,cache:'no-store',credentials:'omit',
       redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:id})});
     if(!r.ok||!r.headers.get('Content-Type')?.startsWith('video/'))throw Error('PC 도우미에서 원본을 받지 못했습니다. 내 영상 선택으로 불러오세요.');
     const blob=await r.blob();
     return new File([blob],name||'영상.mp4',{type:blob.type});
-  },providers,name,registered,part)
+  },providers,name,registered,part,start)
 };
 if(bridge){
   const back=$('return4');back.textContent='1번으로 돌아가기 · 작업 계속';

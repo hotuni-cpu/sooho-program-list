@@ -30,6 +30,7 @@ async function send(file,{models,signal,say,receive,hint,registered}){
   const ext=file.name.split('.').pop().toLowerCase();
   if(!['mp4','webm','mkv','m4v','mov'].includes(ext))throw Error('MP4, WebM, MKV, M4V, MOV 영상을 선택하세요.');
   const {key,version,jobs}=await request('open','connect',{},signal);
+  signal.throwIfAborted();
   if(!file.resume&&version===2&&jobs?.some(j=>j.running?.length))throw Error('이전 PC 도우미가 작업 중입니다. 완료 후 다시 실행하세요.');
 
   if(!key)throw Error('AI 도우미를 업데이트하세요.');
@@ -62,7 +63,7 @@ async function send(file,{models,signal,say,receive,hint,registered}){
           retries=0;
         }catch(e){
           signal.throwIfAborted();
-          if(!(e.offline||e.status===403||e.status>=500||['TimeoutError','TypeError'].includes(e.name)))throw e;
+          if(!(e.offline||e.status===403||[502,503,504].includes(e.status)||['TimeoutError','TypeError'].includes(e.name)))throw e;
           token=null;
           states.set(ai,'연결 재시도 중 · '+(++retries)+'회');update();
           await pause(Math.min(30000,3000*retries),signal);
@@ -80,7 +81,7 @@ async function send(file,{models,signal,say,receive,hint,registered}){
             break;
           }
         }
-        states.set(ai,(count?count+'개 저장 · 추가 결과 대기':data.queued?'순서 대기 중':'분석 중')+' · '+new Date().toLocaleTimeString('ko-KR')+' 확인');update();
+        states.set(ai,(count?count+'개 저장 · 추가 결과 대기':data.queued?'순서 대기 중':'PC 도우미 연결됨 · AI 파일 대기')+' · '+new Date().toLocaleTimeString('ko-KR')+' 확인');update();
         await pause(5000,signal);
       }
     }catch(e){states.set(ai,e.message);update();throw e;}

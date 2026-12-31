@@ -199,7 +199,7 @@ def inventory():
         folder=next(iter(tasks.values())).delivery.folder.parent
         try:
             info=json.loads((folder/'job.json').read_text(encoding='utf8'))
-            out.append(dict(id=key,name=info['name'],models=list(tasks),
+            out.append(dict(id=key,startedAt=int((folder/'job.json').stat().st_mtime*1000),name=info['name'],models=list(tasks),
                             running=[ai for ai,t in tasks.items() if not t.done()],
                             counts={ai:len(t.delivery.sent) for ai,t in tasks.items()}))
         except (OSError,ValueError,KeyError):pass
@@ -278,15 +278,22 @@ def result(key,ai,revision=0,finish=False):
         raise ValueError('저장된 GP 파일 형식 오류') from e
 
 def handle(h,execute,base):
+    def reply(status,payload):
+        try:
+            return h.reply(status,payload)
+        except (ConnectionError,TimeoutError):
+            # The browser left. Do not send a second response to a closed socket.
+            return None
+
     try:
         fields=h.headers.get('X-Sooho-Drum','').split(':')
         if h.path=='/score4-open' and fields==['connect']:
             size=int(h.headers.get('Content-Length','0'))
-            if size>512 or size<0:return h.reply(400,{})
+            if size>512 or size<0:return reply(400,{})
             if size:h.rfile.read(size)
-            return h.reply(200,dict(key=KEY,version=3,jobs=inventory()))
+            return reply(200,dict(key=KEY,version=3,jobs=inventory()))
         if not secrets.compare_digest(fields[0],KEY):
-            return h.reply(403,{})
+            return reply(403,{})
         size=int(h.headers['Content-Length'])
         if h.path=='/score4-run' and len(fields) in (4,5) and h.headers.get_content_type()=='application/octet-stream':
             h.connection.settimeout(60)
@@ -302,12 +309,12 @@ def handle(h,execute,base):
             else:
                 data=result(body['id'],body['ai'],int(body.get('revision',0)),body.get('finish') is True)
         else:
-            return h.reply(400,{})
-        return h.reply(200,data)
+            return reply(400,{})
+        return reply(200,data)
     except ValueError as e:
-        return h.reply(400,dict(error=str(e)[:240]))
+        return reply(400,dict(error=str(e)[:240]))
     except Exception:
-        return h.reply(500,dict(error='AI 실행 또는 악보 저장 실패 · PC 로그인과 보관함을 확인하세요.'))
+        return reply(500,dict(error='AI 실행 또는 악보 저장 실패 · PC 로그인과 보관함을 확인하세요.'))
 
 import subprocess
 import sys

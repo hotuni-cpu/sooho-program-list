@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/score4.html*',r=>r.fulfill({path:'score4.html'}));
    const src=require('node:fs').readFileSync('score4.js','utf8').replace(
-    'window.Score4={reuseVideo',"window.offerTest=items=>{sessionRequests.add('test');offerGP(items)};window.Score4={reuseVideo");
+    'window.Score4={',"window.offerTest=items=>{sessionRequests.add('test');offerGP(items)};window.Score4={");
    await page.route('**/score4.js*',r=>r.fulfill({body:src,contentType:'application/javascript'}));
   });
   const results=await p.evaluate(async()=>{

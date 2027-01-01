@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 19:39">
+  <meta name="sooho-upgrade" content="2027-01-01 20:14">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -3134,7 +3134,24 @@ const GPV_BOOST = (() => {
     const uf = api.uiFacade, make = uf && uf.createBackingTrackPlayer; if (!make) return;
     uf.createBackingTrackPlayer = function () {
       const p = make.apply(this, arguments), out = p && p.output, load = out && out.loadBackingTrack; if (!load) return p;
-      out.loadBackingTrack = function (bt) { const el = this.audioElement, r = el.playbackRate; fastEl(el, FASTWAV.has(bt.rawAudioFile) ? SPEED_CAL : 1); load.call(this, bt); el.playbackRate = r; };
+      // alphaTab은 싱크 지점이 없으면 배속으로 나눈 재생 시간을 그대로 음원 위치로 넘긴다.
+      // 음원의 탐색 좌표는 배속에 관계없이 원래 시간이어야 한다.
+      const seek=out.seekTo;
+      if(seek)out.seekTo=function(ms){
+        const unscaled=ms>0&&S.api===api&&api.score===S.score&&!metModel();
+        return seek.call(this,unscaled?ms*(api.playbackSpeed||1):ms);
+      };
+      let media=null,bytes=null,url='';
+      out.loadBackingTrack=function(bt){
+        // 첫 화면·파트 복원·MIDI 갱신이 같은 음원을 다시 요청해도 재생기를 비우지 않는다.
+        if(S.api===api&&needsFillPreparation())return;
+        const el=this.audioElement,raw=bt.rawAudioFile;
+        if(media===el&&bytes===raw&&url&&el.src===url&&!el.error)return;
+        const rate=el.playbackRate;
+        fastEl(el,FASTWAV.has(raw)?SPEED_CAL:1);
+        load.call(this,bt);el.playbackRate=rate;
+        media=el;bytes=raw;url=el.src;
+      };
       waitBacking(out);
       return p;
     };
@@ -4016,7 +4033,7 @@ const GPV_BOOST = (() => {
       if (!api || !api.isReadyForPlayback) return;
       S.psTry = 0;
       S.pendingSeek = null;
-      const target=typeof p.tickFn === 'function' ? p.tickFn() : p.tick;
+      const target=typeof p.tickFn === 'function' ? p.tickFn() : fillStartTick(p.tick);
       if(!S.playing&&Number.isFinite(target)){
         setCursorTarget(target);
         followPlayback(target);
@@ -6967,6 +6984,7 @@ const GPV_BOOST = (() => {
       }));
   }
   function ensembleFirstBar(score){
+    if(fillActive()&&fillView.add&&score===S.score)return 0; // 음원으로만 나는 필인도 시간표의 첫 마디다.
     const sheet=S.partSheet?.owner===score?S.partSheet:null;
     const display=sheet?.score||score;
     const rows=sheet && (NE.on||S.editSession?.paused) ? display.tracks.map((t,i)=>score.tracks[sheet.sourceTracks?.[i]]||t) : display.tracks;
@@ -7466,6 +7484,7 @@ const GPV_BOOST = (() => {
     try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
       S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
       S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); barLengthUI(); } } catch (e) { /* 무시 */ }
+    preparedIntro=null;
     S.idleRestore=null; S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     if(barEdit&&!barEdit.quiet&&score.masterBars.length){
       const target=clamp(barEdit.bi,0,score.masterBars.length-1);
@@ -15275,6 +15294,7 @@ const GPV_BOOST = (() => {
   function firstPlaybackEntry(es){
     const start=afterFill(es);
     if(start)return start;
+    if(fillActive()&&fillView.add)return es[0];
     const first=S.systems?.[0]?.bars?.[0]??0;
     if(first>0&&allPartsOn()&&!ENS.on&&!S.loop?.active)return es.find(e=>e.index===first)||es[0];
     return es[0];
@@ -15349,6 +15369,7 @@ const GPV_BOOST = (() => {
     if (!S.score || S.mode === 'doc') return;
     // 함께 보기 대기 중에는 카운트 준비나 첫 마디 이동 전에 멈춘다.
     if (ENS.on && !NE.on && !viewCanStart()) return;
+    if(barIndex==null||barIndex===0)enterPreparedIntro();
     if(S.pendingSeek) S.pendingSeek.play=false;
     // 필인을 바꾼 직후 누른 카운트도 첫 박 준비 신호를 한 번만 기다린다.
     if(!ENS.on&&!isMuted()&&typeof fillActive==='function'&&fillActive()&&
@@ -15658,7 +15679,7 @@ const GPV_BOOST = (() => {
     return true;
   }
   function scoreReadyToStart(){
-    return S.score && S.layoutReady && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length>0;
+    return S.score && S.layoutReady && !(fillWait&&!fillWait.signal.aborted&&needsFillPreparation()) && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length>0;
   }
   function startReady() {
     if(!sixReady()||!firstHitReady())return false;
@@ -15801,6 +15822,7 @@ const GPV_BOOST = (() => {
     if (ciJob || ciTap!==null) {ciCancel();if(!S.playing && !MET.counting){el.btnPlay.classList.remove('is-playing');updateTransportText();return;}}
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
     if (!S.playing && !MET.counting && openHold(()=>{S.playHand=hand;togglePlay();})) return;
+    if(!S.playing&&!MET.counting&&!ENS.on)enterPreparedIntro();
     if (!S.playing && !MET.counting && !ENS.on) {
       if (S.playWait) { cancelPlayWait(); return; }
       if (waitForStart()) { S.playHand = hand; return; }
@@ -16270,7 +16292,7 @@ const GPV_BOOST = (() => {
     if(!on&&NE.on&&NEB.busy){NEB.cancel=!SHA.force;return;}
     const pauseEdit=!!(!on&&NE.on&&!SHA.force&&S.editSession);
     const resuming=!!(on&&!NE.on&&S.editSession?.paused);
-    if(on&&fillActive()){fillReset();toast("원본 보기로 돌아왔어요. 다시 편집을 눌러 주세요.");return;}
+    if(on){preparedIntro=null;if(fillActive())fillReset();}
     if(on && !NE.on){cancelPlayWait(); S.stopPartRead?.();}
     if(resuming) S.editSession.paused=false;
     if(on&&!NE.on&&!resuming) {
@@ -17720,6 +17742,7 @@ const GPV_BOOST = (() => {
   var fillView=null;
   function fillActive(){return !!fillView&&S.score===fillView.preview;}
   function drawFillView(){
+    applySolfa(S.score);
     switchingFill=true;
     try{auxRerender();}finally{switchingFill=false;}
     drumSyncPanel();
@@ -17728,6 +17751,7 @@ const GPV_BOOST = (() => {
     const state=fillView;
     if(!state)return;
     fillView=null;
+    prepEnd('fill');
     if(state.warp){
       if(S.score===state.preview)cancelPlayWait();
       // 늦게 끝난 미리보기 변환이 원본이나 다음 곡의 재생기를 바꾸지 않게 한다.
@@ -17737,14 +17761,16 @@ const GPV_BOOST = (() => {
     if(S.score!==state.preview)return;
     S.score=state.score;S.partSheet=state.sheet;AUX.sync=state.sync;AUX.saved=state.saved;
     if(omitOpeningFill.delete(state.preview)&&render)applyLoop();
-    S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
+    setCursorTarget(0);S.mixReady=false;S.mixToken++;drumMapCache=null;
     if(render)drawFillView();
   }
-  function fillPreview(add,i){
+  function fillPreview(add,i,skip=false){
     const score=S.score,sync=AUX.sync,n=score.masterBars.length;
     const sheet=S.partSheet?.owner===score?S.partSheet:null;
     if(!add&&sheet&&sheet.score.tracks.some(t=>!t.staves[0]?.isPercussion&&barHasNote(t,0)))throw Error('첫 마디에 다른 악기 음표가 있어 필인을 유지합니다.');
-    const preview=fillProjection(score,add,i);
+    const cached=add&&preparedIntro?.score===score&&preparedIntro.i===i?preparedIntro:null;
+    preparedIntro=null;
+    const preview=cached?.preview||fillProjection(score,add,i);
     const m=n+(add?1:-1);
     if(preview.masterBars.length!==m||preview.tracks.length!==score.tracks.length)throw Error('필인 보기 확인 실패');
     const delta=add?1:-1;
@@ -17779,20 +17805,38 @@ const GPV_BOOST = (() => {
       const view=fillProjection(sc,add,di);
       if(preview.__wordClock)view.__wordClock=preview.__wordClock;
       applySolfa(view);
-      combined={...sheet,owner:preview,score:view};
+      combined={...sheet,owner:preview,score:view,tempoSources:sheet.tempoSources && (add?[0,...sheet.tempoSources.map(b=>b==null?b:b+1)]:sheet.tempoSources.slice(1).map(b=>b==null?b:b-1))};
     }
     fillView={score,sync,saved:AUX.saved,preview,add,i,sheet};
     S.partSheet=combined;
     S.score=preview;AUX.sync=projected;AUX.saved=null;
     try{
-      S.lastTick=0;S.mixReady=false;S.mixToken++;drumMapCache=null;
+      if(skip)omitOpeningFill.add(preview);
+      fillSeen.add(preview);
+      setCursorTarget(skip?preview.masterBars[0].calculateDuration():0);
+      S.mixReady=false;S.mixToken++;drumMapCache=null;
       // 필인 삽입 뒤 원본 싱크를 그대로 쓰면 2마디 베이스가 음원 0초에 난다.
       // 미리보기에도 같은 음원 변환과 마디 시각을 적용한 다음 악기 소리를 만든다.
       if(projected&&preview.backingTrack?.rawAudioFile?.length&&(AUX.mixBytes||AUX.bytes)){
         fillView.warp={sig:WARP.sig,src:WARP.src,bytes:WARP.bytes};
         auxApply(preview,projected);
+        if(WARP.busy?.preview===preview)return;
+      }else if(add&&preview.backingTrack?.rawAudioFile?.length){
+        // 자체 음원이 있는 GP도 악보와 같은 길이의 첫 마디를 준비한다.
+        const pad=240/(score.tempo||120),raw=preview.backingTrack.rawAudioFile;
+        const flat=score.exportFlatSyncPoints?.()||[];
+        if(flat.length)preview.applyFlatSyncPoints([{barIndex:0,barOccurence:0,barPosition:0,millisecondOffset:0},
+          ...flat.map(p=>({...p,barIndex:p.barIndex+1,millisecondOffset:p.millisecondOffset+Math.round(pad*1000)}))]);
+        const job=fillView;
+        prepStart('fill','필인 준비');
+        const plan={plain:true,pad,outT:[0,pad],fillClicks:S.sound==='audio'||i<0};
+        return auxWarpBytes(raw,plan,()=>{}).then(bytes=>{
+          if(fillView!==job||S.score!==preview)return;
+          preview.backingTrack.rawAudioFile=bytes;drawFillView();
+        }).catch(e=>{if(fillView===job){fillReset();toast('필인 준비 실패 · '+e.message);}})
+          .finally(()=>{if(fillView===job)prepEnd('fill');});
       }
-      applySolfa(preview);drawFillView();
+      drawFillView();
       toast(add?'필인 포함 보기 · 카운터 → 드럼 네 번 → 곡 시작':'필인 제외 보기 · 카운터 → 곡 시작');
     }catch(e){fillReset();throw e;}
   }
@@ -17803,7 +17847,7 @@ const GPV_BOOST = (() => {
     return 'gpv.fill.song.v1:'+JSON.stringify([shSongs.parse(S.fileName||sc?.title).base,sc?.artist||'']);
   }
   function fillPref(){
-    try{const lock=localStorage.getItem(fillLockKey);return {lock:!!lock,mode:lock||localStorage.getItem(fillKey())||'original'};}
+    try{const lock=localStorage.getItem(fillLockKey),mode=lock||localStorage.getItem(fillKey());return {lock:!!lock,mode:mode||'add',explicit:!!mode};}
     catch{return {lock:false,mode:'original'};}
   }
   function fillInfo(){
@@ -17825,17 +17869,36 @@ const GPV_BOOST = (() => {
     }
     row.querySelector('small').textContent=(lock?'모든 곡에 고정':'현재 곡만')+' · '+({add:'필인 넣기',hide:'필인 빼기',original:'원본 보기'})[mode]+' · 원본 유지';
   }
-  function runFillOption(){
+  function needsFillPreparation(){
+    return S.score&&!S.isSample&&S.mode!=='doc'&&!fillActive()&&!fillSeen.has(S.score)&&fillPref().mode!=='original'&&!NE.on;
+  }
+  // 음원 파일이 없는 악보는 편집 원본과 재생용 한 마디를 분리해 둔다.
+  // MIDI 재생 전에만 이미 준비한 사본을 연결한다. 파트 편집에 첫 마디가 저장되지 않는다.
+  let preparedIntro=null;
+  function enterPreparedIntro(){
+    if(preparedIntro?.score!==S.score||NE.on||S.playing||MET.counting||S.lastTick>0||S.loop?.active)return;
+    if(fillInfo().has||S.score.backingTrack?.rawAudioFile?.length){preparedIntro=null;return;}
+    runFillOption();
+  }
+  function runFillOption(loading=false){
     if(!S.score||S.mode==='doc'||S.isSample)return;
     const {score,i,has}=fillInfo(),{mode}=fillPref();
     fillSeen.add(score);
+    if(loading&&has&&score.backingTrack?.rawAudioFile?.length&&S.sound!=='midi'&&S.api.score===score)
+      S.api.player?.output?.loadBackingTrack?.(score.backingTrack);
     if(mode==='original'&&fillActive()){fillReset();return;}
-    if(mode==='add'&&!has&&!fillActive()){
-      try{fillPreview(true,i);}catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
+    if(mode!=='original'&&!has&&!fillActive()){
+      try{
+        if(loading&&!score.backingTrack?.rawAudioFile?.length&&!AUX.sync&&!fillPref().explicit){
+          preparedIntro={score,i,preview:fillProjection(score,true,i)};
+          return;
+        }
+        fillPreview(true,i,mode==='hide');
+      }catch(e){console.warn(e);toast('필인 보기 변경 실패 · '+e.message);}
       return;
     }
     const current=S.score,hide=mode==='hide'&&(has||fillActive()&&fillView.add);
-    if(omitOpeningFill.has(current)===hide)return;
+    if(omitOpeningFill.has(current)===hide&&(!hide||S.lastTick>0))return;
     if(hide)omitOpeningFill.add(current);else omitOpeningFill.delete(current);
     const es=entries();
     if(!es.length)return;
@@ -17850,16 +17913,20 @@ const GPV_BOOST = (() => {
     const sc=S.score;
     if(!sc||fillActive()||S.isSample||S.mode==='doc')return;
     $('fillOpen').textContent=fillPref().lock?'🔒 필인':'필인';
-    if(fillSeen.has(sc)||fillPref().mode==='original')return;
+    if(!needsFillPreparation())return;
     const check=()=>{
       if(sc!==S.score||fillSeen.has(sc))return ctl.abort();
-      if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.())return;
+      if(!S.layoutReady||S.readingScore||S.restoringSound||S.connecting||WARP.busy||NEB.busy||AUX.busy||NE.on||S.playing||MET.counting||S.fillBusy?.())return;
       ctl.abort();
-      runFillOption();
+      runFillOption(true);
+      if(S.score===sc&&S.sound==='mix'&&S.hasAudio&&!S.mixReady&&!prepS().jobs.has('mix'))scheduleMix();
+      soundChanged();
     };
     // 음원 복원이나 재생이 끝난 신호마다 한 번 본다. 0.25초 뒤 한 번만 보면 음원이 늦게 붙은 곡은 필인이 적용되지 않았다.
     const ctl=fillWait=new AbortController(),opts={signal:ctl.signal};
     partChanges.addEventListener('change',check,opts);
+    window.addEventListener('sooho-restore-settled',check,opts);
+    window.addEventListener('sooho-warp-idle',check,opts);
     window.addEventListener('sooho-stopped',check,opts);
     painted().then(()=>{if(!ctl.signal.aborted)check();});
   }
@@ -17874,7 +17941,8 @@ const GPV_BOOST = (() => {
       }else{
         localStorage.setItem(lock?fillLockKey:fillKey(),action);
         if(AUX.pad)AUX.pad.hidden=true;
-        runFillOption();
+        if(needsFillPreparation()&&(fillWait&&!fillWait.signal.aborted||S.restoringSound||S.connecting||WARP.busy||!S.layoutReady))scheduleFillOption();
+        else runFillOption();
       }
     }catch(e){toast('필인 설정을 저장하지 못했습니다.');console.warn(e);}
     fillControls(AUX.pad?.querySelector('#drumFillRow'));
@@ -22795,7 +22863,7 @@ const GPV_BOOST = (() => {
     } else S.api.renderScore(S.score, viewIdx());
     if(switchingFill){
       // renderScore already schedules MIDI for the new view.
-      if(S.sound==='mix'&&(!WARP.busy?.preview||S.origAudio===WARP.bytes))scheduleMix(200);
+      if(S.sound==='mix'&&(!WARP.busy?.preview||S.origAudio===WARP.bytes))scheduleMix();
       return;
     }
     try { if (has) { if (S.sound === 'midi') setSound(soundKept()); else { S.api.loadMidiForScore(); if (S.sound === 'mix') scheduleMix(still ? 0 : 200); } } else setSound('midi'); } catch (e) { console.warn('소리 길 바꾸기', e); }
@@ -22933,6 +23001,8 @@ const GPV_BOOST = (() => {
     if(mediaExt(file)==='mp4')return S.importMedia(file);
     if (!S.score || S.mode === 'doc') { toast('먼저 기타프로 악보를 열어 주세요. (PDF·사진은 「수정」으로 바꾼 뒤에)'); return; }
     if (AUX.busy || S.readingScore) return;
+    if(fillActive())fillReset();
+    preparedIntro=null;fillSeen.delete(S.score);
     const rev = S.connecting = mediaHold();
     AUX.busy = true; AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; S.restoringSound = 0;
     const stale = () => S.mediaRev !== rev;
@@ -26354,7 +26424,7 @@ const GPV_BOOST = (() => {
     if(retry)b.title='완료한 싱크를 유지하고 음원 분리를 시작합니다.';
     b.disabled=on&&!retry;b.textContent=(on?'🔒 ':'✅ ')+label+(retry?' · 음원 분리':on&&AUX.sep?' · 분리 중':''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
-    if(fillActive()){toast("원본 보기에서 싱크를 완료해 주세요.");return;}
+    if(fillActive())fillReset();
     if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎼 전체 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
     if (scopeCompleted()) {if(syncScopeIndex()<0)return startFullSyncStems();toast('이미 완료한 싱크입니다.');return;}
     if(repairOffer)syncReviewStatus(repairOffer.applied?'아스트라 수정안 선택':'기존 싱크 선택');
@@ -26517,7 +26587,7 @@ const GPV_BOOST = (() => {
     return (y.lockedTracks??(syncIsOk(y)?score.tracks.map((_,i)=>i):[])).filter(i=>score.tracks[i]);
   }
   function timingBlocked(i=-1){
-    if(fillActive()){toast('원본 보기에서 싱크를 수정해 주세요.');return true;}
+    if(fillActive())fillReset();
     const ids=lockIds();
     if(!ids.length||i>=0&&!ids.includes(i))return false;
     toast(ids.map(syncPartName).join(', ')+' 싱크가 잠겨 있습니다. 변경하려면 해당 파트에서 「싱크 완료 해제」를 누르세요.',5000);
@@ -29752,6 +29822,11 @@ const GPV_BOOST = (() => {
     return 'gpv.manualTempo.'+recHash(JSON.stringify([songKey(S.fileName),score.title,score.artist]));
   }
   function tempoSet(bi, v) {
+    if(fillActive()){
+      if(fillView.add)bi=Math.max(0,bi-1);
+      fillReset();
+    }
+    preparedIntro=null;
     if (S.playing) { try { togglePlay(); } catch (e) { /* 무시 */ } }
     const ok = neEdit(bi, () => { const rec = neTpGet(S.score, bi); if (!rec.tp) return false; const k = rec.tp.findIndex(x => x[0] === 0);
       if (k >= 0) rec.tp[k][1] = v; else rec.tp.unshift([0, v]); if (bi === 0) rec.t0 = v; neTpSet(S.score, bi, rec); });
@@ -34670,6 +34745,7 @@ const GPV_BOOST = (() => {
   }
 
   function scheduleMix(delay, preview=false) {
+    if(needsFillPreparation())return;
     clearTimeout(S.mixTimer);
     if (GPV_BOOST.level === 'mute') { prepEnd('mix'); return; }   // 음소거 중에는 무거운 소리 합치기를 하지 않는다 (풀면 그때 한다)
     if (S.sound === 'mix' && S.hasAudio) prepStart('mix', '악기 소리 맞추기');
@@ -40703,8 +40779,14 @@ const GPV_BOOST = (() => {
       }catch(e){toast(e.message,6000);}
     };
     S.deleteScorePart=async(owner,track,index,name)=>{
-      if(PART.busy||PART.reading||S.readingScore||AUX.busy||fillActive())return toast('진행 중인 작업을 마친 뒤 다시 눌러 주세요.');
+      if(PART.busy||PART.reading||S.readingScore||AUX.busy)return toast('진행 중인 작업을 마친 뒤 다시 눌러 주세요.');
       if(S.score!==owner || !allPartsOn())return;
+      if(fillActive()){
+        const src=fillView.score,di=fillView.preview.tracks.indexOf(track),gi=S.partSheet?.score.tracks.indexOf(track)??-1;
+        const original=di>=0?src.tracks[di]:fillView.sheet?.score.tracks[gi];
+        if(!original)return toast('원본 파트를 찾지 못했습니다.');
+        fillReset();owner=src;track=original;
+      }
       const part=scorePartName(track),sheet=partSheet(owner);
       const base=owner.tracks.length===1 && index===0 && sheet ? sheet : owner;
       const keep=base.tracks.map((_,i)=>i).filter(i=>base===owner?i!==index:base.tracks[i]!==track && (S.partSheet.sourceTracks[i]!=null || hasPartNotes(base.tracks[i])));
@@ -41337,6 +41419,7 @@ const GPV_BOOST = (() => {
       } catch (e) { console.warn('파트 바꾸기: 곡별 기억', e); }
     }
     async function swapPart(from, to) {
+      if(fillActive())fillReset();
       const score = S.score, name = S.fileName, parts = swapParts(), src = parts.find(p => p.name === from), dst = parts.find(p => p.name === to); if (!src) return;
       const pairs = new Map([[from, to]]); if (dst) pairs.set(to, from);
       const link = S.shItem?.fileName === name && S.shItem || S.partResumeLink || shMineAll()[songKey(shGpName())] || src.row || dst?.row;
@@ -41552,6 +41635,7 @@ const GPV_BOOST = (() => {
     }
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
+      if(fillActive())fillReset();
       const scoreAtStart = S.score;
       let rollbackFile=null, openedFile=null, transfer=null, validated=false;
       const linkedAtStart=AUX.name && AUX.bytes ? AUX.bytes : null;
@@ -42863,7 +42947,7 @@ function guestOrder(owner,row,score,kind){
             const used=await ProgramTabs.reuse(4,{url:videoURL,file:localVideo,part:requestedPart});
             if(used){if(used==='old')toast('열린 4번을 새로고침해 주세요.');return;}
           }
-          if(fillActive()){fillReset();toast('원본 보기로 돌아왔습니다. 다시 4번을 열어 주세요.');return;}
+          if(fillActive())fillReset();
           if(PART.cover||PART.busy||PART.reading||S.readingScore)return;
           if(S.playing)togglePlay();
           if(active4&&(audio||videoURL&&!appendToCurrent)&&!active4.busy())active4.dispose();

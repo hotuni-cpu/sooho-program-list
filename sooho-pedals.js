@@ -147,6 +147,61 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard .pbChrome:disabled:after{content:'AMP'}
 #pedalBoard .pbRotary:disabled{cursor:default;opacity:.6}
 @media(max-width:790px){#pedalBoard .pbSurface{grid-template-columns:1fr}#pedalBoard .pbRead{font-size:12px}}
+#pedalBoard .pbChrome:before,#pedalBoard .pbFoot:after{background:radial-gradient(circle,#fff 0 7%,var(--hot,var(--lit)) 10%,var(--led) 20%,transparent 50%)}
+#pedalBoard .pbChrome:before{box-shadow:0 0 0 1px var(--led),0 0 6px 3px var(--led),0 0 20px 6px var(--led),inset 0 0 8px var(--led)}
+#pedalBoard .pbFoot:after{content:'';position:absolute;inset:16%;border-radius:50%;box-shadow:0 0 15px 7px var(--led);pointer-events:none}
+#pedalBoard .pbLive{margin:5px 0!important}
+#pedalBoard .pbRead{padding:4px}
+#pedalBoard .pbLive select{margin:3px 8px;min-height:30px!important}
+#pedalBoard .eq10{--led:#ff202b;--hot:#ffaaaa;color:#f7efd9;background:#18191d;max-width:760px;margin:6px auto;padding:7px 9px;border:1px solid #55595e;border-radius:10px;box-shadow:inset 0 2px #87898b,0 3px 6px #0006}
+#pedalBoard .eq10[data-on=yes]{--led:#66ff00;--hot:#d4ffba}
+#pedalBoard .eqHead{display:flex;align-items:center;gap:7px;font-size:13px}
+#pedalBoard .eqHead strong{margin-right:auto}
+#pedalBoard .eqHead button{background:#0c1014;color:white;border:1px solid #6a7076;border-radius:7px;font-weight:bold;min-height:36px;padding:4px 10px}
+#pedalBoard .eqHead .eqSwitch:before{content:'';display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:var(--hot);box-shadow:0 0 3px 2px var(--led),0 0 9px 2px var(--led)}
+#pedalBoard .eqTracks{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:0;padding:0 2%;background:var(--eqPhoto,linear-gradient(#38393a,#171819)) center/100% 100%;border-radius:10px;margin-top:4px}
+#pedalBoard .eqTracks label{display:flex;flex-direction:column;align-items:center;position:relative;padding:6px 0;color:white;font:bold clamp(10px,1.2vw,13px) system-ui;min-width:0;isolation:isolate}
+#pedalBoard .eqTracks label:before{content:'';position:absolute;inset:13% -1px;background:repeating-linear-gradient(#27292c 0 1px,#2a2b2f 1px 3px);z-index:-1}
+#pedalBoard .eqTracks label:after{content:'';position:absolute;left:50%;top:16%;width:5px;bottom:16%;transform:translateX(-50%);background:#040404;box-shadow:1px 1px 1px #96989b;border-radius:4px;z-index:-1}
+#pedalBoard .eqTracks input[type=range]{writing-mode:vertical-lr;direction:rtl;appearance:none;touch-action:none;cursor:ns-resize;width:100%;height:132px;background:repeating-linear-gradient(to bottom,#ffffff70 0 1px,transparent 1px 12.5%) 12% center/14% 84% no-repeat,linear-gradient(#fff8,#fff8) center/100% 1px no-repeat;border:0;padding:0;margin:3px 0}
+#pedalBoard .eqTracks input::-webkit-slider-thumb{appearance:none;width:clamp(20px,4vw,36px);height:21px;border:1px solid #080808;border-radius:4px;background:linear-gradient(#fff,#70737b 15%,#16171b 23%,#101116 33%,var(--led) 44%,var(--hot) 50%,var(--led) 56%,#16171b 68%,#27282a 80%,#ecebed 88%,#717272);box-shadow:0 3px 4px #000a,0 0 8px -2px var(--led)}
+#pedalBoard .eqTracks output{color:var(--hot);text-shadow:0 0 6px var(--led)}
+#pedalBoard .eqNotice{color:#ffcf87}
+#pedalBoard[data-view=pedals] .fxRack{gap:32px 26px;padding:20px}
+@media(max-width:550px){#pedalBoard[data-view=pedals] .fxRack{gap:30px 21px;padding:16px 12px}#pedalBoard .eq10{padding:5px 2px}#pedalBoard .eqHead{font-size:11px;gap:4px}#pedalBoard .eqHead button{padding:4px 6px}}
+#pedalBoard .pbChrome.tread{border-radius:9%;border:2px solid var(--hot);box-shadow:0 0 3px 1px var(--led),0 0 13px 2px var(--led),inset 0 0 10px 1px var(--led)}
+#pedalBoard .pbChrome.tread:before{display:none}
+#pedalBoard .pbChrome.tread:after{right:50%;transform:translate(50%,-50%)}
+#pedalBoard .pbChrome.tread:active{filter:brightness(1.5)}
+#pedalBoard .transHead{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap;background:linear-gradient(#383739,#111);border-radius:9px;color:#eee;padding:6px;font-size:13px}
+#pedalBoard .transHead b{color:#c1ff84;text-shadow:0 0 9px #52ff00;background:#0b170b;padding:5px;font:700 19px monospace;min-width:48px;text-align:center}
+#pedalBoard .transHead button{background:linear-gradient(#fff,#bfc3c5);border-radius:6px;border:1px solid #777;color:#111;font-weight:800;min-height:38px;min-width:38px;cursor:pointer}
+#pedalBoard .pbExtra{margin:6px auto;max-width:760px}
+#pedalBoard .pbExtra .eqNotice{color:#9e2b00}
+#pedalBoard .pbLive details{padding:5px 12px}
+#pedalBoard .pbLive details label{display:flex;align-items:center;gap:8px}
+#pedalBoard .pbLive details input{flex:1;min-width:0}
+#pedalBoard .pbLive .pbQuad button{min-height:0!important}
+#pedalBoard .pbLive .pbQuad button:disabled{opacity:.7}
+#pedalBoard .pbQuad .pbChrome[aria-pressed=true]{--led:#72ff00}
+#pedalBoard .pbLive .pbQuad .pbChrome:disabled{--led:#999;--hot:#eee}
+#pedalBoard .eqTracks label:before{inset:19% -1px}
+#pedalBoard .eqTracks label{padding:7px 0}
+#pedalBoard .eqTracks label:after{top:17%;bottom:17%}
+#pedalBoard .eqTracks label{background:linear-gradient(#161719,transparent 17%,transparent 83%,#161719)}
+#pedalBoard .eqTracks label:first-child{border-radius:8px 0 0 8px}
+#pedalBoard .pbQuad .pbMini{transform:none;top:1%;left:11.3%;width:35%;height:21%;padding:1%;border:2px ridge #999;border-radius:7%;background:#05171c;box-shadow:0 0 8px #86ead844}
+#pedalBoard .pbMini svg,#pedalBoard .compPlot svg{display:block;filter:drop-shadow(0 0 2px #69f9b655)}
+#pedalBoard .compLCD{width:min(100%,440px);margin:5px auto;padding:6px 9px;background:#061a1e;color:#d0efee;border:4px ridge #555b5a;border-radius:10px;box-shadow:inset 0 0 22px #000}
+#pedalBoard .compPlot{touch-action:none;cursor:crosshair;aspect-ratio:432/184;user-select:none}
+#pedalBoard .compCaption{font:600 12px/1.5 system-ui;text-align:center;white-space:pre-wrap}
+#pedalBoard .pbExtra{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);max-width:100%;gap:5px;align-items:center}
+#pedalBoard .compLCD{grid-row:1/3;grid-column:1}
+#pedalBoard .eq10{width:100%;margin:0}
+#pedalBoard .eqNotice{grid-column:1/-1}
+@media(max-width:850px){#pedalBoard .pbExtra{display:block}#pedalBoard .eq10{margin:5px auto}}
+#pedalBoard[data-view=table] .pbExtra{display:block}
+#pedalBoard[data-view=table] .eq10{margin-top:5px}
 `;
         document.head.append(styles);
 
@@ -217,7 +272,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const cfg={linearOutput:1},defaults={amp:0,model:2,wahAuto:0,linearOutput:1},repaint=[],key='gpv.flowBoard1';
         const bar=document.createElement('div');
         bar.className='pbModes';
-        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="studio">실사 스튜디오</option><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
+        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="studio">빈티지 투어</option><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
         const [faces,rows,skin]=bar.children;
         const head=panel.querySelector('header');
         head.insertBefore(bar,head.lastElementChild);
@@ -233,7 +288,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const statusLine=document.createElement('div');
         statusLine.className='pbRead';
         statusLine.setAttribute('aria-live','polite');
-        statusLine.textContent='노브를 밀어 조절 · 은색 스위치로 ON / OFF · OUTPUT은 전체 연결';
+        statusLine.textContent='발판 또는 금속 버튼으로 ON / OFF · DRIVE와 DIST의 톤과 혼합은 공통 · OUTPUT은 전체 연결';
         const surface=document.createElement('div');surface.className='pbSurface';
         photo.append(statusLine,surface);
         const quads=Array.from({length:4},(_,i)=>{
@@ -278,32 +333,35 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           };
         }
         for(const p of [
-          ['threshold',162,110,91],['ratio',290,109,91],
-          ['wahRate',533,68,69],['wahSense',652,68,69],['wahQ',534,167,69],['wahMix',652,167,69],
-          ['drive',959,116,99],['gain',1331,113,100],
-          ['depth',156,551,76],['speed',283,550,76],['chDelay',156,651,76],['chMix',282,651,76],
-          ['mix',524,595,92],['decay',656,596,92],
-          ['gateFloor2',897,594,92],['gateRelease2',1024,595,92],
-          ['level',1268,594,92],['boost',1399,594,92]
+          ['threshold',158,174,94],['ratio',289,172,94],
+          ['drive',871,110,58],['tone',953,110,58],['blend',1035,110,58],
+          ['toneB',1251,70,66],['gain',1323,129,62],['blendB',1395,70,66],
+          ['depth',163,562,70],['speed',284,562,70],['chDelay',163,657,70],['chMix',284,657,70],
+          ['mix',523,589,80],['decay',651,589,80],
+          ['gateFloor2',894,601,80],['gateRelease2',1023,601,80],
+          ['level',1265,595,84],['boost',1394,595,84]
         ])rotary(...p);
         for(const [id,title,x,y] of [
-          ['comp','컴프레서',222,382],['wah','와우',591,382],['od','오버드라이브',958,382],['dist','디스토션',1329,382],
+          ['comp','컴프레서',222,382],['wah','와우',584,203],['od','오버드라이브',953,388],['dist','디스토션',1322,380],
           ['chorus','코러스',219,893],['verb','리버브',588,893],['gate2','출력 게이트',958,893],['master','전체 연결',1323,893]
         ]){
           const sw=document.createElement('button');sw.type='button';sw.className='pbChrome';
           sw.setAttribute('aria-label',title+' 스위치');sw.title=title;
-          place(sw,x,y,134);switches[id]=sw;
+          const pad={wah:[182,370],od:[222,130],dist:[250,142]}[id];
+          place(sw,x,y,pad?pad[0]:134);
+          if(pad){sw.classList.add('tread');sw.style.aspectRatio=pad.join('/');}
+          switches[id]=sw;
           sw.onclick=async()=>{
             if(id==='master')await togglePower();else sw.source.onclick();
             statusLine.textContent=(!active&&id==='master')?info.textContent:title+(sw.getAttribute('aria-pressed')==='true'?'   ON':'   OFF');
           };
         }
         const scene=document.createElement('link');
-        scene.rel='stylesheet';scene.href=new URL('pedal-studio.css?v=1',document.baseURI).href;
+        scene.rel='stylesheet';scene.href=new URL('pedal-tour.css?v=1',document.baseURI).href;
         scene.onload=()=>{panel.classList.add('pbReady')};
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
         function loadPhoto(){if(panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(scene);}
-        const pref=key+'.appearance2';
+        const pref=key+'.tour1';
 
         let appearance={};
         try{appearance=JSON.parse(localStorage.getItem(pref))||{}}catch{}
@@ -369,7 +427,46 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         if(Number.isFinite(saved.level))saved=outputSettings(saved);
         if([3,6,8].includes(saved.channel))ch.value=saved.channel;
         let active=false,pending=false,session='',owner='',timer,chain=Promise.resolve(),editing=false;
+        const hz=[31.25,62.5,125,250,500,1000,2000,4000,8000,16000];
+        const extras=document.createElement('div');
+        extras.className='pbExtra';
+        extras.innerHTML='<div class="transHead"><strong>OCTAVE · 피치</strong><button data-p="-12">−12</button><button data-p="-1">−</button><b aria-live="polite"></b><button data-p="1">＋</button><button data-p="12">＋12</button><button data-p="0">원키</button></div><div class="eq10"><div class="eqHead"><strong>10 BAND EQ · ±12 dB</strong><button class="eqSwitch">OFF</button><button class="flatEq">평탄화</button></div><div class="eqTracks"></div></div><div class="eqNotice" role="alert"></div>';
+        $('fxLibrary').after(extras);
+        const pitchRead=extras.querySelector('b'),eqOn=extras.querySelector('.eqSwitch'),eqBox=extras.querySelector('.eq10');
+        let fxExtra=false;
+        function cleanExtra(v){
+          const num=n=>Math.min(12,Math.max(-12,Math.round(+n||0)));
+          return {pitch:num(v.pitch),eqOn:v.eqOn?1:0,bands:hz.map((_,i)=>num(v.bands?.[i]))};
+        }
+        Object.assign(cfg,cleanExtra(saved));
+        function signed(n){return n>0?'+'+n:String(n)}
+        const bands=hz.map((f,i)=>{
+          const row=document.createElement('label'),el=document.createElement('input'),db=document.createElement('output');
+          row.textContent=f>=1000?f/1000+'k':String(f);
+          el.type='range';el.min=-12;el.max=12;el.step=1;
+          el.setAttribute('aria-label',f+' Hz');
+          el.oninput=()=>{cfg.bands=cfg.bands.slice();cfg.bands[i]=+el.value;cfg.eqOn=1;refreshExtra();update()};
+          row.append(el,db);extras.querySelector('.eqTracks').append(row);
+          return {el,db};
+        });
+        function refreshExtra(){
+          pitchRead.textContent=signed(cfg.pitch);
+          pitchRead.dataset.shift=cfg.pitch?'yes':'no';
+          eqOn.textContent=cfg.eqOn?'ON':'OFF';eqOn.setAttribute('aria-pressed',String(!!cfg.eqOn));
+          eqBox.dataset.on=cfg.eqOn?'yes':'no';
+          bands.forEach(({el,db},i)=>{el.value=cfg.bands[i];db.textContent=signed(cfg.bands[i]);el.setAttribute('aria-valuetext',db.textContent+' dB')});
+          extras.querySelector('.eqNotice').textContent=active&&!fxExtra?'현재 PC 도우미는 EQ와 피치를 지원하지 않습니다. 최신 버전이 필요합니다.':'';
+        }
+        extras.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
+          const d=Number(b.dataset.p);
+          cfg.pitch=Math.max(-12,Math.min(12,Math.abs(d)===1?cfg.pitch+d:d));
+          refreshExtra();update();
+        });
+        eqOn.onclick=()=>{cfg.eqOn=cfg.eqOn?0:1;refreshExtra();update()};
+        extras.querySelector('.flatEq').onclick=()=>{cfg.bands=hz.map(()=>0);refreshExtra();update()};
+        repaint.push(refreshExtra);refreshExtra();
         function render(){
+          refreshExtra();
           btn.setAttribute('aria-pressed',String(active));
           btn.classList.toggle('fxOn',active);
           power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':mobileFX?'USB 효과 켜기':'헤드폰 듣기 켜기';
@@ -404,9 +501,23 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               this.a=new Float32Array(Math.ceil(sampleRate*.06));
               this.b=[.031,.043,.059,.071].map(t=>new Float32Array(Math.floor(t*sampleRate)));
               this.n=this.env=this.low=this.mid=this.high=this.w1=this.w2=this.i=this.o=this.out=this.x1=this.x2=this.y1=this.y2=this.cut=this.phase=this.time=this.room=this.g1=this.g2=0;
+              this.pitchBuf=new Float32Array(Math.ceil(sampleRate*.095));
+              this.span=sampleRate*.04;this.period=0;this.prevScan=-1;
+              this.pos=0;this.mem=Array.from({length:10},()=>new Float64Array(2));
               this.limit=1;
               this.port.onmessage=({data})=>{
                 if(data.measure){this.until=this.n+2*sampleRate;this.noise=0;return}
+                this.shift=2**((data.pitch||0)/12);
+                this.eq=[];
+                if(data.eqOn) [31.25,62.5,125,250,500,1000,2000,4000,8000,16000].forEach((f,i)=>{
+                  const db=data.bands[i];
+                  if(!db||f>=sampleRate/2)return;
+                  const w=2*Math.PI*f/sampleRate,a=Math.sin(w)/2.8284,A=10**(db/40),d=1+a/A;
+                  const b=-2*Math.cos(w)/d;
+                  this.eq.push({b0:(1+a*A)/d,b1:b,b2:(1-a*A)/d,a2:(1-a/A)/d,z:this.mem[i]});
+                });
+                const signature=JSON.stringify([data.eqOn,data.bands]);
+                if(signature!==this.signature){this.mem.forEach(z=>z.fill(0));this.signature=signature}
                 this.c=data;this.until=0;
                 this.cos=2*Math.cos(2*Math.PI*(data.hum===100?60:50)/sampleRate);
                 this.max=data.limiter?10**((-18+.17*data.ceiling)/20):.96;
@@ -414,9 +525,33 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                 this.volume=data.level/100*10**(.006*data.boost);
               };
             }
+            trackPeriod(n){
+              const b=this.pitchBuf,L=b.length,step=Math.max(1,Math.floor(sampleRate/6000));
+              const end=Math.floor(sampleRate/27/step),win=end,base=n+L-1;
+              let last=2,prev=2;
+              for(let d=2;d<=end;d++){
+                let sum=0,power=1e-10;
+                for(let i=0;i<win;i+=2){
+                  const a=b[(base-i*step)%L],c=b[(base-(i+d)*step)%L];
+                  sum+=(a-c)*(a-c);power+=a*a+c*c;
+                }
+                const v=sum/power;
+                if(power<1e-7)return;
+                if(prev<.16&&prev<last&&v>=prev){
+                  const period=step*(d-1+.5*(last-v)/(last+v-2*prev));
+                  if(period>=sampleRate/1800){
+                    const span=period*2*Math.max(1,Math.round(sampleRate*.011/period));
+                    if(Math.abs(this.span-span)>.002*span)this.span=span;
+                    return;
+                  }
+                }
+                last=prev;prev=v;
+              }
+            }
             process(inputs,outputs){
               const src=inputs[0][0],dst=outputs[0][0],c=this.c,s=sampleRate;
               if(!src||!c)return true;
+              if(this.shift!==1&&this.n-this.prevScan>=1024){this.prevScan=this.n;this.trackPeriod(this.n)}
               const tau=2*Math.PI/s;
               for(let k=0;k<dst.length;k++){
                 let x=src[k],n=this.n++;
@@ -430,6 +565,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                 this.g1=this.env>10**((-90+c.floor*.6)/20)?1:this.g1*(1-1000/(s*(60+c.release*5.4)));
                 if(c.gate)x*=this.g1;
                 if(c.comp)x*=Math.min(1,(10**((-48+.48*c.threshold)/20)/(this.env+1e-8))**(1-1/(1+.11*c.ratio)));
+                const buffer=this.pitchBuf,L=buffer.length;
+                buffer[n%L]=x;
+                if(this.shift!==1){
+                  const span=this.span;
+                  this.pos=(1+this.pos+(1-this.shift)/span)%1;
+                  const a=this.pos,b=(a+.5)%1;
+                  const w=.5-.5*Math.cos(a*Math.PI*2);
+                  const u=(n+L-2-a*span)%L,v=(n+L-2-b*span)%L,j=Math.floor(u),h=Math.floor(v);
+                  x=w*(buffer[j]+(u-j)*(buffer[(j+1)%L]-buffer[j]))+(1-w)*(buffer[h]+(v-h)*(buffer[(h+1)%L]-buffer[h]));
+                }
                 if(c.wah){
                   this.phase+=tau*(.25+.0475*c.wahRate);
                   const t=c.wahAuto?Math.min(1,this.env*(1+c.wahSense*.2)):.5+.5*Math.sin(this.phase);
@@ -468,6 +613,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                   let wet=0;
                   for(let r=0;r<4;r++){let b=this.b[r],j=n%b.length;wet+=b[j];b[j]=x+b[j]*(.18+.007*c.decay)}
                   x+=(wet*.25-x)*c.mix/100;
+                }
+                for(let j=0;j<this.eq.length;j++){
+                  const e=this.eq[j],y=e.b0*x+e.z[0];
+                  e.z[0]=e.b1*(x-y)+e.z[1];e.z[1]=e.b2*x-e.a2*y;x=y;
                 }
                 if(c.gate2){
                   this.g2=Math.abs(x)>10**((-90+c.gateFloor2*.6)/20)?1:this.g2*(1-1000/(s*(50+5*c.gateRelease2)));
@@ -633,6 +782,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         let liveSwitch=false,applied;
         function savePedal(){try{localStorage.setItem(key,JSON.stringify({...cfg,channel:Number(ch.value)}));}catch{}}
         async function update(){
+          paintCurve();
           if(!active)savePedal();
           clearMeasurement();
           if(!active)return;
@@ -666,8 +816,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           input.value=Number.isFinite(saved[id])?(id==='level'?Math.min(value,saved[id]):saved[id]):value;
           if(box.tagName==='ARTICLE')dial(row,input);
           const read=()=>{cfg[id]=Number(input.value);
-            const k=knobs[id];
-            if(k){
+            for(const k of [knobs[id],knobs[id+'B']])if(k){
               Object.assign(k,{input,format,title});
               k.el.setAttribute('aria-label',title);k.el.title=title;
               k.el.setAttribute('aria-valuenow',String(cfg[id]));
@@ -758,6 +907,58 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           resize.observe(rack);
           rack.querySelectorAll('article').forEach(el=>resize.observe(el));
         }
+        const wahSettings=document.createElement('details');
+        wahSettings.innerHTML='<summary>와우 조절 · 속도 / 감도 / 공명 / 비율</summary>';
+        photo.append(wahSettings);
+        for(const row of rack.querySelectorAll('[data-unit=wah] .pbParam')){
+          const slider=row.querySelector('input'),mirror=slider.cloneNode(),line=document.createElement('label');
+          line.textContent=slider.getAttribute('aria-label');line.append(mirror);wahSettings.append(line);
+          mirror.oninput=()=>{slider.value=mirror.value;slider.oninput()};
+          slider.addEventListener('input',()=>mirror.value=slider.value);
+          repaint.push(()=>mirror.value=slider.value);
+        }
+        const lcd=document.createElement('div');
+        lcd.className='compLCD';
+        const mini=document.createElement('button');
+        mini.type='button';mini.className='pbMini';mini.setAttribute('aria-label','컴프레서 그래프 확대');
+        quads[0].append(mini);
+        const graph=document.createElement('div'),caption=document.createElement('div');
+        graph.className='compPlot';caption.className='compCaption';
+        lcd.append(graph,caption);
+        extras.insertBefore(lcd,extras.firstChild);
+        function paintCurve(){
+          const t=-48+.48*cfg.threshold,r=1+.11*cfg.ratio;
+          const x=24+cfg.threshold*3.84,y=16+(100-cfg.threshold)*1.44;
+          const ey=16-3*t*(1-1/r);
+          const path='M24 160 L'+x+' '+y+' L408 '+ey;
+          const color=cfg.comp?'#91ff91':'#ffb379';
+          const curve='<svg viewBox="0 0 432 184" width="100%" height="100%"><path stroke="#467779" stroke-width=".9" d="M24 16H408 M24 52H408 M24 88H408 M24 124H408 M24 160H408 M24 16V160 M120 16V160 M216 16V160 M312 16V160 M408 16V160"/><path d="M24 160L408 16" stroke="#86bcc4" stroke-dasharray="4 5"/><path d="'+path+'V160Z" fill="'+color+'" opacity=".12"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4"/><circle cx="'+x+'" cy="'+y+'" r="9" fill="#ffbc49" stroke="#fff"/><circle cx="408" cy="'+ey+'" r="9" fill="#61dfff" stroke="#fff"/>';
+          const labels='<g fill="#b8d4da" font-size="11" font-family="monospace"><text x="4" y="14">0</text><text x="0" y="91">-24</text><text x="16" y="178">-48</text><text x="204" y="178">-24</text><text x="399" y="178">0</text><text x="36" y="33">OUT dB</text><text x="308" y="178">IN dB</text></g>';
+          graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'</svg>';
+          caption.textContent='COMP '+(cfg.comp?'ON':'OFF')+'   🟠 기준 '+t.toFixed(1)+' dB   🔵 압축비 '+r.toFixed(1)+' : 1';
+        }
+        function editCurve(area){
+          area.onpointerdown=e=>{
+            if(!e.isPrimary||e.button!==0)return;
+            e.preventDefault();area.setPointerCapture(e.pointerId);
+            const rect=area.querySelector('svg').getBoundingClientRect();
+            const ratio=(e.clientX-rect.left)/rect.width>.89;
+            const id=ratio?'ratio':'threshold',input=knobs[id].input;
+            const start=Number(input.value);
+            if(!cfg.comp)switches.comp.source.onclick();
+            area.onpointermove=m=>{
+              if(m.pointerId!==e.pointerId||!area.hasPointerCapture(m.pointerId))return;
+              const t=-48+.48*cfg.threshold;
+              const dy=(m.clientY-rect.top)*184/rect.height-16;
+              const v=ratio?(t<-1?(1/Math.max(1/12,1-dy/(-3*t))-1)/.11:start+100*(m.clientY-e.clientY)/rect.height):((m.clientX-rect.left)*432/rect.width-24)/3.84;
+              input.value=Math.round(Math.max(0,Math.min(100,v)));input.oninput();
+            };
+            area.onlostpointercapture=()=>area.onpointermove=null;
+          };
+        }
+        editCurve(graph);
+        mini.onclick=()=>lcd.scrollIntoView({block:'center',behavior:'smooth'});
+        paintCurve();
         const mix=panel.querySelector('.fxMix');
         const faders=$('fxFaders'),limit=$('fxLimit'),dyn=$('fxDynamics');
         knob(faders,'blend','효과음 비율',60);knob(faders,'tone','톤',50);
@@ -788,7 +989,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           cab.hidden=cfg.amp!==1||cfg.model===6;
           $('fxCredit').textContent=cfg.model===6?'NAM 공식 예제 · Steve · 베이스 앰프 모델':'Sean Snaider · CC BY 4.0 · 앰프 시뮬레이션 학습 모델 / Vintage 4×12 · Bastian Karschewski';
           panel.querySelectorAll('[data-drive]').forEach(node=>node.hidden=!!cfg.amp);
-          for(const control of [switches.od,switches.dist,knobs.drive.el,knobs.gain.el])control.disabled=!!cfg.amp;
+          for(const control of [switches.od,switches.dist,...['drive','gain','tone','blend','toneB','blendB'].map(k=>knobs[k].el)])control.disabled=!!cfg.amp;
           mix.querySelector('strong').textContent=cfg.amp?'최종 출력':'원음 혼합 · 출력';
         }
         selectEngine();
@@ -849,7 +1050,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           $('fxRemove').disabled=Number(value)<40;
         }
         function showTone(values){
-          Object.assign(cfg,values);
+          Object.assign(cfg,values,cleanExtra(values));paintCurve();
           for(const fn of repaint)fn();
           gate.checked=!!cfg.gate;hum.value=cfg.hum;
           amp.value=cfg.amp;model.value=cfg.model;selectEngine();
@@ -888,7 +1089,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         picker.onchange=()=>{
           if(!picker.value)return;
           const i=Number(picker.value),[name,data]=i<40?tones[i]:bank[i-40];
-          const next=i<40?{...defaults,...data,level:cfg.level,boost:cfg.boost,limiter:cfg.limiter,ceiling:cfg.ceiling,recovery:cfg.recovery,gate:cfg.gate,hum:cfg.hum,floor:cfg.floor,release:cfg.release}:outputSettings(data);
+          const next=i<40?{...defaults,...data,...cleanExtra(cfg),level:cfg.level,boost:cfg.boost,limiter:cfg.limiter,ceiling:cfg.ceiling,recovery:cfg.recovery,gate:cfg.gate,hum:cfg.hum,floor:cfg.floor,release:cfg.release}:outputSettings(data);
           if(active&&((next.wah&&!wahSupported)||(next.gate2&&!gateSupported)||(!liveSwitch&&(next.amp!==cfg.amp||next.model!==cfg.model)))){
             listTones();toast('PC 도우미 업데이트 후 사용하세요.');return;
           }
@@ -974,6 +1175,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               if(!result.outputSupport){await send('stop');throw Error('출력과 리미터를 지원하는 PC 도우미로 업데이트하세요.');}
               wahSupported=!!result.wahSupport;
               if(!wahSupported&&cfg.wah){await send('stop');throw Error('와우를 사용하려면 PC 도우미를 다시 실행하세요.');}
+              fxExtra=mobileFX||!!result.extraSupport;
               gateSupported=!!result.gate2Support;
               if(!gateSupported&&cfg.gate2){await send('stop');throw Error('출력 게이트를 사용하려면 PC 도우미를 다시 실행하세요.');}
               liveSwitch=!!result.liveSwitch;applied={...cfg};

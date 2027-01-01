@@ -18,7 +18,11 @@ const assert=require('node:assert/strict');
    await p.setViewportSize({width,height:800});
    if(width===390){await p.reload();await p.waitForFunction(()=>window.viewerTest?.S.layoutReady);}
    await p.click('#btnPedal');
-   assert.equal(await p.locator('#fxPower').isDisabled(),true);
+   assert.equal(await p.locator('#fxPower').isDisabled(),false);
+   assert.equal(await p.getByText('개별 입력과 출력 경로를 확인했습니다.').count(),0);
+   const colors=()=>p.evaluate(()=>[btnPedal,fxPower].map(el=>getComputedStyle(el).backgroundColor));
+   const off=await colors();console.log(off);
+   assert(off.every(c=>c.includes('255, 255, 255')));
    assert.equal(await p.evaluate(()=>calls.length),0);
    assert.equal(await p.evaluate(()=>pedalBoard.scrollWidth<=pedalBoard.clientWidth),true);
    const pedals=await p.locator('.fxRack article').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
@@ -43,9 +47,15 @@ const assert=require('node:assert/strict');
    assert.equal(await p.locator('#fxModel').isVisible(),false);
    assert.equal(await p.evaluate(()=>pedalBoard.scrollWidth<=pedalBoard.clientWidth),true);
    await p.selectOption('#fxAmp',width===1280?'1':'2');
-   await p.check('#pedalBoard input[type=checkbox]');
-   await p.click('#fxPower');
+   if(width===1280)await p.click('#fxPower');
+   else{
+     await p.click('#pedalBoard header button');
+     await p.locator('#btnPedal').click({delay:950});
+     assert.equal(await p.locator('#pedalBoard').isVisible(),false);
+     await p.click('#btnPedal');
+   }
    await p.waitForFunction(()=>btnPedal.classList.contains('fxOn'));
+   assert.deepEqual(await colors(),Array(2).fill('rgb(23, 104, 76)'));
    assert.equal(await p.locator('#fxAmp').isDisabled(),false);
    assert.equal(await p.evaluate(()=>calls.find(x=>x.op==='start').settings.amp),width===1280?1:2);
    await p.click('#fxMeasure');
@@ -70,6 +80,7 @@ const assert=require('node:assert/strict');
    assert.equal(await p.locator('#pedalBoard').isVisible(),false);
    await p.waitForFunction(()=>!btnPedal.classList.contains('fxOn'));
    assert(await p.evaluate(()=>window.__gpvRec.state().last.endsWith('.wav')&&!window.__gpvRec.state().on));
+   assert.deepEqual(await colors(),off);
    assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','set','finish','stop']);
    await p.click('#btnPedal');await p.selectOption('#fxAmp','0');
    console.log(width,'board, monitor, WAV, stop OK');

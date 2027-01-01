@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s),panel=$('#pedalBoard');
 if(!panel)return;
 const openList=()=>{panel.querySelector('.pbModes button:nth-child(2)').click();$('#btnPedal').click()};
 panel.querySelector('.pbModes select').hidden=true;
-if(panel.dataset.phone==='yes'){openList();return}
+// 작은 화면에서도 저장한 보드를 먼저 표시하고 기존 목록은 목록 버튼으로 연다.
 const catalog=[
 ['COMPRESSOR','DIGITAL • PEAK / RMS','ATOM',224,252,'36404b','111923','THRESH RATIO ATTACK RELEASE KNEE MAKEUP MIX'],
 ['OVERDRIVE','WARM SATURATION','AURELL',184,224,'edc789','572518','DRIVE TONE MIX'],
@@ -119,17 +119,19 @@ back.onclick=()=>panel.close();back.title='내 페달보드로 돌아가기';
 const root=$('#rig'),deck=$('#deck'),tray=$('#tray'),box=$('#well'),shelf=$('#shelf'),edit=$('#edit'),hint=$('#hint');
 root.hidden=false;document.querySelector('main').hidden=true;
 let W=1080,H=540,S=1,editing=true,drag=null,selected=null;
-const key='sooho:20:visual-layout:v1',initial={0:[36,12],1:[301,26],3:[530,23],6:[727,33],10:[630,280],11:[322,288]};
+const key='sooho:20:visual-layout:v1',initial={20:[3,6],6:[233,5],3:[553,6],11:[747,6],0:[5,197],22:[236,228],21:[446,248],10:[604,254],7:[770,231],5:[6,455],2:[186,454],1:[377,465]};
+const doneKey=key+':saved',saveButton=$('#saveBoard');let saved=null;
+try{saved=JSON.parse(localStorage.getItem(doneKey))}catch{}
 let layout;
-try{layout=JSON.parse(localStorage.getItem(key))}catch{}
-if(!layout||typeof layout!=='object'||Array.isArray(layout))layout=initial;
+try{layout=JSON.parse(localStorage.getItem(key))||saved?.layout}catch{}
+if(!layout||typeof layout!=='object'||Array.isArray(layout))layout={...initial};
 H=1350;
 // 손상된 좌표나 구판의 중복 항목은 보관함으로 돌리고 나머지 빈칸은 그대로 둔다.
 const restored=layout;layout={};
 const nodes=catalog.map(([title,,brand,w,h],id)=>{
 const el=document.createElement('button');el.className='unit';el.dataset.id=id;el.setAttribute("aria-label",title);el.title=title;el.innerHTML=device(id);el.style.width=w+'px';el.style.height=h+'px';return el});
 nodes.forEach((_,i)=>{const p=restored[i];if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&fits(i,...p))layout[i]=p});
-function save(){try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
+function save(){saveButton.textContent="저장";try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
 function fits(id,x,y){
 const [,,,w,h]=catalog[id];
 return x>=0&&y>=0&&x+w<=W&&y+h<=H&&nodes.every((el,j)=>{
@@ -152,7 +154,7 @@ else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;heigh
 });$('#count').textContent=tray.childElementCount;resize()
 }
 function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'Edit · 편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
-edit.onclick=()=>setEdit(!editing);
+edit.onclick=()=>{if(editing&&!commitBoard())return;setEdit(!editing)};
 $('#list').onclick=openList;
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 const info=$('#inspect');
@@ -174,7 +176,7 @@ function over(el,e){let r=el.getBoundingClientRect();return e.clientX>=r.left&&e
 // 노브, 발판, 나사에 서로 다른 제스처를 할당한다. 화면 수치는 음향 설정과 별개다.
 const settingsKey='sooho:20:controls:v1';
 let state={};
-try{state=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
+try{state=JSON.parse(localStorage.getItem(settingsKey))||saved?.state||{}}catch{}
 // 기준 곡선과 손으로 그린 보정량을 분리해 노브를 바꿔도 손그림이 사라지지 않는다.
 const N=64;
 // 단조 보정만으로는 압축 후 다시 가팔라졌다. 하나의 소프트 니로 근사해
@@ -350,20 +352,35 @@ if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz
 view.classList.toggle('lit',!!st.on);
 }
 }
-function persist(){try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
+function persist(){saveButton.textContent="저장";try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
 nodes.forEach((_,i)=>draw(i));
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-// 빈칸 경계에서만 가까운 면에 붙인다. 격자 강제나 다른 페달 밀어내기 없음.
-function nearest(id,x,y,max=22){
-const [,,,w,h]=catalog[id];
-x=clamp(x,0,W-w);y=clamp(y,0,H-h);
-if(fits(id,x,y))return [x,y];
-let xs=[x,0,W-w],ys=[y,0,H-h],best=null;
-for(const [j,[a,b]] of Object.entries(layout)){
-if(+j===id)continue;xs.push(a-w,a+catalog[j][3]);ys.push(b-h,b+catalog[j][4])
-}
-for(const a of xs)for(const b of ys){let d=Math.hypot(x-a,y-b);if(d<=max&&fits(id,a,b)){max=d;best=[a,b]}}
-return best
+// 조금 겹치면 원위치로 튕기던 문제. 이동 중과 놓을 때 같은 빈자리와 가까운 모서리를 선택한다.
+function nearest(id,x,y,max=145){
+ const [,,,w,h]=catalog[id];
+ x=clamp(x,0,W-w);y=clamp(y,0,H-h);
+ const range=Number.isFinite(max)?Math.min(30,23/S):0;
+ const xs=new Set([x,0,W-w]),ys=new Set([y,0,H-h]);
+ const vx=new Set([0,W-w]),vy=new Set([0,H-h]);
+ for(const [j,[a,b]] of Object.entries(layout)){
+  if(+j===id)continue;
+  const right=a+catalog[j][3],bottom=b+catalog[j][4];
+  xs.add(a-w).add(right);ys.add(b-h).add(bottom);
+  if(y+h>=b-range&&y<=bottom+range){
+   for(const edge of [a-w,right,a,right-w])if(Math.abs(edge-x)<=range){xs.add(edge);vx.add(edge)}
+  }
+  if(x+w>=a-range&&x<=right+range){
+   for(const edge of [b-h,bottom,b,bottom-h])if(Math.abs(edge-y)<=range){ys.add(edge);vy.add(edge)}
+  }
+ }
+ let best=null,score=Infinity;
+ for(const a of xs)for(const b of ys){
+  const dx=Math.abs(x-a),dy=Math.abs(y-b);
+  if(dx*dx+dy*dy>max*max)continue;
+  const cost=dx+dy-(vx.has(a)&&dx<=range?range+.1:0)-(vy.has(b)&&dy<=range?range+.1:0);
+  if(cost<score&&fits(id,a,b)){score=cost;best=[a,b]}
+ }
+ return best
 }
 // 액정은 독립 입력 영역이다. 세로 동작을 보드 스크롤이나 본체 이동으로 보내지 않는다.
 // 손가락의 가로 이동은 입력, 세로 이동은 출력으로 반영한다.
@@ -509,5 +526,60 @@ draw(id);persist()
 for(const t of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(t,end);
 root.addEventListener('click',e=>{let el=e.target.closest('.unit');if(el&&!e.detail)inspect(+el.dataset.id)});
 $('#prev').onclick=()=>tray.scrollBy(-tray.clientWidth*.72,0);$('#next').onclick=()=>tray.scrollBy(tray.clientWidth*.72,0);
-window.addEventListener('resize',resize);setEdit(true);
+// 완료 상태까지 함께 기록한다. 같은 출처의 열린 탭은 저장 이벤트만 받고 편집 중인 작업은 보호한다.
+function commitBoard(){
+ try{
+  const data=JSON.stringify({version:1,layout,state});
+  localStorage.setItem(key,JSON.stringify(layout));localStorage.setItem(settingsKey,JSON.stringify(state));
+  localStorage.setItem(doneKey,data);saveButton.textContent='저장됨';return true
+ }catch{saveButton.textContent='저장 실패';return false}
+}
+saveButton.onclick=()=>{if(commitBoard())setEdit(false)};
+function validBoard(b){
+ if(!b||b.version!==1||!b.layout||!b.state||typeof b.layout!=='object'||typeof b.state!=='object'||Array.isArray(b.layout)||Array.isArray(b.state))return false;
+ const prior=layout;layout={};
+ try{
+  for(const [k,p] of Object.entries(b.layout)){
+   if(!Object.hasOwn(catalog,k)||!Array.isArray(catalog[k])||!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||!fits(+k,...p))return false;
+   layout[k]=p
+  }
+  for(const [k,s] of Object.entries(b.state)){
+   if(!Object.hasOwn(catalog,k)||!Array.isArray(catalog[k])||!s||typeof s!=='object'||Array.isArray(s))return false;
+   for(const param of catalog[k][7].split(' '))if(param in s&&!Number.isFinite(s[param]))return false;
+   for(const a of [s,s.previousShape])if(a?.custom){
+    const c=a.custom;
+    if(!Array.isArray(c.delta)||c.delta.length!==65||!c.delta.every(Number.isFinite)||!(Number.isInteger(c.gate)&&c.gate>=0&&c.gate<=64))return false;
+    delete c.gateSource
+   }
+   if(s.limitDb!=null&&!Number.isFinite(s.limitDb))return false
+  }
+  return true
+ }finally{layout=prior}
+}
+function restoreBoard(b){
+ if(info.open)info.close();layout=b.layout;state=b.state;
+ nodes.forEach((_,id)=>draw(id));setEdit(false);box.scrollTop=0
+}
+window.addEventListener('storage',e=>{
+ if(e.key!==doneKey||!e.newValue||drag||editing||info.open)return;
+ try{const next=JSON.parse(e.newValue);if(validBoard(next))restoreBoard(next)}catch{}
+});
+// 다른 앱의 저장소로는 사용자가 고른 보드 한 개만 전달한다.
+$('#exportBoard').onclick=()=>{
+ if(!commitBoard())return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([localStorage.getItem(doneKey)],{type:'application/json'}));
+ link.download='sooho-pedalboard.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+};
+$('#importBoard').onclick=()=>$('#boardFile').click();
+$('#boardFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;e.target.value='';
+ try{
+  if(file.size>250000)throw Error();
+  const b=JSON.parse(await file.text());if(!validBoard(b))throw Error();
+  if(!confirm('현재 배치와 설정을 이 파일로 바꿀까요?'))return;
+  restoreBoard(b);commitBoard()
+ }catch{alert('페달보드 저장 파일을 확인해 주세요.')}
+};
+window.addEventListener('resize',resize);setEdit(false);
 })();

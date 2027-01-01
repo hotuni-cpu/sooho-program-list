@@ -1,4 +1,4 @@
-window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
+window.createRigAudio=function({settings,list,bassTrim,timingMode,keys,names,host,status}){
  const ui=document.createElement('dialog')
  ui.id='rigIO'
  ui.innerHTML=`<style>
@@ -73,6 +73,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
  function report(j){
   if(!online)return
   full=!!j.rig20
+  timingMode(!full)
   ms=Number.isFinite(j.ms)?j.ms+' ms':''
   const label='ASIO '+input.value+' · '+ms+(!settings().fx.some(p=>p.on)?' · 생톤':'')
   button.textContent='● '+label
@@ -223,6 +224,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
  const read=x=>x>.00001?Math.round(20*Math.log10(x)):'—'
  
  function stop(){
+  timingMode(false)
   if(finish&&ctx){finish(wav(parts,ctx.sampleRate));finish=null}
   parts=[];if(node){node.port.onmessage=null;node.onprocessorerror=null;node.disconnect()}node=null
   stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null

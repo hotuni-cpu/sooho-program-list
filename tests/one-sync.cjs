@@ -5,12 +5,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,firstBeatGo,setBeats(o){dbGet=async()=>o;},Core,auxApply,syncUndo,syncPrevBack,confirmScope,auxRecOk,stemRun,offerStemAfterSync,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
+    window.T={noRemote(){stemFromServer=async()=>null;},S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumSyncPanel,syncGo,syncLongGo,firstBeatGo,setBeats(o){dbGet=async()=>o;},Core,auxApply,syncUndo,syncPrevBack,confirmScope,auxRecOk,stemRun,offerStemAfterSync,scopeCompleted,cleanCommonSync,syncIsOk,syncSigOf,completedSignature,recHash,auxBarAt};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
  await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
    if(p.match(/Bravura\.(woff2?|otf|eot)$/))return r.fulfill({path:path.join(dist,'font',path.basename(p)),headers});
-   if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
+   if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(root,'alphatab-sooho.js'),headers});
    if(p==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
    if(u.hostname==='test.invalid' && /^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))return r.fulfill({path:root+p});
    return r.fulfill({status:404,headers});});
@@ -49,12 +49,24 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const engine=window.StemEngine;let attempts=0;
    window.StemEngine={busy(){attempts++;return true;}};
    await T.stemRun();check(!attempts,'완료 전 분리 차단');
-   await T.auxRecOk();
+   T.noRemote();
+   window.StemEngine={...engine,busy:()=>false,separateFile:async file=>{
+     attempts++;check(file.name===AUX.name,'연결 음원 전달');throw Object.assign(Error('stop'),{code:'cancelled'});
+   }};
+   const press=()=>document.querySelector('#auxSyncOkBtn').click();
+   press();
+   for(let i=0;i<100&&(!attempts||AUX.sep);i++)await new Promise(r=>setTimeout(r,20));
+   check(attempts===1&&!document.querySelector('#viewAsk'),'전체 완료 클릭으로 자동 분리');
+   const locked=AUX.sync;
+   press();await new Promise(r=>setTimeout(r,50));
+   check(attempts===2&&locked===AUX.sync,'싱크 유지하고 분리 재시도');
+   attempts=0;window.StemEngine={busy(){attempts++;return true;}};
+   choose(1);const later=T.offerStemAfterSync();
    const click=async label=>{
      const b=[...document.querySelectorAll('#viewAsk button')].find(b=>b.textContent===label);
      check(b,'분리 제안 '+label);b.click();await Promise.resolve();
    };
-   await click('나중에');check(!attempts,'나중에 선택');
+   await click('나중에');await later;check(!attempts,'나중에 선택');
    const stale=T.offerStemAfterSync(),original=AUX.bytes;
    AUX.bytes=new Uint8Array(3);await click('음원 분리하기');await stale;AUX.bytes=original;
    check(!attempts,'다른 음원');

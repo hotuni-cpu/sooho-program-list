@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),v=fs.readFileSync(path.join(root,'viewer.html'),'utf8');
 const cut=(a,b)=>{const i=v.indexOf(a),j=v.indexOf(b,i);assert(i>0&&j>i,a);return v.slice(i,j);};
-const code='const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));'+cut('  const volNo =','\n')+cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 끄기·켜기가 기기에서')+cut('  function stemInstTracks(n) {','  /* 원곡과 악보 길이 견주기');
+const code=cut('  const stemRefs=new WeakMap()', '  function stemClock(')+cut('  const hasSix=', '  async function rebuildSharedSix(')+'const fitGreenGo=()=>{};const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));'+cut('  const volNo =','\n')+cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 끄기·켜기가 기기에서')+cut('  const scoreGuitars=','  /* 원곡과 악보 길이 견주기');
 (async()=>{
   const b=await chromium.launch(),c=await b.newContext(),p=await c.newPage();
   await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.pathname==='/t.html')return r.fulfill({contentType:'text/html',body:'<meta charset="utf-8"><div id="auxStem" hidden></div><script src="stems.js"></script>'});if(u.hostname==='t.invalid'&&u.pathname==='/stems.js')return r.fulfill({contentType:'text/javascript; charset=utf-8',body:fs.readFileSync(path.join(root,'stems.js'),'utf8')});return r.abort();});

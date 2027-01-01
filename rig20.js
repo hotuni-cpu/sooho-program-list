@@ -89,11 +89,10 @@ if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
 skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
 many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
-'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
+'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
 box(12,37,120,107.65,'transparent',5,'class="screen"')+
 box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
-box(40,191,43,15,'#10161b',3)+txt(61,201,'UNDO',7)+box(40,191,43,15,'transparent',3,'data-action="undo" class="press"')+
-box(87,191,46,15,'#10161b',3)+txt(110,201,'RESET',7)+box(87,191,46,15,'transparent',3,'data-action="reset" class="press"');
+many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
 }
 if(id===5)skin+=box(58,133,74,25,'#070c13',4)+txt(m,149,'−   0 ST   +',11);
 if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+12','0','−12'][i],7));
@@ -195,7 +194,7 @@ function base(st,x){
 function shape(st){
  return {THRESH:st.THRESH??50,RATIO:st.RATIO??50,KNEE:st.KNEE??50}
 }
-// 이전 저장본을 불러올 때만 최소제곱으로 노브 세 개를 결정한다.
+// 자유선 확정 및 이전 저장본 변환 때 최소제곱으로 노브 세 개를 결정한다.
 function fitShape(st,offset){
  const target=Array.from({length:N+1},(_,i)=>i/N-base(st,i/N)-(offset[i]||0));
  let best=Infinity,result=shape(st);
@@ -207,8 +206,8 @@ function fitShape(st,offset){
    for(let i=0;i<=N;i++){
     const z=excess(i/N,t,k);dot+=z*target[i];norm+=z*z
    }
-   const gain=Math.max(0,Math.min(10/11,dot/norm));
-   const r=Math.round(10*gain/(1-gain)),g=r/(10+r);
+   const gain=Math.max(-3,Math.min(10/11,dot/norm));
+   const r=Math.round(gain<0?gain/.03:10*gain/(1-gain)),g=reduction(r);
    const loss=g*(g*norm-2*dot)+1e-9*((a-(st.THRESH??50))**2+(b-(st.KNEE??50))**2);
    if(loss<best){best=loss;result={THRESH:a,RATIO:r,KNEE:b}}
   }
@@ -220,8 +219,39 @@ if(state[0]?.curve?.length){
  const st=state[0],old=shape(st);
  Object.assign(st,fitShape(old,st.curve));st.previousShape=old;delete st.curve
 }
+// 자유 곡선은 노브 3개로 축약하지 않는다. 실제 표와 대표 함수의 차이를 유지한다.
+function snapshot(st){return {...shape(st),custom:st.custom||null}}
+function monotone(values){
+ const blocks=[];
+ for(let y of values){
+  let sum=Math.min(1,Math.max(0,y)),n=1;
+  while(blocks.length&&blocks.at(-1).mean>sum/n){
+   const prev=blocks.pop();sum+=prev.sum;n+=prev.n
+  }
+  blocks.push({sum,n,mean:sum/n})
+ }
+ return blocks.flatMap(b=>Array(b.n).fill(b.mean))
+}
 function transferTable(st){
- return Array.from({length:N+1},(_,i)=>Math.min(1,Math.max(0,base(st,i/N))))
+ const c=st.custom;
+ const samples=Array.from({length:N+1},(_,i)=>base(st,i/N)+(c?c.delta[i]:0));
+ return c?monotone(samples):samples.map(y=>Math.min(1,Math.max(0,y)))
+}
+function sketch(d,e){
+ const r=d.bounds;
+ const x=clamp(((e.clientX-r.left)/r.width*120-6)/108,0,1),y=clamp(1-((e.clientY-r.top)/r.height*107.65-5)/97,0,1);
+ const i=Math.round(x*N),p=d.last??i;
+ for(let k=Math.min(i,p);k<=Math.max(i,p);k++)d.samples[k]=p===i?y:d.level+(y-d.level)*(k-p)/(i-p);
+ d.last=i;d.level=y;
+ d.path=(d.path?d.path+' L':'M')+(18+108*x)+' '+(139-97*y);
+ d.el.querySelector('.strokePreview').setAttribute('d',d.path)
+}
+function finishSketch(st,d){
+ const v=monotone(d.samples);
+ const smooth=v.map((y,i)=>i===0||i===N?y:(v[Math.max(0,i-2)]+4*v[i-1]+6*y+4*v[i+1]+v[Math.min(N,i+2)])/16);
+ const fitted=fitShape(st,smooth.map((y,i)=>y-base(st,i/N)));
+ Object.assign(st,fitted);
+ st.custom={delta:smooth.map((y,i)=>y-base(st,i/N))}
 }
 function plot(view,st){
  const table=transferTable(st);
@@ -249,7 +279,8 @@ if(id===6)g.querySelector('.cap').setAttribute('transform','translate(0 '+(-v*2.
 else g.querySelector('.needle').setAttribute('transform','rotate('+(bipolar?v*1.35:v*2.7-135)+' '+g.dataset.x+' '+g.dataset.y+')')
 }
 if(id===0){
-view.querySelector(".sub").textContent=(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
+view.querySelector('.toolName').textContent=st.pen?'그리기':'당기기';
+view.querySelector(".sub").textContent=st.custom?'FREE • RATIO ≈':(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
 plot(view,st)
 }
 if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
@@ -279,18 +310,18 @@ function trace(d,e){
  // 한 점을 잡으면 그 점의 새 위치만으로 전체 함수를 다시 푼다.
  // 이동 경로를 그림으로 누적하지 않는다. 처음 잡은 오차를 빼고 니 폭은 보존한다.
  const start=d.original,x0=clamp(((d.x-r.left)/r.width*120-6)/108,0,1);
- const target=clamp(Math.min(1,base(start,x0))+(d.y-e.clientY)*107.65/(97*r.height),0,1);
+ const target=clamp(Math.min(1,base(start,x0)+(start.custom?.delta[Math.round(x0*N)]||0))+(d.y-e.clientY)*107.65/(97*r.height),0,1);
  let best=Infinity,a=start.THRESH,b=start.RATIO;
  for(let t=0;t<=100;t++){
   const threshold=.08+.0084*t,z=excess(x,threshold,width(threshold,start.KNEE));
   const g0=reduction(start.RATIO);
-  const gain=clamp((z*(x-target)+.00006*g0)/(z*z+.00006),-3,10/11);
+  const gain=clamp((z*(x+(start.custom?.delta[Math.round(x*N)]||0)-target)+.00006*g0)/(z*z+.00006),-3,10/11);
   const ratio=Math.round(gain<0?gain/.03:10*gain/(1-gain)),g=reduction(ratio);
-  const cost=(x-z*g-target)**2+.00006*(g-g0)**2+1e-8*(t-start.THRESH)**2;
+  const cost=(x+(start.custom?.delta[Math.round(x*N)]||0)-z*g-target)**2+.00006*(g-g0)**2+1e-8*(t-start.THRESH)**2;
   if(cost<best){best=cost;a=t;b=ratio}
  }
  st.THRESH=a;st.RATIO=b;draw(0);
- const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*Math.min(1,base(st,x)));cursor.setAttribute('visibility','visible')
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*d.el.transferTable[Math.round(x*N)]);cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
@@ -300,7 +331,7 @@ const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.
 const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
 drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,left:tray.scrollLeft};
-if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=shape(state[0]);e.preventDefault()}
+if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);if(state[0].pen)drag.samples=transferTable(state[0]);e.preventDefault()}
 el.setPointerCapture(e.pointerId)
 });
 root.addEventListener('pointermove',e=>{
@@ -309,7 +340,11 @@ const dx=e.clientX-d.x,dy=e.clientY-d.y;
 if(!d.moved&&Math.hypot(dx,dy)<4)return;
 if(d.mode==='curve'){
 
- d.moved=true;trace(d,e);return
+ if(d.samples){
+ if(!d.moved)sketch(d,{clientX:d.x,clientY:d.y});
+ sketch(d,e)
+}else trace(d,e);
+ d.moved=true;return
 }
 d.moved=true;
 if(d.mode==='dial'){
@@ -337,9 +372,9 @@ if(!drag||drag.p!==e.pointerId)return;
 const {mode,id,el,ghost,moved,act}=drag;
 if(mode==='curve'){
  const st=state[0],d=drag;drag=null;
- el.querySelector('.cursor').setAttribute('visibility','hidden');
+ el.querySelector('.cursor').setAttribute('visibility','hidden');el.querySelector('.strokePreview').removeAttribute('d');
  if(moved){
- if(e.type==='pointerup'){st.previousShape=d.original;persist()}else{Object.assign(st,d.original);draw(0)}
+ if(e.type==='pointerup'){st.previousShape=d.original;if(d.samples){finishSketch(st,d);draw(0)}persist()}else{Object.assign(st,d.original);draw(0)}
  }else if(e.type==='pointerup'&&!info.open)inspect(0);
  return
 }
@@ -356,11 +391,12 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
-if(act==='auto')state[id].auto=!state[id].auto;
+if(act==='tool')state[0].pen=!state[0].pen;
+else if(act==='auto')state[id].auto=!state[id].auto;
 else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
 else if(act==='measure'){if(info.open)info.close();openList();panel.querySelector('#fxMeasure')?.scrollIntoView({block:'center'});return}
-else if(act==='reset'){state[0].previousShape=shape(state[0]);Object.assign(state[0],shape({}))}
-else if(act==='undo'){const st=state[0];if(st.previousShape){const current=shape(st);Object.assign(st,st.previousShape);st.previousShape=current}}
+else if(act==='reset'){state[0].previousShape=snapshot(state[0]);Object.assign(state[0],snapshot({}))}
+else if(act==='undo'){const st=state[0];if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
 else if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
 else state[id].on=act==='stop'?false:!state[id].on;
 draw(id);persist()

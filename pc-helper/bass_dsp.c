@@ -30,7 +30,7 @@ API void fx_process(Board *b, const float *in, float *out, int n, const double *
     if(!b->ready){memcpy(p,target,sizeof b->p);p[LEVEL]=0;b->ready=1;}
     double threshold=pow(10,(-48+48*target[THRESH])/20);
     double floor=pow(10,(-90+60*target[FLOOR])/20);
-    double release=1-exp(-1/(48*(60+540*target[RELEASE])));
+    double release=1/(48*(60+540*target[RELEASE]));
     const double c1[]={cos(TAU*50/48000),cos(TAU*60/48000)};
     const double c2[]={cos(TAU*100/48000),cos(TAU*120/48000)};
     double im=0,om=0,detector=0;
@@ -58,10 +58,10 @@ API void fx_process(Board *b, const float *in, float *out, int n, const double *
         b->peak=fmax(a,b->peak*.998);
         if(b->peak>=floor)b->hold=4800;
         else if(b->hold)b->hold--;
-        int open=b->hold || (b->gate>.95 && b->peak>floor*.56);
-        b->gate+=((double)open-b->gate)*(open?.06:release);
-        if(b->gate<.0001)b->gate=0;
-        x*=1-p[GATE]*(1-b->gate);
+        // The hold bridges zero crossings. A weaker steady signal must never
+        // latch the gate. Release is the complete fade time, not a time constant.
+        if(b->hold)b->gate+=(1-b->gate)*.06;
+        else b->gate=fmax(0,b->gate-release);
         b->env+=(fabs(x)-b->env)*(fabs(x)>b->env?.00692:.0001894);
         if(p[COMP] && b->env>threshold)
             x*=1+p[COMP]*(pow(b->env/threshold,1/(1+11*p[RATIO])-1)-1);
@@ -81,6 +81,9 @@ API void fx_process(Board *b, const float *in, float *out, int n, const double *
         b->prev=high;
         b->cab+=(.20+.53*p[TONE])*(b->lp[3]-b->cab);
         x+=blend*(b->low+b->cab/sqrt(1+.16*(k-1))-x);
+        // Detect on input, attenuate after distortion, let the space decay naturally.
+        double envelope=b->gate*b->gate*(3-2*b->gate);
+        x*=1-p[GATE]*(1-envelope);
         unsigned pos=b->pos++;
         b->chorus[pos%4096]=(float)(x*p[CHORUS]);
         double delay=720+300*sin(b->phase);
@@ -95,7 +98,8 @@ API void fx_process(Board *b, const float *in, float *out, int n, const double *
             wet+=*r*.25;
             *r=(float)(p[VERB]*(.33*x+(.25+.59*p[DECAY])*(*r)));
         }
-        x+=(wet-x)*p[MIX]*p[VERB];
+        // Parallel reverb send. Even at maximum the post-drive attack is intact.
+        x+=wet*p[MIX]*p[VERB];
         x*=p[LEVEL]*p[LEVEL];
         if(fabs(x)>.7)x=copysign(.7+.15*saturate((fabs(x)-.7)/.15),x);
         if(fabs(x)>om)om=fabs(x);

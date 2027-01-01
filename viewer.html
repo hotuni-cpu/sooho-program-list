@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 21:32">
+  <meta name="sooho-upgrade" content="2027-01-01 21:40">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -373,6 +373,8 @@ button { cursor: pointer; }
 #fxLevels{margin:6px 0}
 #fxApply[hidden]{display:none}
 #fxDetect{font-size:12px;font-weight:600}
+#fxDetect.overload{background:#ffe2d9;color:#912409;padding:4px 8px;border-radius:5px}
+#fxLevels.overload label:first-child{color:#ac2409;font-weight:bold}
 #pedalBoard .fxNoise,#pedalBoard article,#pedalBoard .fxMix{background:white;border:1px solid #d8e0db;border-left:4px solid var(--fx,#17684c);border-radius:10px;padding:6px 12px 8px;min-width:0}
 #pedalBoard article>button,#pedalBoard .fxMix strong{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:32px;border:none;background:transparent;color:#213c32;font:700 15px system-ui;padding:0}
 #pedalBoard article>button{cursor:pointer}
@@ -39493,7 +39495,10 @@ const GPV_BOOST = (() => {
             row.querySelector('meter').value=Number.isFinite(db)?db:-90;
             row.querySelector('span').textContent=Number.isFinite(db)?(db<=-119?'무음':db.toFixed(1)+' dBFS'):'—';
           });
-          $('fxDetect').textContent=!active?'':j.inputDb>=-1?'입력 과다 · 게인을 낮추세요':!cfg.gate?'게이트 꺼짐':j.closed?'닫힘':'열림';
+          const overload=active&&j.inputDb>=-1;
+          $('fxLevels').classList.toggle('overload',overload);
+          $('fxDetect').classList.toggle('overload',overload);
+          $('fxDetect').textContent=!active?'':overload?'입력 과다 · FLOW 8 게인을 낮추세요':!cfg.gate?'게이트 꺼짐':j.closed?'닫힘':'열림';
           if(j.measuring){
             measure.disabled=true;
             advice.textContent='측정 중 · 줄을 계속 막아 주세요.';
@@ -39578,6 +39583,11 @@ const GPV_BOOST = (() => {
           sw.onclick=()=>{cfg[id]=100-cfg[id];draw();update();};draw();
           box.append(sw);panel.querySelector('.fxRack').append(box);
           for(const p of params)knob(box,...p);
+          if(id==='verb'){
+            const tip=document.createElement('small');
+            tip.textContent='앞 페달의 소리를 유지하고 잔향을 더합니다.';
+            box.append(tip);
+          }
         }
         const mix=panel.querySelector('.fxMix');
         knob(mix,'blend','효과음 비율',60);knob(mix,'tone','톤',50);knob(mix,'level','출력',28);

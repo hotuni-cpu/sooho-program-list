@@ -77,6 +77,22 @@ for level in (0,.2):
     assert 'recommended' not in measure
 print('Gate idle, note, decay, unplugged and noisy measurement guards OK')
 
+# Sustained idle pickup after one pluck should not latch the gate open.
+def probe():
+    settings=dict(loud,gate=100,floor=87,release=30,level=100)
+    quiet=.0087*np.sin(2*np.pi*180*t)
+    quiet[:9600]+=signal[:9600]
+    tail,stat,_=simulate(quiet,settings)
+    burst=np.zeros_like(t)
+    burst[4800:5400]=signal[4800:5400]
+    direct=simulate(burst,settings)[0]
+    withverb=simulate(burst,dict(settings,verb=100,mix=100,decay=100))[0]
+    print('idle last second',np.max(abs(tail[-48000:])),stat['closed'],'attack dry and verb',np.max(abs(direct[4800:5400])),np.max(abs(withverb[4800:5400])))
+    assert stat['closed'] and not tail[-48000:].any()
+    assert np.max(abs(withverb[4800:5400]))>=.8*np.max(abs(direct[4800:5400]))
+    assert np.max(abs(withverb[7200:12000]))>.001
+probe()
+
 class MockStream:
     active=False
     latency=(.003,.004)

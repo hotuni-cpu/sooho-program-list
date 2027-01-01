@@ -43,7 +43,7 @@ class Board:
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
         result = dict(engine=2, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
-                      closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]<.1))
+                      closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
         if m is not None:
             if now<m[0]: result['measuring']=True

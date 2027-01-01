@@ -91,6 +91,39 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
  #pedalBoard .pbModes select{margin-left:auto}
 }
 @media(max-width:350px){#pedalBoard[data-view=pedals] .fxRack{grid-template-columns:1fr}}
+#pedalBoard[data-view=pedals] .fxRack{position:relative;isolation:isolate;padding:29px 26px;gap:42px 38px;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));border:3px solid #42464b;box-shadow:0 3px 6px #0006,inset 0 0 0 3px #080b0e,inset 0 0 18px #000}
+#pedalBoard .pbWires{display:none}
+#pedalBoard[data-view=pedals] .pbWires{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:hidden}
+#pedalBoard[data-view=pedals] article{padding-bottom:90px;box-shadow:inset 0 2px 2px #fffa,inset 0 -6px #0004,0 6px 7px #000b}
+#pedalBoard[data-view=pedals] article>button{grid-column:1/-1;position:static;overflow:visible;line-height:1.3}
+#pedalBoard[data-view=pedals] article>button[aria-pressed]{--led:#ff182d;--lit:#ff888b;--badge:#300208;color:var(--ink)}
+#pedalBoard[data-view=pedals] article>button[aria-pressed=true]{--led:#52ff00;--lit:#cbff91;--badge:#0b2501}
+#pedalBoard[data-view=pedals] article>button[aria-pressed]:after{box-sizing:border-box;position:absolute;bottom:32px;left:8px;padding:4px 0;width:42px;background:var(--badge);color:var(--lit);text-shadow:0 0 6px var(--led);font:900 13px/16px system-ui;border:1px solid var(--led);box-shadow:inset 0 1px 5px #000,0 0 5px #0006;border-radius:6px}
+#pedalBoard[data-view=pedals] .pbFoot{bottom:11px;width:66px;height:66px;box-sizing:border-box;border:3px solid #191a1c;box-shadow:0 3px 4px #000a,inset 0 1px 1px #fff;background:conic-gradient(#676974,#f4f8ff,#83868d,#fff,#737780,#f5f6ff,#676974)}
+#pedalBoard[data-view=pedals] .pbFoot:before{width:62%;height:62%;background:linear-gradient(120deg,#888d93,#fff 40%,#a9aeb2 78%,#595f64);box-shadow:inset 0 1px 3px #fff,0 0 0 2px #33373c,0 0 0 4px var(--lit),0 0 0 7px var(--led),0 0 0 9px #242629,0 0 11px 7px var(--led)}
+#pedalBoard[data-view=pedals] article>button:active .pbFoot:before{transform:translateY(2px) scale(.97)}
+#pedalBoard[data-view=pedals][data-skin=classic] article{border-radius:10px;background:linear-gradient(112deg,#ffffff30,transparent 45%,#0002),var(--metal)}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=comp]{--metal:#bd1f28;border-radius:6px}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=od]{--metal:#169633;border-radius:18px}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=dist]{--metal:#ff7815;--ink:#201806}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=chorus]{--metal:#75c6ef;--ink:#102943}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=verb]{--metal:#2a3448}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=gate2]{--metal:#e3e4e1;--ink:#282930}
+#pedalBoard[data-view=pedals][data-skin=classic] .pbStamp{background:#191c20;color:#f8f4e5;border-radius:4px;padding:5px;box-shadow:inset 0 2px 3px #000,0 1px 1px #fff8}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=wah]{--metal:#202124;background:repeating-linear-gradient(90deg,#181a1c 0 4px,#343536 4px 6px,#101214 7px 8px);border:1px ridge #a5a6a5}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=od]{border-radius:19px}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=comp]{border-radius:5px}
+#pedalBoard[data-view=pedals][data-skin=classic] article:is([data-unit=dist],[data-unit=chorus],[data-unit=gate2],[data-unit=verb]){border-top:6px ridge #fff5}
+#pedalBoard[data-view=pedals][data-skin=classic] article[data-unit=od] .pbDial{background:radial-gradient(circle,#333 42%,#111 44%,#555 49%,#171815 56%);box-shadow:0 0 0 2px ivory,0 4px 6px #000a}
+@media(max-width:550px){
+#pedalBoard[data-view=pedals] .fxRack{grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 24px;padding:18px 14px}
+#pedalBoard[data-view=pedals] article{padding-bottom:74px}
+#pedalBoard[data-view=pedals] .pbFoot{width:50px;height:50px;bottom:11px}
+#pedalBoard[data-view=pedals] article>button[aria-pressed]:after{width:29px;left:3px;bottom:25px;font-size:10px;line-height:12px}
+#pedalBoard[data-view=pedals] .pbFoot:before{width:56%;height:56%}
+#pedalBoard[data-view=pedals] article .pbParam{font-size:11px;min-width:0}
+}
+@media(max-width:370px){#pedalBoard[data-view=pedals] .fxRack{grid-template-columns:1fr}}
 `;
         document.head.append(styles);
 
@@ -161,7 +194,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const cfg={linearOutput:1},defaults={amp:0,model:2,wahAuto:0,linearOutput:1},repaint=[],key='gpv.flowBoard1';
         const bar=document.createElement('div');
         bar.className='pbModes';
-        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
+        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
         const [faces,rows,skin]=bar.children;
         const head=panel.querySelector('header');
         head.insertBefore(bar,head.lastElementChild);
@@ -173,7 +206,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const pref=key+'.appearance';
         let appearance={};
         try{appearance=JSON.parse(localStorage.getItem(pref))||{}}catch{}
-        skin.value=['black','ivory'].includes(appearance.skin)?appearance.skin:'paint';
+        skin.value=['black','ivory','paint'].includes(appearance.skin)?appearance.skin:'classic';
         function layout(table){
           panel.dataset.view=table?'table':'pedals';
           panel.dataset.skin=skin.value;
@@ -218,6 +251,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           gate2:'M2 17 H28 L31 3 H65 L68 17 H94'
         };
         function decorate(box,sw,id){
+          box.dataset.unit=id;
           const stamp=document.createElement('div');
           stamp.className='pbStamp';stamp.setAttribute('aria-hidden','true');
           stamp.innerHTML='<svg viewBox="0 0 96 20"><path fill="none" stroke="currentColor" stroke-width="2" d="'+marks[id]+'"/></svg>';
@@ -568,6 +602,46 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             tip.textContent='앞 페달의 소리를 유지하고 잔향을 더합니다.';
             box.append(tip);
           }
+        }
+        // Decorative patch leads follow the visible pedals, including wrapped rows.
+        if(window.ResizeObserver){
+          const wire=document.createElementNS('http://www.w3.org/2000/svg','svg');
+          wire.classList.add('pbWires');wire.setAttribute('aria-hidden','true');
+          rack.append(wire);
+          function patchLeads(){
+            if(panel.dataset.view!=='pedals'||!rack.offsetWidth)return;
+            const cards=[...rack.querySelectorAll('article')].filter(a=>a.offsetWidth);
+            const w=rack.clientWidth,narrow=w<525,plug=narrow?8:12;
+            let lines='',ends='';
+            const metal='<defs><linearGradient id="pbChrome" x2="0" y2="1"><stop stop-color="#30333b"/><stop offset=".28" stop-color="#f7f7f8"/><stop offset=".62" stop-color="#808490"/><stop offset="1" stop-color="#18191b"/></linearGradient></defs>';
+            function jack(x,y,d){
+              ends+='<g transform="translate('+x+' '+y+') scale('+d+' 1)"><rect x="-1" y="-8" width="4" height="16" rx="1" fill="url(#pbChrome)"/><rect x="2" y="-6" width="'+(plug-1)+'" height="12" rx="2" fill="url(#pbChrome)"/><path stroke="#121317" stroke-width="2" d="M4 -5v10 M7 -5v10"/><circle cx="'+plug+'" cy="0" r="4" fill="#121318"/></g>';
+            }
+            function cable(path,i){
+              const color=['#df9f28','#278a94','#ac4634','#5272ad'][i%4];
+              lines+='<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'" stroke="#050608" stroke-width="9"/><path d="'+path+'" stroke="'+color+'" stroke-width="5"/><path d="'+path+'" stroke="#ffffff55" stroke-width="1.3" transform="translate(-.6 -1)"/></g>';
+            }
+            const yOf=a=>a.offsetTop+Math.round(a.offsetHeight*.51);
+            cards.forEach((a,i)=>{
+              const l=a.offsetLeft,r=l+a.offsetWidth,y=yOf(a),x=r+plug;
+              jack(l,y,-1);jack(r,y,1);
+              if(!i)cable('M0 '+(y-35)+' Q'+(l-plug)+' '+(y-26)+' '+(l-plug)+' '+y,0);
+              const b=cards[i+1];
+              if(!b){cable('M'+x+' '+y+' q0 38 '+Math.min(22,w-x)+' 42 H'+w,i+1);return}
+              const end=b.offsetLeft-plug,ey=yOf(b);
+              if(a.offsetTop===b.offsetTop){
+                const drop=narrow?24:38;
+                cable('M'+x+' '+y+' C'+x+' '+(y+drop)+' '+end+' '+(ey+drop)+' '+end+' '+ey,i+1);
+              }else{
+                const mid=Math.round((a.offsetTop+a.offsetHeight+b.offsetTop)/2);
+                cable('M'+x+' '+y+' V'+(mid-14)+' Q'+x+' '+mid+' '+(x-14)+' '+mid+' H'+(end+14)+' Q'+end+' '+mid+' '+end+' '+(mid+14)+' V'+ey,i+1);
+              }
+            });
+            wire.innerHTML=metal+lines+ends;
+          }
+          const resize=new ResizeObserver(patchLeads);
+          resize.observe(rack);
+          rack.querySelectorAll('article').forEach(el=>resize.observe(el));
         }
         const mix=panel.querySelector('.fxMix');
         const faders=$('fxFaders'),limit=$('fxLimit'),dyn=$('fxDynamics');

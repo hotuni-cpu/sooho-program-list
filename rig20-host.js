@@ -20,7 +20,7 @@ window.soohoPedals=options=>{
    frame.rigHost={...options,close:()=>dialog.close(),status:on=>{
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'● 페달보드':'페달보드'
    }}
-   frame.src='pedalboard.html?v=270102eq24&embedded=1'
+   frame.src='pedalboard.html?v=270102zoom1&embedded=1'
    dialog.append(frame)
   }
   dialog.showModal()

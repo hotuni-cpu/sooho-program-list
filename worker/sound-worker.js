@@ -47,7 +47,7 @@
  */
 import { privateStore } from './private-store.js';
 import { adminRoom } from './admin-room.js';
-import { fullServer, maintenance, update } from './full-server.js';
+import { fullServer, maintenance, update, pedalBoard } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
@@ -916,6 +916,11 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       const path = new URL(request.url).pathname;
+      if(path==='/pedalboard'){
+        const key=bearer(request);
+        const mine=!!key&&key.length<=512&&key!==env.VIEW_KEY&&(roleOf(env,key)==='admin'||await isDevice(env,key));
+        return await pedalBoard(request,env.MODELS,mine)
+      }
       if (path.startsWith('/gpt/')) return await gptRoute(request, env);
       if (path === '/mcp') return await mcp(request, env);
       if (request.method === 'GET' && path.startsWith('/homr/0.6.3/'))

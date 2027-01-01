@@ -131,7 +131,7 @@ const restored=layout;layout={};
 const nodes=catalog.map(([title,,brand,w,h],id)=>{
 const el=document.createElement('button');el.className='unit';el.dataset.id=id;el.setAttribute("aria-label",title);el.title=title;el.innerHTML=device(id);el.style.width=w+'px';el.style.height=h+'px';return el});
 nodes.forEach((_,i)=>{const p=restored[i];if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&fits(i,...p))layout[i]=p});
-function save(){saveButton.textContent="저장";try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
+function save(){changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
 function fits(id,x,y){
 const [,,,w,h]=catalog[id];
 return x>=0&&y>=0&&x+w<=W&&y+h<=H&&nodes.every((el,j)=>{
@@ -140,11 +140,14 @@ const [a,b]=layout[j];return x+w<=a||x>=a+catalog[j][3]||y+h<=b||y>=b+catalog[j]
 }
 // 수동 배치의 빈 공간도 저장한다. 기기 회전 시에는 좌표를 재정렬하지 않고 보기 배율만 변경한다.
 function resize(){
-// 다섯 줄이 모두 한 화면에 축소되지 않게 수직 스크롤한다.
-S=box.clientWidth/W;
+// 편집은 5줄까지 스크롤하고 완료 화면에서는 저장된 마지막 줄까지 보인다. 좌표는 변경하지 않는다.
+const bottom=Math.max(1,...Object.entries(layout).map(([id,p])=>p[1]+catalog[id][4]+5));
+box.style.overflowY=editing?'auto':'hidden';
+S=Math.min(box.clientWidth/W,editing?Infinity:box.clientHeight/bottom);
+deck.style.left=Math.max(0,(box.clientWidth-W*S)/2)+'px';
 deck.style.height=H+'px';
 deck.style.transform='scale('+S+')';
-$('#space').style.height=Math.ceil(H*S)+'px';
+$('#space').style.height=Math.ceil((editing?H:bottom)*S)+'px';if(!editing)box.scrollTop=0;
 }
 function paint(){
 nodes.forEach((el,i)=>{
@@ -154,7 +157,7 @@ else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;heigh
 });$('#count').textContent=tray.childElementCount;resize()
 }
 function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'Edit · 편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
-edit.onclick=()=>{if(editing&&!commitBoard())return;setEdit(!editing)};
+edit.onclick=()=>{if(editing)saveAndSync();else setEdit(true)};
 $('#list').onclick=openList;
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 const info=$('#inspect');
@@ -352,7 +355,7 @@ if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz
 view.classList.toggle('lit',!!st.on);
 }
 }
-function persist(){saveButton.textContent="저장";try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
+function persist(){changed();try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
 nodes.forEach((_,i)=>draw(i));
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 // 조금 겹치면 원위치로 튕기던 문제. 이동 중과 놓을 때 같은 빈자리와 가까운 모서리를 선택한다.
@@ -534,7 +537,7 @@ function commitBoard(){
   localStorage.setItem(doneKey,data);saveButton.textContent='저장됨';return true
  }catch{saveButton.textContent='저장 실패';return false}
 }
-saveButton.onclick=()=>{if(commitBoard())setEdit(false)};
+saveButton.onclick=()=>saveAndSync();
 function validBoard(b){
  if(!b||b.version!==1||!b.layout||!b.state||typeof b.layout!=='object'||typeof b.state!=='object'||Array.isArray(b.layout)||Array.isArray(b.state))return false;
  const prior=layout;layout={};
@@ -561,10 +564,14 @@ function restoreBoard(b){
  nodes.forEach((_,id)=>draw(id));setEdit(false);box.scrollTop=0
 }
 window.addEventListener('storage',e=>{
- if(e.key!==doneKey||!e.newValue||drag||editing||info.open)return;
+ if(e.key!==doneKey||!e.newValue||drag||editing||info.open||dirty)return;
  try{const next=JSON.parse(e.newValue);if(validBoard(next))restoreBoard(next)}catch{}
 });
 // 다른 앱의 저장소로는 사용자가 고른 보드 한 개만 전달한다.
+$('#resetLayout20').onclick=()=>{
+ if(!confirm('노브와 스위치 값은 그대로 두고 12개 기본 배치로 바꿀까요?'))return;
+ layout=structuredClone(initial);paint();save();box.scrollTop=0
+};
 $('#exportBoard').onclick=()=>{
  if(!commitBoard())return;
  const link=document.createElement('a');
@@ -578,8 +585,81 @@ $('#boardFile').onchange=async e=>{
   if(file.size>250000)throw Error();
   const b=JSON.parse(await file.text());if(!validBoard(b))throw Error();
   if(!confirm('현재 배치와 설정을 이 파일로 바꿀까요?'))return;
-  restoreBoard(b);commitBoard()
+  restoreBoard(b);commitBoard();changed()
  }catch{alert('페달보드 저장 파일을 확인해 주세요.')}
 };
-window.addEventListener('resize',resize);setEdit(false);
+// 동일한 관리자/등록 기기 권한만 사용한다. 최초 접속에서 로컬 구판을 자동 업로드하지 않는다.
+const serverButton=$('#boardSync'),syncDialog=$('#boardLink'),authField=$('#boardAuth');
+const endpoint='https://sooho-sound.hotuni.workers.dev/pedalboard';
+const authKey='sooho:20:owner',pendingKey=doneKey+':pending';
+function credential(){try{return (localStorage.getItem(authKey)||localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim()}catch{return ''}}
+let revision=null,dirty=false,working=false,session='',changes=0;
+try{dirty=!!localStorage.getItem(pendingKey)}catch{}
+function changed(){changes++;dirty=true;saveButton.textContent='저장'}
+function status(s){serverButton.textContent=s}
+async function exchange(token,body){
+ const res=await fetch(endpoint,{method:body?'PUT':'GET',redirect:'error',cache:'no-store',credentials:'omit',
+ headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
+ signal:AbortSignal.timeout(12000),body:body?JSON.stringify(body):undefined});
+ if(!res.ok)throw Error(String(res.status));
+ const r=await res.json();
+ if(!Number.isSafeInteger(r.revision))throw Error('invalid');
+ return r
+}
+function failed(e){
+ status(e.message==='403'?'기기 연결':e.message==='409'?'새 저장본 확인':'다시 시도');
+ if(e.message==='403'){authField.value='';$('#linkError').textContent='관리자 또는 등록 기기 인증이 필요합니다.';}
+ else hint.textContent=e.message==='409'?'다른 기기에 새 저장본이 있습니다.':'기기에만 저장 · 연결을 확인하세요'
+}
+async function syncBoard(upload=false,manual=false,token=credential()){
+ if(!token){status('기기 연결');if(manual)syncDialog.showModal();return}
+ if(working)return;
+ if(!upload&&!manual&&(editing||drag||info.open||dirty)){if(dirty)status('새 저장본 확인');return}
+ const serial=changes,prior=credential(),linking=token!==prior;
+ working=true;serverButton.disabled=true;status('연결 중');
+ try{
+  if(session!==token){revision=null;session=token}
+  if(!upload||revision===null){
+   const remote=await exchange(token);
+   if(prior!==credential())return;
+   if(remote.board&&!validBoard(remote.board))throw Error('invalid');
+   if(linking)localStorage.setItem(authKey,token);
+   if(syncDialog.open)syncDialog.close();
+   if(serial!==changes||drag||info.open||(!manual&&!upload&&editing)){status('새 저장본 확인');return}
+   if(remote.board&&(remote.revision!==revision||manual&&dirty)){
+    if(upload){status('새 저장본 확인');return}
+    if((dirty||editing)&&!confirm('현재 기기의 변경 대신 서버에 저장된 보드를 불러올까요?')){status('새 저장본 확인');return}
+    restoreBoard(remote.board);
+    if(!commitBoard())throw Error('storage');
+    dirty=false;localStorage.removeItem(pendingKey)
+   }
+   revision=remote.revision;
+   if(!upload){status(revision?'연결됨':'첫 저장 필요');return}
+  }
+  const body={revision,board:JSON.parse(localStorage.getItem(doneKey))};
+  if(!validBoard(body.board))throw Error('invalid');
+  const result=await exchange(token,body);
+  if(token!==credential())return;
+  revision=result.revision;dirty=changes!==serial;
+  if(!dirty){saveButton.textContent='저장됨';localStorage.removeItem(pendingKey)}
+  status('연결됨')
+ }catch(e){failed(e)}
+ finally{working=false;serverButton.disabled=false}
+}
+function saveAndSync(){
+ if(!commitBoard())return;
+ setEdit(false);changed();saveButton.textContent='기기 저장됨';
+ if(credential())try{localStorage.setItem(pendingKey,'1')}catch{}
+ if(working){status('저장 다시 누르기');return}
+ syncBoard(true)
+}
+serverButton.onclick=()=>{if(serverButton.textContent==='기기 연결')syncDialog.showModal();else syncBoard(false,true)};
+$('#boardConnect').onsubmit=e=>{
+ e.preventDefault();const token=authField.value.trim();authField.value='';
+ if(token){syncDialog.close();syncBoard(false,true,token)}
+};
+$('#boardCancel').onclick=()=>{authField.value='';syncDialog.close()};
+window.addEventListener('pageshow',e=>{if(e.persisted)syncBoard()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncBoard()});
+window.addEventListener('resize',resize);setEdit(false);syncBoard();
 })();

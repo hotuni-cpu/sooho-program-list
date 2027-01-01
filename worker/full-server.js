@@ -57,6 +57,31 @@ async function role(req,env){
   }
   return same(key,env.VIEW_KEY)||same(shared,env.VIEW_KEY)?'member':'';
 }
+// 20번: 소유자와 등록 기기만 같은 보드를 공유한다. 일반 회원/공개 자료와 분리한다.
+// 구형 앱의 저장으로 새 편집이 사라지지 않도록 직전 버전이 일치할 때만 조건부 쓰기한다.
+export async function pedalBoard(req,bucket,authorized){
+ if(!authorized)return error(403,'관리자 또는 등록 기기가 필요합니다');
+ const key='private-pedalboard/owner-v1.json';
+ const empty={revision:0,board:null};
+ if(req.method==='GET')return reply((await read(bucket,key,empty)).data);
+ if(req.method!=='PUT')return error(405,'GET, PUT');
+ if(Number(req.headers.get('content-length'))>250000)return error(413,'보드 용량 초과');
+ const raw=await req.text();
+ if(raw.length>250000)return error(413,'보드 용량 초과');
+ let data;
+ try{data=JSON.parse(raw)}catch{return error(400,'JSON 오류')}
+ const b=data?.board;
+ const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ if(!Number.isSafeInteger(data?.revision)||!record(b)||b.version!==1||!record(b.layout)||!record(b.state)||
+   !Object.entries(b.layout).every(([id,p])=>/^(?:[0-9]|1[0-9]|2[0-2])$/.test(id)&&Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||
+   !Object.entries(b.state).every(([id,s])=>/^(?:[0-9]|1[0-9]|2[0-2])$/.test(id)&&record(s)))return error(400,'보드 형식 오류');
+ const result=await update(bucket,key,empty,current=>{
+  if(current.revision!==data.revision)return error(409,'다른 기기에서 먼저 저장했습니다');
+  current.revision++;current.board=b;
+  return {revision:current.revision}
+ });
+ return result instanceof Response?result:reply(result)
+}
 async function devices(req,env,path,who){
   if(req.method!=='POST')return error(405,'POST');
   const pair=path==='/pair';
@@ -257,6 +282,7 @@ export async function fullServer(req,env,api){
   if(p.startsWith('/homr/0.6.3/')&&m==='GET')return homrArchive(bucket,p.slice('/homr/0.6.3/'.length));
   if(p.startsWith('/m/')&&['HEAD','GET'].includes(m))return api.getModel(req,env,p.slice(3));
   const who=await role(req,env);
+  if(p==='/pedalboard')return pedalBoard(req,bucket,owner(who));
   if(['/claim','/pair','/join'].includes(p))return devices(req,env,p,who);
   if(p==='/list'||p.startsWith('/s/'))return shared(req,bucket,p,who);
   const match=/^\/(learn|r2\/(music-(?:learn|score|notice|work)|secret))(?:\/([^/]+))?$/.exec(p);

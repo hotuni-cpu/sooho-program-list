@@ -273,6 +273,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard #fxDynamics[data-idle=yes]{opacity:.72}
 @media(max-width:540px){#pedalBoard[data-view=pedals] #fxFaders{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
+        styles.textContent+=`
+#pedalBoard .pbLive .pbSurface{position:relative}
+#pedalBoard .dragGrip{display:none!important}
+#pedalBoard .pbSurface[data-edit=yes][data-free=yes] .swapMask{display:none}
+#pedalBoard .pbSurface[data-edit=yes][data-free=yes] .dragGrip{display:block!important;position:absolute;inset:0;z-index:40;pointer-events:auto;cursor:grab;touch-action:none;width:100%;height:100%;border:2px dashed #ffed9e;border-radius:12px;background:transparent;box-shadow:none;margin:0;padding:0}
+#pedalBoard .pbSurface .lifted{filter:drop-shadow(0 14px 8px #000b) brightness(1.14);scale:1.03}
+#pedalBoard .pbSurface .lifted .dragGrip{cursor:grabbing}
+#pedalBoard .miniGR{position:absolute;bottom:10%;left:4%;color:#ffd595;font:700 5cqw/1 monospace;pointer-events:none}
+#pedalBoard .pbMini .miniMeter{background:repeating-linear-gradient(90deg,#ffba58 0 5px,#302015 5px 6px)}
+`;
         document.head.append(styles);
 
         const btn=$('btnPedal'), panel=document.createElement('dialog');
@@ -367,6 +377,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const stored=JSON.parse(localStorage.getItem(positionKey));
           if(Array.isArray(stored)&&stored.length===8&&slots.every(n=>stored.includes(n)))positions=stored;
         }catch{}
+        let applyDrag=()=>{},clearDrag=()=>{},swapOffsets=()=>{};const freePlace=document.createElement('button');freePlace.type='button';freePlace.className='rigEdit';freePlace.textContent='자유 배치';freePlace.hidden=true;photo.insertBefore(freePlace,statusLine);
         const edit=document.createElement('button'),resetLayout=document.createElement('button');
         edit.type=resetLayout.type='button';edit.textContent='배치 변경';resetLayout.textContent='원래 배치';
         edit.className=resetLayout.className='rigEdit';resetLayout.hidden=true;photo.insertBefore(edit,statusLine);photo.insertBefore(resetLayout,statusLine);
@@ -375,10 +386,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         edit.onclick=()=>{
           const on=surface.dataset.edit!=='yes';surface.dataset.edit=on?'yes':'no';chosen=-1;positionPedals();
-          resetLayout.hidden=!on;edit.textContent=on?'배치 완료':'배치 변경';
+          resetLayout.hidden=freePlace.hidden=!on;surface.dataset.free='no';freePlace.textContent='자유 배치';edit.textContent=on?'배치 완료':'배치 변경';
           statusLine.textContent=on?'자리를 바꿀 페달 두 개를 누르세요 · 소리 처리 순서는 유지됩니다':'노브를 위아래로 돌려 조절 · 금속 스위치로 전환';
         };
-        resetLayout.onclick=()=>{positions=slots.slice();chosen=-1;positionPedals();try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}};
+        resetLayout.onclick=()=>{clearDrag();positions=slots.slice();chosen=-1;positionPedals();try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}};
         const quads=['comp','wah','od','dist','chorus','verb','gate2','master'].map((unit,index)=>{
           const housing=document.createElement('div'),body=document.createElement('div'),plate=document.createElement('div');
           housing.className='enclosure';housing.dataset.pedal=unit;body.className='solid';plate.className='pbQuad';
@@ -389,10 +400,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           swap.onclick=()=>{
             if(chosen===-1)chosen=index;
             else{
-              [positions[chosen],positions[index]]=[positions[index],positions[chosen]];chosen=-1;
+              swapOffsets(chosen,index);[positions[chosen],positions[index]]=[positions[index],positions[chosen]];chosen=-1;
               try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}
             }
-            positionPedals();
+            positionPedals();applyDrag();
           };
           body.append(plate);housing.append(body,swap);surface.append(housing);cases.push(housing);housing.style.order=positions[index];
           return plate;
@@ -1129,7 +1140,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         proButton('초기화',()=>setComp({...proValues({}),threshold:50,ratio:27}));
         lcd.append(metersPro,barPro,controls);
-        const miniMeter=document.createElement('i');miniMeter.className='miniMeter';
+        const miniGR=document.createElement('span');miniGR.className='miniGR';const miniMeter=document.createElement('i');miniMeter.className='miniMeter';
         function liveComp(j){
           const gr=cfg.comp&&Number.isFinite(j.gr)?j.gr:0;
           [j.compIn,gr,j.compOut].forEach((db,i)=>{
@@ -1139,7 +1150,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             fill.style.transform='scaleX('+width+')';
             num.textContent=good?(i===1&&db>0?'−':'')+db.toFixed(1)+' dB':'—';
           });
-          miniMeter.style.width=Math.min(100,gr/24*100)+'%';
+          miniGR.textContent='GR '+(-gr).toFixed(1)+' dB';miniMeter.style.width=Math.min(100,Math.abs(gr)/24*100)+'%';
         }
         liveComp({});
         let enlarged=false;
@@ -1171,8 +1182,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const color=cfg.comp?'#91ff91':'#ffb379';
           const curve='<svg preserveAspectRatio="none" viewBox="0 0 432 184" width="100%" height="100%"><path stroke="#467779" stroke-width=".9" d="M24 16H408 M24 52H408 M24 88H408 M24 124H408 M24 160H408 M24 16V160 M120 16V160 M216 16V160 M312 16V160 M408 16V160"/><path d="M24 160L408 16" stroke="#86bcc4" stroke-dasharray="4 5"/><path d="'+path+'V160H24Z" fill="'+color+'" opacity=".12"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4"/><circle cx="'+(a?-50:x)+'" cy="'+y+'" r="9" fill="#ffbc49" stroke="#fff"/><circle cx="'+(a?24+cursor*8:408)+'"  cy="'+ey+'" r="9" fill="#61dfff" stroke="#fff"/>';
           const labels='<g fill="#b8d4da" font-size="11" font-family="monospace"><text x="4" y="14">0</text><text x="0" y="91">-24</text><text x="16" y="178">-48</text><text x="204" y="178">-24</text><text x="399" y="178">0</text><text x="36" y="33">OUT dB</text><text x="308" y="178">IN dB</text></g>';
-          graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'<text x="34" y="47" font-size="32" font-family="monospace" font-weight="bold" fill="#d0f8e0">COMP</text><text x="34" y="78" font-size="23" fill="#a9d7dc">'+(a?'DRAW':t.toFixed(1)+' dB')+'</text><text x="313" y="146" font-size="25" text-anchor="middle" fill="#84dfff">'+ratioText+'</text></svg>';
-          mini.append(miniMeter);
+          graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'<text x="34" y="47" font-size="32" font-family="monospace" font-weight="bold" fill="#d0f8e0">'+(cfg.cpRms?'RMS':'PEAK')+'</text><text x="34" y="78" font-size="23" fill="#a9d7dc">'+(a?'DRAW':t.toFixed(1)+' dB')+'</text><text x="313" y="146" font-size="25" text-anchor="middle" fill="#84dfff">'+ratioText+'</text></svg>';
+          mini.append(miniMeter,miniGR);
           caption.textContent=(a?'입력 '+(cursor-48)+' → 출력 '+a[cursor].toFixed(1)+' dB · 구간 압축비 ':'기준 '+t.toFixed(1)+' dB · 압축비 ')+ratioText+(free?' · 손으로 그리기 · 최대 +12 dB':' · 위아래로 비율 조절');
         }
         function editCurve(area){
@@ -1220,10 +1231,66 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         paintCurve();
         const mix=panel.querySelector('.fxMix');
         const mixHome=document.createElement('div');mix.before(mixHome);
+        const modules=[...cases,eqBox,pitchPedal,mix];
+        const dragKey=()=>positionKey+'.xy.'+(surface.clientWidth>850?'wide':'small')+(window.innerWidth>window.innerHeight?'Land':'Port');
+        let dragScope='',coords={},dragOwner=null;
+        const saveCoords=()=>{try{localStorage.setItem(dragScope,JSON.stringify(coords))}catch{}};
+        function moveTo(node,i,rect){
+          const p=coords[i];
+          if(!p||!p.every?.(Number.isFinite)){node.style.translate='';node.style.zIndex='';return}
+          const x=Math.max(0,Math.min(rect.width-node.offsetWidth,rect.width*p[0]));
+          const y=Math.max(0,Math.min(rect.height-node.offsetHeight,rect.height*p[1]));
+          node.style.translate=(x-node.offsetLeft)+'px '+(y-node.offsetTop)+'px';
+          node.style.zIndex=String(p[2]);
+        }
+        applyDrag=()=>{
+          if(!surface.clientWidth||dragOwner||mix.parentElement!==surface)return;
+          const next=dragKey();
+          if(next!==dragScope){
+            dragScope=next;coords={};
+            try{coords=JSON.parse(localStorage.getItem(next))||{}}catch{}
+          }
+          const rect=surface.getBoundingClientRect();modules.forEach((node,i)=>moveTo(node,i,rect));
+        };
+        swapOffsets=(a,b)=>{[coords[a],coords[b]]=[coords[b],coords[a]];saveCoords()};
+        clearDrag=()=>{coords={};saveCoords();applyDrag()};
+        freePlace.onclick=()=>{
+          const on=surface.dataset.free!=='yes';surface.dataset.free=on?'yes':'no';chosen=-1;positionPedals();
+          freePlace.textContent=on?'자리 교환':'자유 배치';
+          statusLine.textContent=on?'기기를 끌어서 놓으세요 · 겹치면 다시 끌거나 원래 배치를 누르세요':'자리를 바꿀 페달 두 개를 누르세요';
+        };
+        modules.forEach((node,i)=>{
+          const grip=document.createElement('button');grip.type='button';grip.className='dragGrip';
+          grip.setAttribute('aria-label',(node.dataset.pedal||['EQ','옥타버','혼합 출력'][i-8])+' 이동');node.append(grip);
+          grip.onpointerdown=e=>{
+            if(dragOwner||e.button!==0||surface.dataset.free!=='yes')return;
+            e.preventDefault();grip.setPointerCapture(e.pointerId);
+            const rect=node.getBoundingClientRect(),old=coords[i],z=1+Math.max(0,...modules.map((el,n)=>coords[n]?.[2]||0));
+            const dx=e.clientX-rect.left-(rect.width-node.offsetWidth)/2,dy=e.clientY-rect.top-(rect.height-node.offsetHeight)/2;
+            dragOwner=grip;node.classList.add('lifted');node.style.zIndex=String(z);
+            grip.onpointermove=m=>{
+              if(m.pointerId!==e.pointerId||dragOwner!==grip)return;
+              const viewport=panel.getBoundingClientRect();
+              if(m.clientY>viewport.bottom-48)panel.scrollTop+=12;
+              if(m.clientY<viewport.top+48)panel.scrollTop-=12;
+              const r=surface.getBoundingClientRect();
+              coords[i]=[(m.clientX-r.left-dx)/r.width,(m.clientY-r.top-dy)/r.height,z];
+              moveTo(node,i,r);
+            };
+            const finish=m=>{
+              if(dragOwner!==grip||m.pointerId!==e.pointerId)return;
+              if(m.type==='pointercancel')coords[i]=old;
+              node.classList.toggle('lifted',false);dragOwner=null;saveCoords();applyDrag();
+            };
+            grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=finish;
+          };
+        });
+        if(typeof ResizeObserver==="function"){const boardResize=new ResizeObserver(applyDrag);boardResize.observe(surface)}
+        window.addEventListener('resize',applyDrag);
         arrangeBoard=()=>{
           const physical=panel.classList.contains?.('pbReady')&&panel.dataset.view==='pedals'&&skin.value==='studio';
-          if(physical){surface.append(eqBox,pitchPedal,mix)}
-          else if(mix.parentElement===surface){extras.append(pitchPedal,eqBox);mixHome.after(mix)}
+          if(physical){surface.append(eqBox,pitchPedal,mix);applyDrag()}
+          else if(mix.parentElement===surface){extras.append(pitchPedal,eqBox);mixHome.after(mix);for(const n of modules){n.style.translate='';n.style.zIndex=''}}
           extras.classList.toggle('mounted',!!physical);
         };
         arrangeBoard();

@@ -10,7 +10,7 @@ const catalog=[
 ['CHORUS','LUSH MODULATION','VYLMORA',190,236,'53188a','151243','DEPTH RATE DELAY MIX'],
 ['ENVELOPE FILTER','AUTO WAH','GROOVIK',192,216,'c1dc22','ff6900','SENS Q DECAY RATE MIX'],
 ['OCTAVE','PITCH SHIFT ±12','SELKOR',168,240,'102441','fff1bc','DRY SUB UP'],
-['GRAPHIC EQ','10 BAND ±12 dB','ORVEN',310,208,'c5c6c4','111111','31.25 62.5 125 250 500 1k 2k 4k 8k 16k'],
+['GRAPHIC EQ','10 BAND ±24 dB','ORVEN',310,208,'c5c6c4','111111','31.25 62.5 125 250 500 1k 2k 4k 8k 16k'],
 ['NOISE GATE','NOISE SUPPRESSION','NYCTRA',206,200,'22232a','9525cf','THRESH RELEASE'],
 ['LIMITER','PEAK CEILING','KELVIX',127,228,'ff7313','c6c5bc','INPUT LIMIT CEILING RECOVERY'],
 ['BOOST','CLEAN LEVEL','OREVIN',133,172,'006343','e7b135','LEVEL'],
@@ -95,7 +95,7 @@ many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#1016
 if(id===5)skin+=keycap(54,145,25,'−','down')+keycap(95,145,52,'0 ST','resetPitch')+keycap(136,145,25,'+','up');
 if(id===4)skin+=keycap(92,141,65,'AUTO','repeat');
 if(id===19)skin+=keycap(111,139,76,'READY','clear');
-if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+12','0','−12'][i],7));
+if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+24','0','−24'][i],7));
 if(id===3)skin+=box(9,38,174,1,'#dacdf77f')+box(10,93,172,.7,'#dacdf77f');
 if(id===13)skin+=box(13,51,237,75,'url(#mesh)',4);
 
@@ -342,7 +342,7 @@ const bipolar=id===0&&g.dataset.param==='RATIO';
 const label=g.querySelector('.value');
 label.textContent=bipolar?(v<0?'1:'+Number((1-reduction(v)).toFixed(2)):Number((1+v*.1).toFixed(1))+':1'):v;
 if(bipolar)label.setAttribute('font-size',label.textContent.length>5?5.7:6.7);
-if(id===6)g.querySelector('.cap').setAttribute('transform','translate(0 '+(-v*2.75)+')');
+if(id===6)g.querySelector('.cap').setAttribute('transform','translate(0 '+(-v*1.375)+')');
 else g.querySelector('.needle').setAttribute('transform','rotate('+(bipolar?v*1.35:v*2.7-135)+' '+g.dataset.x+' '+g.dataset.y+')')
 }
 if(id===0){
@@ -471,7 +471,7 @@ if(d.mode==='curve'){
 }
 d.moved=true;
 if(d.mode==='dial'){
-let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy/4),-12,12):clamp(Math.round(d.start-dy*.75),0,100);
+let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy*48*211/(66*d.el.getBoundingClientRect().height)),-24,24):clamp(Math.round(d.start-dy*.75),0,100);
 if(d.id===0&&d.key==='RATIO'&&Math.abs(v)<=1)v=0;
 if(state[d.id][d.key]!==v){state[d.id][d.key]=v;if(d.id===0&&state[0].custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete state[0].custom.gateSource;draw(d.id)}
 return
@@ -681,7 +681,7 @@ function settings(){
  fx[5].pitch=clamp(+state[5].pitch||0,-12,12)
  fx[4].repeat=!!state[4].repeat;fx[20].auto=!!state[20].auto
  fx[22].hum=[50,60].includes(state[22].hum)?state[22].hum:0
- return {fx,bands:catalog[6][7].split(' ').map(k=>clamp(state[6][k]||0,-12,12))}
+ return {fx,bands:catalog[6][7].split(' ').map(k=>clamp(state[6][k]||0,-24,24))}
 }
 function action(id,act){
  const s=state[id]
@@ -724,6 +724,10 @@ function list(el){
   }
   if(i===19)for(const a of ['rec','stop','clear'])key(a==='rec'?'녹음 · 재생 · 겹치기':a==='stop'?'정지':'삭제',()=>action(i,a))
   else key('발판',()=>{s.on=!s.on;draw(i);persist()})
+  if(i===6){
+   row.append(' ±24 dB · 초록색 발판일 때 적용')
+   key('FLAT',()=>{for(const k of params.split(' '))s[k]=0;draw(i);persist();row.querySelectorAll('input').forEach(x=>{x.value=0;x.nextElementSibling.textContent='0 dB'})})
+  }
   if(i===19)row.append(' 최대 60초 · 본체 시간 표시를 누르면 삭제')
   if(i===5)row.append(' 피치 단독 사용은 DRY 100, SUB 0, UP 0')
   if(i===4||i===20||i===22)key(i===4?'반복 / 감도':i===20?'자동 리미터':'험 필터',()=>{
@@ -734,9 +738,13 @@ function list(el){
   })
   for(const k of params.split(' ').concat(i===5?['pitch']:[])){
    const label=document.createElement('label'),slider=document.createElement('input'),val=document.createElement('output')
-   slider.type='range';slider.min=i===6||k==='pitch'?-12:k==='RATIO'?-100:0;slider.max=i===6||k==='pitch'?12:100
+   slider.type='range';slider.min=i===6?-24:k==='pitch'?-12:k==='RATIO'?-100:0;slider.max=i===6?24:k==='pitch'?12:100
    val.textContent=slider.value=s[k]??(i===6||k==='pitch'?0:50)
    slider.oninput=()=>{val.textContent=s[k]=Number(slider.value);draw(i);persist()}
+   if(i===6){
+    const db=()=>{val.textContent=(+slider.value>0?'+':'')+slider.value+' dB'}
+    db();slider.addEventListener('input',db)
+   }
    label.append(k,slider,val);row.append(label)
   }
  })

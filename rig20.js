@@ -125,7 +125,7 @@ const key='sooho:20:visual-layout:v1',initial={20:[3,6],6:[233,5],3:[553,6],11:[
 const doneKey=key+':saved',saveButton=$('#saveBoard');let saved=null;
 try{saved=JSON.parse(localStorage.getItem(doneKey))}catch{}
 let layout;
-try{layout=JSON.parse(localStorage.getItem(key))||saved?.layout}catch{}
+try{layout=saved?.layout||JSON.parse(localStorage.getItem(key))}catch{}
 if(!layout||typeof layout!=='object'||Array.isArray(layout))layout={...initial};
 H=1350;
 // 손상된 좌표나 구판의 중복 항목은 보관함으로 돌리고 나머지 빈칸은 그대로 둔다.
@@ -133,7 +133,7 @@ const restored=layout;layout={};
 const nodes=catalog.map(([title,,brand,w,h],id)=>{
 const el=document.createElement('button');el.className='unit';el.dataset.id=id;el.setAttribute("aria-label",title);el.title=title;el.innerHTML=device(id);el.style.width=w+'px';el.style.height=h+'px';return el});
 nodes.forEach((_,i)=>{const p=restored[i];if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&fits(i,...p))layout[i]=p});
-function save(){for(const [i,st] of Object.entries(state))if(!layout[i])st.on=false;persist();window.rigEngine?.sync();changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
+function save(){for(const [i,st] of Object.entries(state))if(!layout[i])st.on=false;changed();window.rigEngine?.sync()}
 function fits(id,x,y){
 const [,,,w,h]=catalog[id];
 return x>=0&&y>=0&&x+w<=W&&y+h<=H&&nodes.every((el,j)=>{
@@ -181,14 +181,15 @@ else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;heigh
 });$('#count').textContent=tray.childElementCount;resize()
 }
 function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
-edit.onclick=()=>{if(editing)saveAndSync();else setEdit(true)};
+edit.onclick=()=>{setEdit(!editing)};
 $('#list').onclick=openList;
 $('#refresh20').onclick=async()=>{
  const audio=window.rigEngine,r=host?.REC
  if(working||audio?.pending||r?.on||r?.arming||r?.armed||r?.closing||r?.fxStarting){alert('녹음·저장·연결 작업을 마친 뒤 새로고침하세요.');return}
+ if(dirty&&!confirm('저장하지 않은 변경을 버리고 마지막 저장본을 다시 열까요?'))return
  if(audio?.active&&!confirm('연주 연결을 중지하고 페달보드를 새로고침할까요?'))return
  if(audio?.active){await audio.togglePower();if(audio.active||audio.pending)return}
- if(dirty){if(!commitBoard())return;try{localStorage.setItem(pendingKey,'1')}catch{}}
+
  const url=new URL(location.href);url.searchParams.set('v',Date.now());location.replace(url.href)
 }
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
@@ -211,7 +212,7 @@ function over(el,e){let r=el.getBoundingClientRect();return e.clientX>=r.left&&e
 // 노브, 발판, 나사에 서로 다른 제스처를 할당한다. 화면 수치는 음향 설정과 별개다.
 const settingsKey='sooho:20:controls:v1';
 let state={};
-try{state=JSON.parse(localStorage.getItem(settingsKey))||saved?.state||{}}catch{}
+try{state=saved?.state||JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
 // 기준 곡선과 손으로 그린 보정량을 분리해 노브를 바꿔도 손그림이 사라지지 않는다.
 const N=64;
 // 단조 보정만으로는 압축 후 다시 가팔라졌다. 하나의 소프트 니로 근사해
@@ -516,7 +517,7 @@ if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz
 view.classList.toggle('lit',!!layout[id]&&!!state[id].on);
 }
 }
-function persist(){changed();try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
+function persist(){changed()}
 nodes.forEach((_,i)=>draw(i));
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 // 조금 겹치면 원위치로 튕기던 문제. 이동 중과 놓을 때 같은 빈자리와 가까운 모서리를 선택한다.
@@ -702,15 +703,66 @@ draw(id);persist()
 for(const t of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(t,end);
 root.addEventListener('click',e=>{let el=e.target.closest('.unit');if(el&&!e.detail)inspect(+el.dataset.id)});
 $('#prev').onclick=()=>tray.scrollBy(-tray.clientWidth*.72,0);$('#next').onclick=()=>tray.scrollBy(tray.clientWidth*.72,0);
-// 완료 상태까지 함께 기록한다. 같은 출처의 열린 탭은 저장 이벤트만 받고 편집 중인 작업은 보호한다.
-function commitBoard(){
+const plain=b=>({version:1,layout:b.layout,state:b.state})
+const initialBoard=structuredClone({version:1,layout,state})
+function commitBoard(manual=false){
  try{
-  const data=JSON.stringify({version:1,layout,state});
-  localStorage.setItem(key,JSON.stringify(layout));localStorage.setItem(settingsKey,JSON.stringify(state));
-  localStorage.setItem(doneKey,data);saveButton.textContent='저장됨';return true
+  const prior=JSON.parse(localStorage.getItem(doneKey))||initialBoard
+  const board={version:1,layout,state,at:prior.at||0,history:prior.history||[]}
+  if(manual){
+   board.at=Date.now()
+   board.history=[{before:board.at,at:prior.at||0,board:plain(prior)},...board.history].slice(0,30)
+  }else if(JSON.stringify(plain(prior))!==JSON.stringify(plain(board))){
+   if(prior.at)board.history=[{before:0,at:prior.at,board:plain(prior)},...board.history].slice(0,30)
+   board.at=0
+  }
+  localStorage.setItem(doneKey,JSON.stringify(board))
+  saveButton.textContent='저장됨';return true
  }catch{saveButton.textContent='저장 실패';return false}
 }
-saveButton.onclick=()=>saveAndSync();
+const historyDialog=document.createElement('dialog')
+historyDialog.id='saveHistory'
+historyDialog.innerHTML='<header><strong>저장 이력</strong><button type="button">닫기</button></header><p>이 기기의 최근 30회 · 한국 시간<br>선택한 설정을 적용한 뒤 저장을 눌러야 유지됩니다.</p><section></section>'
+document.body.append(historyDialog)
+historyDialog.querySelector('button').onclick=()=>historyDialog.close()
+const timeLabel=ms=>new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Seoul'}).format(ms)
+function showHistory(){
+ const list=historyDialog.querySelector('section');list.replaceChildren()
+ let data
+ try{data=JSON.parse(localStorage.getItem(doneKey))}catch{}
+ function item(title,b){
+  const row=document.createElement('button'),desc=document.createElement('small')
+  row.type='button';row.textContent=title
+  desc.textContent=Object.keys(b.layout).filter(k=>b.state[k]?.on&&k!=='19').map(k=>catalog[k][0]).join(' · ')||'모든 발판 꺼짐'
+  row.append(desc);list.append(row)
+  row.onclick=()=>{
+   if(working||window.rigEngine?.pending){alert('연결 또는 저장이 끝나면 다시 선택하세요.');return}
+   if(window.rigEngine?.active){alert('소리가 갑자기 바뀌지 않도록 연주 연결을 중지하고 다시 선택하세요.');return}
+   if(!validBoard(b))return alert('이 저장본을 불러올 수 없습니다.')
+   if(!confirm(title+' 상태로 돌아갈까요? 저장하지 않은 조정은 사라집니다.'))return
+   historyDialog.close();restoreBoard(structuredClone(plain(b)));changed()
+   hint.textContent='이전 설정 적용 · 유지하려면 저장'
+  }
+ }
+ if(!data)list.textContent='아직 저장한 기록이 없습니다.'
+ else{
+  item(data.at?timeLabel(data.at)+' · 마지막 저장':'현재 저장본',data)
+  for(const h of data.history||[])item(h.before?timeLabel(h.before)+' 저장 직전':timeLabel(h.at)+' 저장본',h.board)
+ }
+ historyDialog.showModal()
+}
+let hold,held=false
+saveButton.title='짧게 저장 · 0.8초 길게 눌러 저장 이력 보기'
+saveButton.oncontextmenu=e=>e.preventDefault()
+saveButton.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return
+ held=false;clearTimeout(hold);saveButton.setPointerCapture(e.pointerId)
+ hold=setTimeout(()=>{held=true;showHistory()},800)
+}
+saveButton.onpointerup=saveButton.onpointercancel=saveButton.onlostpointercapture=e=>{if(e.isPrimary)clearTimeout(hold)}
+saveButton.onclick=e=>{if(held&&e.detail){held=false;return}saveAndSync()}
+saveButton.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();showHistory()}}
+
 function validBoard(b){
  if(!b||b.version!==1||!b.layout||!b.state||typeof b.layout!=='object'||typeof b.state!=='object'||Array.isArray(b.layout)||Array.isArray(b.state))return false;
  const prior=layout;layout={};
@@ -744,7 +796,7 @@ function restoreBoard(b){
  nodes.forEach((_,id)=>draw(id));setEdit(false);box.scrollTop=0
 }
 window.addEventListener('storage',e=>{
- if(window.rigEngine?.active||e.key!==doneKey||!e.newValue||drag||editing||info.open||dirty)return;
+ if(window.rigEngine?.active||e.key!==doneKey||!e.newValue||drag||editing||info.open||dirty||editor.open||historyDialog.open)return;
  try{const next=JSON.parse(e.newValue);if(validBoard(next))restoreBoard(next)}catch{}
 });
 // 다른 앱의 저장소로는 사용자가 고른 보드 한 개만 전달한다.
@@ -753,9 +805,8 @@ $('#resetLayout20').onclick=()=>{
  layout=structuredClone(initial);paint();save();box.scrollTop=0
 };
 $('#exportBoard').onclick=()=>{
- if(!commitBoard())return;
  const link=document.createElement('a');
- link.href=URL.createObjectURL(new Blob([localStorage.getItem(doneKey)],{type:'application/json'}));
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,layout,state})],{type:'application/json'}));
  link.download='sooho-pedalboard.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 };
 $('#importBoard').onclick=()=>$('#boardFile').click();
@@ -765,7 +816,7 @@ $('#boardFile').onchange=async e=>{
   if(file.size>250000)throw Error();
   const b=JSON.parse(await file.text());if(!validBoard(b))throw Error();
   if(!confirm('현재 배치와 설정을 이 파일로 바꿀까요?'))return;
-  restoreBoard(b);commitBoard();changed()
+  restoreBoard(b);changed()
  }catch{alert('페달보드 저장 파일을 확인해 주세요.')}
 };
 // 동일한 관리자/등록 기기 권한만 사용한다. 최초 접속에서 로컬 구판을 자동 업로드하지 않는다.
@@ -774,11 +825,8 @@ const endpoint='https://sooho-sound.hotuni.workers.dev/pedalboard';
 const authKey='sooho:20:owner',pendingKey=doneKey+':pending';
 function credential(){try{return (localStorage.getItem(authKey)||localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim()}catch{return ''}}
 let revision=null,dirty=false,working=false,session='',changes=0;
-try{dirty=!!localStorage.getItem(pendingKey)}catch{}
-function changed(){
- changes++;dirty=true;saveButton.textContent='저장'
- try{if(credential())localStorage.setItem(pendingKey,'1')}catch{}
-}
+let pendingUpload=false;try{pendingUpload=!!saved?.at&&!!localStorage.getItem(pendingKey)}catch{}
+function changed(){changes++;dirty=true;saveButton.textContent='저장 •'}
 function status(s){serverButton.textContent=s}
 async function exchange(token,body){
  const res=await fetch(endpoint,{method:body?'PUT':'GET',redirect:'error',cache:'no-store',credentials:'omit',
@@ -797,7 +845,7 @@ function failed(e){
 async function syncBoard(upload=false,manual=false,token=credential()){
  if(!token){status('기기 연결');if(manual)syncDialog.showModal();return}
  if(working)return;
- if(!upload&&!manual&&(window.rigEngine?.active||editing||drag||info.open||dirty)){if(dirty)status('새 저장본 확인');return}
+ if(!upload&&!manual&&(window.rigEngine?.active||editing||drag||info.open||dirty||pendingUpload||historyDialog.open||editor.open)){if(dirty)status('새 저장본 확인');return}
  const serial=changes,prior=credential(),linking=token!==prior;
  working=true;serverButton.disabled=true;status('연결 중');
  try{
@@ -808,34 +856,34 @@ async function syncBoard(upload=false,manual=false,token=credential()){
    if(remote.board&&!validBoard(remote.board))throw Error('invalid');
    if(linking)localStorage.setItem(authKey,token);
    if(syncDialog.open)syncDialog.close();
-   if(serial!==changes||drag||info.open||(!manual&&!upload&&editing)){status('새 저장본 확인');return}
+   if(serial!==changes||drag||info.open||editor.open||historyDialog.open||(!manual&&!upload&&editing)){status('새 저장본 확인');return}
    if(window.rigEngine?.active&&!manual&&!upload)return;
    if(remote.board&&(remote.revision!==revision||manual&&dirty)){
     if(upload){
      if(!confirm('서버에 저장된 페달보드가 있습니다. 지금 이 기기의 설정으로 서버 저장본을 바꿀까요?')){status('새 저장본 확인');return}
     }else{
-    if((dirty||editing)&&!confirm('현재 기기의 변경 대신 서버에 저장된 보드를 불러올까요?')){status('새 저장본 확인');return}
+    if((dirty||editing||pendingUpload)&&!confirm('현재 기기의 변경 대신 서버에 저장된 보드를 불러올까요?')){status('새 저장본 확인');return}
     restoreBoard(remote.board);
     if(!commitBoard())throw Error('storage');
-    dirty=false;localStorage.removeItem(pendingKey)
+    dirty=false;pendingUpload=false;localStorage.removeItem(pendingKey)
     }
    }
    revision=remote.revision;
    if(!upload){status(revision?'연결됨':'첫 저장 필요');return}
   }
-  const body={revision,board:JSON.parse(localStorage.getItem(doneKey))};
+  const body={revision,board:plain(JSON.parse(localStorage.getItem(doneKey)))};
   if(!validBoard(body.board))throw Error('invalid');
   const result=await exchange(token,body);
   if(token!==credential())return;
   revision=result.revision;dirty=changes!==serial;
-  if(!dirty){saveButton.textContent='저장됨';localStorage.removeItem(pendingKey)}
+  pendingUpload=false;localStorage.removeItem(pendingKey);if(!dirty)saveButton.textContent='저장됨'
   status('연결됨')
  }catch(e){failed(e)}
  finally{working=false;serverButton.disabled=false}
 }
 function saveAndSync(){
- if(!commitBoard())return;
- setEdit(false);changed();saveButton.textContent='기기 저장됨';
+ if(!commitBoard(true))return;
+ setEdit(false);changes++;dirty=false;pendingUpload=!!credential();saveButton.textContent='기기 저장됨';
  if(credential())try{localStorage.setItem(pendingKey,'1')}catch{}
  if(working){status('저장 다시 누르기');return}
  syncBoard(true)

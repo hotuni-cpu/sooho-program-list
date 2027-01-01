@@ -113,10 +113,23 @@ class Board:
         self.pre=np.empty(8192,'f')
         self.transition=None
         self.output_gate=None
+        self.pitch_fx=self.eq_fx=None
+        self.eq_filters=[]
         self.configure({})
 
     def prepare(self,values,root=None):
         mode=int(values.get('amp',0))
+        if values.get('pitch') or values.get('eqOn'):
+            libs=str((root or Path(__file__).with_name('flow-models')).parent/'flow-libs')
+            if libs not in sys.path: sys.path.insert(0,libs)
+            from pedalboard import PitchShift, Pedalboard, PeakFilter
+            if values.get('pitch'):
+                self.pitch_fx=PitchShift(semitones=max(-12,min(12,int(values['pitch']))))
+                self.pitch_fx(np.zeros(128,'f'),RATE,reset=False)
+            if values.get('eqOn'):
+                self.eq_filters=[PeakFilter(cutoff_frequency_hz=f,gain_db=0,q=1.4142) for f in (31.25,62.5,125,250,500,1000,2000,4000,8000,16000)]
+                self.eq_fx=Pedalboard(self.eq_filters)
+                self.eq_fx(np.zeros(128,'f'),RATE,reset=False)
         if values.get('gate2'):
             libs=str((root or Path(__file__).with_name('flow-models')).parent/'flow-libs')
             if libs not in sys.path: sys.path.insert(0,libs)
@@ -133,7 +146,7 @@ class Board:
         mode=int(values.get('amp',0))
         model=int(values.get('model',0)) if mode==1 else 0
         proc=self.processor
-        if bool(values.get('gate2'))==(self.output_gate is not None) and mode==(proc.mode if proc else 0) and (mode!=1 or model==proc.model):
+        if bool(values.get('eqOn'))==(self.eq_fx is not None) and int(values.get('pitch',0))==self.key_shift and bool(values.get('gate2'))==(self.output_gate is not None) and mode==(proc.mode if proc else 0) and (mode!=1 or model==proc.model):
             self.configure(values)
             return
         # Load and dispose plugins on the service thread only.
@@ -167,6 +180,9 @@ class Board:
             values=dict(values,od=0,dist=0)
         self.gate_params=(-90+.6*max(0,min(100,int(values.get('gateFloor2',50)))),
                           50+5*max(0,min(100,int(values.get('gateRelease2',20)))))
+        self.key_shift=max(-12,min(12,int(values.get('pitch',0))))
+        vals=values.get('bands') or []
+        self.band_levels=tuple(max(-12,min(12,float(vals[i]))) if i<len(vals) else 0 for i in range(10))
         self.amp_params=controls(values)
         if not values.get('linearOutput'):
             # An older viewer uses a squared master fader.
@@ -180,7 +196,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -198,7 +214,16 @@ class Board:
         params=self.settings
         pre=self.pre[:frames]
         lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
+        if self.pitch_fx is not None:
+            pitched=self.pitch_fx(pre,RATE,reset=False).reshape(-1)
+            pre.fill(0)
+            pre[:min(frames,len(pitched))]=pitched[:frames]
         signal=self.processor.run(pre,self.amp_params) if self.processor else pre
+        if self.eq_fx is not None:
+            for band,level in zip(self.eq_filters,self.band_levels):
+                if band.gain_db!=level: band.gain_db=level
+            signal=self.eq_fx(signal,RATE,reset=False).reshape(-1)
+            if len(signal)!=frames: raise RuntimeError('EQ frame mismatch')
         lib.fx_post(self.state,signal.ctypes.data,out.ctypes.data,frames,params,self.meter)
         if self.output_gate is not None:
             gate=self.output_gate
@@ -246,7 +271,7 @@ class Board:
                 target.pos=end
                 if end==len(target.fade):
                     out[n:]=buf[n:]
-                    for key in ('processor','state','meter','pre','settings','amp_params','output_gate','gate_params'):
+                    for key in ('processor','state','meter','pre','settings','amp_params','output_gate','gate_params','eq_fx','eq_filters','band_levels','pitch_fx','key_shift'):
                         old=getattr(self,key)
                         setattr(self,key,getattr(target,key))
                         setattr(target,key,old)

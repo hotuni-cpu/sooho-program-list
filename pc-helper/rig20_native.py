@@ -36,6 +36,9 @@ def extend(base):
                 data.append(int(row[0]==1))
                 data.extend(bound(x,0,100)/100 for x in row[1:])
                 data.extend([0.]*(8-len(row)))
+            lo,hi=values.get('eqCuts',[0,0])
+            data[49]=bound(lo,20,500) if lo else 0
+            data[50]=bound(hi,1000,20000) if hi else 0
             data.extend(bound(x,0,10000)/10000 for x in curve)
             data.extend(bound(x,-24,24) for x in eq)
             if 'loopCmd' in values:
@@ -54,7 +57,7 @@ def extend(base):
             result=super().report()
             if self.rig is not None:
                 def db(x): return 20*math.log10(max(1e-6,x))
-                result.update(eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
+                result.update(eqCuts=True,eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
                               mode=('idle','record','play','stop','dub')[int(self.meter[7])],len=self.meter[8]/48000)
             return result
     return Board

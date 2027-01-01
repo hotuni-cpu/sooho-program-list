@@ -7,7 +7,7 @@ import math
 from collections import deque
 
 RATE = 48000
-PARAMS = 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level gate floor release hum chMix chDelay'.split()
+PARAMS = 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level gate floor release hum chMix chDelay wah wahAuto wahRate wahSense wahQ wahMix'.split()
 lib = ct.CDLL(str(Path(__file__).with_name('bass_dsp.dll')))
 lib.fx_pre.restype = lib.fx_post.restype = None
 lib.fx_pre.argtypes = lib.fx_post.argtypes = [ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
@@ -162,7 +162,7 @@ class Board:
         if self.processor: self.processor.close()
 
     def configure(self, values):
-        defaults = dict(gate=100,floor=50,release=30,chMix=30,chDelay=30)
+        defaults = dict(gate=100,floor=50,release=30,chMix=30,chDelay=30,wahRate=20,wahSense=45,wahQ=50,wahMix=65)
         if self.processor:
             values=dict(values,od=0,dist=0)
         self.gate_params=(-90+.6*max(0,min(100,int(values.get('gateFloor2',50)))),
@@ -177,7 +177,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2,ampSupport=1,liveSwitch=True,gate2Support=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(engine=2,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring

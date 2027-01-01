@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
    window.fetch=(url,init)=>{
      if(String(url)!=='http://127.0.0.1:47863/bass-fx')return original(url,init);
      const m=JSON.parse(init.body);window.calls.push(m);
-     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,liveSwitch:true,gate2Support:true,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
+     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,liveSwitch:true,gate2Support:true,wahSupport:true,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
    };
    window.showDirectoryPicker=undefined;
  }));
@@ -26,7 +26,7 @@ const assert=require('node:assert/strict');
    assert.equal(await p.evaluate(()=>calls.length),0);
    assert.equal(await p.evaluate(()=>pedalBoard.scrollWidth<=pedalBoard.clientWidth),true);
    const pedals=await p.locator('.fxRack article').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
-   assert.equal(pedals.length,6);
+   assert.equal(pedals.length,7);
    assert(pedals.every((b,i)=>!i||b.y>=pedals[i-1].bottom));
    const knob=p.locator('.fxRack input[aria-label="게인"]');
    assert((await knob.boundingBox()).width>(width===390?170:260));
@@ -36,10 +36,10 @@ const assert=require('node:assert/strict');
    await p.click('.fxRack [aria-label="게인 줄이기"]');
    assert.equal(Number(await knob.inputValue()),gain);
    if(width===1280)for(const b of await p.locator('.fxRack article>button').all())await b.click();
-   assert.equal(await p.locator('.fxRack [aria-pressed=true]').count(),6);
+   assert.equal(await p.locator('.fxRack [aria-pressed=true]').count(),7);
    await p.selectOption('#fxAmp','1');
    assert.equal(await p.locator('#fxModel option').count(),7);
-   assert.equal(await p.locator('.fxRack article:visible').count(),4);
+   assert.equal(await p.locator('.fxRack article:visible').count(),5);
    await p.selectOption('#fxModel','4');
    assert.equal(await p.locator('#fxTrim input[type=range]:visible').count(),3);
    await p.selectOption('#fxAmp','2');
@@ -83,6 +83,18 @@ const assert=require('node:assert/strict');
    assert.deepEqual(await colors(),off);
    assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','set','finish','stop']);
    await p.click('#btnPedal');await p.selectOption('#fxAmp','0');
+   if(width===390){
+     for(const group of ['기타','베이스'])assert.equal(await p.locator('#fxTone optgroup[label="'+group+'"] option').count(),20);
+     for(let i=0;i<40;i++)await p.selectOption('#fxTone',String(i));
+     await p.selectOption('#fxTone','25');
+     assert.equal(await p.inputValue('#fxWahMode'),'100');
+     await p.fill('#fxName','Test');await p.click('#fxSave');
+     await p.reload();await p.waitForFunction(()=>window.viewerTest?.S.layoutReady);
+     await p.click('#btnPedal');await p.selectOption('#fxTone','3');await p.selectOption('#fxTone','40');
+     assert.equal(await p.inputValue('#fxWahMode'),'100');
+     p.once('dialog',d=>d.accept());await p.click('#fxRemove');
+     assert.equal(await p.locator('#fxTone option').count(),41);
+   }
    console.log(width,'board, monitor, WAV, stop OK');
  }
  }finally{await browser.close()}

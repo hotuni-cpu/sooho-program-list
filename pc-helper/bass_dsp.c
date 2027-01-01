@@ -4,13 +4,14 @@
 #include <string.h>
 #define API __declspec(dllexport)
 #define TAU 6.283185307179586
-enum { COMP,RATIO,THRESH,OD,DRIVE,DIST,GAIN,TONE,BLEND,CHORUS,DEPTH,SPEED,VERB,MIX,DECAY,LEVEL,GATE,FLOOR,RELEASE,HUM,CMIX,DELAY,N };
+enum { COMP,RATIO,THRESH,OD,DRIVE,DIST,GAIN,TONE,BLEND,CHORUS,DEPTH,SPEED,VERB,MIX,DECAY,LEVEL,GATE,FLOOR,RELEASE,HUM,CMIX,DELAY,WAH,WAHAUTO,WAHRATE,WAHSENSE,WAHQ,WAHMIX,N };
 typedef struct {
     double z1,z2;
 } Filter;
 typedef struct {
     float mask[8192]; double post[N], notchMix[2], p[N], low, prev, lp[4], cab, env, gate, peak, phase, dc;
     Filter notch[2][2];
+    double wahPhase, wahBand, wahLow;
     unsigned pos, hold, ready;
     float chorus[4096], room[4][2593];
 } Board;
@@ -65,6 +66,23 @@ API void fx_pre(Board *b, const float *in, float *out, int n, const double *targ
         b->env+=(fabs(x)-b->env)*(fabs(x)>b->env?.00692:.0001894);
         if(p[COMP] && b->env>threshold)
             x*=1+p[COMP]*(pow(b->env/threshold,1/(1+11*p[RATIO])-1)-1);
+        // Resonant TPT state-variable filter before either drive engine.
+        if(p[WAH]>0){
+            b->wahPhase+=(.25+4.75*p[WAHRATE])/48000;
+            if(b->wahPhase>=1)b->wahPhase-=1;
+            double sweep=.5-.5*cos(TAU*b->wahPhase);
+            double follow=b->env*(2+98*p[WAHSENSE]*p[WAHSENSE]);
+            sweep+=p[WAHAUTO]*(fmin(1,follow)-sweep);
+            double g=tan((TAU/96000)*180*pow(12,sweep));
+            double k=1/(.8+4*p[WAHQ]);
+            double band=(b->wahBand+g*(x-b->wahLow))/(1+g*(g+k));
+            double low=b->wahLow+g*band;
+            b->wahBand=2*band-b->wahBand;
+            b->wahLow=2*low-b->wahLow;
+            x+=p[WAH]*p[WAHMIX]*(1.6*k*band-x);
+        }else{
+            b->wahLow=b->wahBand=b->wahPhase=0;
+        }
         double envelope=b->gate*b->gate*(3-2*b->gate);
         b->mask[i]=(float)(1-p[GATE]*(1-envelope));
         out[i]=(float)x;

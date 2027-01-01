@@ -22,6 +22,13 @@ def run(settings):
     return y[:,0]
 dry=run(cfg)
 assert np.allclose(dry[128:],x[128:]*.36)
+sweep=run(dict(cfg,wah=100))
+follow=run(dict(cfg,wah=100,wahAuto=100))
+assert not np.allclose(sweep,dry) and not np.allclose(follow,sweep)
+assert not np.allclose(sweep,run(dict(cfg,wah=100,wahRate=90)))
+assert not np.allclose(follow,run(dict(cfg,wah=100,wahAuto=100,wahSense=0)))
+assert np.array_equal(dry,run(dict(cfg,wah=100,wahMix=0)))
+print('Wah sweep, envelope, sensitivity, speed, bypass and WAV OK')
 allfx=cfg.copy()
 for key in ['comp','od','dist','chorus','verb']:
     allfx[key]=100

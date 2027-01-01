@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 22:18">
+  <meta name="sooho-upgrade" content="2027-01-01 22:24">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -39433,6 +39433,11 @@ const GPV_BOOST = (() => {
             <p role="status">꺼짐 · 켜면 악기 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
 <details><summary>연결 확인 · PC 도우미 필요</summary>
             <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p></details>
+            <div class="fxLine" style="margin-top:8px">
+              <select id="fxTone" aria-label="추천 톤과 내 즐겨찾기" style="width:100%"></select>
+              <input id="fxName" type="text" maxlength="48" placeholder="내 즐겨찾기 이름" aria-label="내 즐겨찾기 이름" style="flex:1;min-width:100px;padding:7px">
+              <button class="btn" id="fxSave">★ 저장</button><button class="btn" id="fxRemove">삭제</button>
+            </div>
             <div id="fxEngine">
               <div class="fxLine"><strong>드라이브 엔진</strong>
                 <select id="fxAmp" aria-label="드라이브 엔진">
@@ -39476,7 +39481,7 @@ const GPV_BOOST = (() => {
           </section>`;
         document.body.append(panel);
         const power=$('fxPower'), ch=panel.querySelector('select'), info=panel.querySelector('[role=status]');
-        const cfg={},key='gpv.flowBoard1';
+        const cfg={},defaults={amp:0,model:2,wahAuto:0},repaint=[],key='gpv.flowBoard1';
         let saved={};
         try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
         if([3,6,8].includes(saved.channel))ch.value=saved.channel;
@@ -39588,15 +39593,14 @@ const GPV_BOOST = (() => {
           if(editing){editing='again';return;}
           do{
             editing=true;
-            const next={amp:cfg.amp,model:cfg.model,gate2:cfg.gate2},status=$('fxChange');
+            const next={...cfg},status=$('fxChange');
             const switching=next.amp!==applied.amp||next.model!==applied.model;
             if(switching)status.textContent='기존 소리를 유지하며 전환 중…';
             try{
               const j=await send('set');
               if(j.changeError){
-                if(cfg.amp===next.amp&&cfg.model===next.model&&cfg.gate2===next.gate2){
-                  cfg.gate2=applied.gate2;$('fxOutputGate').setAttribute('aria-pressed',String(!!cfg.gate2));
-                  amp.value=String(applied.amp);model.value=String(applied.model);selectEngine();
+                if(editing!=='again'){
+                  showTone(applied);listTones();
                   status.textContent='이전 설정 유지 · '+j.changeError;
                 }
               }else{
@@ -39615,10 +39619,11 @@ const GPV_BOOST = (() => {
           const input=row.querySelector('input');
           input.value=Number.isFinite(saved[id])?(id==='level'?Math.min(value,saved[id]):saved[id]):value;
           const read=()=>{cfg[id]=Number(input.value);row.querySelector('output').textContent=format(cfg[id]);};
-          input.oninput=()=>{read();update();};read();box.append(row);
+          defaults[id]=value;repaint.push(()=>{input.value=cfg[id];read();});input.oninput=()=>{read();update();};read();box.append(row);
         }
         for(const [id,title,color,params] of [
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
+          ['wah','와우','#875121',[['wahRate','반복 속도',20,n=>(.25+.0475*n).toFixed(2)+' Hz'],['wahSense','연주 감도',45],['wahQ','공명',50],['wahMix','와우 비율',65]]],
           ['od','오버드라이브','#995809',[['drive','드라이브',28]]],
           ['dist','디스토션','#b43d2c',[['gain','게인',32]]],
           ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
@@ -39629,13 +39634,23 @@ const GPV_BOOST = (() => {
           box.style.setProperty('--fx',color);sw.type='button';sw.textContent=title;
           cfg[id]=saved[id]===100?100:0;
           const draw=()=>{sw.setAttribute('aria-pressed',String(!!cfg[id]));};
+          defaults[id]=0;repaint.push(draw);
           sw.onclick=()=>{
+            if(id==='wah'&&active&&!wahSupported){toast('와우를 사용하려면 PC 도우미를 업데이트하세요.');return;}
             if(id==='gate2'&&active&&!gateSupported){toast('PC 도우미를 다시 실행하세요.');return;}
             cfg[id]=100-cfg[id];draw();update();
           };draw();
           if(id==='gate2')sw.id='fxOutputGate';
           if(id==='od'||id==='dist')box.dataset.drive='1';
           box.append(sw);panel.querySelector('.fxRack').append(box);
+          if(id==='wah'){
+            const mode=document.createElement('select');
+            mode.id='fxWahMode';mode.setAttribute('aria-label','와우 방식');
+            mode.add(new Option('반복 · 일정한 속도','0'));mode.add(new Option('연주 반응 · 터치 와우','100'));
+            cfg.wahAuto=saved.wahAuto===100?100:0;mode.value=cfg.wahAuto;
+            mode.onchange=()=>{cfg.wahAuto=Number(mode.value);update();};
+            box.append(mode);
+          }
           for(const p of params)knob(box,...p);
           if(id==='verb'){
             const tip=document.createElement('small');
@@ -39665,8 +39680,102 @@ const GPV_BOOST = (() => {
         }
         selectEngine();
         amp.onchange=model.onchange=()=>{selectEngine();update();};
+        const tones=[
+          ['재즈 · 둥근 클린',{comp:100,ratio:15,verb:100,mix:12,amp:1,model:0,ampInput:31,cabinet:95}],
+          ['팝 · 유리알 아르페지오',{amp:1,model:0,ampInput:43,chorus:100,depth:25,chMix:22,verb:100,mix:18}],
+          ['펑크 · 커팅',{comp:100,threshold:36,ratio:44,wah:100,wahAuto:100,wahSense:54,wahMix:55}],
+          ['디스코 · 리듬 와우',{comp:100,wah:100,wahRate:37,wahMix:78,wahQ:62}],
+          ['블루스 · 브레이크업',{amp:1,model:1,ampInput:44,verb:100,mix:14,decay:24}],
+          ['블루스 록 · 부스트',{od:100,drive:54,tone:58,blend:80,verb:100,mix:15}],
+          ['클래식 록 · 크런치',{amp:1,model:2,ampInput:53,cabinet:86}],
+          ['하드 록 · 리드',{amp:1,model:3,ampInput:57,ampOutput:43,verb:100,mix:19}],
+          ['메탈 · 타이트 리프',{amp:1,model:4,cabinet:95,gate2:100,gateFloor2:62,gateRelease2:9}],
+          ['메탈 · 헤비 월',{amp:1,model:5,ampInput:55,ampOutput:41,cabinet:88,gate2:100}],
+          ['펑크 록 · 스트로크',{dist:100,gain:53,blend:84,tone:64}],
+          ['얼터너티브 · 거친 리프',{dist:100,od:100,gain:71,drive:32,tone:36,blend:93}],
+          ['사이키델릭 · 스윕',{wah:100,wahRate:10,wahMix:82,od:100,drive:63,verb:100,mix:31}],
+          ['소울 · 터치 와우',{wah:100,wahAuto:100,wahSense:36,wahQ:74,amp:1,model:1,ampInput:39}],
+          ['시티팝 · 투명한 코러스',{chorus:100,depth:58,chMix:48,speed:17,comp:100,verb:100,mix:16}],
+          ['발라드 · 클린 리드',{comp:100,ratio:37,verb:100,mix:27,decay:64}],
+          ['인디 · 워블',{chorus:100,depth:85,speed:53,chMix:58,od:100,drive:18}],
+          ['슈게이즈 · 잔향',{dist:100,gain:48,chorus:100,chMix:42,verb:100,mix:57,decay:85}],
+          ['앰비언트 · 긴 여운',{verb:100,mix:66,decay:94,chorus:100,speed:6,depth:70,chMix:44}],
+          ['컨트리 · 피킹',{comp:100,ratio:52,threshold:32,amp:1,model:0,cabinet:46,verb:100,mix:9,decay:12}],
+          ['팝 · 기본 핑거',{comp:100,ratio:30,threshold:42}],
+          ['재즈 · 워킹',{amp:2,bDrive:12,bBlend:24,bass:54,loMid:60,treble:33}],
+          ['소울 · 빈티지',{amp:2,bDrive:26,bBlend:36,hiMid:34,treble:23,comp:100}],
+          ['발라드 · 부드러운 저음',{amp:1,model:6,ampInput:33,comp:100,ratio:16,verb:100,mix:7}],
+          ['펑크 · 슬랩',{amp:2,bDrive:8,bBlend:40,bass:56,loMid:35,treble:64,comp:100,ratio:48}],
+          ['펑크 · 터치 와우',{wah:100,wahAuto:100,wahSense:50,wahMix:48,wahQ:70,comp:100}],
+          ['디스코 · 반복 와우',{wah:100,wahRate:36,wahMix:40,comp:100,ratio:42}],
+          ['퓨전 · 코러스 솔로',{chorus:100,depth:52,chMix:36,verb:100,mix:13,comp:100}],
+          ['시티팝 · 선명한 피크',{amp:2,bDrive:22,bBlend:39,hiMid:61,treble:58,chorus:100,chMix:15}],
+          ['레게 · 딥 베이스',{amp:2,bass:64,loMid:54,hiMid:22,treble:16,bDrive:9,bBlend:58,ampOutput:41}],
+          ['록 · 단단한 피크',{amp:2,bDrive:42,bBlend:52,hiMid:63,loMid:57}],
+          ['하드 록 · 그릿',{amp:2,bDrive:62,bBlend:65,loMid:62,treble:42,ampOutput:43}],
+          ['메탈 · 모던 드라이브',{amp:2,bDrive:74,bBlend:71,hiMid:68,loMid:42,gate2:100,ampOutput:40}],
+          ['프로그레시브 · 정밀 리프',{amp:1,model:6,ampInput:57,gate2:100,gateRelease2:8}],
+          ['펑크 록 · 공격적인 톤',{dist:100,gain:53,tone:62,blend:47,comp:100}],
+          ['그런지 · 거친 저음',{od:100,dist:100,drive:66,gain:72,blend:64,tone:31}],
+          ['블루스 · 따뜻한 드라이브',{od:100,drive:38,tone:32,blend:46}],
+          ['신스 팝 · 필터 펄스',{dist:100,gain:48,wah:100,wahRate:16,wahQ:84,wahMix:61,chorus:100}],
+          ['뉴웨이브 · 물결',{chorus:100,depth:76,speed:21,chMix:45,amp:1,model:6,ampInput:38}],
+          ['앰비언트 · 프렛리스풍',{comp:100,chorus:100,speed:9,chMix:29,verb:100,mix:29,decay:72}]
+        ];
+        const picker=$('fxTone'),bankKey=key+'.favorites',nameField=$('fxName');
+        let bank=[];
+        try{const items=JSON.parse(localStorage.getItem(bankKey));if(Array.isArray(items))bank=items;}catch{}
+        function listTones(value=''){
+          picker.replaceChildren(new Option('장르별 추천 · 내 즐겨찾기',''));
+          for(const [label,items,offset] of [['기타',tones.slice(0,20),0],['베이스',tones.slice(20),20],['내 즐겨찾기',bank,40]]){
+            const group=document.createElement('optgroup');group.label=label;
+            items.forEach(([name],i)=>group.append(new Option(label+' · '+name,String(i+offset))));
+            picker.append(group);
+          }
+          picker.value=value;
+          $('fxRemove').disabled=Number(value)<40;
+        }
+        function showTone(values){
+          Object.assign(cfg,values);
+          for(const fn of repaint)fn();
+          gate.checked=!!cfg.gate;hum.value=cfg.hum;
+          amp.value=cfg.amp;model.value=cfg.model;selectEngine();
+          $('fxWahMode').value=cfg.wahAuto;
+        }
+        listTones();
+        picker.onchange=()=>{
+          if(!picker.value)return;
+          const i=Number(picker.value),[name,data]=i<40?tones[i]:bank[i-40];
+          const next=i<40?{...defaults,...data,level:cfg.level,gate:cfg.gate,hum:cfg.hum,floor:cfg.floor,release:cfg.release}:data;
+          if(active&&((next.wah&&!wahSupported)||(next.gate2&&!gateSupported)||(!liveSwitch&&(next.amp!==cfg.amp||next.model!==cfg.model)))){
+            listTones();toast('PC 도우미 업데이트 후 사용하세요.');return;
+          }
+          if(i>=40&&next.level>cfg.level&&!confirm('저장한 출력 '+next.level+'%로 높일까요?')){listTones();return;}
+          nameField.value=i<40?'':name;
+          $('fxRemove').disabled=i<40;
+          showTone(next);update();
+        };
+        function writeBank(items,index){
+          try{localStorage.setItem(bankKey,JSON.stringify(items));}
+          catch{toast('브라우저 저장 공간을 확인하세요.');return;}
+          bank=items;listTones(index<0?'':String(40+index));
+          toast(index<0?'즐겨찾기를 삭제했습니다.':'이 브라우저에 저장했습니다.');
+        }
+        $('fxSave').onclick=()=>{
+          const name=nameField.value.trim();
+          if(!name){nameField.focus();toast('저장할 이름을 입력하세요.');return;}
+          const items=bank.slice(),i=items.findIndex(([n])=>n===name);
+          if(i>=0&&!confirm(name+' 설정을 덮어쓸까요?'))return;
+          const idx=i<0?items.length:i;
+          items[idx]=[name,{...cfg}];writeBank(items,idx);
+        };
+        $('fxRemove').onclick=()=>{
+          const idx=Number(picker.value)-40;
+          if(idx<0||!confirm(bank[idx][0]+' 즐겨찾기를 삭제할까요?'))return;
+          writeBank(bank.filter((_,i)=>i!==idx),-1);nameField.value='';
+        };
         ch.onchange=update;
-        let holdTimer,held=false,gateSupported=false;
+        let holdTimer,held=false,gateSupported=false,wahSupported=false;
         btn.title='짧게 누르면 페달보드 열기 · 0.8초 길게 누르면 연결 켜기·끄기';
         btn.style.touchAction='manipulation';
         btn.oncontextmenu=e=>e.preventDefault();
@@ -39711,9 +39820,11 @@ const GPV_BOOST = (() => {
               session=(await send('connect')).session;
               if(!session)throw Error('PC 도우미 업데이트가 필요합니다.');
               const result=await send('start');
+              wahSupported=!!result.wahSupport;
+              if(!wahSupported&&cfg.wah){await send('stop');throw Error('와우를 사용하려면 PC 도우미를 다시 실행하세요.');}
               gateSupported=!!result.gate2Support;
               if(!gateSupported&&cfg.gate2){await send('stop');throw Error('출력 게이트를 사용하려면 PC 도우미를 다시 실행하세요.');}
-              liveSwitch=!!result.liveSwitch;applied={amp:cfg.amp,model:cfg.model,gate2:cfg.gate2};
+              liveSwitch=!!result.liveSwitch;applied={...cfg};
               active=true;monitoring=result.engine===2;
               if(!monitoring||(cfg.amp&&!result.ampSupport)){await send('stop');active=false;throw Error('PC 도우미를 새 버전으로 다시 실행하세요.');}
               report(result);monitor();

@@ -89,7 +89,7 @@ if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
 skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
 many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
-'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><circle class="gateGrip" cx="18" cy="139" r="3.3" fill="#ffbd61" stroke="#291906" stroke-width=".9"/><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
+'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><circle class="gateGrip" cx="18" cy="139" r="3.3" fill="#ffbd61" stroke="#291906" stroke-width=".9"/><path class="ceiling" stroke="#ff9174" stroke-dasharray="2 2" stroke-width=".7" fill="none"/><path class="limitGrip" fill="#ff9174" stroke="#391812" stroke-width=".6" d="M119 0l10 -4v8Z"/><text class="limitText" x="123" y="134" text-anchor="end" fill="#ffae98" font-size="7"></text><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
 box(12,37,120,107.65,'transparent',5,'class="screen"')+
 box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
 many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
@@ -220,7 +220,7 @@ if(state[0]?.curve?.length){
  Object.assign(st,fitShape(old,st.curve));st.previousShape=old;delete st.curve
 }
 // 자유 곡선은 노브 3개로 축약하지 않는다. 실제 표와 대표 함수의 차이를 유지한다.
-function snapshot(st){return {...shape(st),custom:st.custom||null}}
+function snapshot(st){return {...shape(st),custom:st.custom||null,limitDb:st.limitDb??null}}
 function monotone(values){
  const blocks=[];
  for(let y of values){
@@ -298,7 +298,18 @@ function finishSketch(st,d){
  applyTable(st,smooth,fitShape(st,smooth.map((y,i)=>y-base(st,i/N))),gate)
 }
 function plot(view,st){
- const table=transferTable(st);
+ // 최종 상한은 MIX 및 보정 이후 적용할 독립 설정이다. 원곡선은 잘라서 저장하지 않는다.
+ // LCD 세로축 -60..0 dBFS, null은 상한 해제. 실제 오디오 처리는 별도 엔진에서 담당.
+ const cap=1+(st.limitDb??0)/60,cy=139-97*cap;
+ const table=transferTable(st).map(y=>Math.min(y,cap));
+ view.limitDb=st.limitDb??null;
+ const grip=view.querySelector('.limitGrip');
+ grip.setAttribute('transform','translate(0 '+cy+')');
+ grip.setAttribute('visibility',st.pen?'hidden':'visible');
+ view.querySelector('.ceiling').setAttribute('d',st.limitDb==null?'':'M18 '+cy+'H126');
+ const readout=view.querySelector('.limitText');
+ readout.setAttribute('y',cy>110?59:134);
+ readout.textContent=st.limitDb==null?(st.pen?'':'LIMIT OFF'):'LIMIT '+st.limitDb.toFixed(1)+' dBFS';
  // 추후 음향 처리용. 입력 i/64에 대한 정규화 출력이며 조작 중에도 화면과 같은 함수를 쓴다.
  view.transferTable=table;
  const gate=st.custom?.gate||0;
@@ -393,7 +404,7 @@ function trace(d,e){
  table[N]=end;
  applyTable(st,table,fitShape(d.original,table.map((a,i)=>a-base(d.original,i/N)),5),gate);
  draw(0);
- const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*q/N);cursor.setAttribute('cy',139-97*table[q]);cursor.setAttribute('visibility','visible')
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*q/N);cursor.setAttribute('cy',139-97*d.el.transferTable[q]);cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
@@ -416,7 +427,15 @@ if(d.mode==='curve'){
  if(!d.moved&&!d.samples){
   const r=d.bounds,px=(d.x-r.left)*120/r.width,py=(d.y-r.top)*107.65/r.height;
   const tip=6+108*(d.original.custom?.gate||0)/N;
+  const ly=102-97*(1+(d.original.limitDb??0)/60);
+  d.limitDrag=px>=99&&Math.abs(py-ly)<12&&Math.abs(dy)>=Math.abs(dx);
   d.gateDrag=py>=91&&px<=tip+11&&Math.abs(dx)>Math.abs(dy)
+ }
+ if(d.limitDrag){
+  d.moved=true;
+  const db=clamp(Math.round(((d.original.limitDb??0)-dy*60*107.65/(97*d.bounds.height))*2)/2,-60,0);
+  state[0].limitDb=db===0?null:db;
+  draw(0);return
  }
  if(d.gateDrag){d.moved=true;stretchGate(d,dx);return}
 

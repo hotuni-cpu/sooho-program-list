@@ -73,6 +73,7 @@ let skin=box(1,1,w-2,h-2,'#111',edge)+box(2,2,w-4,h-4,'url(#steel)',edge)+box(3,
 box(3,3,w-6,h-6,'url(#lacquer)',edge-1)+box(5,5,w-10,h-10,'none',edge-2,'stroke="#ffffff60" stroke-width=".7"')+
 `<g font-family="${letters}" font-weight="${[1,9,14].includes(id)?600:900}" font-style="${[2,15,16,18].includes(id)?'italic':'normal'}">${txt(m,24,title,size,[6,13].includes(id)?"#222":ink,'model')}</g>`+
 txt(m,33,sub,Math.min(7.2,(w-26)/(sub.length*.84)),id===6?'#222':ink,'sub');
+if(id===0)skin=skin.replace(txt(m,24,title,size,ink,'model'),txt(m,13,title,11,ink,'model'))+many(4,i=>box(17+i*46,16,44,17,'#171d23',3,'class="tab'+i+'"')+txt(39+i*46,28,['전체','저음','중음','고음'][i],9,'white')+box(17+i*46,16,44,17,'transparent',3,'data-action="band'+i+'" class="press"'))
 if(id===1)skin+=many(2,i=>box(i?w-16:3,5,13,h-10,'url(#wood)',4)+box(i?w-16:3,5,13,h-10,'url(#lacquer)',4));
 if(id===2)skin+=box(20,141,w-40,76,'#550f0f',8)+box(22,143,w-44,71,'#17171b',6)+many(9,i=>'<path d="M30 '+(149+i*7)+'h42l12 4h53l12 -4h42" stroke="#424044" stroke-width="2" fill="none"/>');
 if(id===6)skin+=box(10,41,w-20,110,'#12151a',6);
@@ -364,9 +365,94 @@ function plot(view,st){
  line+=' L126 '+ys[N];
  view.querySelector('.transfer').setAttribute('d',line)
 }
+const bandNames=['전체','저음','중음','고음']
+function current(id){
+ const s=state[id]
+ return id===0&&s?.band?s.parts[s.band-1]:s
+}
+function changeBand(n){
+ const s=state[0]
+ if(n&&!s.parts){
+  s.parts=[2,1.5,1.2].map(r=>({THRESH:(-24+55.2)/.504,RATIO:(r-1)*10,ATTACK:29.8,RELEASE:140/9.9,KNEE:22.5,MAKEUP:50,MIX:100}))
+  s.cross=[150,2000]
+ }
+ s.band=n;draw(0);persist()
+}
+function physical(k,v){
+ return ({THRESH:-55.2+.504*v,RATIO:v<0?reduction(v):.1*v,ATTACK:.1+.5*v,RELEASE:10+9.9*v,KNEE:.6+.24*v,MAKEUP:.24*v-12,MIX:v})[k]
+}
+function internal(k,v){
+ return clamp(({THRESH:(v+55.2)/.504,RATIO:v<0?v/.03:v*10,ATTACK:(v-.1)*2,RELEASE:(v-10)/9.9,KNEE:(v-.6)/.24,MAKEUP:(v+12)/.24,MIX:v})[k],k==='RATIO'?-100:0,100)
+}
+function ranges(){
+ const [l,h]=state[0].cross||[150,2000]
+ return ['전 대역',l+' Hz 이하',l+'–'+h+' Hz',h+' Hz 이상']
+}
+function controls(parent,focus){
+ const root=state[0],s=current(0),idx=root.band||0
+ const panel=document.createElement('div');panel.className='compEdit';parent.append(panel)
+ function tabs(){
+  panel.replaceChildren()
+  bandNames.forEach((name,i)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=name;b.setAttribute('aria-pressed',String(idx===i))
+   b.onclick=()=>{changeBand(i);panel.remove();controls(parent)}
+   panel.append(b)
+  })
+ }
+ tabs()
+ const line=document.createElement('p');panel.append(line)
+ const rows=[]
+ function refresh(){
+  line.textContent=idx?'3밴드 · '+ranges().slice(1).join(' / '):'전체 대역 · 노브를 탭하면 수치를 입력할 수 있습니다.'
+  for(const fn of rows)fn()
+ }
+ function add(name,min,max,step,read,write,unit){
+  const label=document.createElement('label'),x=document.createElement('input'),y=document.createElement('input'),u=document.createElement('span')
+  x.type='range';y.type='number';y.inputMode='decimal';y.dataset.key=name
+  for(const a of [x,y]){a.setAttribute('aria-label',name+' '+unit);a.min=min;a.max=max;a.step=step}
+  const display=()=>{
+   if(name==='저음 경계')y.max=x.max=Math.min(10000,root.cross[1]-1)
+   if(name==='고음 경계')y.min=x.min=root.cross[0]+1
+   if(name==='KNEE'){const t=.08+.0084*(s.THRESH??50);y.max=x.max=+(120*width(t,100)).toFixed(1)}
+   const v=+read().toFixed(2)
+   x.value=v;y.value=v;u.textContent=unit
+   if(name==='RATIO'){y.value=v<0?+(1-v).toFixed(2):+(1+v).toFixed(2);u.textContent=v<0?'1:x':'x:1'}
+   x.setAttribute('aria-valuetext',name==='RATIO'?compValue(s,'RATIO'):v+' '+unit)
+  }
+  if(name==='RATIO'){y.min=1;y.max=11;y.step=.1}
+  const apply=v=>{write(v);draw(0);persist();refresh()}
+  x.oninput=()=>apply(+x.value)
+  y.onchange=()=>{
+   if(!y.value||+y.value<+y.min||+y.value>+y.max){display();return}
+   apply(name==='RATIO'?(read()<0&&+y.value<=4?1-+y.value:+y.value-1):+y.value)
+  }
+  y.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();y.blur()}}
+  label.append(name,x,y,u);panel.append(label);rows.push(display)
+ }
+ if(idx){
+  add('저음 경계',20,10000,1,()=>root.cross[0],v=>root.cross[0]=Math.round(v),'Hz')
+  add('고음 경계',21,20000,1,()=>root.cross[1],v=>root.cross[1]=Math.round(v),'Hz')
+ }
+ for(const [k,min,max,step] of [['THRESH',-55.2,-4.8,.1],['RATIO',-3,10,.1],['ATTACK',basicTiming?1:.1,basicTiming?50:50.1,.1],['RELEASE',basicTiming?20:10,1000,.1],['KNEE',.6,24.6,.1],['MAKEUP',-12,12,.1],['MIX',0,100,1]]){
+  add(k,min,max,step,()=>k==='RATIO'?physical(k,s[k]??50):parseFloat(compValue(s,k)),v=>adjust(0,k,internal(k,v)),k==='MIX'?'%':compUnit(k))
+ }
+ if(s.custom)panel.append('손그림 모드 · 기준 레벨과 압축비, 니는 기본 곡선 기준')
+ refresh()
+ if(focus){const x=panel.querySelector('[data-key="'+focus+'"]');x?.focus();x?.select()}
+}
+const editor=document.createElement('dialog')
+editor.id='compEditor'
+editor.innerHTML='<header><strong>COMPRESSOR</strong><button type="button">완료</button></header><section></section>'
+document.body.append(editor)
+editor.querySelector('button').onclick=()=>editor.close()
+function editComp(k){
+ const part=editor.querySelector('section');part.replaceChildren()
+ editor.showModal();controls(part,k)
+}
+
 function resetEQ(){for(const k of [...catalog[6][7].split(' '),'lowCut','highCut'])state[6][k]=0}
 function adjust(id,key,value){
- state[id][key]=value
+ current(id)[key]=value
  if(layout[id]&&(id===6||id===5&&['pitch','SUB','UP'].includes(key)))state[id].on=true
 }
 let basicTiming=false
@@ -374,7 +460,7 @@ function timingMode(basic){
  if(basicTiming===basic)return
  basicTiming=basic
  draw(0,true)
- updateCompReadouts()
+
 }
 function compValue(st,k){
  const v=st[k]??50,t=.08+.0084*(st.THRESH??50)
@@ -382,23 +468,16 @@ function compValue(st,k){
  switch(k){
   case 'RATIO':return v<0?'1:'+Number((1-reduction(v)).toFixed(2)):round1(1+v*.1)+':1'
   case 'THRESH':return round1(60*(t-1))+''
-  case 'ATTACK':return round1(basicTiming?1+.49*v:.1+.5*v)+''
-  case 'RELEASE':return round1(10+9.9*v)+''
+  case 'ATTACK':return round1(basicTiming?Math.max(1,Math.min(50,.1+.5*v)):.1+.5*v)+''
+  case 'RELEASE':return round1(Math.max(basicTiming?20:10,10+9.9*v))+''
   case 'KNEE':return round1(120*width(t,v))+''
   case 'MAKEUP':return (v>50?'+':'')+round1(.24*v-12)
   case 'MIX':return v+'%'
  }
 }
 function compUnit(k){return ['ATTACK','RELEASE'].includes(k)?'ms':['THRESH','KNEE','MAKEUP'].includes(k)?'dB':''}
-function updateCompReadouts(){
- for(const x of document.querySelectorAll('#controls [data-comp]')){
-  const k=x.dataset.comp,value=compValue(state[0],k)+' '+compUnit(k)
-  x.nextElementSibling.textContent=value.trim()
-  x.setAttribute('aria-valuetext',value.trim())
- }
-}
 function draw(id,displayOnly=false){if(!displayOnly)window.rigEngine?.sync();
-const st=state[id]??={};
+state[id]??={};const st=current(id);
 if(id===5){st.DRY??=100;st.SUB??=0;st.UP??=0}
 if(id===20||id===21)st.BOOST??=0;
 if(id===20){st.DRY??=0;st.WET??=100}
@@ -420,6 +499,10 @@ else g.querySelector('.needle').setAttribute('transform','rotate('+(bipolar?v*1.
 }
 if(id===0){
 view.querySelector('.toolName').textContent=st.pen?'그리기':'당기기';
+view.querySelector(".sub").style.display='none'
+const idx=state[0].band||0
+for(let i=0;i<4;i++)view.querySelector('.tab'+i).setAttribute('fill',idx===i?'#087568':'#171d23')
+view.querySelector('.transfer').setAttribute('stroke',['#54ffd8','#ff927a','#6cffac','#7fbaff'][idx])
 view.querySelector(".sub").textContent=st.custom?'FREE • RATIO ≈':(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
 plot(view,st)
 }
@@ -430,7 +513,7 @@ if(id===5)view.querySelector('.key-resetPitch').textContent=(st.pitch||0)+' ST';
 if(id===4)view.querySelector('.key-repeat').textContent=st.repeat?'REPEAT':'AUTO';
 if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
 if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz':'OFF');
-view.classList.toggle('lit',!!layout[id]&&!!st.on);
+view.classList.toggle('lit',!!layout[id]&&!!state[id].on);
 }
 }
 function persist(){changed();try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
@@ -467,7 +550,7 @@ function nearest(id,x,y,max=145){
 // 손가락의 가로 이동은 입력, 세로 이동은 출력으로 반영한다.
  // 노란 게이트의 길이는 별도 손잡이에서만 변경한다.
 function stretchGate(d,dx){
- const st=state[0],old=d.original.custom?.gate||0;
+ const st=current(0),old=d.original.custom?.gate||0;
  const gate=clamp(old+Math.round(dx*N*120/(108*d.bounds.width)),0,N-1);
  if(gate===old){Object.assign(st,d.original);draw(0);return}
  const src=d.original.custom?.gateSource||{values:d.initial,from:old};
@@ -484,7 +567,7 @@ function stretchGate(d,dx){
  draw(0)
 }
 function trace(d,e){
- const st=state[0],r=d.bounds,v=d.initial,gate=d.original.custom?.gate||0;
+ const st=current(0),r=d.bounds,v=d.initial,gate=d.original.custom?.gate||0;
  if(gate>=N)return;
  const p=clamp(Math.round(((d.x-r.left)/r.width*120-6)*N/108),gate+1,N);
  const q=clamp(p+Math.round((e.clientX-d.x)*120*N/(108*r.width)),gate+1,N);
@@ -511,10 +594,10 @@ const enlarged=el.id==='closeup',id=enlarged?selected:+el.dataset.id;
 const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.dataset.action;
 const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
-drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,panX:box.scrollLeft,left:tray.scrollLeft};
-if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);drag.initial=transferTable(state[0]);
+drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(current(id)[key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,panX:box.scrollLeft,left:tray.scrollLeft};
+if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(current(0));drag.initial=transferTable(current(0));
  const g=drag.original.custom?.gate||0,mid=drag.initial[Math.round((g+N)/2)];
- drag.bend=clamp((drag.initial[N]-mid)/Math.max(1e-9,mid-drag.initial[g]),.012,1);if(state[0].pen)drag.samples=drag.initial.slice();e.preventDefault()}
+ drag.bend=clamp((drag.initial[N]-mid)/Math.max(1e-9,mid-drag.initial[g]),.012,1);if(current(0).pen)drag.samples=drag.initial.slice();e.preventDefault()}
 el.setPointerCapture(e.pointerId)
 });
 root.addEventListener('pointermove',e=>{
@@ -532,7 +615,7 @@ if(d.mode==='curve'){
  if(d.limitDrag){
   d.moved=true;
   const db=clamp(Math.round(((d.original.limitDb??0)-dy*60*107.65/(97*d.bounds.height))*2)/2,-60,0);
-  state[0].limitDb=db===0?null:db;
+  current(0).limitDb=db===0?null:db;
   draw(0);return
  }
  if(d.gateDrag){d.moved=true;stretchGate(d,dx);return}
@@ -548,7 +631,11 @@ d.moved=true;
 if(d.mode==='dial'){
 let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy*48*211/(66*d.el.getBoundingClientRect().height)),-24,24):clamp(Math.round(d.start-dy*.75),0,100);
 if(d.id===0&&d.key==='RATIO'&&Math.abs(v)<=1)v=0;
-if(state[d.id][d.key]!==v){adjust(d.id,d.key,v);if(d.id===0&&state[0].custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete state[0].custom.gateSource;draw(d.id)}
+if(d.id===0&&d.key!=='RATIO'){
+ const k=d.key,step={ATTACK:.1,RELEASE:1,THRESH:.1,MAKEUP:.1,KNEE:.1,MIX:1}[k]
+ v=internal(k,Math.round((physical(k,d.start)-dy*({RELEASE:2,ATTACK:.15,THRESH:.25,MAKEUP:.12,KNEE:.12,MIX:.75}[k]))/step)*step)
+}
+if(current(d.id)[d.key]!==v){adjust(d.id,d.key,v);if(d.id===0&&current(0).custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete current(0).custom.gateSource;draw(d.id)}
 return
 }
 if(d.mode!=='move'){
@@ -567,9 +654,9 @@ d.ghost.classList.toggle('invalid',!over(shelf,e)&&!pos)
 });
 function end(e){
 if(!drag||drag.p!==e.pointerId)return;
-const {mode,id,el,ghost,moved,act}=drag;
+const {mode,id,el,ghost,moved,act,key}=drag;
 if(mode==='curve'){
- const st=state[0],d=drag;drag=null;
+ const st=current(0),d=drag;drag=null;
  if(d.samples&&e.type==='pointerup'&&(moved||Math.hypot(e.clientX-d.x,e.clientY-d.y)>4)){
  if(!moved)sketch(d,{clientX:d.x,clientY:d.y});
  sketch(d,e)
@@ -582,7 +669,7 @@ if(mode==='curve'){
 }
 const pt=point(e);drag=null;
 if(ghost){ghost.remove();el.style.opacity=''}
-if(mode==='dial'){persist();return}
+if(mode==='dial'){if(moved)persist();else if(id===0&&e.type==='pointerup'&&layout[0])editComp(key);return}
 if(e.type!=='pointerup')return;
 if(ghost){
 const pos=over(box,e)&&nearest(id,...pt);
@@ -593,14 +680,15 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
+if(id===0&&act?.startsWith('band')){if(layout[0])changeBand(+act.slice(-1));return}
 if(!layout[id]&&['bypass','rec'].includes(act)){hint.textContent='보드에 올린 뒤 켜세요';return}
 if(['rec','stop','clear','repeat','up','down','resetPitch','octDown','octUp'].includes(act)){action(id,act);return}
-if(act==='tool')state[0].pen=!state[0].pen;
+if(act==='tool')current(0).pen=!current(0).pen;
 else if(act==='auto')state[id].auto=!state[id].auto;
 else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
 else if(act==='measure'){if(info.open)info.close();openList();window.rigEngine.command('measure');return}
-else if(act==='reset'){state[0].previousShape=snapshot(state[0]);Object.assign(state[0],snapshot({}))}
-else if(act==='undo'){const st=state[0];if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
+else if(act==='reset'){current(0).previousShape=snapshot(current(0));Object.assign(current(0),snapshot({}))}
+else if(act==='undo'){const st=current(0);if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
 else if(id===6&&['lowCut','highCut'].includes(act)){
  const steps=act==='lowCut'?Array.from({length:49},(_,i)=>20+i*10):[1000,2000,3000,4000,5000,6000,8000,10000,12000,16000,20000]
  const hz=steps.find(x=>x>(state[6][act]||0))||0
@@ -633,6 +721,13 @@ function validBoard(b){
   }
   for(const [k,s] of Object.entries(b.state)){
    if(!Object.hasOwn(catalog,k)||!Array.isArray(catalog[k])||!s||typeof s!=='object'||Array.isArray(s))return false;
+   if(k==='0'&&(s.band||s.parts)){
+    if(![0,1,2,3].includes(s.band)||!Array.isArray(s.parts)||s.parts.length!==3||!Array.isArray(s.cross)||s.cross.length!==2||!s.cross.every(Number.isFinite)||s.cross[0]<20||s.cross[0]>10000||s.cross[1]<=s.cross[0]||s.cross[1]>20000)return false
+    for(const a of s.parts){
+     if(!a||catalog[0][7].split(' ').some(x=>!Number.isFinite(a[x])||a[x]>(100+1e-6)||a[x]<(x==='RATIO'?-100:0)))return false
+     for(const q of [a,a.previousShape])if(q?.custom&&(!Array.isArray(q.custom.delta)||q.custom.delta.length!==65||!q.custom.delta.every(Number.isFinite)))return false
+    }
+   }
    for(const param of catalog[k][7].split(' '))if(param in s&&!Number.isFinite(s[param]))return false;
    for(const a of [s,s.previousShape])if(a?.custom){
     const c=a.custom;
@@ -758,6 +853,10 @@ function settings(){
   return p
  })
  fx[0].table=transferTable(state[0]);fx[0].limitDb=state[0].limitDb
+ if(state[0].band){
+  fx[0].cross=state[0].cross
+  fx[0].bands=state[0].parts.map(s=>({table:transferTable(s),cap:s.limitDb??0,a:(s.ATTACK??50)/100,r:(s.RELEASE??50)/100,g:(s.MAKEUP??50)/100,mix:(s.MIX??50)/100}))
+ }
  fx[5].pitch=clamp(+state[5].pitch||0,-12,12)
  fx[4].repeat=!!state[4].repeat;fx[20].auto=!!state[20].auto
  fx[22].hum=[50,60].includes(state[22].hum)?state[22].hum:0
@@ -819,21 +918,18 @@ function list(el){
    if(i===22)s.hum=s.hum===50?60:s.hum===60?0:50
    draw(i);persist()
   })
+  if(i===0){controls(row);return}
   for(const k of params.split(' ').concat(i===5?['pitch']:[])){
    const label=document.createElement('label'),slider=document.createElement('input'),val=document.createElement('output')
    slider.type='range';slider.min=i===6?-24:k==='pitch'?-12:k==='RATIO'?-100:0;slider.max=i===6?24:k==='pitch'?12:100
    val.textContent=slider.value=s[k]??(i===6||k==='pitch'?0:50)
    slider.oninput=()=>{adjust(i,k,Number(slider.value));val.textContent=s[k];draw(i);refresh();persist()}
-   if(i===0){slider.dataset.comp=k;slider.addEventListener('input',updateCompReadouts)}
+ 
    if(i===6){
     const db=()=>{val.textContent=(+slider.value>0?'+':'')+slider.value+' dB'}
     db();slider.addEventListener('input',db)
    }
    label.append(k,slider,val);row.append(label)
-  }
-  if(i===0){
-   updateCompReadouts()
-   if(s.custom)row.append('손그림 모드 · 기준 레벨, 압축비, 니는 기본 곡선 기준')
   }
   if(i===6)for(const [k,name,min,max,step] of [['lowCut','로우컷',20,500,10],['highCut','하이컷',1000,20000,100]]){
    const label=document.createElement('label'),x=document.createElement('input'),out=document.createElement('output')

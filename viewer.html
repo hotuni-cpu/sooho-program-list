@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 21:40">
+  <meta name="sooho-upgrade" content="2027-01-01 21:53">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -366,6 +366,10 @@ button { cursor: pointer; }
 #pedalBoard section{padding:14px}
 #pedalBoard select{padding:6px;border:1px solid #b5c6bc;border-radius:7px}
 #pedalBoard .fxRack{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:12px 0}
+#fxEngine{margin-top:10px;border:1px solid #b6ccc1;border-radius:10px;background:#f0f7f3;padding:10px 12px}
+#fxEngine select{max-width:100%}
+#fxModel{width:100%;margin-top:8px}
+#pedalBoard [hidden]{display:none!important}
 #pedalBoard .fxNoise{margin-top:10px;--fx:#23655a}
 #fxLevels label{display:grid;grid-template-columns:36px 1fr 94px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
 #fxLevels span{text-align:right}
@@ -381,7 +385,7 @@ button { cursor: pointer; }
 #pedalBoard article>button:after{content:'OFF';font:700 12px system-ui;border-radius:16px;padding:4px 14px;background:#edf0ef;color:#58645d}
 #pedalBoard article>button[aria-pressed=true]{color:var(--fx)}
 #pedalBoard article>button[aria-pressed=true]:after{content:'ON';color:white;background:var(--fx)}
-#pedalBoard :is(article,.fxMix,#fxThreshold) label{display:grid;grid-template-columns:80px minmax(0,1fr) 64px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+#pedalBoard :is(article,.fxMix,#fxThreshold,#fxEngine) label{display:grid;grid-template-columns:80px minmax(0,1fr) 64px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
 #pedalBoard output{grid-column:3;grid-row:1;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
 #pedalBoard .pm-wrap{width:100%;gap:9px}
 #pedalBoard .pm-btn{flex:none;width:32px;height:32px}
@@ -391,7 +395,7 @@ button { cursor: pointer; }
 #pedalBoard details{margin-bottom:8px}
 #pedalBoard summary{cursor:pointer;font-weight:bold}
 @media(max-width:520px){
- #pedalBoard :is(article,.fxMix,#fxThreshold) label{grid-template-columns:1fr auto;gap:2px}
+ #pedalBoard :is(article,.fxMix,#fxThreshold,#fxEngine) label{grid-template-columns:1fr auto;gap:2px}
  #pedalBoard output{grid-column:2}
  #pedalBoard .pm-wrap,#pedalBoard label>input[type=range]{grid-column:1/-1}
  #pedalBoard section{padding:9px}
@@ -39421,14 +39425,37 @@ const GPV_BOOST = (() => {
         panel.id='pedalBoard';
         panel.setAttribute('aria-labelledby','pedalTitle');
         panel.innerHTML=`
-          <header><strong id="pedalTitle">베이스 페달보드</strong><button type="button" class="btn">닫기 ×</button></header>
+          <header><strong id="pedalTitle">기타 · 베이스 페달보드</strong><button type="button" class="btn">닫기 ×</button></header>
           <section>
             <div class="fxLine"><label>FLOW 8 입력 <select><option value="3">3번</option><option value="6">6R · Hi-Z</option><option value="8">8R · Hi-Z</option></select></label>
             <button type="button" class="btn" id="fxPower">헤드폰 듣기 켜기</button></div>
-            <p role="status">꺼짐 · 켜면 베이스 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
+            <p role="status">꺼짐 · 켜면 악기 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
 <details><summary>연결 확인 · PC 도우미 필요</summary>
             <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p></details>
             <label><input type="checkbox"> 개별 입력과 출력 경로를 확인했습니다.</label>
+            <div id="fxEngine">
+              <div class="fxLine"><strong>드라이브 엔진</strong>
+                <select id="fxAmp" aria-label="드라이브 엔진">
+                  <option value="0">기본 페달</option>
+                  <option value="1">NAM · 기타 / 베이스</option>
+                  <option value="2">Obsidian B7000 · 베이스</option>
+                </select>
+              </div>
+              <div id="fxNam">
+                <select id="fxModel" aria-label="NAM 음색">
+                  <option value="0">Glass · 클린</option>
+                  <option value="1">Lantern · 약한 크런치</option>
+                  <option value="2">Ember · 오버드라이브</option>
+                  <option value="3">Ember · 강한 오버드라이브</option>
+                  <option value="4">Forge · 타이트한 디스토션</option>
+                  <option value="5">Monolith · 하이 게인</option>
+                  <option value="6">Microtubes 900 · 베이스 클린</option>
+                </select>
+                <small id="fxCredit"></small>
+              </div>
+              <div id="fxB7"></div><div id="fxTrim"></div>
+              <small>엔진과 음색은 듣기를 끈 상태에서 선택하세요. 조절 막대는 연주 중에도 사용할 수 있습니다.</small>
+            </div>
             <div class="fxNoise">
               <strong>잡음 제어</strong>
               <div id="fxLevels"><label>입력 <meter min="-90" max="0" value="-90"></meter> <span>—</span></label><label>출력 <meter min="-90" max="0" value="-90"></meter> <span>—</span></label></div>
@@ -39445,7 +39472,7 @@ const GPV_BOOST = (() => {
             </div>
             <div class="fxRack"></div>
             <div class="fxMix"><strong>원음 혼합 · 출력</strong></div>
-            <small>원음 혼합과 톤은 오버드라이브와 디스토션에 적용됩니다. 반주는 그대로 재생됩니다.</small>
+            <small data-drive>원음 혼합과 톤은 오버드라이브와 디스토션에 적용됩니다. 반주는 그대로 재생됩니다.</small>
           </section>`;
         document.body.append(panel);
         const power=$('fxPower'), ch=panel.querySelector('select'), ok=panel.querySelector('input'), info=panel.querySelector('[role=status]');
@@ -39459,7 +39486,7 @@ const GPV_BOOST = (() => {
           btn.classList.toggle('fxOn',active);
           power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':'헤드폰 듣기 켜기';
           power.disabled=pending||(!active&&!ok.checked);
-          ok.disabled=ch.disabled=pending||active;
+          ok.disabled=ch.disabled=amp.disabled=model.disabled=pending||active;
           if(!active){monitoring=false;clearMeasurement();meters({});}
         }
         function send(op){
@@ -39563,6 +39590,7 @@ const GPV_BOOST = (() => {
         }
         function knob(box,id,title,value,format=n=>n+'%'){
           const row=document.createElement('label');
+          if(id==='blend'||id==='tone')row.dataset.drive='1';
           row.innerHTML='<span>'+title+'</span><output></output><input type="range" min="0" max="100" aria-label="'+title+'">';
           const input=row.querySelector('input');
           input.value=Number.isFinite(saved[id])?(id==='level'?Math.min(value,saved[id]):saved[id]):value;
@@ -39573,7 +39601,7 @@ const GPV_BOOST = (() => {
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
           ['od','오버드라이브','#995809',[['drive','드라이브',28]]],
           ['dist','디스토션','#b43d2c',[['gain','게인',32]]],
-          ['chorus','코러스','#245eb5',[['depth','깊이',42],['speed','속도',30]]],
+          ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
           ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]]
         ]){
           const box=document.createElement('article'),sw=document.createElement('button');
@@ -39581,6 +39609,7 @@ const GPV_BOOST = (() => {
           cfg[id]=saved[id]===100?100:0;
           const draw=()=>{sw.setAttribute('aria-pressed',String(!!cfg[id]));};
           sw.onclick=()=>{cfg[id]=100-cfg[id];draw();update();};draw();
+          if(id==='od'||id==='dist')box.dataset.drive='1';
           box.append(sw);panel.querySelector('.fxRack').append(box);
           for(const p of params)knob(box,...p);
           if(id==='verb'){
@@ -39591,6 +39620,26 @@ const GPV_BOOST = (() => {
         }
         const mix=panel.querySelector('.fxMix');
         knob(mix,'blend','효과음 비율',60);knob(mix,'tone','톤',50);knob(mix,'level','출력',28);
+        const amp=$('fxAmp'),model=$('fxModel'),nam=$('fxNam'),b7=$('fxB7'),trim=$('fxTrim');
+        amp.value=String([0,1,2].includes(saved.amp)?saved.amp:0);
+        model.value=String(Number.isInteger(saved.model)&&saved.model>=0&&saved.model<7?saved.model:2);
+        const dB=span=>n=>((n-50)*span/50).toFixed(1)+' dB';
+        knob(trim,'ampInput','입력 강도',50,dB(18));
+        knob(trim,'ampOutput','출력 보정',50,dB(12));
+        const cab=document.createElement('div');
+        trim.append(cab);
+        knob(cab,'cabinet','4×12 캐비닛',75);
+        for(const [k,title,n] of [['bDrive','드라이브',32],['bBlend','효과음 비율',60],['bass','저음',50],['loMid','중저음',50],['hiMid','중고음',50],['treble','고음',50]])knob(b7,k,title,n);
+        function selectEngine(){
+          cfg.amp=Number(amp.value);cfg.model=Number(model.value);
+          nam.hidden=cfg.amp!==1;b7.hidden=cfg.amp!==2;trim.hidden=!cfg.amp;
+          cab.hidden=cfg.amp!==1||cfg.model===6;
+          $('fxCredit').textContent=cfg.model===6?'NAM 공식 예제 · Steve · 베이스 앰프 모델':'Sean Snaider · CC BY 4.0 · 앰프 시뮬레이션 학습 모델 / Vintage 4×12 · Bastian Karschewski';
+          panel.querySelectorAll('[data-drive]').forEach(node=>node.hidden=!!cfg.amp);
+          mix.querySelector('strong').textContent=cfg.amp?'최종 출력':'원음 혼합 · 출력';
+        }
+        selectEngine();
+        amp.onchange=model.onchange=()=>{selectEngine();update();};
         ch.onchange=update;ok.onchange=render;
         btn.onclick=()=>{panel.showModal();monitor();};
         panel.querySelector('header button').onclick=()=>panel.close();
@@ -39610,7 +39659,7 @@ const GPV_BOOST = (() => {
               if(!session)throw Error('PC 도우미 업데이트가 필요합니다.');
               const result=await send('start');
               active=true;monitoring=result.engine===2;
-              if(!monitoring){await send('stop');active=false;throw Error('PC 도우미를 새 버전으로 다시 실행하세요.');}
+              if(!monitoring||(cfg.amp&&!result.ampSupport)){await send('stop');active=false;throw Error('PC 도우미를 새 버전으로 다시 실행하세요.');}
               report(result);monitor();
               await update();
             }

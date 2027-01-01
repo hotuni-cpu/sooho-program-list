@@ -1,0 +1,62 @@
+# Optional real local models / VST3, synthetic input only. Never opens an ASIO stream.
+import sys, time
+from pathlib import Path
+import numpy as np
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'pc-helper'))
+import bass_fx as fx
+root=Path(sys.argv[1])
+# The first VST3 load binds JUCE to the owning service thread.
+class Stream:
+    active=False
+    latency=(.003,.004)
+    def start(self):self.active=True
+    def close(self):self.active=False
+fx.open_flow=lambda board,ch: Stream()
+old_prepare=fx.Board.prepare
+fx.Board.prepare=lambda self,v:old_prepare(self,v,root)
+def send(op):
+    return fx.service.request(dict(owner='1'*36,op=op,settings=cfg,channel=3))
+outputs=[]
+for mode,index in [(1,k) for k in range(7)]+[(2,0)]:
+    cfg=settings=dict(amp=mode,model=index,gate=0,level=60,od=100,dist=100,cabinet=0 if index==6 else 75)
+    send('start')
+    b=fx.service.board
+    assert b.settings[3]==b.settings[5]==0
+    t=np.arange(128*320)/48000
+    x=(np.sin(2*np.pi*220*t)*np.where(t<.4,.008,.12)).astype('f')
+    y=np.zeros((len(x),2),'f')
+    times=[]
+    b.record('record')
+    for i in range(0,len(x),128):
+        start=time.perf_counter()
+        b.callback(x[i:i+128,None],y[i:i+128],128,None,False)
+        times.append((time.perf_counter()-start)*1000)
+        assert not b.error,b.error
+    assert np.array_equal(np.frombuffer(b.record('finish')[44:],'<i2'),(y[:,0]*32767).astype('<i2'))
+    assert np.isfinite(y).all() and np.max(abs(y))<.851
+    soft,loud=np.std(y[5000:15000]),np.std(y[-10000:])
+    print(mode,index,'rms',round(float(soft),5),round(float(loud),5),'p99 ms',round(float(np.percentile(times,99)),3),flush=True)
+    assert soft>0 and loud>soft
+    assert all(not np.array_equal(y,other) for other in outputs)
+    outputs.append(y)
+    cfg=dict(settings,chorus=100,chMix=40,chDelay=35,depth=55,speed=20,bDrive=85)
+    send('set')
+    b.callback(x[:128,None],np.zeros((128,2),'f'),128,None,False)
+    assert not b.error,b.error
+    del b
+    send('stop')
+
+for mode in (2,1,2,1):
+    cfg=dict(amp=mode,model=2,gate=0,level=60)
+    send('start')
+    try:
+        send('record')
+        for i in (64,128,512,256,1024):
+            cfg.update(ampInput=51,bDrive=65)
+            send('set')
+            out=np.zeros((i,2),'f')
+            fx.service.board.callback(x[:i,None],out,i,None,False)
+            assert send('check')['ampSupport']==1 and np.isfinite(out).all()
+        assert len(send('finish'))==44+2*(64+128+512+256+1024)
+    finally:send('stop')
+    print('worker cycle',mode,'OK',flush=True)

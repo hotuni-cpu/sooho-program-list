@@ -7,15 +7,95 @@ import math
 from collections import deque
 
 RATE = 48000
-PARAMS = 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level gate floor release hum'.split()
+PARAMS = 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level gate floor release hum chMix chDelay'.split()
 lib = ct.CDLL(str(Path(__file__).with_name('bass_dsp.dll')))
-lib.fx_process.restype = None
-lib.fx_process.argtypes = [ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
+lib.fx_pre.restype = lib.fx_post.restype = None
+lib.fx_pre.argtypes = lib.fx_post.argtypes = [ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
 if lib.fx_params()!=len(PARAMS):
     raise RuntimeError('페달보드 엔진 버전이 맞지 않습니다.')
 
 def db(value):
     return round(20*math.log10(max(1e-6,value)),1)
+
+# Only local, allow-listed processors. Device input never goes to a remote model.
+MODELS = ('Glass, gain 5','Lantern, gain 5','Ember, gain 5','Ember, gain 7.5',
+          'Forge, gain 5','Monolith, gain 7.5','Microtubes')
+
+def controls(v):
+    def pct(name,default):
+        return max(0,min(100,int(v.get(name,default))))*.01
+    return (10**((pct('ampInput',50)-.5)*1.8),10**((pct('ampOutput',50)-.5)*1.2),
+            pct('cabinet',75),tuple(pct(k,d) for k,d in
+            [('bDrive',32),('bBlend',60),('bass',50),('loMid',50),('hiMid',50),('treble',50)]))
+
+class Processor:
+    handle = None
+    def __init__(self,mode,model,root):
+        self.mode,self.model=mode,model
+        self.last=None
+        self.samples=np.empty(8192,'f')
+        self.out=np.empty(8192,'f')
+        self.hist=np.zeros(1023,'f')
+        self.params=None
+        if mode==1:
+            if not 0<=model<len(MODELS): raise ValueError('지원하지 않는 NAM 모델입니다.')
+            self.dll=ct.CDLL(str(root/'flow_nam.dll'))
+            self.dll.model_create.argtypes=[ct.c_wchar_p]
+            self.dll.model_create.restype=ct.c_void_p
+            self.dll.model_process.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int]
+            self.dll.model_free.argtypes=[ct.c_void_p]
+            self.dll.model_free.restype=None
+            self.handle=self.dll.model_create(str(root/(MODELS[model]+'.nam')))
+            if not self.handle: raise ValueError('48 kHz NAM 모델을 열 수 없습니다.')
+            self.trim=(1.3,1.2,.56,.5,.48,.46,9.)[model]
+            with wave.open(str(root/'vintage.wav'),'rb') as f:
+                if (f.getnchannels(),f.getsampwidth(),f.getframerate())!=(1,3,RATE):
+                    raise ValueError('캐비닛 형식 오류')
+                data=np.frombuffer(f.readframes(1024),'u1').reshape(-1,3).astype('i4')
+            self.ir=(((data[:,2]<<24)|(data[:,1]<<16)|(data[:,0]<<8))/2147483648.).astype('f')
+            self.ir[-128:]*=np.linspace(1,0,128)
+            self.ir/=max(.0001,np.max(abs(np.fft.rfft(self.ir,4096)))/1.7)
+        elif mode==2:
+            libs=str(root.parent/'flow-libs')
+            if libs not in sys.path: sys.path.insert(0,libs)
+            from pedalboard import load_plugin
+            self.plugin=load_plugin(str(root/'Obsidian-B7000.vst3'/'Contents'/'x86_64-win'/'Obsidian-B7000.vst3'))
+            self.plugin.dist_engage=True
+            self.plugin.bypass=False
+        else: raise ValueError('알 수 없는 엔진입니다.')
+
+    def close(self):
+        if self.handle:
+            self.dll.model_free(self.handle)
+            self.handle=None
+
+    def run(self,x,params):
+        n=len(x)
+        if self.mode==1 and self.model==6: params=(*params[:2],0,params[3])
+        ingain,output,cab,knobs=params
+        prev=self.last or params
+        def ramp(a,b):
+            return np.linspace(a,b,n,dtype='f') if a!=b else b
+        src=self.samples[:n]
+        np.multiply(x,ramp(prev[0],ingain),out=src)
+        y=self.out[:n]
+        if self.mode==1:
+            if not self.dll.model_process(self.handle,src.ctypes.data,y.ctypes.data,n):
+                raise RuntimeError('NAM 처리 실패')
+            y*=self.trim
+            z=np.concatenate((self.hist,y))
+            self.hist[:]=z[-1023:]
+            if cab or prev[2]:
+                y+=(np.convolve(z,self.ir,'valid')-y)*ramp(prev[2],cab)
+        else:
+            if knobs!=self.params:
+                for key,val in zip(('drive','blend','lo','lo_mid','hi_mid','hi'),knobs):
+                    setattr(self.plugin,key,val)
+                self.params=knobs
+            y[:]=self.plugin.process(src,RATE,buffer_size=n,reset=False)
+        y*=ramp(prev[1],output)
+        self.last=params
+        return y
 
 class Board:
     def __init__(self):
@@ -28,10 +108,29 @@ class Board:
         self.paused = False
         self.drops = 0
         self.full = False
+        self.processor=None
+        self.error=None
+        self.pre=np.empty(8192,'f')
         self.configure({})
 
+    def prepare(self,values,root=None):
+        mode=int(values.get('amp',0))
+        if mode:
+            self.processor=Processor(mode,int(values.get('model',0)),root or Path(__file__).with_name('flow-models'))
+        self.configure(values)
+        if self.processor:
+            self.processor.run(np.zeros(128,'f'),self.amp_params)
+
+    def close(self):
+        if self.processor: self.processor.close()
+
     def configure(self, values):
-        defaults = dict(gate=100,floor=50,release=30)
+        defaults = dict(gate=100,floor=50,release=30,chMix=30,chDelay=30)
+        if self.processor:
+            if int(values.get('amp',0))!=self.processor.mode or int(values.get('model',0))!=self.processor.model:
+                raise ValueError('듣기를 끄고 엔진을 선택하세요.')
+            values=dict(values,od=0,dist=0)
+        self.amp_params=controls(values)
         self.settings = (ct.c_double*len(PARAMS))(*(
             max(0,min(100,int(values.get(k,defaults.get(k,0)))))/100 for k in PARAMS))
 
@@ -41,7 +140,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(engine=2,ampSupport=1, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -56,11 +155,23 @@ class Board:
         return result
 
     def callback(self,indata,out,frames,timing,status):
-        if (indata.shape!=(frames,1) or out.shape!=(frames,2) or indata.dtype!=np.float32 or out.dtype!=np.float32
+        if (frames<1 or frames>8192 or indata.shape!=(frames,1) or out.shape!=(frames,2) or indata.dtype!=np.float32 or out.dtype!=np.float32
                 or not indata.flags.c_contiguous or not out.flags.c_contiguous):
             out.fill(0); self.drops+=1; return
         if status: self.drops += 1
-        lib.fx_process(self.state,indata.ctypes.data,out.ctypes.data,frames,self.settings,self.meter)
+        if self.error:
+            out.fill(0)
+            return
+        try:
+            params=self.settings
+            pre=self.pre[:frames]
+            lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
+            signal=self.processor.run(pre,self.amp_params) if self.processor else pre
+            lib.fx_post(self.state,signal.ctypes.data,out.ctypes.data,frames,params,self.meter)
+        except Exception as exc:
+            self.error=str(exc) or '페달 처리 실패'
+            out.fill(0)
+            return
         m = self.measuring
         if m is not None and self.samples<m[0]:
             m[1].append(self.meter[3])
@@ -115,8 +226,10 @@ class Service:
 
     def close(self):
         st,self.stream = self.stream,None
+        board=self.board
         self.owner = self.board = None
         if st is not None: st.close()
+        if board: board.close()
 
     def command(self,msg):
         owner,op = msg['owner'],msg['op']
@@ -124,11 +237,14 @@ class Service:
         if op=='start':
             if self.owner: raise ValueError('다른 창의 페달보드를 먼저 꺼 주세요.')
             b = Board()
-            b.configure(msg['settings'])
-            st = open_flow(b,msg['channel'])
-            try: st.start()
+            st=None
+            try:
+                b.prepare(msg['settings'])
+                st=open_flow(b,msg['channel'])
+                st.start()
             except Exception:
-                st.close()
+                if st is not None: st.close()
+                b.close()
                 raise
             self.owner,self.stream,self.board = owner,st,b
         elif owner!=self.owner:
@@ -143,6 +259,7 @@ class Service:
         elif op!='check':
             data = self.board.record(op)
             if data: return data
+        if self.board.error: raise ValueError(self.board.error)
         if not self.stream.active:
             if self.board.take is None: self.close()
             raise ValueError('FLOW 8 입력이 중단됐어요.')

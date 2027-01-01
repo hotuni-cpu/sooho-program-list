@@ -1,9 +1,7 @@
 // 20번 전용. 시각 배치는 신호 순서 및 음향 프리셋과 독립. 각 부품은 data-param/action으로 연결한다.
 (()=>{
-const $=s=>document.querySelector(s),panel=$('#pedalBoard');
-if(!panel)return;
-const openList=()=>window.rigEngine?window.rigEngine.open():document.getElementById('btnPedal').click();
-panel.querySelector('.pbModes select').hidden=true;
+const $=s=>document.querySelector(s)
+const openList=()=>window.rigEngine.open()
 // 작은 화면에서도 저장한 보드를 먼저 표시하고 기존 목록은 목록 버튼으로 연다.
 const catalog=[
 ['COMPRESSOR','DIGITAL • PEAK / RMS','ATOM',224,252,'36404b','111923','THRESH RATIO ATTACK RELEASE KNEE MAKEUP MIX'],
@@ -115,9 +113,6 @@ const bolts=many(4,i=>{let x=i%2?w-11:11,y=i>1?h-11:11;
 return '<g '+round(x,y)+'>'+circle(x,y,5,'#000a')+circle(x,y,4,'url(#steel)')+box(x-3,y-.7,6,1.4,'#312a20',.4,'transform="rotate(-36 '+x+' '+y+')"')+circle(x,y,12,'transparent','class="bolt"')+'</g>'});
 return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="${W}" height="${H}" font-family="Arial" text-anchor="middle" aria-label="${title}">${skin+knobs+buttons+bolts}</svg>`
 }
-// 목록에서 옛 외형으로 돌아가면 사용자가 정한 위치가 사라져 보인다. 20번에서는 기존 음향 목록만 재사용한다.
-const modes=panel.querySelector('.pbModes'),back=modes.firstElementChild;
-back.onclick=()=>panel.close();back.title='내 페달보드로 돌아가기';
 const root=$('#rig'),deck=$('#deck'),tray=$('#tray'),box=$('#well'),shelf=$('#shelf'),edit=$('#edit'),hint=$('#hint');
 root.hidden=false;document.querySelector('main').hidden=true;
 let W=1080,H=540,S=1,editing=true,drag=null,selected=null;
@@ -133,7 +128,7 @@ const restored=layout;layout={};
 const nodes=catalog.map(([title,,brand,w,h],id)=>{
 const el=document.createElement('button');el.className='unit';el.dataset.id=id;el.setAttribute("aria-label",title);el.title=title;el.innerHTML=device(id);el.style.width=w+'px';el.style.height=h+'px';return el});
 nodes.forEach((_,i)=>{const p=restored[i];if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&fits(i,...p))layout[i]=p});
-function save(){window.rigEngine?.sync();changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
+function save(){for(const [i,st] of Object.entries(state))if(!layout[i])st.on=false;persist();window.rigEngine?.sync();changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
 function fits(id,x,y){
 const [,,,w,h]=catalog[id];
 return x>=0&&y>=0&&x+w<=W&&y+h<=H&&nodes.every((el,j)=>{
@@ -153,7 +148,7 @@ $('#space').style.height=Math.ceil((editing?H:bottom)*S)+'px';if(!editing)box.sc
 }
 function paint(){
 nodes.forEach((el,i)=>{
-const p=layout[i];el.classList.toggle('picked',selected===i);
+const p=layout[i];el.classList.toggle("lit",!!p&&!!state[i]?.on);el.classList.toggle('picked',selected===i);
 if(p){deck.append(el);el.style.cssText='left:'+p[0]+'px;top:'+p[1]+'px;width:'+catalog[i][3]+'px;height:'+catalog[i][4]+'px'}
 else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;height:127px';tray.append(el)}
 });$('#count').textContent=tray.childElementCount;resize()
@@ -360,7 +355,7 @@ if(id===5)view.querySelector('.key-resetPitch').textContent=(st.pitch||0)+' ST';
 if(id===4)view.querySelector('.key-repeat').textContent=st.repeat?'REPEAT':'AUTO';
 if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
 if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz':'OFF');
-view.classList.toggle('lit',!!st.on);
+view.classList.toggle('lit',!!layout[id]&&!!st.on);
 }
 }
 function persist(){changed();try{localStorage.setItem(settingsKey,JSON.stringify(state))}catch{hint.textContent='설정 저장 실패'}}
@@ -523,6 +518,7 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
+if(!layout[id]&&['bypass','rec'].includes(act)){hint.textContent='보드에 올린 뒤 켜세요';return}
 if(['rec','stop','clear','repeat','up','down','resetPitch'].includes(act)){action(id,act);return}
 if(act==='tool')state[0].pen=!state[0].pen;
 else if(act==='auto')state[id].auto=!state[id].auto;
@@ -744,8 +740,8 @@ function meterStatus(d){
   }
  }
 }
-state[19].on=false
-window.rigEngine=window.createRigAudio?.({settings,list,status:meterStatus,legacy:window.legacyRig,host})
+for(const [i,st] of Object.entries(state))if(!layout[i])st.on=false;state[19].on=false
+window.rigEngine=window.createRigAudio?.({settings,list,status:meterStatus,keys:catalog.map(d=>d[7].split(" ")),names:catalog.map(d=>d[0]),host})
 meterStatus({mode:'idle',len:0})
 
 window.addEventListener('resize',resize);setEdit(false);syncBoard();

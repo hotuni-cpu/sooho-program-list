@@ -111,6 +111,7 @@ class Board:
         self.processor=None
         self.error=None
         self.pre=np.empty(8192,'f')
+        self.transition=None
         self.configure({})
 
     def prepare(self,values,root=None):
@@ -121,14 +122,41 @@ class Board:
         if self.processor:
             self.processor.run(np.zeros(128,'f'),self.amp_params)
 
+    def update(self,values):
+        mode=int(values.get('amp',0))
+        model=int(values.get('model',0)) if mode==1 else 0
+        proc=self.processor
+        if mode==(proc.mode if proc else 0) and (mode!=1 or model==proc.model):
+            self.configure(values)
+            return
+        # Load and dispose plugins on the service thread only.
+        target=Board()
+        try:
+            target.prepare(values)
+            target.buf=np.empty((8192,2),'f')
+            target.fade=(.5-.5*np.cos(np.linspace(0,np.pi,RATE//20))).astype('f')[:,None]
+            target.inverse=1-target.fade
+            target.pos=0
+            target.done=threading.Event()
+        except Exception:
+            target.close()
+            raise
+        self.transition=target
+        if not target.done.wait(3):
+            self.error='오디오 장치가 전환 요청에 응답하지 않습니다.'
+            return
+        self.transition=None
+        target.close()
+        target.processor=None
+        if target.error: raise ValueError(target.error)
+
     def close(self):
+        if self.transition: self.transition.close()
         if self.processor: self.processor.close()
 
     def configure(self, values):
         defaults = dict(gate=100,floor=50,release=30,chMix=30,chDelay=30)
         if self.processor:
-            if int(values.get('amp',0))!=self.processor.mode or int(values.get('model',0))!=self.processor.model:
-                raise ValueError('듣기를 끄고 엔진을 선택하세요.')
             values=dict(values,od=0,dist=0)
         self.amp_params=controls(values)
         self.settings = (ct.c_double*len(PARAMS))(*(
@@ -140,7 +168,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2,ampSupport=1, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(engine=2,ampSupport=1,liveSwitch=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -154,6 +182,13 @@ class Board:
                     result['recommended']=max(0,min(100,math.ceil((noise+6+90)/.6)))
         return result
 
+    def render(self,indata,out,frames):
+        params=self.settings
+        pre=self.pre[:frames]
+        lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
+        signal=self.processor.run(pre,self.amp_params) if self.processor else pre
+        lib.fx_post(self.state,signal.ctypes.data,out.ctypes.data,frames,params,self.meter)
+
     def callback(self,indata,out,frames,timing,status):
         if (frames<1 or frames>8192 or indata.shape!=(frames,1) or out.shape!=(frames,2) or indata.dtype!=np.float32 or out.dtype!=np.float32
                 or not indata.flags.c_contiguous or not out.flags.c_contiguous):
@@ -162,17 +197,39 @@ class Board:
         if self.error:
             out.fill(0)
             return
+        target=self.transition
+        if target and target.done.is_set(): target=None
+        if target and not target.pos:
+            ct.memmove(target.state,self.state,ct.sizeof(self.state))
         try:
-            params=self.settings
-            pre=self.pre[:frames]
-            lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
-            signal=self.processor.run(pre,self.amp_params) if self.processor else pre
-            lib.fx_post(self.state,signal.ctypes.data,out.ctypes.data,frames,params,self.meter)
+            self.render(indata,out,frames)
         except Exception as exc:
             self.error=str(exc) or '페달 처리 실패'
             out.fill(0)
             return
         m = self.measuring
+        if target:
+            buf=target.buf[:frames]
+            try:
+                target.render(indata,buf,frames)
+            except Exception as exc:
+                target.error=str(exc) or '새 엔진 처리 실패'
+                target.done.set()
+            else:
+                start=target.pos
+                end=min(start+frames,len(target.fade))
+                n=end-start
+                out[:n]*=target.inverse[start:end]
+                buf[:n]*=target.fade[start:end]
+                out[:n]+=buf[:n]
+                target.pos=end
+                if end==len(target.fade):
+                    out[n:]=buf[n:]
+                    for key in ('processor','state','meter','pre','settings','amp_params'):
+                        old=getattr(self,key)
+                        setattr(self,key,getattr(target,key))
+                        setattr(target,key,old)
+                    target.done.set()
         if m is not None and self.samples<m[0]:
             m[1].append(self.meter[3])
         self.samples += frames
@@ -253,7 +310,9 @@ class Service:
             self.close()
             return {'ok':True}
         elif op=='set':
-            self.board.configure(msg['settings'])
+            try: self.board.update(msg['settings'])
+            except Exception as exc:
+                return dict(ok=True,changeError=str(exc) or '엔진 변경 실패')
             self.board.measuring=None
         elif op=='measure': self.board.measure()
         elif op!='check':

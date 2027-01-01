@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
    window.fetch=(url,init)=>{
      if(String(url)!=='http://127.0.0.1:47863/bass-fx')return original(url,init);
      const m=JSON.parse(init.body);window.calls.push(m);
-     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
+     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,liveSwitch:true,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
    };
    window.showDirectoryPicker=undefined;
  }));
@@ -46,7 +46,7 @@ const assert=require('node:assert/strict');
    await p.check('#pedalBoard input[type=checkbox]');
    await p.click('#fxPower');
    await p.waitForFunction(()=>btnPedal.classList.contains('fxOn'));
-   assert.equal(await p.locator('#fxAmp').isDisabled(),true);
+   assert.equal(await p.locator('#fxAmp').isDisabled(),false);
    assert.equal(await p.evaluate(()=>calls.find(x=>x.op==='start').settings.amp),width===1280?1:2);
    await p.click('#fxMeasure');
    await p.click('#fxApply');
@@ -55,13 +55,19 @@ const assert=require('node:assert/strict');
    await p.evaluate(async()=>{
      const api=window.__gpvRec;await api.arm();await api.start();
      if(!api.state().on)throw Error('not recording');
+     fxAmp.value='0';fxAmp.dispatchEvent(new Event('change'));
+     await new Promise(resolve=>{
+       const observer=new MutationObserver(()=>{if(fxChange.textContent.includes('적용 완료')){observer.disconnect();resolve();}});
+       observer.observe(fxChange,{childList:true});
+     });
+     if(!api.state().on)throw Error('recording lost');
      api.stop();await api.closed();
      if(!api.state().last.endsWith('.wav'))throw Error('no wav');
      api.setArmed(false);
    });
    await p.click('#btnPedal');await p.click('#fxPower');
    await p.waitForFunction(()=>!btnPedal.classList.contains('fxOn'));
-   assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','finish','stop']);
+   assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','set','finish','stop']);
    await p.selectOption('#fxAmp','0');
    console.log(width,'board, monitor, WAV, stop OK');
  }

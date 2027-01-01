@@ -60,3 +60,30 @@ for mode in (2,1,2,1):
         assert len(send('finish'))==44+2*(64+128+512+256+1024)
     finally:send('stop')
     print('worker cycle',mode,'OK',flush=True)
+import threading
+cfg=dict(amp=0,gate=0,level=50)
+assert send('start')['liveSwitch']
+board=fx.service.board
+stream=fx.service.stream
+send('record')
+done=threading.Event()
+def audio():
+    while not done.is_set():
+        board.callback(x[:128,None],np.empty((128,2),'f'),128,None,False)
+        time.sleep(.002)
+worker=threading.Thread(target=audio)
+worker.start()
+try:
+    for mode,index in [(1,0),(1,4),(2,0),(99,0),(0,0)]:
+        cfg.update(amp=mode,model=index)
+        reply=send('set')
+        assert ('changeError' in reply)==(mode==99),reply
+        assert (board.processor.mode if board.processor else 0)==(2 if mode==99 else mode)
+        assert stream is fx.service.stream and stream.active and not board.error
+finally:
+    done.set()
+    worker.join()
+    wav=send('finish')
+    send('stop')
+assert len(wav)==44+2*board.samples and board.samples>=9600 and not board.drops
+print('live recording, rollback and crossfades OK')

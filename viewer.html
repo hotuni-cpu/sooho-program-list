@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 21:53">
+  <meta name="sooho-upgrade" content="2027-01-01 22:08">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -39454,7 +39454,7 @@ const GPV_BOOST = (() => {
                 <small id="fxCredit"></small>
               </div>
               <div id="fxB7"></div><div id="fxTrim"></div>
-              <small>엔진과 음색은 듣기를 끈 상태에서 선택하세요. 조절 막대는 연주 중에도 사용할 수 있습니다.</small>
+              <small id="fxChange" aria-live="polite">듣기와 녹음 중에도 엔진과 음색을 바꿀 수 있습니다.</small>
             </div>
             <div class="fxNoise">
               <strong>잡음 제어</strong>
@@ -39486,7 +39486,9 @@ const GPV_BOOST = (() => {
           btn.classList.toggle('fxOn',active);
           power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':'헤드폰 듣기 켜기';
           power.disabled=pending||(!active&&!ok.checked);
-          ok.disabled=ch.disabled=amp.disabled=model.disabled=pending||active;
+          ok.disabled=ch.disabled=pending||active;
+          amp.disabled=model.disabled=pending||(active&&!liveSwitch);
+          if(active&&!liveSwitch)$('fxChange').textContent='실시간 전환은 PC 도우미를 업데이트한 뒤 사용할 수 있습니다.';
           if(!active){monitoring=false;clearMeasurement();meters({});}
         }
         function send(op){
@@ -39577,14 +39579,31 @@ const GPV_BOOST = (() => {
           if(REC.fxArmed){REC.fxArmed=false;REC.armed=false;recUI();}
           active=false;clearInterval(timer);send('stop').catch(()=>{});render();
         }
+        let liveSwitch=false,applied;
+        function savePedal(){try{localStorage.setItem(key,JSON.stringify({...cfg,channel:Number(ch.value)}));}catch{}}
         async function update(){
-          try{localStorage.setItem(key,JSON.stringify({...cfg,channel:Number(ch.value)}));}catch{}
+          if(!active)savePedal();
           clearMeasurement();
           if(!active)return;
           if(editing){editing='again';return;}
           do{
             editing=true;
-            try{await send('set');}catch(e){fail(e);break;}
+            const next={amp:cfg.amp,model:cfg.model},status=$('fxChange');
+            const switching=next.amp!==applied.amp||next.model!==applied.model;
+            if(switching)status.textContent='기존 소리를 유지하며 전환 중…';
+            try{
+              const j=await send('set');
+              if(j.changeError){
+                if(cfg.amp===next.amp&&cfg.model===next.model){
+                  amp.value=String(applied.amp);model.value=String(applied.model);selectEngine();
+                  status.textContent='이전 설정 유지 · '+j.changeError;
+                }
+              }else{
+                applied=next;
+                if(switching)status.textContent='적용 완료 · '+amp.selectedOptions[0].textContent+(next.amp===1?' · '+model.selectedOptions[0].textContent:'');
+                if(editing!=='again')savePedal();
+              }
+            }catch(e){fail(e);break;}
           }while(active&&editing==='again');
           editing=false;
         }
@@ -39658,6 +39677,7 @@ const GPV_BOOST = (() => {
               session=(await send('connect')).session;
               if(!session)throw Error('PC 도우미 업데이트가 필요합니다.');
               const result=await send('start');
+              liveSwitch=!!result.liveSwitch;applied={amp:cfg.amp,model:cfg.model};
               active=true;monitoring=result.engine===2;
               if(!monitoring||(cfg.amp&&!result.ampSupport)){await send('stop');active=false;throw Error('PC 도우미를 새 버전으로 다시 실행하세요.');}
               report(result);monitor();

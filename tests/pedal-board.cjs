@@ -85,7 +85,12 @@ const assert=require('node:assert/strict');
    await p.click('#btnPedal');await p.selectOption('#fxAmp','0');
    if(width===390){
      for(const group of ['기타','베이스'])assert.equal(await p.locator('#fxTone optgroup[label="'+group+'"] option').count(),20);
-     for(let i=0;i<40;i++)await p.selectOption('#fxTone',String(i));
+     for(let i=0;i<40;i++){
+       await p.selectOption('#fxTone',String(i));
+       const tone=await p.evaluate(()=>JSON.parse(localStorage.getItem('gpv.flowBoard1')));
+       assert(tone.amp===1||(tone.amp===2&&tone.bBlend===100),'dry path in preset '+i);
+       if(tone.wah)assert.equal(tone.wahMix,100);
+     }
      await p.selectOption('#fxTone','25');
      assert.equal(await p.inputValue('#fxWahMode'),'100');
      await p.fill('#fxName','Test');await p.click('#fxSave');

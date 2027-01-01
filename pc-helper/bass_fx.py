@@ -376,7 +376,7 @@ def open_flow(board,ch):
         if 'flow' in d['name'].lower() and sd.query_hostapis(d['hostapi'])['name']=='ASIO':
             if d['max_input_channels']<8 or d['max_output_channels']<2:
                 raise ValueError('FLOW 8 USB 모드를 Recording으로 바꿔 주세요.')
-            return sd.Stream(device=i,samplerate=RATE,channels=(1,2),dtype='float32',latency='low',
+            return sd.Stream(device=i,samplerate=RATE,channels=(1,2),dtype='float32',latency=128/RATE,
                 extra_settings=(sd.AsioSettings(channel_selectors=[ch-1]),sd.AsioSettings(channel_selectors=[0,1])),
                 callback=board.callback)
     raise ValueError('FLOW ASIO 장치를 찾지 못했어요. USB 연결과 드라이버를 확인하세요.')

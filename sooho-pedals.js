@@ -358,41 +358,65 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const statusLine=document.createElement('div');
         statusLine.className='pbRead';
         statusLine.setAttribute('aria-live','polite');
-        statusLine.textContent='발판 또는 금속 버튼으로 전환 · DRIVE와 DIST의 톤과 혼합은 공통 · OUTPUT은 전체 연결';
+        statusLine.textContent='노브를 위아래로 돌려 조절 · 금속 스위치로 전환';
         const surface=document.createElement('div');surface.className='pbSurface';
         photo.append(statusLine,surface);
-        const quads=Array.from({length:4},(_,i)=>{
-          const tile=document.createElement('div');tile.className='pbQuad';
-          tile.style.backgroundPosition=(i%2?'100%':'0%')+' '+(i>1?'100%':'0%');const pair=document.createElement('div');pair.className='pbPair';
-          pair.append(tile);surface.append(pair);
-          return tile;
+        const cases=[],slots=[0,2,3,4,5,6,7,10],positionKey=key+'.positions';
+        let positions=slots.slice(),chosen=-1;
+        try{
+          const stored=JSON.parse(localStorage.getItem(positionKey));
+          if(Array.isArray(stored)&&stored.length===8&&slots.every(n=>stored.includes(n)))positions=stored;
+        }catch{}
+        const edit=document.createElement('button'),resetLayout=document.createElement('button');
+        edit.type=resetLayout.type='button';edit.textContent='배치 변경';resetLayout.textContent='원래 배치';
+        edit.className=resetLayout.className='rigEdit';resetLayout.hidden=true;photo.insertBefore(edit,statusLine);photo.insertBefore(resetLayout,statusLine);
+        function positionPedals(){
+          cases.forEach((el,i)=>{el.style.order=positions[i];el.classList.toggle('chosen',chosen===i)});
+        }
+        edit.onclick=()=>{
+          const on=surface.dataset.edit!=='yes';surface.dataset.edit=on?'yes':'no';chosen=-1;positionPedals();
+          resetLayout.hidden=!on;edit.textContent=on?'배치 완료':'배치 변경';
+          statusLine.textContent=on?'자리를 바꿀 페달 두 개를 누르세요 · 소리 처리 순서는 유지됩니다':'노브를 위아래로 돌려 조절 · 금속 스위치로 전환';
+        };
+        resetLayout.onclick=()=>{positions=slots.slice();chosen=-1;positionPedals();try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}};
+        const quads=['comp','wah','od','dist','chorus','verb','gate2','master'].map((unit,index)=>{
+          const housing=document.createElement('div'),body=document.createElement('div'),plate=document.createElement('div');
+          housing.className='enclosure';housing.dataset.pedal=unit;body.className='solid';plate.className='pbQuad';
+          for(const plane of ['frontWall','sideWall','patchJack']){
+            const side=document.createElement('div');side.className=plane;body.append(side);
+          }
+          const swap=document.createElement('button');swap.type='button';swap.className='swapMask';swap.setAttribute('aria-label',unit+' 위치 선택');
+          swap.onclick=()=>{
+            if(chosen===-1)chosen=index;
+            else{
+              [positions[chosen],positions[index]]=[positions[index],positions[chosen]];chosen=-1;
+              try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}
+            }
+            positionPedals();
+          };
+          body.append(plate);housing.append(body,swap);surface.append(housing);cases.push(housing);housing.style.order=positions[index];
+          return plate;
         });
-        function place(node,x,y,d){
-          const i=(y>=480?2:0)+(x>=768?1:0);
-          node.style.left=x%768/768*100+'%';node.style.top=(y-(i>1?480:0))/(i>1?544:480)*100+'%';
-          node.style.width=d/768*100+'%';quads[i].append(node);
+        function place(node,index,x,y,width){
+          node.style.left=x+'%';node.style.top=y+'%';node.style.width=width+'%';quads[index].append(node);
         }
         function showValue(id){
           const k=knobs[id];if(!k||!k.input)return;
           statusLine.textContent=k.title+'   '+k.format(Number(k.input.value));
         }
-        function rotary(id,x,y,d){
+        function rotary(id,index,x,y,d){
           const el=document.createElement('button');el.type='button';el.className='pbRotary';
           el.setAttribute('role','slider');
           el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
           const face=document.createElement('i');el.append(face);
-          face.style.backgroundSize=153600/d+'% '+102400/d+'%';
-          face.style.backgroundPosition=(x-d/2)/(1536-d)*100+'% '+(y-d/2)/(1024-d)*100+'%';
-          place(el,x,y,d);
+          place(el,index,x,y,d);
           const tag=document.createElement('span'),name=document.createElement('span'),num=document.createElement('b');
           tag.className='legend';tag.append(name);el.append(num);
-          el.style.setProperty('--size',d/768*100+'cqw');
-          if(['depth','speed','chDelay','chMix','gateFloor2','gateRelease2','level','boost','gain'].includes(id))tag.classList.add('ink');
-          if(['depth','speed'].includes(id))tag.classList.add('tight');
-          const wah=id.startsWith('wah');
-          if(wah){el.classList.add('wDial');face.style.backgroundSize='';face.style.backgroundPosition=''}
-          const [tx,ty,w]=({drive:[863,166,89],tone:[953,166,86],blend:[1043,166,90],toneB:[1232,129,98],gain:[1323,199,100],blendB:[1414,129,104]})[id]||[x,y+(wah?49:d/2+13),wah?84:115];
-          place(tag,tx,ty,w);
+          el.style.setProperty('--size',d+'cqw');
+          for(let z=0;z<5;z++){
+            const ring=document.createElement('span');ring.className='barrel';ring.style.transform='translateZ('+(-1-z*1.4)+'cqw)';el.append(ring);
+          }
+          place(tag,index,x,y+d/3.2+2.4,48);
           const k=knobs[id]={el,face,name,num};
           function set(v){
             if(!k.input||el.disabled)return;
@@ -412,27 +436,23 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             el.onlostpointercapture=()=>el.onpointermove=null;
           };
         }
-        const shell=document.createElement('div');shell.className='wahCase';place(shell,584,238,275);
-        shell.innerHTML='<strong>AUTO WAH</strong>';
         for(const p of [
-          ['wahRate',525,78,78],['wahSense',643,78,78],['wahQ',525,194,78],['wahMix',643,194,78],['threshold',158,90,90],['ratio',287,90,90],
-          ['drive',871,110,58],['tone',953,110,58],['blend',1035,110,58],
-          ['toneB',1251,70,66],['gain',1323,129,62],['blendB',1395,70,66],
-          ['depth',163,562,70],['speed',284,562,70],['chDelay',163,657,70],['chMix',284,657,70],
-          ['mix',523,589,80],['decay',651,589,80],
-          ['gateFloor2',894,601,80],['gateRelease2',1023,601,80],
-          ['level',1265,595,84],['boost',1394,595,84]
+          ['threshold',0,26,15,34],['ratio',0,74,15,34],
+          ['wahRate',1,26,12,29],['wahSense',1,74,12,29],['wahQ',1,26,39,30],['wahMix',1,74,39,30],
+          ['drive',2,50,15,36],['tone',2,25,39,31],['blend',2,75,39,31],
+          ['toneB',3,25,15,33],['gain',3,50,39,35],['blendB',3,75,15,33],
+          ['depth',4,26,12,29],['speed',4,74,12,29],['chDelay',4,26,39,30],['chMix',4,74,39,30],
+          ['mix',5,26,23,38],['decay',5,74,23,38],
+          ['gateFloor2',6,26,23,38],['gateRelease2',6,74,23,38],
+          ['level',7,26,23,38],['boost',7,74,23,38]
         ])rotary(...p);
-        for(const [id,title,x,y] of [
-          ['comp','컴프레서',220,396],['wah','와우',584,408],['od','오버드라이브',953,388],['dist','디스토션',1322,380],
-          ['chorus','코러스',219,893],['verb','리버브',588,893],['gate2','출력 게이트',958,893],['master','전체 연결',1323,893]
-        ]){
+        for(const [index,[id,title]] of [
+          ['comp','컴프레서'],['wah','와우'],['od','오버드라이브'],['dist','디스토션'],
+          ['chorus','코러스'],['verb','리버브'],['gate2','출력 게이트'],['master','전체 연결']
+        ].entries()){
           const sw=document.createElement('button');sw.type='button';sw.className='pbChrome';
           sw.setAttribute('aria-label',title+' 스위치');sw.title=title;
-          const pad={od:[222,130],dist:[250,142]}[id];
-          place(sw,x,y,id==='wah'?78:pad?pad[0]:134);
-          if(id==='wah')sw.classList.add('metalSwitch');
-          if(pad){sw.classList.add('tread');sw.style.aspectRatio=pad.join('/');}
+          place(sw,index,index===1?73:50,86,22);sw.classList.add('metalSwitch');
           switches[id]=sw;
           sw.onclick=async()=>{
             if(id==='master')await togglePower();else sw.source.onclick();
@@ -441,8 +461,9 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         const skinSheet=document.createElement('link');skinSheet.rel='stylesheet';skinSheet.href=new URL('pedal-cases.css?v=1',document.baseURI).href;document.head.append(skinSheet);
         const scene=document.createElement('link');
-        scene.rel='stylesheet';scene.href=new URL('pedal-tour.css?v=2',document.baseURI).href;
-        scene.onload=()=>{panel.classList.add('pbReady')};
+        scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
+        let arrangeBoard=()=>{};
+        scene.onload=()=>{panel.classList.add('pbReady');arrangeBoard()};
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
         function loadPhoto(){if(panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(scene);}
         const pref=key+'.tour1';
@@ -452,7 +473,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         skin.value=['classic','black','ivory','paint'].includes(appearance.skin)?appearance.skin:'studio';
         function layout(table){
           panel.dataset.view=table?'table':'pedals';
-          panel.dataset.skin=skin.value;loadPhoto();
+          panel.dataset.skin=skin.value;loadPhoto();arrangeBoard();
           rows.setAttribute('aria-pressed',String(table));
           faces.setAttribute('aria-pressed',String(!table));
           skin.disabled=table;tipLine.hidden=table;
@@ -940,7 +961,9 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             for(const k of [knobs[id],knobs[id+'B']])if(k){
               Object.assign(k,{input,format,title});
               k.name.textContent=({gateFloor2:'열림 기준',gateRelease2:'닫힘 시간',blend:'효과 비율',wahRate:'속도',wahSense:'감도',level:'출력',boost:'부스트'})[id]||title;
-              k.num.textContent=format(cfg[id]);k.num.style.fontSize=(k.num.textContent.length>7?'.17':k.num.textContent.length>5?'.195':'.235')+'em';
+              const digits=format(cfg[id]).split(' ');
+              k.num.textContent=digits[0];k.num.dataset.unit=digits[1]||'';
+              k.num.style.fontSize=(digits[0].length>5?'.19':digits[0].length>4?'.235':'.28')+'em';
               k.el.setAttribute('aria-label',title);const hint=({drive:'부드러운 왜곡 강도',gain:'강한 왜곡의 양',tone:'높일수록 밝은 음색',blend:'원음에 섞는 효과음의 양',depth:'음이 흔들리는 폭',speed:'흔들리는 빠르기',chDelay:'겹치는 소리의 시차',chMix:'겹치는 소리의 양'})[id];
               k.el.title=hint?title+' · '+hint:title;
               k.el.setAttribute('aria-valuenow',String(cfg[id]));
@@ -980,7 +1003,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             cfg.wahAuto=saved.wahAuto===100?100:0;mode.value=cfg.wahAuto;
             mode.onchange=()=>{cfg.wahAuto=Number(mode.value);update();};
             box.append(mode);const wahSelect=mode.cloneNode(true);
-            wahSelect.removeAttribute('id');wahSelect.value=mode.value;wahSelect.className='wSelect';wahSelect.innerHTML='<option value="0">반복 ↻</option><option value="100">터치 와우</option>';wahSelect.value=mode.value;place(wahSelect,584,290,175);
+            wahSelect.removeAttribute('id');wahSelect.value=mode.value;wahSelect.className='wSelect';wahSelect.innerHTML='<option value="0">반복 ↻</option><option value="100">터치</option>';wahSelect.value=mode.value;place(wahSelect,1,30,85,45);
             wahSelect.onchange=()=>{mode.value=wahSelect.value;mode.onchange()};
             mode.addEventListener('change',()=>wahSelect.value=mode.value);
           }
@@ -1035,7 +1058,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         lcd.className='compLCD';
         const mini=document.createElement('button');
         mini.type='button';mini.className='pbMini';mini.setAttribute('aria-label','컴프레서 그래프 확대');
-        quads[0].append(mini);
+        const compName=document.createElement('strong');compName.className='compName';compName.textContent='COMP PRO';
+        quads[0].append(mini,compName);
         const graph=document.createElement('div'),caption=document.createElement('div');
         graph.className='compPlot';caption.className='compCaption';
         lcd.append(graph,caption);
@@ -1132,7 +1156,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const ey=a?16-3*a[cursor]:16-3*t*(1-1/r);
           const j=Math.max(0,cursor-1),slope=a?a[j+1]-a[j]:1/r;
           const ratioText=Math.abs(slope)<.0001?'∞:1':(1/slope).toFixed(1)+':1';
-          knobs.ratio.num.textContent=ratioText;
+          knobs.ratio.num.textContent=ratioText;knobs.ratio.num.style.fontSize=ratioText.length>5?'.185em':'.225em';
           drawBtn.setAttribute('aria-pressed',String(free));ratioBtn.setAttribute('aria-pressed',String(!free));
           fields.forEach(f=>f());
           bypass.textContent='COMP';
@@ -1195,6 +1219,14 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         mini.onclick=e=>{if(e.detail===0)zoomGraph(true)};
         paintCurve();
         const mix=panel.querySelector('.fxMix');
+        const mixHome=document.createElement('div');mix.before(mixHome);
+        arrangeBoard=()=>{
+          const physical=panel.classList.contains?.('pbReady')&&panel.dataset.view==='pedals'&&skin.value==='studio';
+          if(physical){surface.append(eqBox,pitchPedal,mix)}
+          else if(mix.parentElement===surface){extras.append(pitchPedal,eqBox);mixHome.after(mix)}
+          extras.classList.toggle('mounted',!!physical);
+        };
+        arrangeBoard();
         const faders=$('fxFaders'),limit=$('fxLimit'),dyn=$('fxDynamics');
         knob(faders,'blend','효과음 비율',60);knob(faders,'tone','톤',50);
         knob(faders,'level','출력',50);knob(faders,'boost','추가 부스트',0,n=>'+'+(.12*n).toFixed(1)+' dB');

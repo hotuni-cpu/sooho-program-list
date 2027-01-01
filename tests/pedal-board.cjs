@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
    window.fetch=(url,init)=>{
      if(String(url)!=='http://127.0.0.1:47863/bass-fx')return original(url,init);
      const m=JSON.parse(init.body);window.calls.push(m);
-     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0}));
+     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
    };
    window.showDirectoryPicker=undefined;
  }));
@@ -36,6 +36,9 @@ const assert=require('node:assert/strict');
    await p.check('#pedalBoard input[type=checkbox]');
    await p.click('#fxPower');
    await p.waitForFunction(()=>btnPedal.classList.contains('fxOn'));
+   await p.click('#fxMeasure');
+   await p.click('#fxApply');
+   assert.match(await p.textContent('#fxAdvice'),/적용했습니다/);
    await p.click('#pedalBoard header button');
    await p.evaluate(async()=>{
      const api=window.__gpvRec;await api.arm();await api.start();
@@ -46,7 +49,7 @@ const assert=require('node:assert/strict');
    });
    await p.click('#btnPedal');await p.click('#fxPower');
    await p.waitForFunction(()=>!btnPedal.classList.contains('fxOn'));
-   assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','record','finish','stop']);
+   assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','finish','stop']);
    console.log(width,'board, monitor, WAV, stop OK');
  }
  }finally{await browser.close()}

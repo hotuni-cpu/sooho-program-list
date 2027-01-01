@@ -1,0 +1,105 @@
+// FLOW 8 mono DSP, 48 kHz. Build with build-pedal.ps1. No allocation or I/O in the audio loop.
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#define API __declspec(dllexport)
+#define TAU 6.283185307179586
+enum { COMP,RATIO,THRESH,OD,DRIVE,DIST,GAIN,TONE,BLEND,CHORUS,DEPTH,SPEED,VERB,MIX,DECAY,LEVEL,GATE,FLOOR,RELEASE,HUM,N };
+typedef struct {
+    double z1,z2;
+} Filter;
+typedef struct {
+    double notchMix[2], p[N], low, prev, lp[4], cab, env, gate, peak, phase, dc;
+    Filter notch[2][2];
+    unsigned pos, hold, ready;
+    float chorus[4096], room[4][2593];
+} Board;
+API int fx_size(void){return sizeof(Board);}
+API int fx_params(void){return N;}
+static double saturate(double x){return x/sqrt(1+x*x);}
+static double notch(double x, Filter *f, double cosw){
+    const double a=.99984;
+    double y=a*x+f->z1;
+    f->z1=2*a*cosw*(y-x)+f->z2;
+    f->z2=a*x-a*a*y;
+    return y;
+}
+API void fx_process(Board *b, const float *in, float *out, int n, const double *target, float *meter){
+    static const unsigned delays[]={1423,1789,2131,2593};
+    double *p=b->p;
+    if(!b->ready){memcpy(p,target,sizeof b->p);p[LEVEL]=0;b->ready=1;}
+    double threshold=pow(10,(-48+48*target[THRESH])/20);
+    double floor=pow(10,(-90+60*target[FLOOR])/20);
+    double release=1-exp(-1/(48*(60+540*target[RELEASE])));
+    const double c1[]={cos(TAU*50/48000),cos(TAU*60/48000)};
+    const double c2[]={cos(TAU*100/48000),cos(TAU*120/48000)};
+    double im=0,om=0,detector=0;
+    for(int i=0;i<n;i++){
+        // Smooth pedal switching and controls. Never restart filters on a parameter change.
+        for(int j=0;j<N;j++){
+            double delta=target[j]-p[j];
+            p[j]+=fabs(delta)<.000001?delta:delta*.006;
+        }
+        if(b->pos<128)p[LEVEL]=target[LEVEL]*(b->pos+1)/128;
+        double x=isfinite(in[i])?in[i]:0;
+        if(fabs(x)>im)im=fabs(x);
+        b->dc+=.00131*(x-b->dc);
+        double hp=x-b->dc;
+        double filtered=x+p[GATE]*(hp-x);
+        for(int k=0;k<2;k++){
+            double clean=notch(notch(hp,&b->notch[k][0],c1[k]),&b->notch[k][1],c2[k]);
+            int on=target[HUM]>0 && ((target[HUM]>.75)==k);
+            b->notchMix[k]+=(on-b->notchMix[k])*.003;
+            filtered+=b->notchMix[k]*(clean-x-p[GATE]*(hp-x));
+        }
+        x=filtered;
+        double a=fabs(x);
+        if(a>detector)detector=a;
+        b->peak=fmax(a,b->peak*.998);
+        if(b->peak>=floor)b->hold=4800;
+        else if(b->hold)b->hold--;
+        int open=b->hold || (b->gate>.95 && b->peak>floor*.56);
+        b->gate+=((double)open-b->gate)*(open?.06:release);
+        if(b->gate<.0001)b->gate=0;
+        x*=1-p[GATE]*(1-b->gate);
+        b->env+=(fabs(x)-b->env)*(fabs(x)>b->env?.00692:.0001894);
+        if(p[COMP] && b->env>threshold)
+            x*=1+p[COMP]*(pow(b->env/threshold,1/(1+11*p[RATIO])-1)-1);
+        // Protect the bass fundamental. One shared drive budget, not cascaded gains.
+        b->low+=.01042*(x-b->low);
+        double high=x-b->low, d=p[DIST], o=p[OD];
+        double power=1-(1-o*p[DRIVE])*(1-d*p[GAIN]);
+        double k=1+(14+19*d)*power*power;
+        double blend=p[BLEND]*(o+d-o*d);
+        // Four interpolated samples; two soft curves and a 4-pole anti-alias filter.
+        for(int j=1;j<=4;j++){
+            double y=(b->prev+(high-b->prev)*(.25*j))*k;
+            double soft=saturate(y);
+            y=soft+d*(y/sqrt(sqrt(1+y*y*y*y))-soft);
+            for(int m=0;m<4;m++){b->lp[m]+=.407*(y-b->lp[m]);y=b->lp[m];}
+        }
+        b->prev=high;
+        b->cab+=(.20+.53*p[TONE])*(b->lp[3]-b->cab);
+        x+=blend*(b->low+b->cab/sqrt(1+.16*(k-1))-x);
+        unsigned pos=b->pos++;
+        b->chorus[pos%4096]=(float)(x*p[CHORUS]);
+        double delay=720+300*sin(b->phase);
+        b->phase+=TAU*(.15+2.85*p[SPEED])/48000;
+        if(b->phase>=TAU)b->phase-=TAU;
+        unsigned at=pos-(unsigned)delay;
+        double wet=b->chorus[at%4096]+(delay-(int)delay)*(b->chorus[(at-1)%4096]-b->chorus[at%4096]);
+        x+=(wet-x)*(.5*p[DEPTH]*p[CHORUS]);
+        wet=0;
+        for(int m=0;m<4;m++){
+            float *r=&b->room[m][pos%delays[m]];
+            wet+=*r*.25;
+            *r=(float)(p[VERB]*(.33*x+(.25+.59*p[DECAY])*(*r)));
+        }
+        x+=(wet-x)*p[MIX]*p[VERB];
+        x*=p[LEVEL]*p[LEVEL];
+        if(fabs(x)>.7)x=copysign(.7+.15*saturate((fabs(x)-.7)/.15),x);
+        if(fabs(x)>om)om=fabs(x);
+        out[2*i]=out[2*i+1]=(float)x;
+    }
+    meter[0]=(float)im;meter[1]=(float)om;meter[2]=(float)b->gate;meter[3]=(float)detector;
+}

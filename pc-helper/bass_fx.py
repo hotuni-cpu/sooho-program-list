@@ -2,106 +2,75 @@
 import io, os, queue, threading, time, wave, sys
 from pathlib import Path
 import numpy as np
+import ctypes as ct
+import math
+from collections import deque
 
 RATE = 48000
+PARAMS = 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level gate floor release hum'.split()
+lib = ct.CDLL(str(Path(__file__).with_name('bass_dsp.dll')))
+lib.fx_process.restype = None
+lib.fx_process.argtypes = [ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_void_p]
+if lib.fx_params()!=len(PARAMS):
+    raise RuntimeError('페달보드 엔진 버전이 맞지 않습니다.')
+
+def db(value):
+    return round(20*math.log10(max(1e-6,value)),1)
 
 class Board:
     def __init__(self):
-        self.env = self.phase = self.prev = self.level = 0.
-        self.pos = 0
-        self.chorus = np.zeros(4096, 'f')
-        self.room = [np.zeros(n, 'f') for n in (1423, 1789, 2131, 2593)]
-        self.filters = {}
+        self.state = ct.create_string_buffer(lib.fx_size())
+        self.meter = (ct.c_float*4)()
+        self.recent = deque(maxlen=2048)
+        self.samples = 0
+        self.measuring = None
         self.take = None
         self.paused = False
         self.drops = 0
         self.full = False
-        self.settings = {}
+        self.configure({})
 
     def configure(self, values):
-        self.settings = {k:max(0,min(100,int(values.get(k,0))))/100
-                         for k in 'comp ratio threshold od drive dist gain tone blend chorus depth speed verb mix decay level'.split()}
+        defaults = dict(gate=100,floor=50,release=30)
+        self.settings = (ct.c_double*len(PARAMS))(*(
+            max(0,min(100,int(values.get(k,defaults.get(k,0)))))/100 for k in PARAMS))
 
-    def color(self,x,key,tone):
-        # Short moving-average low pass on the driven signal only.
-        h = self.filters.setdefault(key,np.zeros(32,'f'))
-        z = np.concatenate((h,x))
-        h[:] = z[-32:]
-        total = np.cumsum(z,dtype='d')
-        return tone*x+(1-tone)*(total[32:]-total[:-32])/32
+    def measure(self):
+        self.measuring = [self.samples+RATE*2, []]
 
-    def process(self,x):
-        s = self.settings
-        n = len(x)
-        if s['comp']:
-            # Digital peak detector, 3 ms attack and 110 ms release.
-            env = self.env
-            curve = np.empty(n,'f')
-            for i,a in enumerate(np.abs(x).tolist()):
-                env += (a-env)*(.00692 if a>env else .0001894)
-                curve[i] = env
-            self.env = env
-            threshold = 10**((-48+48*s['threshold'])/20)
-            x = x*np.maximum(1,curve/threshold)**(1/(1+11*s['ratio'])-1)
-        else:
-            self.env = 0
-        dry = x
-        if s['od']:
-            x = .55*np.tanh((2+36*s['drive'])*x)
-        if s['dist']:
-            x = np.clip(x*(2+90*s['gain']),-.52,.52)
-        if s['od'] or s['dist']:
-            x = dry if not s['blend'] else dry*(1-s['blend'])+self.color(x,'drive',s['tone'])*s['blend']
-        else:
-            self.filters.clear()
-        if s['chorus'] or s['verb']:
-            idx = np.arange(n)
-            p = self.pos+idx
-            if s['chorus']:
-                step = 2*np.pi*(.15+2.85*s['speed'])/RATE
-                delay = 720+300*np.sin(self.phase+step*idx)
-                self.phase = (self.phase+step*n)%(2*np.pi)
-                self.chorus[p%4096] = x
-                t = p-delay
-                j = np.floor(t).astype(int)
-                wet = self.chorus[j%4096]*(1-(t-j))+self.chorus[(j+1)%4096]*(t-j)
-                x = x+(wet-x)*(.5*s['depth'])
-            if s['verb']:
-                wet = np.zeros(n,'f')
-                for line in self.room:
-                    j = p%len(line)
-                    a = line[j]
-                    wet += a*.25
-                    line[j] = .33*x+(.25+.59*s['decay'])*a
-                x = x+(wet-x)*s['mix']
-        if not s['chorus'] and self.prev_chorus:
-            self.chorus.fill(0)
-        if not s['verb'] and self.prev_verb:
-            for line in self.room: line.fill(0)
-        self.prev_chorus,self.prev_verb = s['chorus'],s['verb']
-        self.pos += n
-        gain = s['level']**2
-        if self.level != gain:
-            x = x*np.linspace(self.level,gain,n)
-            self.level = gain
-        else:
-            x = x*gain
-        return np.clip(x,-.85,.85).astype('f')
-
-    prev_chorus = prev_verb = False
+    def report(self):
+        now = self.samples
+        recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
+        result = dict(engine=2, inputDb=db(max((v[1] for v in recent),default=0)),
+                      outputDb=db(max((v[2] for v in recent),default=0)),
+                      closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]<.1))
+        m = self.measuring
+        if m is not None:
+            if now<m[0]: result['measuring']=True
+            elif m[1]:
+                values = sorted(m[1])
+                noise = db(values[int(len(values)*.95)])
+                result['noise']=noise
+                if -110<noise<=-36:
+                    result['recommended']=max(0,min(100,math.ceil((noise+6+90)/.6)))
+        return result
 
     def callback(self,indata,out,frames,timing,status):
-        out.fill(0)
+        if (indata.shape!=(frames,1) or out.shape!=(frames,2) or indata.dtype!=np.float32 or out.dtype!=np.float32
+                or not indata.flags.c_contiguous or not out.flags.c_contiguous):
+            out.fill(0); self.drops+=1; return
         if status: self.drops += 1
-        for a in range(0,frames,512):
-            sl = slice(a,a+512)
-            y = self.process(indata[sl,0])
-            out[sl,:] = y[:,None]
-            buf = self.take
-            if buf is not None and not self.paused:
-                if len(buf)<RATE*2*3600:
-                    buf.extend((y*32767).astype('<i2').tobytes())
-                else: self.full = True
+        lib.fx_process(self.state,indata.ctypes.data,out.ctypes.data,frames,self.settings,self.meter)
+        m = self.measuring
+        if m is not None and self.samples<m[0]:
+            m[1].append(self.meter[3])
+        self.samples += frames
+        self.recent.append((self.samples,self.meter[0],self.meter[1]))
+        buf = self.take
+        if buf is not None and not self.paused:
+            if len(buf)<RATE*2*3600:
+                buf.extend((out[:,0]*32767).astype('<i2').tobytes())
+            else: self.full = True
 
     def record(self,op):
         if op=='record':
@@ -167,14 +136,17 @@ class Service:
         elif op=='stop':
             self.close()
             return {'ok':True}
-        elif op=='set': self.board.configure(msg['settings'])
+        elif op=='set':
+            self.board.configure(msg['settings'])
+            self.board.measuring=None
+        elif op=='measure': self.board.measure()
         elif op!='check':
             data = self.board.record(op)
             if data: return data
         if not self.stream.active:
             if self.board.take is None: self.close()
             raise ValueError('FLOW 8 입력이 중단됐어요.')
-        return dict(ok=True,drops=self.board.drops,full=self.board.full,
+        return dict(**self.board.report(),ok=True,drops=self.board.drops,full=self.board.full,
                     ms=round(sum(self.stream.latency)*1000,1))
 
     def run(self):

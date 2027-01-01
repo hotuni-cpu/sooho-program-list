@@ -4,7 +4,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'pc-helper'))
 import bass_fx as fx
 import numpy as np
 x=(np.sin(np.arange(12800)*.113)*.31).astype('f')
-cfg=dict(threshold=30,ratio=45,drive=29,gain=30,blend=70,tone=45,depth=80,speed=25,mix=40,decay=70,level=60)
+cfg=dict(gate=0,threshold=30,ratio=45,drive=29,gain=30,blend=70,tone=45,depth=80,speed=25,mix=40,decay=70,level=60)
 def run(settings):
     board=fx.Board()
     board.configure(settings)
@@ -30,6 +30,52 @@ assert np.array_equal(run(allfx),run(allfx))
 assert not run(dict(allfx,level=0)).any()
 assert np.array_equal(run(dict(cfg,od=100,dist=100,blend=0)),dry)
 print('5 effects, dry blend, mute, identical monitor/recording, pause and repeat OK')
+
+def simulate(data,config,size=128):
+    board=fx.Board()
+    board.configure(config)
+    board.measure()
+    data=np.ascontiguousarray(data,dtype='f')
+    y=np.empty((len(data),2),'f')
+    durations=[]
+    for i in range(0,len(data),size):
+        block=data[i:i+size,None]
+        t=time.perf_counter()
+        board.callback(block,y[i:i+size],len(block),None,False)
+        durations.append((time.perf_counter()-t)*1000)
+    return y[:,0],board.report(),np.percentile(durations,99)
+
+t=np.arange(48000*3)/48000
+noise=np.random.default_rng(7).normal(0,.00012,len(t))
+loud=dict(cfg,od=100,dist=100,gain=100,drive=100,level=76,blend=100,tone=100)
+muted,stats,_=simulate(noise,dict(loud,gate=100))
+assert not muted.any() and stats['closed'] and stats['recommended']>0,stats
+print('Idle noise',stats)
+test=.005*np.sin(2*np.pi*100*t)
+y,_,_=simulate(test,loud)
+assert np.max(abs(y))<.2
+print('100 Hz, max gain, peak',np.max(abs(y)))
+for freq in [50,60]:
+    hum=.01*np.sin(2*np.pi*freq*t)
+    y,_,_=simulate(hum,dict(cfg,hum=50 if freq==50 else 100))
+    print('hum',freq,'attenuation dB',fx.db(np.std(y[-48000:])/np.std(hum[-48000:])/.36))
+    assert np.max(abs(y[-48000:]))<.0001
+signal=.05*np.sin(2*np.pi*41.2*t)
+y,_,p99=simulate(signal,dict(allfx,gate=100))
+assert np.std(y[-48000:])>.002
+assert np.array_equal(y,simulate(signal,dict(allfx,gate=100),512)[0])
+print('128 frames p99 ms',round(p99,3),'budget',128/48)
+
+# Attack, hold and release in a single stream with a steady idle noise floor.
+note=noise.copy()
+note[24000:48000]+=signal[24000:48000]
+result,info,_=simulate(note,dict(loud,gate=100,release=10))
+assert not result[:24000].any() and np.std(result[25000:47000])>.01
+assert not result[-10000:].any() and info['closed']
+for level in (0,.2):
+    _,measure,_=simulate(np.full(len(t),level) if not level else signal*4,dict(cfg,gate=100))
+    assert 'recommended' not in measure
+print('Gate idle, note, decay, unplugged and noisy measurement guards OK')
 
 class MockStream:
     active=False

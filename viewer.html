@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 17:58">
+  <meta name="sooho-upgrade" content="2027-01-01 18:06">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -3928,7 +3928,7 @@ const GPV_BOOST = (() => {
     api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
     try { if (api.playerFinished) api.playerFinished.on(() => { if (api===S.api && S.recFinishSong?.(true)) return; if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
-      if(e.state===AT.synth.PlayerState.Playing) S.keySeek=null;
+      if(e.state===AT.synth.PlayerState.Playing){S.keySeek=null;S.idleRestore=null;}
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       if(wasPlay!==S.playing)queueMicrotask(playbackChanged);
@@ -3950,6 +3950,14 @@ const GPV_BOOST = (() => {
     });
     api.playerPositionChanged.on(e => {
       if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
+      if(!S.playing&&S.idleRestore&&S.idleRestore===S.curFiles&&!S.pendingSeek){
+        // Audio initialisation can report a different tick even after the seek was acknowledged.
+        if(Math.abs(e.currentTick-S.lastTick)<=1){
+          S.endTick=e.endTick;S.endTime=e.endTime;S.curTime=e.currentTime;
+          updateTransportText();
+        }
+        return;
+      }
       if(!S.playing&&S.playWait?.atPosition&&S.hasAudio)return;
       if(S.playing&&!CLK.silent){
         transportPosition();
@@ -4000,7 +4008,12 @@ const GPV_BOOST = (() => {
       if (!api || !api.isReadyForPlayback) return;
       S.psTry = 0;
       S.pendingSeek = null;
-      api.tickPosition = typeof p.tickFn === 'function' ? p.tickFn() : p.tick;   // tickFn: 자리를 마지막 순간에 정함(수동으로 찍은 뒤 음악을 끊지 않고 이어 가기, 12-08)
+      const target=typeof p.tickFn === 'function' ? p.tickFn() : p.tick;
+      if(!S.playing&&S.idleRestore&&S.idleRestore===S.curFiles&&Number.isFinite(target)){
+        S.lastTick=target;
+        followPlayback(target);
+      }
+      api.tickPosition = target;   // tickFn: 자리를 마지막 순간에 정함(수동으로 찍은 뒤 음악을 끊지 않고 이어 가기, 12-08)
       applyTrackStates();
       applyPlayerExtras();
       if (NE.playAfter && !p.play) { NE.playAfter = false; setTimeout(() => { try { if (!S.playing) togglePlay(); } catch (e) { /* 무시 */ } }, 60); return; }   // 고친 악보 소리가 준비되면 눌렀던 재생을 이어서
@@ -12817,6 +12830,8 @@ const GPV_BOOST = (() => {
       if (S.backSync) S.backSync(); } catch (e) { /* 무시 */ }
     // 새로 연 악보는 파트를 판별하고, 이어 보기와 내부 트랙 추가는 현재 선택을 유지한다.
     S.curFiles = files;
+    // Until playback starts, restore and explicit seeks own the displayed position.
+    S.idleRestore = restoring && fileKind(files[0])==='score' ? files : null;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
     try { const so = !WORK.applying && shoptGet(files[0].name); if (so && so.view && window.gpvOpts && window.gpvOpts.apply(so.view)) viewReapply(); } catch (e) { /* 무시 */ }
     // 열었던 악보는 내 악보함에 자동으로 (악보함에서 연 것·다시 켤 때 연 것은 빼고)

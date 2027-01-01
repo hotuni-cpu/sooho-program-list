@@ -1,4 +1,4 @@
-window.createRigAudio=function({settings,list,keys,names,host,status}){
+window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
  const ui=document.createElement('dialog')
  ui.id='rigIO'
  ui.innerHTML=`<style>
@@ -15,6 +15,8 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
  <label>USB 장치<select id="device"><option value="">FLOW 8 자동 선택</option></select></label>
  <label>USB 채널<select id="channel"></select></label>
  <label>듣기 음량<input type="range" id="volume" max="200" value="15"><output>15%</output></label>
+ <div class="bar"><b>베이스 OUTPUT</b><button id="trimDown">−1 dB</button><output id="trimRead">꺼짐</output><button id="trimUp">+1 dB</button><button id="trimOff">해제</button></div>
+ <small id="trimInfo">+1 dB를 처음 누르면 보드의 OUTPUT이 LEVEL 50으로 켜집니다. 반주 음량은 유지됩니다.</small>
  <div class="bar"><button id="choose">장치 찾기</button><button id="start" class="go">USB 시작</button><button id="noise">잡음 측정</button></div>
  <div class="bar">IN <meter max="1"></meter> OUT <meter max="1"></meter></div>
  <p role="status">입력 권한은 장치 검색 또는 시작할 때 요청합니다.</p>
@@ -39,6 +41,7 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
   const [c,o,d,h,w,p,,g,l,b,v]=f,m=f[20],a=f[21],n=f[22]
   const gain=(on(20)?2*m.OUTPUT*(m.DRY+m.WET)*10**(.6*m.BOOST):1)*(on(21)?2*a.LEVEL*10**(.6*a.BOOST):1)*(on(9)?10**(.6*b.LEVEL):1)*(on(8)?10**(1.2*l.INPUT-.6+.9*(1-l.LIMIT)):1)*vol.value/100
   // Complete snapshot for older helpers. Explicit zeros suppress all legacy defaults.
+  gainLimit=gain>=10**.6-0.0001
   const cfg={linearOutput:1,amp:0,comp:on(0),touchPro:1,threshold:100*c.THRESH,ratio:100*c.RATIO,cpCurve:Array.from({length:49},(_,i)=>{
    const q=(12+i)*64/60,j=Math.min(63,q|0)
    return +((c.table[j]+(c.table[j+1]-c.table[j])*(q-j)-1)*60).toFixed(2)
@@ -157,7 +160,7 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
   host?.status(!!node||online)
  }
  function open(){
-  list(get('#controls'));ui.showModal();refresh()
+  list(get('#controls'));ui.showModal();refresh();trimRead()
  }
  get('#done').onclick=()=>ui.close()
  const flow=d=>/flow[ _-]*8/i.test(d.label)
@@ -178,6 +181,24 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
   if(online){if(!dirty&&!updating){clearTimeout(timer);timer=setTimeout(pump,16)}dirty=true;return}
   if(!node||queued)return
   queued=true;queueMicrotask(()=>{queued=false;node?.port.postMessage({...settings(),level:vol.value/100})})
+ }
+ let gainLimit=false,hotUntil=0
+ function trimRead(){
+  const o=settings().fx[21]
+  get('#trimRead').textContent=o.on?'+'+(12*o.BOOST).toFixed(1):'꺼짐'
+  const hot=performance.now()<hotUntil,cap=online&&!full&&gainLimit
+  get('#trimUp').disabled=hot||cap
+  get('#trimInfo').textContent=hot?'출력이 한계에 가깝습니다. 듣기 음량을 낮춰 주세요.':cap?'기본 모드 출력 한계 · 반주 프로그램의 음량을 낮춰 주세요.':o.on?'OUTPUT 부스트 · 반주 음량은 유지됩니다.':'처음 +1 dB를 누르면 OUTPUT 발판이 LEVEL 50으로 켜집니다.'
+ }
+ for(const [id,step] of [['trimDown',-1],['trimUp',1],['trimOff',0]]){
+  get('#'+id).onclick=()=>{
+   const warning=bassTrim(step)
+   trimRead()
+   if(warning){get('#trimInfo').textContent=warning;return}
+   const opened=[...get('#controls').querySelectorAll('details')].map(x=>x.open)
+   list(get('#controls'))
+   get('#controls').querySelectorAll('details').forEach((x,i)=>x.open=opened[i])
+  }
  }
  const knob=document.getElementById('monitorKnob'),signal=document.getElementById('signal20')
  signal.textContent='연결 전'
@@ -205,7 +226,10 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
   else if(d.noise!=null)show('잡음 '+d.noise.toFixed(1)+' dBFS · 권장 열림 기준 '+Math.max(-90,Math.min(-15,Math.round(d.noise+8)))+' dBFS')
   else{meters[0].value=d.input;meters[1].value=d.output;mode=d.mode;status(d)
   signal.title=!d.input||d.input<.00001?'입력 신호 없음 · FLOW 8 채널과 게인을 확인하세요':!d.output?'출력 없음 · 듣기 음량과 페달 설정을 확인하세요':'입력과 출력 신호 감지';signal.textContent='IN '+read(d.input)+' OUT '+read(d.output)+' dB'
-  signal.style.color=d.output>.92?'#ff956e':'#8de3cc'}
+  if(d.output>=.89)hotUntil=performance.now()+1800
+  if(ui.open)trimRead()
+  if(performance.now()<hotUntil)signal.textContent+=' · 출력 주의'
+  signal.style.color=performance.now()<hotUntil?'#ff956e':'#8de3cc'}
  }
  start.onclick=async()=>{
   if(busy||online)return

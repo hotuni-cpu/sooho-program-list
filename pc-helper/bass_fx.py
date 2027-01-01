@@ -112,10 +112,17 @@ class Board:
         self.error=None
         self.pre=np.empty(8192,'f')
         self.transition=None
+        self.output_gate=None
         self.configure({})
 
     def prepare(self,values,root=None):
         mode=int(values.get('amp',0))
+        if values.get('gate2'):
+            libs=str((root or Path(__file__).with_name('flow-models')).parent/'flow-libs')
+            if libs not in sys.path: sys.path.insert(0,libs)
+            from pedalboard import NoiseGate
+            self.output_gate=NoiseGate(ratio=10,attack_ms=1,release_ms=150)
+            self.output_gate(np.zeros(128,'f'),RATE,reset=False)
         if mode:
             self.processor=Processor(mode,int(values.get('model',0)),root or Path(__file__).with_name('flow-models'))
         self.configure(values)
@@ -126,7 +133,7 @@ class Board:
         mode=int(values.get('amp',0))
         model=int(values.get('model',0)) if mode==1 else 0
         proc=self.processor
-        if mode==(proc.mode if proc else 0) and (mode!=1 or model==proc.model):
+        if bool(values.get('gate2'))==(self.output_gate is not None) and mode==(proc.mode if proc else 0) and (mode!=1 or model==proc.model):
             self.configure(values)
             return
         # Load and dispose plugins on the service thread only.
@@ -158,6 +165,8 @@ class Board:
         defaults = dict(gate=100,floor=50,release=30,chMix=30,chDelay=30)
         if self.processor:
             values=dict(values,od=0,dist=0)
+        self.gate_params=(-90+.6*max(0,min(100,int(values.get('gateFloor2',50)))),
+                          50+5*max(0,min(100,int(values.get('gateRelease2',20)))))
         self.amp_params=controls(values)
         self.settings = (ct.c_double*len(PARAMS))(*(
             max(0,min(100,int(values.get(k,defaults.get(k,0)))))/100 for k in PARAMS))
@@ -168,7 +177,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2,ampSupport=1,liveSwitch=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(engine=2,ampSupport=1,liveSwitch=True,gate2Support=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -188,6 +197,15 @@ class Board:
         lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
         signal=self.processor.run(pre,self.amp_params) if self.processor else pre
         lib.fx_post(self.state,signal.ctypes.data,out.ctypes.data,frames,params,self.meter)
+        if self.output_gate is not None:
+            gate=self.output_gate
+            threshold,release=self.gate_params
+            if gate.threshold_db!=threshold: gate.threshold_db=threshold
+            if gate.release_ms!=release: gate.release_ms=release
+            pre[:]=out[:,0]
+            y=gate(pre,RATE,reset=False)
+            out[:,0]=out[:,1]=y
+            self.meter[1]=float(np.max(np.abs(y)))
 
     def callback(self,indata,out,frames,timing,status):
         if (frames<1 or frames>8192 or indata.shape!=(frames,1) or out.shape!=(frames,2) or indata.dtype!=np.float32 or out.dtype!=np.float32
@@ -225,7 +243,7 @@ class Board:
                 target.pos=end
                 if end==len(target.fade):
                     out[n:]=buf[n:]
-                    for key in ('processor','state','meter','pre','settings','amp_params'):
+                    for key in ('processor','state','meter','pre','settings','amp_params','output_gate','gate_params'):
                         old=getattr(self,key)
                         setattr(self,key,getattr(target,key))
                         setattr(target,key,old)

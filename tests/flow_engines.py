@@ -75,7 +75,7 @@ worker=threading.Thread(target=audio)
 worker.start()
 try:
     for mode,index in [(1,0),(1,4),(2,0),(99,0),(0,0)]:
-        cfg.update(amp=mode,model=index)
+        cfg.update(amp=mode,model=index,gate2=100 if mode else 0)
         reply=send('set')
         assert ('changeError' in reply)==(mode==99),reply
         assert (board.processor.mode if board.processor else 0)==(2 if mode==99 else mode)
@@ -87,3 +87,16 @@ finally:
     send('stop')
 assert len(wav)==44+2*board.samples and board.samples>=9600 and not board.drops
 print('live recording, rollback and crossfades OK')
+cfg=dict(amp=0,gate=0,level=70,gate2=100,gateFloor2=50)
+assert send('start')['gate2Support']
+try:
+    board=fx.service.board
+    rng=np.random.default_rng(43)
+    out=np.empty((128,2),'f')
+    for scale in (.00005,.05,.00005):
+        for i in range(400):
+            board.callback(rng.normal(0,scale,(128,1)).astype('f'),out,128,None,False)
+        assert not board.error and np.array_equal(out[:,0],out[:,1])
+        print('gate',scale,np.max(abs(out)))
+        assert np.max(abs(out))<1e-6 if scale<.001 else np.max(abs(out))>.001
+finally:send('stop')

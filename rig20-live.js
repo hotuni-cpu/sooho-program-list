@@ -81,7 +81,9 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   if(limited)button.textContent+=' · EQ ±12 제한'
   const missing=snap.fx[6].on&&snap.fx[6].cuts.some(Boolean)&&!j.eqCuts
   if(missing)button.textContent+=' · 컷 미지원'
-  const note=missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  const oct=snap.fx[5],mixMissing=!full&&oct.on&&(oct.SUB||oct.UP||oct.DRY!==1)
+  if(mixMissing)button.textContent+=' · 옥타브 믹스 미지원'
+  const note=mixMissing?'기본 모드 · ±12 버튼 사용 가능 · SUB/UP 믹스는 PC 확장 필요':missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
   let noise=''
   if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
   show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))
@@ -144,6 +146,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
    if(!full&&!j.outputSupport)throw Error('PC 확장 설치 필요 · 출력 제어 미지원')
    if(!full&&!j.liveSwitch)throw Error('PC 확장 설치 필요 · 실시간 전환 미지원')
    checkCompat()
+   localStorage.setItem('rig20-power','asio')
    localStorage.setItem('rig20-asio-input',input.value)
    dirty=true;report(j);await pump();if(online)button.textContent='● ASIO '+input.value+' · '+ms
   }catch(e){
@@ -260,6 +263,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
    node.port.onmessage=receive
    node.onprocessorerror=track.onended=()=>{if(host?.REC?.fxTake)host.recStop();stop();show('오디오 연결이 끊겼습니다.');if(!ui.open)open()}
    sync();ctx.createMediaStreamSource(stream).connect(split);split.connect(node,channel-1);node.connect(ctx.destination)
+   localStorage.setItem('rig20-power','usb')
    localStorage.setItem('rig20-channel',ch.value);localStorage.setItem('rig20-device',dev.value)
    show('입력 '+channel+' / '+count+' · '+ctx.sampleRate+' Hz · USB 듣기 중')
   }catch(e){stop();fail(e)}finally{busy=false;refresh()}
@@ -285,7 +289,10 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   return new Blob([v.buffer],{type:'audio/wav'})
  }
  window.addEventListener('pagehide',()=>{if(online||busy&&session)call('stop',{},true).catch(()=>{});online=false;stop()})
- return {sync,open,command,fail:e=>{fail(e);host?.toast?.(e.message)},get active(){return !!node||online},get pending(){return busy},
+ return {sync,open,command,togglePower(){
+  const usb=node||(!online&&(localStorage.getItem('rig20-power')||(/Windows/i.test(navigator.userAgent)?'asio':'usb'))==='usb')
+  return usb?start.onclick():asio.onclick()
+ },fail:e=>{fail(e);host?.toast?.(e.message)},get active(){return !!node||online},get pending(){return busy},
  async send(op){
   if(online)return call(op)
   if(!node)throw Error('페달보드를 다시 연결하세요.')

@@ -148,3 +148,4 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-30 13:47 KST | Claude Opus 5.6 | Real move done: 150 solo and 80 bass films now in Backblaze; each matched its R2 original by MD5 and played in the lesson page before the R2 copy was deleted. sooho-music keeps its 3 other files, sooho-videos is empty. Under heavy upload Backblaze answers 503, so upload two at a time. The move key is removed. No transcript saved here.
 
 // 2027-01-02 02:44 KST · Codex GPT-6 · 20번 정투영 SVG 보드 20종+마스터, 보관함/배치 저장. Chrome 마우스·모의 터치·폰 목록, stamp/bench/gpbench/이벤트 검사. 새 음향 연결 제외. 별도 비공개 원문 저장소 미확인, 이번 대화 전체 미저장.
+// 2027-01-02 03:01 KST · GPT-6 Codex · 20번 카탈로그 바디 20종과 조작부 분리, 5줄 스크롤, 나사 이동, 노브 수치와 스위치 표시. Chrome 및 모의 터치·벤치 확인. 음향 미연동. 비공개 원문 저장소 미확인으로 이번 대화 별도 미저장.

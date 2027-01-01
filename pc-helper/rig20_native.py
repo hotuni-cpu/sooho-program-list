@@ -45,7 +45,7 @@ def extend(base):
                 seq,cmd=values['loopCmd']
                 self.loop_event=(bound(seq,1,100000000),{'rec':1,'stop':2,'clear':3}[cmd])
             data.extend([bound(limit or 0,-60,0),bound(pitch,-12,12),int(bool(repeat)),
-                         int(bool(auto)),hum if hum in (50,60) else 0,bound(volume,0,200)/100,*self.loop_event])
+                         int(bool(auto)),hum if hum in (50,60) else 0,bound(volume,0,300)/100,*self.loop_event])
             self.controls=(ct.c_double*267)(*data)
 
         def render(self,indata,out,frames):
@@ -57,7 +57,7 @@ def extend(base):
             result=super().report()
             if self.rig is not None:
                 def db(x): return 20*math.log10(max(1e-6,x))
-                result.update(eqCuts=True,eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
+                result.update(monitorMax=300,eqCuts=True,eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
                               mode=('idle','record','play','stop','dub')[int(self.meter[7])],len=self.meter[8]/48000)
             return result
     return Board

@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 22:42">
+  <meta name="sooho-upgrade" content="2027-01-01 22:53">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -366,6 +366,12 @@ button { cursor: pointer; }
 #pedalBoard header{position:sticky;top:0;background:white;padding:6px 14px;border-bottom:1px solid #d7e0db;z-index:1}
 #pedalBoard section{padding:14px}
 #pedalBoard select{padding:6px;border:1px solid #b5c6bc;border-radius:7px}
+#pedalBoard .fxMix{margin-top:10px;--fx:#146752}
+#pedalBoard #fxLimit[aria-pressed=true]{background:#146752;color:white}
+#pedalBoard #fxLibrary{background:linear-gradient(125deg,#e1f2ea,#f5f9ed);padding:10px;border-radius:10px;border:1px solid #c5dfd1}
+#fxLibrary small{margin:0;color:#356753}
+#fxLibrary input,#fxLibrary select{border:1px solid #aacbb9;border-radius:7px;background:white;min-width:0}
+#fxLibrary #fxTone{font-size:14px;font-weight:650;color:#174e40;padding:9px}
 #pedalBoard .fxRack{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:12px 0}
 #fxEngine{margin-top:10px;border:1px solid #b6ccc1;border-radius:10px;background:#f0f7f3;padding:10px 12px}
 #fxEngine select{max-width:100%}
@@ -39433,7 +39439,8 @@ const GPV_BOOST = (() => {
             <p role="status">꺼짐 · 켜면 악기 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
 <details><summary>연결 확인 · PC 도우미 필요</summary>
             <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p></details>
-            <div class="fxLine" style="margin-top:8px">
+            <div class="fxLine" id="fxLibrary">
+              <strong>추천 톤</strong><small>기타 20 · 베이스 20</small>
               <select id="fxTone" aria-label="추천 톤과 내 즐겨찾기" style="width:100%"></select>
               <input id="fxName" type="text" maxlength="48" placeholder="내 즐겨찾기 이름" aria-label="내 즐겨찾기 이름" style="flex:1;min-width:100px;padding:7px">
               <button class="btn" id="fxSave">★ 저장</button><button class="btn" id="fxRemove">삭제</button>
@@ -39461,6 +39468,11 @@ const GPV_BOOST = (() => {
               <div id="fxB7"></div><div id="fxTrim"></div>
               <small id="fxChange" aria-live="polite">듣기와 녹음 중에도 엔진과 음색을 바꿀 수 있습니다.</small>
             </div>
+            <div class="fxMix"><strong>원음 혼합 · 출력</strong>
+              <div id="fxFaders"></div>
+              <div class="fxLine"><button class="btn" id="fxLimit" type="button"></button><small>최대 출력 · 회복 시간</small></div>
+              <div id="fxDynamics"></div>
+            </div>
             <div class="fxNoise">
               <strong>잡음 제어</strong>
               <div id="fxLevels"><label>입력 <meter min="-90" max="0" value="-90"></meter> <span>—</span></label><label>출력 <meter min="-90" max="0" value="-90"></meter> <span>—</span></label></div>
@@ -39476,14 +39488,18 @@ const GPV_BOOST = (() => {
               <small id="fxAdvice" aria-live="polite">듣기를 켠 뒤 줄을 손으로 막고 측정하세요. 소리는 저장하지 않습니다.</small>
             </div>
             <div class="fxRack"></div>
-            <div class="fxMix"><strong>원음 혼합 · 출력</strong></div>
             <small data-drive>원음 혼합과 톤은 오버드라이브와 디스토션에 적용됩니다. 반주는 그대로 재생됩니다.</small>
           </section>`;
         document.body.append(panel);
         const power=$('fxPower'), ch=panel.querySelector('select'), info=panel.querySelector('[role=status]');
-        const cfg={},defaults={amp:0,model:2,wahAuto:0},repaint=[],key='gpv.flowBoard1';
+        const cfg={linearOutput:1},defaults={amp:0,model:2,wahAuto:0,linearOutput:1},repaint=[],key='gpv.flowBoard1';
         let saved={};
         try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
+        function outputSettings(s){
+          if(s.linearOutput)return s;
+          return {...s,linearOutput:1,level:Math.floor((s.level??28)**2/100),boost:0,limiter:100,ceiling:88,recovery:25};
+        }
+        if(Number.isFinite(saved.level))saved=outputSettings(saved);
         if([3,6,8].includes(saved.channel))ch.value=saved.channel;
         let active=false,pending=false,session='',owner='',timer,chain=Promise.resolve(),editing=false;
         function render(){
@@ -39659,7 +39675,19 @@ const GPV_BOOST = (() => {
           }
         }
         const mix=panel.querySelector('.fxMix');
-        knob(mix,'blend','효과음 비율',60);knob(mix,'tone','톤',50);knob(mix,'level','출력',28);
+        const faders=$('fxFaders'),limit=$('fxLimit'),dyn=$('fxDynamics');
+        knob(faders,'blend','효과음 비율',60);knob(faders,'tone','톤',50);
+        knob(faders,'level','출력',50);knob(faders,'boost','추가 부스트',0,n=>'+'+(.12*n).toFixed(1)+' dB');
+        knob(dyn,'ceiling','최대 출력',88,n=>(-18+.17*n).toFixed(1)+' dBFS');
+        knob(dyn,'recovery','회복 시간',25,n=>Math.round(30+4.7*n)+' ms');
+        cfg.limiter=saved.limiter===0?0:100;
+        function drawLimit(){
+          limit.setAttribute('aria-pressed',String(!!cfg.limiter));
+          limit.textContent='자동 리미터 · '+(cfg.limiter?'켜짐':'꺼짐');
+          dyn.hidden=!cfg.limiter;
+        }
+        repaint.push(drawLimit);drawLimit();
+        limit.onclick=()=>{cfg.limiter=100-cfg.limiter;drawLimit();update();};
         const amp=$('fxAmp'),model=$('fxModel'),nam=$('fxNam'),b7=$('fxB7'),trim=$('fxTrim');
         amp.value=String([0,1,2].includes(saved.amp)?saved.amp:0);
         model.value=String(Number.isInteger(saved.model)&&saved.model>=0&&saved.model<7?saved.model:2);
@@ -39681,46 +39709,46 @@ const GPV_BOOST = (() => {
         selectEngine();
         amp.onchange=model.onchange=()=>{selectEngine();update();};
         const tones=[
-          ['재즈 · 다크 캐비닛',{amp:1,model:0,ampInput:51,cabinet:100,verb:100,mix:34,decay:31,ampOutput:28}],
-          ['팝 · 유리 코러스',{amp:1,model:0,ampInput:54,cabinet:22,chorus:100,speed:24,depth:66,chMix:54,chDelay:35,verb:100,mix:40,decay:60,ampOutput:53}],
+          ['재즈 · 다크 캐비닛',{amp:1,model:0,ampInput:51,cabinet:100,verb:100,mix:34,decay:31,ampOutput:36}],
+          ['팝 · 유리 코러스',{amp:1,model:0,ampInput:54,cabinet:22,chorus:100,speed:24,depth:66,chMix:54,chDelay:35,verb:100,mix:40,decay:60,ampOutput:58}],
           ['펑크 · 짧은 터치 와우',{amp:1,model:1,ampInput:73,cabinet:15,wah:100,wahMix:100,wahRate:20,wahQ:75,wahAuto:100,wahSense:21,ampOutput:67}],
-          ['디스코 · 빠른 반복 와우',{amp:1,model:2,ampInput:70,cabinet:38,wah:100,wahMix:100,wahRate:65,wahQ:80,ampOutput:44}],
-          ['블루스 · 튜브 크런치',{amp:1,model:1,ampInput:73,cabinet:75,verb:100,mix:23,decay:40,ampOutput:25}],
-          ['블루스 록 · 흔들리는 리드',{amp:1,model:3,ampInput:66,cabinet:30,chorus:100,speed:22,depth:45,chMix:44,chDelay:35,verb:100,mix:50,decay:65,ampOutput:52}],
-          ['클래식 록 · 브리티시 엣지',{amp:1,model:2,ampInput:64,cabinet:19,ampOutput:43}],
-          ['하드 록 · 긴 리드',{amp:1,model:3,ampInput:80,cabinet:97,verb:100,mix:69,decay:86,ampOutput:20}],
-          ['메탈 · 날카로운 리프',{amp:1,model:4,ampInput:79,cabinet:14,ampOutput:40}],
-          ['메탈 · 두꺼운 벽',{amp:1,model:5,ampInput:77,cabinet:96,chorus:100,speed:10,depth:25,chMix:38,chDelay:8,ampOutput:58}],
-          ['펑크 록 · 톱날',{amp:1,model:3,ampInput:58,cabinet:0,ampOutput:40}],
-          ['얼터너티브 · 거친 앰프',{amp:1,model:5,ampInput:92,cabinet:33,ampOutput:35}],
+          ['디스코 · 빠른 반복 와우',{amp:1,model:2,ampInput:70,cabinet:38,wah:100,wahMix:100,wahRate:65,wahQ:80,ampOutput:46}],
+          ['블루스 · 튜브 크런치',{amp:1,model:1,ampInput:73,cabinet:75,verb:100,mix:23,decay:40,ampOutput:31}],
+          ['블루스 록 · 흔들리는 리드',{amp:1,model:3,ampInput:66,cabinet:30,chorus:100,speed:22,depth:45,chMix:44,chDelay:35,verb:100,mix:50,decay:65,ampOutput:55}],
+          ['클래식 록 · 브리티시 엣지',{amp:1,model:2,ampInput:64,cabinet:19,ampOutput:45}],
+          ['하드 록 · 긴 리드',{amp:1,model:3,ampInput:80,cabinet:97,verb:100,mix:69,decay:86,ampOutput:25}],
+          ['메탈 · 날카로운 리프',{amp:1,model:4,ampInput:79,cabinet:14,ampOutput:41}],
+          ['메탈 · 두꺼운 벽',{amp:1,model:5,ampInput:77,cabinet:96,chorus:100,speed:10,depth:25,chMix:38,chDelay:8,ampOutput:54}],
+          ['펑크 록 · 톱날',{amp:1,model:3,ampInput:58,cabinet:0,ampOutput:41}],
+          ['얼터너티브 · 거친 앰프',{amp:1,model:5,ampInput:92,cabinet:33,ampOutput:38}],
           ['사이키델릭 · 느린 스윕',{amp:1,model:4,ampInput:76,cabinet:38,wah:100,wahMix:100,wahRate:7,wahQ:77,verb:100,mix:80,decay:91,ampOutput:49}],
           ['소울 · 깊은 터치 와우',{amp:1,model:0,ampInput:83,cabinet:60,wah:100,wahMix:100,wahRate:20,wahQ:44,wahAuto:100,wahSense:13,ampOutput:45}],
-          ['시티팝 · 반짝이는 코러스',{amp:1,model:1,ampInput:52,cabinet:10,chorus:100,speed:44,depth:82,chMix:74,chDelay:35,ampOutput:59}],
-          ['발라드 · 홀 리드',{amp:1,model:2,ampInput:54,cabinet:76,verb:100,mix:94,decay:84,ampOutput:41}],
-          ['인디 · 테이프 흔들림',{amp:1,model:1,ampInput:59,cabinet:49,chorus:100,speed:94,depth:99,chMix:94,chDelay:35,ampOutput:47}],
-          ['슈게이즈 · 잔향 벽',{amp:1,model:5,ampInput:63,cabinet:88,chorus:100,speed:25,depth:77,chMix:66,chDelay:35,verb:100,mix:100,decay:99,ampOutput:45}],
-          ['앰비언트 · 느린 물결',{amp:1,model:0,ampInput:57,cabinet:90,chorus:100,speed:13,depth:94,chMix:89,chDelay:35,verb:100,mix:100,decay:100,ampOutput:23}],
-          ['컨트리 · 트레블 피킹',{amp:1,model:1,ampInput:61,cabinet:0,verb:100,mix:39,decay:12,ampOutput:39}],
-          ['팝 · 앰프 펀치',{amp:1,model:2,ampInput:56,cabinet:55,ampOutput:57}],
-          ['재즈 · 둥근 저역',{amp:2,bBlend:100,bDrive:24,ampInput:56,bass:62,loMid:75,hiMid:27,treble:9,ampOutput:68}],
-          ['소울 · 빈티지 포화',{amp:2,bBlend:100,bDrive:93,ampInput:78,bass:64,loMid:73,hiMid:19,treble:10,ampOutput:49}],
-          ['발라드 · 공간 코러스',{amp:1,model:0,ampInput:55,cabinet:74,chorus:100,speed:15,depth:60,chMix:50,chDelay:35,verb:100,mix:76,decay:87,ampOutput:65}],
-          ['펑크 · 금속성 슬랩',{amp:2,bBlend:100,bDrive:56,ampInput:71,bass:61,loMid:12,hiMid:94,treble:100,ampOutput:58}],
-          ['펑크 · 터치 와우',{amp:1,model:1,ampInput:84,cabinet:30,wah:100,wahMix:100,wahRate:20,wahQ:70,wahAuto:100,wahSense:22,ampOutput:79}],
-          ['디스코 · 반복 와우',{amp:1,model:3,ampInput:77,cabinet:31,wah:100,wahMix:100,wahRate:49,wahQ:76,ampOutput:50}],
-          ['퓨전 · 코러스 리드',{amp:1,model:2,ampInput:72,cabinet:61,chorus:100,speed:32,depth:78,chMix:67,chDelay:35,verb:100,mix:54,decay:66,ampOutput:59}],
-          ['시티팝 · 유리 피크',{amp:2,bBlend:100,bDrive:54,ampInput:61,bass:40,loMid:28,hiMid:81,treble:89,chorus:100,speed:57,depth:56,chMix:65,chDelay:35,ampOutput:86}],
-          ['레게 · 딥 베이스',{amp:2,bBlend:100,bDrive:29,ampInput:63,bass:89,loMid:36,hiMid:2,treble:0,ampOutput:40}],
-          ['록 · 앰프 크런치',{amp:1,model:3,ampInput:62,cabinet:26,ampOutput:46}],
-          ['하드 록 · 중역 그릿',{amp:2,bBlend:100,bDrive:100,ampInput:91,bass:45,loMid:94,hiMid:69,treble:42,ampOutput:40}],
-          ['메탈 · 모던 디스토션',{amp:1,model:5,ampInput:86,cabinet:21,ampOutput:45}],
-          ['프로그레시브 · 타이트 리프',{amp:1,model:4,ampInput:69,cabinet:88,ampOutput:51}],
+          ['시티팝 · 반짝이는 코러스',{amp:1,model:1,ampInput:52,cabinet:10,chorus:100,speed:44,depth:82,chMix:74,chDelay:35,ampOutput:64}],
+          ['발라드 · 홀 리드',{amp:1,model:2,ampInput:54,cabinet:76,verb:100,mix:94,decay:84,ampOutput:45}],
+          ['인디 · 테이프 흔들림',{amp:1,model:1,ampInput:59,cabinet:49,chorus:100,speed:94,depth:99,chMix:94,chDelay:35,ampOutput:52}],
+          ['슈게이즈 · 잔향 벽',{amp:1,model:5,ampInput:63,cabinet:88,chorus:100,speed:25,depth:77,chMix:66,chDelay:35,verb:100,mix:100,decay:99,ampOutput:51}],
+          ['앰비언트 · 느린 물결',{amp:1,model:0,ampInput:57,cabinet:90,chorus:100,speed:13,depth:94,chMix:89,chDelay:35,verb:100,mix:100,decay:100,ampOutput:33}],
+          ['컨트리 · 트레블 피킹',{amp:1,model:1,ampInput:61,cabinet:0,verb:100,mix:39,decay:12,ampOutput:43}],
+          ['팝 · 앰프 펀치',{amp:1,model:2,ampInput:56,cabinet:55,ampOutput:68}],
+          ['재즈 · 둥근 저역',{amp:2,bBlend:100,bDrive:24,ampInput:56,bass:62,loMid:75,hiMid:27,treble:9,ampOutput:71}],
+          ['소울 · 빈티지 포화',{amp:2,bBlend:100,bDrive:93,ampInput:78,bass:64,loMid:73,hiMid:19,treble:10,ampOutput:50}],
+          ['발라드 · 공간 코러스',{amp:1,model:0,ampInput:55,cabinet:74,chorus:100,speed:15,depth:60,chMix:50,chDelay:35,verb:100,mix:76,decay:87,ampOutput:66}],
+          ['펑크 · 금속성 슬랩',{amp:2,bBlend:100,bDrive:56,ampInput:71,bass:61,loMid:12,hiMid:94,treble:100,ampOutput:60}],
+          ['펑크 · 터치 와우',{amp:1,model:1,ampInput:84,cabinet:30,wah:100,wahMix:100,wahRate:20,wahQ:70,wahAuto:100,wahSense:22,ampOutput:83}],
+          ['디스코 · 반복 와우',{amp:1,model:3,ampInput:77,cabinet:31,wah:100,wahMix:100,wahRate:49,wahQ:76,ampOutput:53}],
+          ['퓨전 · 코러스 리드',{amp:1,model:2,ampInput:72,cabinet:61,chorus:100,speed:32,depth:78,chMix:67,chDelay:35,verb:100,mix:54,decay:66,ampOutput:67}],
+          ['시티팝 · 유리 피크',{amp:2,bBlend:100,bDrive:54,ampInput:61,bass:40,loMid:28,hiMid:81,treble:89,chorus:100,speed:57,depth:56,chMix:65,chDelay:35,ampOutput:89}],
+          ['레게 · 딥 베이스',{amp:2,bBlend:100,bDrive:29,ampInput:63,bass:89,loMid:36,hiMid:2,treble:0,ampOutput:45}],
+          ['록 · 앰프 크런치',{amp:1,model:3,ampInput:62,cabinet:26,ampOutput:56}],
+          ['하드 록 · 중역 그릿',{amp:2,bBlend:100,bDrive:100,ampInput:91,bass:45,loMid:94,hiMid:69,treble:42,ampOutput:43}],
+          ['메탈 · 모던 디스토션',{amp:1,model:5,ampInput:86,cabinet:21,ampOutput:50}],
+          ['프로그레시브 · 타이트 리프',{amp:1,model:4,ampInput:69,cabinet:88,ampOutput:56}],
           ['펑크 록 · 찢어지는 피크',{amp:1,model:4,ampInput:87,cabinet:0,chorus:100,speed:16,depth:25,chMix:35,chDelay:35,ampOutput:55}],
-          ['그런지 · 거친 캐비닛',{amp:1,model:5,ampInput:76,cabinet:100,ampOutput:46}],
-          ['블루스 · 따뜻한 포화',{amp:1,model:1,ampInput:77,cabinet:74,verb:100,mix:28,decay:36,ampOutput:50}],
+          ['그런지 · 거친 캐비닛',{amp:1,model:5,ampInput:76,cabinet:100,ampOutput:43}],
+          ['블루스 · 따뜻한 포화',{amp:1,model:1,ampInput:77,cabinet:74,verb:100,mix:28,decay:36,ampOutput:52}],
           ['신스 팝 · 필터 펄스',{amp:1,model:4,ampInput:79,cabinet:19,wah:100,wahMix:100,wahRate:78,wahQ:92,chorus:100,speed:44,depth:73,chMix:65,chDelay:35,ampOutput:70}],
-          ['뉴웨이브 · 깊은 물결',{amp:1,model:2,ampInput:63,cabinet:15,chorus:100,speed:72,depth:95,chMix:93,chDelay:35,ampOutput:47}],
-          ['앰비언트 · 긴 여운',{amp:1,model:0,ampInput:61,cabinet:50,chorus:100,speed:9,depth:85,chMix:79,chDelay:35,verb:100,mix:100,decay:100,ampOutput:48}]
+          ['뉴웨이브 · 깊은 물결',{amp:1,model:2,ampInput:63,cabinet:15,chorus:100,speed:72,depth:95,chMix:93,chDelay:35,ampOutput:54}],
+          ['앰비언트 · 긴 여운',{amp:1,model:0,ampInput:61,cabinet:50,chorus:100,speed:9,depth:85,chMix:79,chDelay:35,verb:100,mix:100,decay:100,ampOutput:61}]
         ];
         const picker=$('fxTone'),bankKey=key+'.favorites',nameField=$('fxName');
         let bank=[];
@@ -39746,11 +39774,11 @@ const GPV_BOOST = (() => {
         picker.onchange=()=>{
           if(!picker.value)return;
           const i=Number(picker.value),[name,data]=i<40?tones[i]:bank[i-40];
-          const next=i<40?{...defaults,...data,level:cfg.level,gate:cfg.gate,hum:cfg.hum,floor:cfg.floor,release:cfg.release}:data;
+          const next=i<40?{...defaults,...data,level:cfg.level,boost:cfg.boost,limiter:cfg.limiter,ceiling:cfg.ceiling,recovery:cfg.recovery,gate:cfg.gate,hum:cfg.hum,floor:cfg.floor,release:cfg.release}:outputSettings(data);
           if(active&&((next.wah&&!wahSupported)||(next.gate2&&!gateSupported)||(!liveSwitch&&(next.amp!==cfg.amp||next.model!==cfg.model)))){
             listTones();toast('PC 도우미 업데이트 후 사용하세요.');return;
           }
-          if(i>=40&&next.level>cfg.level&&!confirm('저장한 출력 '+next.level+'%로 높일까요?')){listTones();return;}
+          if(i>=40&&(next.level>cfg.level||next.boost>cfg.boost||cfg.limiter&&(!next.limiter||next.ceiling>cfg.ceiling))&&!confirm('저장한 출력 '+next.level+'%, 부스트 +'+(.12*next.boost).toFixed(1)+' dB, 리미터 '+(next.limiter?'켜짐':'꺼짐')+'을 적용할까요?')){listTones();return;}
           nameField.value=i<40?'':name;
           $('fxRemove').disabled=i<40;
           showTone(next);update();
@@ -39820,6 +39848,7 @@ const GPV_BOOST = (() => {
               session=(await send('connect')).session;
               if(!session)throw Error('PC 도우미 업데이트가 필요합니다.');
               const result=await send('start');
+              if(!result.outputSupport){await send('stop');throw Error('출력과 리미터를 지원하는 PC 도우미로 업데이트하세요.');}
               wahSupported=!!result.wahSupport;
               if(!wahSupported&&cfg.wah){await send('stop');throw Error('와우를 사용하려면 PC 도우미를 다시 실행하세요.');}
               gateSupported=!!result.gate2Support;

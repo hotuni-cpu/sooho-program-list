@@ -53,6 +53,19 @@ def simulate(data,config,size=128):
     return y[:,0],board.report(),np.percentile(durations,99)
 
 t=np.arange(48000*3)/48000
+# Master output is shared by headphones and WAV. Older clients retain their curve.
+linear=dict(cfg,linearOutput=1,level=50)
+assert np.allclose(run(linear)[128:],x[128:]*.5)
+assert not run(dict(linear,level=0,boost=100)).any()
+assert np.allclose(run(dict(linear,boost=100))[128:],x[128:]*.5*10**.6,atol=1e-6)
+burst=np.full(48000,.02);burst[5000:5300]=1
+def limited(**opts):
+    return simulate(burst,{**linear,'level':100,'boost':100,'ceiling':0,**opts})[0]
+fast=limited(recovery=0);slow=limited(recovery=100)
+assert abs(max(fast)-10**(-18/20))<1e-6 and fast[9000]>slow[9000]
+assert abs(max(limited(ceiling=100))-10**(-1/20))<1e-6
+assert abs(max(limited(limiter=0))-.99)<1e-6
+print('Linear level, boost, mute, ceilings and release OK')
 noise=np.random.default_rng(7).normal(0,.00012,len(t))
 loud=dict(cfg,od=100,dist=100,gain=100,drive=100,level=76,blend=100,tone=100)
 muted,stats,_=simulate(noise,dict(loud,gate=100))

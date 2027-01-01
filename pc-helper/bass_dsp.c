@@ -4,14 +4,14 @@
 #include <string.h>
 #define API __declspec(dllexport)
 #define TAU 6.283185307179586
-enum { COMP,RATIO,THRESH,OD,DRIVE,DIST,GAIN,TONE,BLEND,CHORUS,DEPTH,SPEED,VERB,MIX,DECAY,LEVEL,GATE,FLOOR,RELEASE,HUM,CMIX,DELAY,WAH,WAHAUTO,WAHRATE,WAHSENSE,WAHQ,WAHMIX,N };
+enum { COMP,RATIO,THRESH,OD,DRIVE,DIST,GAIN,TONE,BLEND,CHORUS,DEPTH,SPEED,VERB,MIX,DECAY,LEVEL,GATE,FLOOR,RELEASE,HUM,CMIX,DELAY,WAH,WAHAUTO,WAHRATE,WAHSENSE,WAHQ,WAHMIX,BOOST,LIMIT,CEILING,RECOVERY,N };
 typedef struct {
     double z1,z2;
 } Filter;
 typedef struct {
     float mask[8192]; double post[N], notchMix[2], p[N], low, prev, lp[4], cab, env, gate, peak, phase, dc;
     Filter notch[2][2];
-    double wahPhase, wahBand, wahLow;
+    double wahPhase, wahBand, wahLow, limitGain;
     unsigned pos, hold, ready;
     float chorus[4096], room[4][2593];
 } Board;
@@ -28,7 +28,7 @@ static double notch(double x, Filter *f, double cosw){
 API void fx_pre(Board *b, const float *in, float *out, int n, const double *target, float *meter){
 
     double *p=b->p;
-    if(!b->ready){memcpy(p,target,sizeof b->p);memcpy(b->post,target,sizeof b->post);b->post[LEVEL]=0;b->ready=1;}
+    if(!b->ready){memcpy(p,target,sizeof b->p);memcpy(b->post,target,sizeof b->post);b->post[LEVEL]=0;b->limitGain=1;b->ready=1;}
     double threshold=pow(10,(-48+48*target[THRESH])/20);
     double floor=pow(10,(-90+60*target[FLOOR])/20);
     double release=1/(48*(60+540*target[RELEASE]));
@@ -93,6 +93,8 @@ API void fx_pre(Board *b, const float *in, float *out, int n, const double *targ
 API void fx_post(Board *b, const float *in, float *out, int n, const double *target, float *meter){
     static const unsigned delays[]={1423,1789,2131,2593};
     double *p=b->post,om=0;
+    const double ceiling=target[LIMIT]>.5?pow(10,(-18+17*target[CEILING])/20):.99;
+    const double recovery=1-exp(-1/(48*(30+470*target[RECOVERY])));
     for(int i=0;i<n;i++){
         for(int j=0;j<N;j++){
             double delta=target[j]-p[j];
@@ -135,8 +137,11 @@ API void fx_post(Board *b, const float *in, float *out, int n, const double *tar
         }
         // Parallel reverb send. Even at maximum the post-drive attack is intact.
         x+=wet*p[MIX]*p[VERB];
-        x*=p[LEVEL]*p[LEVEL];
-        if(fabs(x)>.7)x=copysign(.7+.15*saturate((fabs(x)-.7)/.15),x);
+        // Sample peak limiter, instantaneous attack and exponential recovery.
+        x*=p[LEVEL]*exp(1.3815510557964275*p[BOOST]);
+        double required=fabs(x)>ceiling?ceiling/fabs(x):1;
+        b->limitGain=fmin(required,b->limitGain+(1-b->limitGain)*recovery);
+        x*=b->limitGain;
         if(fabs(x)>om)om=fabs(x);
         out[2*i]=out[2*i+1]=(float)x;
     }

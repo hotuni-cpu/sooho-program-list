@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
    window.fetch=(url,init)=>{
      if(String(url)!=='http://127.0.0.1:47863/bass-fx')return original(url,init);
      const m=JSON.parse(init.body);window.calls.push(m);
-     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,liveSwitch:true,gate2Support:true,wahSupport:true,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
+     return Promise.resolve(m.op==='finish'?new Response(new Uint8Array(256),{headers:{'content-type':'audio/wav'}}):Response.json({session:'mock',ok:true,ms:6,drops:0,engine:2,ampSupport:1,liveSwitch:true,gate2Support:true,wahSupport:true,outputSupport:true,inputDb:-62,outputDb:-120,closed:true,...(m.op==='measure'?{noise:-66,recommended:50}:{})}));
    };
    window.showDirectoryPicker=undefined;
  }));
@@ -84,11 +84,17 @@ const assert=require('node:assert/strict');
    assert.deepEqual(await p.evaluate(()=>calls.map(x=>x.op).filter(x=>x!=='check')),['connect','start','set','measure','set','record','set','finish','stop']);
    await p.click('#btnPedal');await p.selectOption('#fxAmp','0');
    if(width===390){
+     assert(await p.evaluate(()=>document.querySelector('.fxMix').nextElementSibling.matches('.fxNoise')));
+     await p.click('#fxLimit');assert(await p.isHidden('#fxDynamics'));
+     await p.click('#fxLimit');
+     await p.locator('#fxFaders [aria-label="추가 부스트"]').fill('38');
+     await p.locator('#fxDynamics [aria-label="회복 시간"]').fill('64');
      for(const group of ['기타','베이스'])assert.equal(await p.locator('#fxTone optgroup[label="'+group+'"] option').count(),20);
      for(let i=0;i<40;i++){
        await p.selectOption('#fxTone',String(i));
        const tone=await p.evaluate(()=>JSON.parse(localStorage.getItem('gpv.flowBoard1')));
        assert(tone.amp===1||(tone.amp===2&&tone.bBlend===100),'dry path in preset '+i);
+       assert.equal(tone.boost,38);assert.equal(tone.recovery,64);assert.equal(tone.linearOutput,1);
        if(tone.wah)assert.equal(tone.wahMix,100);
      }
      await p.selectOption('#fxTone','25');

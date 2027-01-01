@@ -529,10 +529,14 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             const ring=document.createElement('span');ring.className='barrel';ring.style.transform='translateZ('+(-1-z*1.4)+'cqw)';el.append(ring);
           }
           place(tag,index,x,y+d/3.2+2.4,48);
-          const k=knobs[id]={el,face,name,num,cylinder,index,x,y:y+d/3.2+2.4};
+          const k=knobs[id]={el,face,name,num,cylinder,index,x,y:y+d/3.2+2.4,min:0,max:100};
+          if(index===0){
+            el.style.left=(x-8)/346*100+'%';el.style.top=(y-40)/557*100+'%';el.style.width=46/346*100+'%';
+            face.style.backgroundPosition=(x-23)/574*100+'% '+(y-23)/574*100+'%';
+          }
           function set(v){
             if(!k.input||el.disabled)return;
-            k.input.value=Math.max(0,Math.min(100,Math.round(v)));
+            k.input.value=Math.max(k.min,Math.min(k.max,Math.round(v)));
             k.input.oninput();showValue(id);
           }
           el.onfocus=el.onpointerenter=()=>showValue(id);
@@ -544,12 +548,13 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             if(!e.isPrimary||e.button!==0||!k.input)return;
             e.preventDefault();el.setPointerCapture(e.pointerId);showValue(id);
             const start=+k.input.value;
-            el.onpointermove=m=>{if(e.pointerId===m.pointerId&&el.hasPointerCapture(m.pointerId))set(start+(m.clientX-e.clientX+e.clientY-m.clientY)/1.55)};
+            el.onpointermove=m=>{if(e.pointerId===m.pointerId&&el.hasPointerCapture(m.pointerId))set(start+(m.clientX-e.clientX+e.clientY-m.clientY)*(k.max-k.min)/(m.shiftKey?700:155))};
             el.onlostpointercapture=()=>el.onpointermove=null;
           };
         }
         for(const p of [
-          ['threshold',0,26,15,34],['ratio',0,74,15,34],
+          ['threshold',0,69,261,46],['ratio',0,145,261,46],['cpAttack',0,222,261,46],['cpRelease',0,299,261,46],
+          ['cpKnee',0,100,351,46],['cpGain',0,186,351,46],['cpMix',0,271,351,46],
           ['wahRate',1,26,12,29],['wahSense',1,74,12,29],['wahQ',1,26,39,30],['wahMix',1,74,39,30],
           ['drive',2,50,15,36],['tone',2,25,39,31],['blend',2,75,39,31],
           ['toneB',3,25,15,33],['gain',3,50,39,35],['blendB',3,75,15,33],
@@ -572,6 +577,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           };
         }
         const skinSheet=document.createElement('link');skinSheet.rel='stylesheet';skinSheet.href=new URL('pedal-cases.css?v=1',document.baseURI).href;if(!phone)document.head.append(skinSheet);
+        const atomSheet=document.createElement('link');atomSheet.rel='stylesheet';atomSheet.href=new URL('axis-c7.css?v=1',document.baseURI).href;
         const scene=document.createElement('link');
         scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
         let arrangeBoard=()=>{};
@@ -581,6 +587,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           if(!url)return;
           const metal=new Image();
           metal.onload=()=>quads.forEach((plate,index)=>{
+            if(index===0)return;
             const canvas=document.createElement('canvas');canvas.width=576;canvas.height=900;
             const ctx=canvas.getContext('2d'),w=metal.width/4,h=metal.height/2;
             ctx.drawImage(metal,index%4*w,Math.floor(index/4)*h,w,h,0,0,576,900);
@@ -595,7 +602,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           metal.src=url[0];
         };
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
-        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(scene);}
+        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,scene);}
         const pref=key+(phone?'.phoneList':'.studio12');
 
         let appearance={};
@@ -1183,7 +1190,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           range.type='range';range.min=min;range.max=max;range.step=1;range.dataset.pm='1';range.setAttribute('aria-label',name);
           row.textContent=name+' ';row.append(val,range);controls.append(row);
           range.oninput=()=>{if(key==='cpKnee'&&cfg.cpCurve){undo=capture();cfg.cpCurve=null;}cfg[key]=+range.value;update()};
-          return ()=>{range.value=cfg[key];val.textContent=key==='cpRms'?(cfg[key]?'RMS':'PEAK'):cfg[key]+unit};
+          const k=knobs[key];
+          if(k){
+            Object.assign(k,{input:range,title:name,min,max,format:n=>n+unit});
+            k.el.title=name;k.el.setAttribute('aria-label',name);k.el.setAttribute('aria-valuemin',String(min));k.el.setAttribute('aria-valuemax',String(max));
+          }
+          return ()=>{if(k){
+            const n=cfg[key];k.face.style.transform='rotate('+((n-min)*270/(max-min)-135)+'deg)';
+            k.num.textContent=n+unit;k.el.setAttribute('aria-valuenow',String(n));k.el.setAttribute('aria-valuetext',n+unit);
+          }
+          range.value=cfg[key];val.textContent=key==='cpRms'?(cfg[key]?'RMS':'PEAK'):cfg[key]+unit};
         });
         for(const id of ['threshold','ratio']){
           const k=knobs[id],row=document.createElement('label'),v=document.createElement('b'),slider=document.createElement('input');
@@ -1223,12 +1239,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         proButton('초기화',()=>setComp({...proValues({}),threshold:50,ratio:27}));
         lcd.append(metersPro,barPro,controls);
         const miniGR=document.createElement('span');miniGR.className='miniGR';const miniMeter=document.createElement('i');miniMeter.className='miniMeter';
+        const atomMeters=document.createElement('div');atomMeters.className='atomMeter';
+        const atomBars=['IN','OUT','GR'].map(text=>{const box=document.createElement('span'),bar=document.createElement('i');box.textContent=text;box.append(bar);atomMeters.append(box);return bar});
+        quads[0].append(atomMeters);
         function liveComp(j){
           const gr=cfg.comp&&Number.isFinite(j.gr)?j.gr:0;
           [j.compIn,gr,j.compOut].forEach((db,i)=>{
             const {fill,num}=meterItems[i];
             const good=Number.isFinite(db)&&db>-110;
             const width=good?Math.max(0,Math.min(1,i===1?db/24:(60+db)/60)):0;
+            atomBars[[0,2,1][i]].style.setProperty('--cut',100*(1-width)+'%');
             fill.style.transform='scaleX('+width+')';
             num.textContent=good?(i===1&&db>0?'−':'')+db.toFixed(1)+' dB':'—';
           });
@@ -1620,7 +1640,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
-          $('pedalTitle').textContent='20 · 수호의 페달보드 · R12';
+          $('pedalTitle').textContent='20 · 수호의 페달보드 · C7';
           if(!mobileFX)info.textContent='꺼짐 · PC 도우미와 FLOW 8을 연결하세요.';
           head.lastElementChild.textContent='접기';
         }

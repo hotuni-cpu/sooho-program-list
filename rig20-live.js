@@ -14,7 +14,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
  <div id="pc"><div class="bar"><b>ASIO</b><select id="physical"><option value="3">3번</option><option value="6">6R · Hi-Z</option><option value="8">8R · Hi-Z</option></select><button class="go" id="asio">ASIO 시작</button></div></div>
  <label>USB 장치<select id="device"><option value="">FLOW 8 자동 선택</option></select></label>
  <label>USB 채널<select id="channel"></select></label>
- <label>듣기 음량<input type="range" id="volume" max="200" value="15"><output>15%</output></label>
+ <label>듣기 음량<input type="range" id="volume" max="300" value="15"><output>15%</output></label>
  <div class="bar"><b>베이스 OUTPUT</b><button id="trimDown">−1 dB</button><output id="trimRead">꺼짐</output><button id="trimUp">+1 dB</button><button id="trimOff">해제</button></div>
  <small id="trimInfo">+1 dB를 처음 누르면 보드의 OUTPUT이 LEVEL 50으로 켜집니다. 반주 음량은 유지됩니다.</small>
  <div class="bar"><button id="choose">장치 찾기</button><button id="start" class="go">USB 시작</button><button id="noise">잡음 측정</button></div>
@@ -83,7 +83,9 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   if(missing)button.textContent+=' · 컷 미지원'
   const oct=snap.fx[5],mixMissing=!full&&oct.on&&(oct.SUB||oct.UP||oct.DRY!==1)
   if(mixMissing)button.textContent+=' · 옥타브 믹스 미지원'
-  const note=mixMissing?'기본 모드 · ±12 버튼 사용 가능 · SUB/UP 믹스는 PC 확장 필요':missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  const capped=full&&+vol.value>200&&j.monitorMax!==300
+  if(capped)button.textContent+=' · 듣기 200% 제한'
+  const note=capped?'PC 도우미 300% 업데이트 필요 · 현재 200% 제한':mixMissing?'기본 모드 · ±12 버튼 사용 가능 · SUB/UP 믹스는 PC 확장 필요':missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
   let noise=''
   if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
   show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))

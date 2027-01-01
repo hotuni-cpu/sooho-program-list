@@ -5,7 +5,47 @@ window.soohoPedals=options=>{
  document.body.append(dialog)
  let frame
  const engine=()=>frame?.contentWindow?.rigEngine
- button.onclick=async()=>{
+ const btn=button,{toast,REC={},recUI,recStop}=options
+ const recClosed=()=>window.__gpvRec?.closed?.()
+ let ready
+ async function togglePower(){
+  if(!frame)await showBoard(false)
+  if(!frame)return
+  await ready
+  if(!engine()?.togglePower)return toast('페달보드 연결 실패 · 새로고침해 주세요.')
+  if(engine().pending)return
+  await engine().togglePower()
+  if(!engine().active&&frame.contentDocument.querySelector('dialog[open]')&&!dialog.open)dialog.showModal()
+ }
+ let holdTimer,held=false;
+ btn.title='짧게 누르면 페달보드 열기 · 0.8초 길게 누르면 연결 켜기·끄기';
+ btn.style.touchAction='manipulation';
+ btn.oncontextmenu=e=>e.preventDefault();
+ btn.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   held=false;
+   if(engine()?.pending)return;
+   const wasActive=!!engine()?.active;
+   btn.setPointerCapture(e.pointerId);
+   holdTimer=setTimeout(async()=>{
+     held=true;
+     if(!!engine()?.active!==wasActive||engine()?.pending)return;
+     if(!engine()?.active){
+       await togglePower();
+       if(engine()?.active)toast('페달보드 연결 켜짐');
+       return;
+     }
+     if(REC.fxStarting||REC.arming){toast('녹음 준비가 끝난 후 다시 길게 눌러 주세요.');return;}
+     if(REC.fxArmed){REC.armed=REC.fxArmed=false;recUI();}
+     if(REC.fxTake&&REC.on){toast('녹음 저장 후 연결을 끕니다.');recStop();}
+     if(REC.closing)await recClosed();
+     if(REC.closing||REC.on||REC.armed){toast('녹음 종료 후 다시 길게 눌러 주세요.');return;}
+     if(engine()?.active&&!engine()?.pending){await togglePower();if(!engine()?.active)toast('페달보드 연결 꺼짐');}
+   },800);
+ };
+ btn.onpointerup=btn.onpointercancel=btn.onlostpointercapture=e=>{if(e.isPrimary)clearTimeout(holdTimer);};
+ button.onclick=e=>{if(held&&e.detail){held=false;return}return showBoard(true)}
+ async function showBoard(visible){
   if(dialog.open)return
   if(!frame&&navigator.locks?.query){
    const locks=await navigator.locks.query().catch(()=>null)
@@ -20,9 +60,11 @@ window.soohoPedals=options=>{
    frame.rigHost={...options,close:()=>dialog.close(),status:on=>{
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'● 페달보드':'페달보드'
    }}
-   frame.src='pedalboard.html?v=270102eqauto&embedded=1'
+   frame.src='pedalboard.html?v=270102hold&embedded=1'
+   ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}))
    dialog.append(frame)
   }
+  if(!visible)return
   dialog.showModal()
   requestAnimationFrame(()=>frame.contentWindow.dispatchEvent(new frame.contentWindow.Event('resize')))
  }

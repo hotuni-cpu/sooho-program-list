@@ -33,4 +33,32 @@ async function viewerPage(browser, canvas = false, beforeLoad, origin = 'http://
   await page.waitForFunction(() => window.viewerTest?.S.layoutReady);
   return page;
 }
-module.exports = { chromium, viewerPage };
+async function localMix(p){
+  await p.route('**/bass-real/*',r=>r.fulfill({path:'bass-real/'+r.request().url().split('/').pop()}));
+  await p.addInitScript(src=>{AudioWorklet.prototype.addModule=function(){return Worklet.prototype.addModule.call(this,URL.createObjectURL(new Blob([src],{type:'application/javascript'}))) }},require('fs').readFileSync('sstretch.js','utf8'));
+}
+
+async function stageMix(page,{bpm=120,fill=false,nextTempo=0}={}){
+  await page.evaluate(async ({bpm,fill,nextTempo})=>{
+    const {AT,S,LAST}=viewerTest;
+    const tex=Array.from({length:fill?3:5},(_,i)=>{
+      const first=fill?(i===2?':4 1.3 1.3 1.3 1.3':':1 r'):':4 1.3 r r r';
+      return '\\track "test'+i+'" \\instrument 27 '+first+' | '+Array(7).fill(':4 1.3 r r r').join(' | ');
+    });
+    const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo '+bpm+' . '+tex.join(' '),S.api.settings);
+    if(nextTempo)sc.masterBars[2].tempoAutomations=[AT.model.Automation.buildTempoAutomation(false,0,nextTempo,2,false)];
+    if(fill){
+      const drums=sc.tracks[2].staves[0];drums.isPercussion=true;
+      for(const bar of drums.bars)for(const beat of bar.voices[0].beats)
+        for(const note of beat.notes)note.percussionArticulation=42;
+    }
+    const a=new Uint8Array(44+16000*Math.ceil(8*240/bpm)),d=new DataView(a.buffer);
+    for(const [i,t] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])a.set(new TextEncoder().encode(t),i);
+    for(const [i,v] of [[4,a.length-8],[16,16],[24,8000],[28,16000],[40,a.length-44]])d.setUint32(i,v,true);
+    for(const [i,v] of [[20,1],[22,1],[32,2],[34,16]])d.setUint16(i,v,true);
+    sc.backingTrack=new AT.model.BackingTrack();sc.backingTrack.rawAudioFile=a;
+    await LAST.put({at:Date.now(),files:[{name:'speed.gp',blob:new Blob([new AT.exporter.Gp7Exporter().export(sc,S.api.settings)])}]});
+  },{bpm,fill,nextTempo});
+}
+
+module.exports = { chromium, viewerPage, localMix, stageMix };

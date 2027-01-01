@@ -15,7 +15,7 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   const st=()=>p.evaluate(()=>({n,hz:T.S.hz,ready:T.S.layoutReady,gray:document.getElementById('paper').classList.contains('is-rendering')}));
   await p.evaluate(()=>{T.S.playing=true;document.getElementById('btnHz').click();});await p.waitForTimeout(700);let r=await st();console.log('재생 중 한 줄로',r);assert(r.n===1&&r.hz&&!r.gray&&r.ready);
   await p.evaluate(()=>{T.S.layoutReady=false;document.getElementById('paper').classList.add('is-rendering');T.S.api.render();});await p.waitForTimeout(700);r=await st();console.log('저절로 그리기',r);assert(r.n===1&&!r.gray&&r.ready);
-  await p.evaluate(()=>{T.S.playing=false;});await p.waitForTimeout(1200);r=await st();console.log('멈춘 뒤',r);assert(r.n===2&&!r.gray);
+  await p.evaluate(()=>{T.S.playing=false;window.dispatchEvent(new Event('sooho-stopped'));});await p.waitForTimeout(1200);r=await st();console.log('멈춘 뒤',r);assert(r.n===2&&!r.gray);
   await p.evaluate(()=>{T.S.playing=true;localStorage.setItem('gpv.hzAll','1');});await p.locator('#btnMyInst').click();await p.locator('#myInstPop button',{hasText:'모든 파트'}).first().click();await p.waitForTimeout(900);r=await st();console.log('재생 중 모든 파트',r);assert(r.n>=3&&r.hz&&!r.gray);
   await c.close();}
  console.log('통과');await b.close();

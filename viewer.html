@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 18:33">
+  <meta name="sooho-upgrade" content="2027-01-01 19:39">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -330,6 +330,7 @@ button { cursor: pointer; }
 
 /* ---------- top bar ---------- */
 .topbar {
+  anchor-name: --viewer-toolbar;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 16px; background: var(--chrome); border-bottom: 1px solid var(--line);
   min-width: 0;
@@ -3834,6 +3835,12 @@ const GPV_BOOST = (() => {
       }
       const changed=[];
       try {
+        // 모든 파트의 사본은 읽기용이다. 빠르기 편집과 되돌리기 때 이전 값을 그리지 않는다.
+        S.partSheet.tempoSources?.forEach((source,i)=>{
+          const tempos=score.masterBars[source]?.tempoAutomations,bar=view.masterBars[i];
+          if(bar && tempos && (tempos.length||bar.tempoAutomations?.length))
+            bar.tempoAutomations=tempos.map(a=>Object.assign(Object.create(Object.getPrototypeOf(a)),a));
+        });
         const ix=orderedPartIndices(view);
         if(hzWant())hzBarLines(view,ix.map(i=>view.tracks[i]),changed);
         return renderBase.call(this,view,ix);
@@ -3928,7 +3935,7 @@ const GPV_BOOST = (() => {
     api.playerReady.on(() => { try { const c = S.api.player?.output?.context; if (c) synthPartReady(c); } catch (e) { /* 재생할 때 다시 */ } soundChanged(); applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
     try { if (api.playerFinished) api.playerFinished.on(() => { if (api===S.api && S.recFinishSong?.(true)) return; if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
-      if(e.state===AT.synth.PlayerState.Playing){S.keySeek=null;S.idleRestore=null;}
+      if(e.state===AT.synth.PlayerState.Playing){S.idleRestore=null;}
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       if(wasPlay!==S.playing)queueMicrotask(playbackChanged);
@@ -3950,7 +3957,7 @@ const GPV_BOOST = (() => {
     });
     api.playerPositionChanged.on(e => {
       if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
-      if(!S.playing&&S.idleRestore&&S.idleRestore===S.curFiles&&!S.pendingSeek){
+      if(!S.playing&&S.idleRestore&&S.idleRestore===S.score&&!S.pendingSeek){
         // Audio initialisation can report a different tick even after the seek was acknowledged.
         if(Math.abs(e.currentTick-S.lastTick)<=1){
           S.endTick=e.endTick;S.endTime=e.endTime;S.curTime=e.currentTime;
@@ -3964,7 +3971,6 @@ const GPV_BOOST = (() => {
         if(!backingPositionReady(e.currentTick))return;
       }
       // 정지 중 연속 이동 시 이전 이동의 지연 보고가 현재 키 선택을 덮지 않게 한다.
-      if (!S.playing && S.keySeek?.score===S.score && S.keySeek?.tick===S.lastTick && e.currentTick!==S.lastTick) return;
       if (ENS.on && !S.playing && (MET.counting || (ENS.posTick != null && S.lastTick === ENS.posTick))) return; // 합주 대기 중 늦게 도착한 플레이어 위치로 선택 마디를 덮지 않는다.
       if (S.pendingSeek || CLK.silent || (S.hz && endTimer && !S.playing)) return; // player is reloading; keep showing where we were
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
@@ -3976,9 +3982,6 @@ const GPV_BOOST = (() => {
       if (CLK.pending && e.currentTick > CLK.pendTick + 10) { clockAnchor(e.currentTick); if (S.sync) S.sync.anchors = [{ wall: performance.now(), ms: scoreMsOf(e.currentTick) }]; }   // 카운트인이 끝나고 실제로 흐르기 시작
       if (CLK.active) return;           // 재생 중에는 시계가 커서를 움직인다
       // alphaTab이 정지 상태에서 이동 직후 1틱을 더해 알려도 다음 기기로 누적되지 않게 한다.
-      if (!S.playing && WORK.seekFile === S.curFiles && WORK.seekTick === S.lastTick &&
-          Math.abs(e.currentTick - S.lastTick) <= 1) return;
-      WORK.seekFile = null;
       const wasSilent=neAudioSilent();
       S.lastTick = e.currentTick;
       if(S.hasAudio && wasSilent!==neAudioSilent())stpTick();
@@ -3997,20 +4000,25 @@ const GPV_BOOST = (() => {
   }
 
   // Restore position (and playback) after the player reloaded its MIDI or audio.
-  let pendingTimer = 0;
+  // 정지 중에는 선택한 위치가 기준이다. 이전 재생기의 늦은 알림은 선택을 바꾸지 않는다.
+  function setCursorTarget(tick){
+    S.lastTick=tick;
+    if(!S.playing)S.idleRestore=S.score;
+    if(S.hasAudio)resetBackingCursor(tick);
+  }
   /* 작업(싱크 맞추기·음원 연결·자동완성 등)이 끝나도 저절로 재생하지 않는다 — 자리만 처음으로 (12-14 05:14 수호: 「작업이 완료되면 자동으로 재생되는 뭔가가 있어, 자동재생 안 되게 해 줘」) */
   function tryPendingSeek() {
-    clearTimeout(pendingTimer);
-    pendingTimer = setTimeout(() => {
-      const p = S.pendingSeek, api = S.api;
+    const p = S.pendingSeek, api = S.api;
+    queueMicrotask(() => {
+      if(p!==S.pendingSeek || api!==S.api)return;
       if (!p) { S.psTry = 0; return; }
       if(p.valid&&!p.valid()){S.pendingSeek=null;return;}
       if (!api || !api.isReadyForPlayback) return;
       S.psTry = 0;
       S.pendingSeek = null;
       const target=typeof p.tickFn === 'function' ? p.tickFn() : p.tick;
-      if(!S.playing&&S.idleRestore&&S.idleRestore===S.curFiles&&Number.isFinite(target)){
-        S.lastTick=target;
+      if(!S.playing&&Number.isFinite(target)){
+        setCursorTarget(target);
         followPlayback(target);
       }
       api.tickPosition = target;   // tickFn: 자리를 마지막 순간에 정함(수동으로 찍은 뒤 음악을 끊지 않고 이어 가기, 12-08)
@@ -4024,7 +4032,7 @@ const GPV_BOOST = (() => {
         api.play();
         if (p.after) { try { p.after(); } catch (e) { /* 무시 */ } }
       });
-    }, 80);
+    });
   }
 
   /* ---------- 블루투스 싱크: 소리가 늦게 나오는 만큼 커서를 늦게 움직인다 ----------
@@ -4102,6 +4110,9 @@ const GPV_BOOST = (() => {
     let A=null;try{A=S.api.player.output.audioElement;}catch(_){}
     if(!A||A===watched||!A.addEventListener)return;
     watched=A;
+    for(const event of ['playing','seeked'])A.addEventListener(event,()=>{
+      if(A===stpAe())startBackingFrames();
+    });
     for(const event of ['waiting','seeking'])A.addEventListener(event,()=>{
       if(A===stpAe()&&S.playing&&!CLK.silent&&!CLK.active)resetBackingCursor(S.lastTick);
     });
@@ -4212,8 +4223,15 @@ const GPV_BOOST = (() => {
     if(S.hzView?.glide)hzFinish();
     S.hzAudio=S.hzDirect=S.hzMotion=null;
     const ae=S.hasAudio&&S.sound!=='midi'&&!CLK.silent&&!NAP.on&&stpAe();
-    if(ae)BK.start={ae,time:ae.currentTime};
+    if(ae){BK.start={ae,time:ae.currentTime};startBackingFrames();}
   }
+  // timeupdate가 오기 전에도 실제 재생 시각을 기존 화면 그리기 루프에서 읽는다.
+  function startBackingFrames(){
+    if(BK.raf||!S.playing||CLK.active||CLK.silent||!S.hasAudio||S.sound==='midi'||NAP.on)return;
+    const ae=stpAe();
+    if(ae&&!ae.paused&&!ae.seeking&&!ae.ended)BK.raf=requestAnimationFrame(bkFrame);
+  }
+  const backingTime=(map,model,tick)=>model?model.tickToAudio(tick):clockTickToMs(map,tick);
   function backingPositionReady(tick){
     if(CLK.active||CLK.pending||!S.hasAudio||S.sound==='midi'||NAP.on)return true;
     const ae=stpAe();
@@ -4225,9 +4243,9 @@ const GPV_BOOST = (() => {
     if(!BK.start)return true;
     if(BK.start.ae===ae&&ae.currentTime===BK.start.time)return false;
     // The player can still emit the previous seek's tick after seeked.
-    const model=metModel(),ms=ae.currentTime*1000;
-    if(model&&Number.isFinite(model.audioToScoreMs(ms))&&
-       Math.abs(model.tickToAudio(tick)-ms)>700*(ae.playbackRate||1)){
+    const map=clockMap(),model=map&&metModel(),ms=ae.currentTime*1000;
+    if(map&&(!model||Number.isFinite(model.audioToScoreMs(ms)))&&
+       Math.abs(backingTime(map,model,tick)-ms)>700*(ae.playbackRate||1)){
       // A mismatched sync map must not hold the cursor indefinitely.
       const last=BK.start.sample;
       BK.start.sample={ms,tick};
@@ -4262,15 +4280,15 @@ const GPV_BOOST = (() => {
     const ae=stpAe();
     if(!ae || ae.paused || ae.seeking || ae.ended || ae.readyState<2)return null;
     const map=clockMap(),model=map && metModel();
-    if(!model)return null;
+    if(!map)return null;
     const ms=ae.currentTime*1000, rate=ae.playbackRate||1;
     // 탐색 직후 이전 음원 시각이 남아 있으면 새 위치 알림을 기다린다.
-    if(Math.abs(ms-model.tickToAudio(BK.tick))>700*rate)return null;
-    const audibleMs=ms-btDelayMs()*rate,scoreMs=model.audioToScoreMs(audibleMs);
+    if(Math.abs(ms-backingTime(map,model,BK.tick))>700*rate)return null;
+    const audibleMs=ms-btDelayMs()*rate,scoreMs=model?model.audioToScoreMs(audibleMs):audibleMs;
     if(!Number.isFinite(scoreMs))return null;
     const tick=Math.max(0,clockMsToTick(map,scoreMs));
     // Derive display velocity from the recording-to-score map, not event arrival gaps.
-    const ahead=model.audioToScoreMs(audibleMs+rate);
+    const ahead=model?model.audioToScoreMs(audibleMs+rate):audibleMs+rate;
     BK.mediaRate=clockMsToTick(map,ahead)-clockMsToTick(map,scoreMs);
     const end=S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
     return end>0?Math.min(tick,end-1):tick;
@@ -4280,6 +4298,14 @@ const GPV_BOOST = (() => {
   function bkFrame(frameTime) {
     BK.raf = 0;
     if (!S.playing || CLK.active || CLK.silent) return;
+    if(BK.start){
+      const ae=stpAe();
+      if(!ae||ae.paused||ae.seeking||ae.ended||ae.readyState<2)return;
+      if(S.pendingSeek||ae.currentTime===BK.start.time){startBackingFrames();return;}
+      const tick=audibleCursorTick();
+      if(tick==null||!(BK.mediaRate>0))return;
+      BK.rate=BK.mediaRate;BK.wall=performance.now();
+    }
     // 긴 예약이 음원 정지·버퍼링 중에 혼자 앞으로 흐르지 않게 한다.
     if (S.hzSmooth && performance.now() - BK.wall > 300) {
       if (S.hzView) hzFinish();
@@ -6558,7 +6584,6 @@ const GPV_BOOST = (() => {
       const es = entries();
       if (!es.length) return;
       S.pauseAt = 0;
-      WORK.seekFile = S.curFiles; WORK.seekTick = es[0].start;
       seekTick(es[0].start, false);
       if (S.hz) {
         // 한 줄은 첫 장과 끝 장이 같다. 커서 캐시나 화면 폭에 관계없이 가로 위치도 초기화한다.
@@ -7356,7 +7381,6 @@ const GPV_BOOST = (() => {
     const resumeShared=restoring&&!isSample&&resumePartView(score,fileName,null)?.link?.id;
     if(!isSample && !score.__partGrid && !resumeShared && !S.shItem?.id && !S.shItem?.songFolder && /\.gp[345x]?(?:\.zip)?$/i.test(fileName)) compactEmptyBars(score);
     cancelReturnToStart();
-    clearTimeout(seekCheckTimer);
     hzFinish(false);
     S.hzManual = false;
     if (S.hz) { S.hzSelf = el.paper.scrollLeft = 0; el.paper.scrollTop = 0; }
@@ -7442,7 +7466,7 @@ const GPV_BOOST = (() => {
     try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
       S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
       S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); barLengthUI(); } } catch (e) { /* 무시 */ }
-    S.keySeek=null; S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
+    S.idleRestore=null; S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     if(barEdit&&!barEdit.quiet&&score.masterBars.length){
       const target=clamp(barEdit.bi,0,score.masterBars.length-1);
       S.restoreTick=S.lastTick=score.masterBars[target].start;
@@ -12831,7 +12855,6 @@ const GPV_BOOST = (() => {
     // 새로 연 악보는 파트를 판별하고, 이어 보기와 내부 트랙 추가는 현재 선택을 유지한다.
     S.curFiles = files;
     // Until playback starts, restore and explicit seeks own the displayed position.
-    S.idleRestore = restoring && fileKind(files[0])==='score' ? files : null;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
     try { const so = !WORK.applying && shoptGet(files[0].name); if (so && so.view && window.gpvOpts && window.gpvOpts.apply(so.view)) viewReapply(); } catch (e) { /* 무시 */ }
     // 열었던 악보는 내 악보함에 자동으로 (악보함에서 연 것·다시 켤 때 연 것은 빼고)
@@ -13350,6 +13373,7 @@ const GPV_BOOST = (() => {
   function onScoreLoaded(score) {
     if(switchingFill)return;
     S.score = score;
+    if(!S.playing)S.idleRestore=score;
     try { helpNewSong(); } catch (e) { /* 무시 */ }
     const bt = score.backingTrack;
     S.hasAudio = !!(bt && bt.rawAudioFile && bt.rawAudioFile.length);
@@ -13874,7 +13898,6 @@ const GPV_BOOST = (() => {
     S.fitW = window.innerWidth;
     if (S.restoreTick != null && S.mode !== 'doc' && !S.isSample) {
       S.lastTick = S.restoreTick;
-      if (WORK.applying) { WORK.seekFile = S.curFiles; WORK.seekTick = S.restoreTick; }
       S.pendingSeek = { tick: S.restoreTick, play: false };
       S.restoreTick = null;
       tryPendingSeek();
@@ -14055,8 +14078,14 @@ const GPV_BOOST = (() => {
     const clock = CLK.active, rate = S.hzDirect?.rate || S.hzAudio?.rate || BK.rate;
     // 음원 시계와 보간 시계가 바뀌어도 같은 가로 이동을 유지한다.
     if (!clock && (BK.start||!(rate > 0))) return false;
+    // 음원도 실제 재생과 같은 시간표를 사용한다. 현재 한 박의 속도를 여러 마디로 연장하지 않는다.
+    const media=!clock&&S.hzDirect&&stpAe();
+    const map=clock?(CLK.silent?silentClockMap():clockMap()):media?clockMap():null;
+    if(clock&&!map)return false;
+    const model=media&&map?metModel():null;
+    const speed=clock?(CLK.silent?silentSpeed():spd()):media?.playbackRate;
     const old = v.glide, end = S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
-    const same = old && old.clock === clock && old.path === path && old.beat === c.beat && old.y === c.sy.y && old.ensemble === ENS.on && old.end === end;
+    const same = old && old.clock === clock && old.map===map && old.model===model && old.speed===speed && old.path === path && old.beat === c.beat && old.y === c.sy.y && old.ensemble === ENS.on && old.end === end;
     const elapsed = same ? time - old.start : Infinity;
     const drift = same ? tick - hzSample(old, 'tick', time) : Infinity;
     if (same && elapsed < old.renew && old.sheet.playState === 'running') {
@@ -14071,9 +14100,7 @@ const GPV_BOOST = (() => {
         return true;
       }
     }
-    const map = clock && (CLK.silent ? silentClockMap() : clockMap());
-    if (clock && !map) return false;
-    const ms = clock && clockTickToMs(map, tick), speed = clock && (CLK.silent ? silentSpeed() : spd());
+    const ms=map?backingTime(map,model,tick):0;
     const last = path[path.length-1], until = Math.min(last.start, end > 0 ? end - 1 : Infinity);
     // 0.29초마다 이동을 취소하고 재시작하면 일부 휴대폰에서 매번 한 프레임을 잃는다.
     // 여러 마디를 한 번에 예약한다. 실제 빠르기 변화와 반복 지점은 바로 다시 맞춘다.
@@ -14081,16 +14108,20 @@ const GPV_BOOST = (() => {
     // 새 구간은 지금 보이는 정확한 위치에서 잇는다. 반복·탐색은 즉시 이동한다.
     const join = same && Math.abs(drift) < 960 && old.sheet.playState !== 'idle';
     const box = {x:last.x,w:4};
-    const firstTick=Math.min(until,tick), firstX=cursorX(path,box,firstTick,last.start);
+    const firstTick=Math.min(until,join?tick-drift:tick), firstX=cursorX(path,box,firstTick,last.start);
     const rawGoal=clamp(clamp(hzScrollX(path,firstTick),firstX-v.vw*.14,firstX+v.vw*.14)-anchor,0,v.limit);
     const prevScroll=join?hzSample(old,'scroll',time):rawGoal;
     const correction=prevScroll-rawGoal;
     const settle=clamp(600+Math.abs(drift)*2,600,1800);
     for (let dt=0; dt<=duration; dt+=step) {
-      const t = Math.min(until, clock ? clockMsToTick(map, ms + dt * speed) : tick + dt * rate);
+      const u=clamp(dt/settle,0,1), decay=1-u*u*(3-2*u);
+      const nextMs=map?ms+dt*speed:NaN;
+      const scoreMs=model?model.audioToScoreMs(nextMs):nextMs;
+      const next=Number.isFinite(scoreMs)?clockMsToTick(map,scoreMs):tick+dt*rate;
+      // 연속 재생은 직전 화면의 시각부터 잇는다. 탐색과 반복에는 이전 위치를 섞지 않는다.
+      const t=Math.min(until,Math.max(frames.at(-1)?.tick??firstTick,next-(join?drift*decay:0)));
       const x = cursorX(path, box, t, last.start);
       const target = clamp(clamp(hzScrollX(path,t), x - v.vw*.14, x + v.vw*.14) - anchor, 0, v.limit);
-      const u=clamp(dt/settle,0,1), decay=1-u*u*(3-2*u);
       const scroll = Math.max(frames[frames.length-1]?.scroll ?? prevScroll, clamp(target + correction * decay,0,v.limit));
       const cursor=anchor+scroll+Math.min(0,x-anchor)+Math.max(0,x-anchor-v.limit);
       frames.push({tick:t,scroll,cursor});
@@ -14111,7 +14142,7 @@ const GPV_BOOST = (() => {
       // 악보와 같은 프레임에서 반대 방향으로 이동해 그리기가 늦어져도 읽는 선을 유지한다.
       cursor=c.beat.animate(frames.map(f=>({transform:'translate3d('+f.cursor+'px,'+c.sy.y+'px,0)'})),opts);
       cursor.startTime=time;
-      v.glide = {sheet,cursor,y:c.sy.y,frames,step,path,end,clock,start:time,renew:duration*.9,beat:c.beat,ensemble:ENS.on};
+      v.glide = {sheet,cursor,y:c.sy.y,frames,step,path,end,clock,map,model,speed,start:time,renew:duration*.9,beat:c.beat,ensemble:ENS.on};
       return true;
     } catch (e) {
       cursor?.cancel();sheet?.cancel(); v.animate = false; v.goal = NaN;
@@ -14450,7 +14481,6 @@ const GPV_BOOST = (() => {
     }
   }
   function hzHoldPosition() {
-    clearTimeout(seekCheckTimer);
     if (S.hzView) hzFinish(false);
     S.hzSelf = S.hzMotion = null;
     S.hzManual = true;
@@ -15181,7 +15211,6 @@ const GPV_BOOST = (() => {
   }
   function seekTick(tick, play) {
     if(S.playWait?.atPosition)cancelPlayWait();
-    S.keySeek=null;
     queueMicrotask(()=>{if(!S.playing)window.dispatchEvent(new Event('sooho-seek'));});
     resetCursorBeat();
     if (S.mode !== 'doc' && !S.syncing) {
@@ -15195,8 +15224,8 @@ const GPV_BOOST = (() => {
     if (play) S.playStart = tick;   // 백스페이스: 방금 시작한 곳   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
     if (S.mode === 'doc') { if (flReady()) flSeek(0); else showDoc(0); return; }
     const api = S.api;
-    S.lastTick = tick;
-    if(S.hasAudio)resetBackingCursor(tick);
+    if(S.pendingSeek&&!S.pendingSeek.tickFn&&!S.pendingSeek.done)S.pendingSeek.tick=tick;
+    setCursorTarget(tick);
     if (S.playing && !S.syncing) syncReset(tick);   // 다른 곳으로 옮기면 빠르기 추측은 꺼진다 (처음으로 가면 다시 켜짐)
     if (CLK.silent || (play && isMuted())) {
       if (CLK.silent) clockAnchor(tick); else silentStart(tick);
@@ -15227,20 +15256,7 @@ const GPV_BOOST = (() => {
     drawCursor(tick);
     updatePlayhead(tick);
     updateTransportText();
-    // A seek sent right after a pause can be overtaken by the player's last position
-    // report; re-apply it once if the player did not end up where we asked.
-    if (!play) {
-      clearTimeout(seekCheckTimer);
-      seekCheckTimer = setTimeout(() => {
-        if (!S.playing && ready() && Math.abs(api.tickPosition - tick) > 480) {
-          api.tickPosition = tick;
-          S.lastTick = tick;
-          followPlayback(tick);
-        }
-      }, 300);
-    }
   }
-  let seekCheckTimer = 0;
 
   /* 멈춘 뒤 다시 재생하면 그 마디 처음부터 (2026-12-08 수호: 「정지 후 다시 재생을 하면 그 마디 처음부터 재생해 줘」)
      멈춘 뒤 다른 자리를 직접 눌렀으면(seekT 가 더 나중) 그 자리 그대로 */
@@ -15641,17 +15657,20 @@ const GPV_BOOST = (() => {
     if(VParts.active()&&ae?.paused)VParts.arm(ae);
     return true;
   }
+  function scoreReadyToStart(){
+    return S.score && S.layoutReady && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length>0;
+  }
   function startReady() {
     if(!sixReady()||!firstHitReady())return false;
     if(!ENS.on&&!isMuted()&&VParts.active()&&S.vol.synth>0&&(!VParts.ready||VParts.building||VParts.ctx.state!=='running'))return false;
     // 모든 파트를 받아 붙이는 동안에는 기다린다 — 재생 중에는 다시 그리지 않아서 파트가 붙어도 안 보였다 (12-19 19:34)
-    return S.score && S.layoutReady && !S.resumeParts && !S.partsLoading?.() && !mediaBlocked() && entries().length &&
+    return scoreReadyToStart() &&
       (isMuted() || CLK.silent || (ready() && !prepBusy()));
   }
   // 같은 곡의 공유 다운로드와 파일 열기는 하나의 재생 요청을 이어받는다.
   const OPENING={on:false,ctl:null,limit:0,title:'',request:null};
   function openReady(){
-    if(!S.score||!S.layoutReady||S.resumeParts||S.partsLoading?.()||mediaBlocked()||!entries().length)return false;
+    if(!scoreReadyToStart())return false;
     if(isMuted()||CLK.silent||ENS.on)return true;
     if(!ready()||prepBusy())return false;
     if(S.sound==='midi')return true;
@@ -15681,7 +15700,7 @@ const GPV_BOOST = (() => {
     const b=el.btnPlay;b.classList.add('opening');b.title='악보를 여는 중 · 누르면 준비 후 재생';
     const {signal}=OPENING.ctl=new AbortController();
     listenForSound(()=>queueMicrotask(openTick),signal);
-    for(const k of ['sooho-restore-settled','sooho-mix-ready','sooho-stopped'])window.addEventListener(k,()=>queueMicrotask(openTick),{signal});
+    window.addEventListener('sooho-stopped',()=>queueMicrotask(openTick),{signal});
     partChanges.addEventListener('change',()=>queueMicrotask(openTick),{signal});
   }
   // 재생·카운트·마디 누르기가 시작 전에 묻는다. true = 아직 여는 중이라 시작하지 않는다
@@ -15925,7 +15944,6 @@ const GPV_BOOST = (() => {
     if(S.pendingSeek) S.pendingSeek={tick:target.start,play:false};
     NE.playAfter=false;
     selectBarStart(target.start);
-    S.keySeek={score:S.score,tick:target.start};
     const loc=barLayout(target.index);
     if(loc && S.hz)hzFollow(loc.bb.x,loc.bb.w);
     else if(loc && isFlow())flowScroll(flowTarget(loc.sy,0),'instant');
@@ -16087,7 +16105,6 @@ const GPV_BOOST = (() => {
     if (offset == null) { seekTick(drumViewTick(entry.start,true), true); return; }
     const tick = drumViewTick(clamp(entry.start + offset, entry.start, entry.end - 1),true);
     cancelReturnToStart();
-    clearTimeout(seekCheckTimer);
     S.hzManual = false;
     BK.wall = BK.shown = BK.rate = 0;
     // 소리 준비가 끝나도 이전에 기억한 위치로 되돌아가지 않게 한다.
@@ -22743,7 +22760,9 @@ const GPV_BOOST = (() => {
       box.id='audioNotice';
       box.setAttribute('role',info?'status':'alert');
       box.style.cssText='position:fixed;z-index:900;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;box-sizing:border-box;background:#fff8e8;color:#712b06;border:1px solid #cb842d;border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:12px;font:600 14px/1.5 sans-serif;box-shadow:0 3px 15px #0002';
-      box.style.top='min(40vh,'+Math.max(8,Math.ceil(document.getElementById('btnAux').getBoundingClientRect().bottom)+8)+'px)';
+      // 도구가 여러 줄이 되어도 음원 알림이 악기 선택 버튼을 가리지 않도록 한다.
+      box.style.top=Math.ceil(el.stage.getBoundingClientRect().top)+8+'px';
+      if(CSS.supports('top','anchor(--viewer-toolbar bottom)'))box.style.top='calc(anchor(--viewer-toolbar bottom) + 8px)';
       msg.style.cssText='overflow-wrap:anywhere;max-height:34vh;overflow:auto';
       msg.textContent=(S.score?.title||S.fileName)+' · '+(info?'음원 미연결':'음원 연결 실패')+' — '+reason;
       close.type='button';close.className='btn';close.textContent='닫기';close.style.flexShrink='0';
@@ -42088,9 +42107,13 @@ function guestOrder(owner,row,score,kind){
       owner.masterBars.forEach((m,i)=>{if(m.__narration && score.masterBars[i])score.masterBars[i].__narration=m.__narration;});
     score.__removedParts=owner.__removedParts;score.__previousParts=owner.__previousParts;
     owner.__guestOrigins=guestOrigins;
-    if(complete&&!basePts?.length&&!owner.__partGrid&&!owner.__partCuts?.length)compactEmptyBars(score);
+      // 표시용 사본에서 빈 마디가 빠져도 빠르기는 대응하는 원래 마디에서 읽는다.
+      const tempoBars=new Map(score.masterBars.slice(0,owner.masterBars.length).map((bar,i)=>[bar,i]));
+      if(complete&&!basePts?.length&&!owner.__partGrid&&!owner.__partCuts?.length)compactEmptyBars(score);
+      const tempoSources=score.masterBars.map(bar=>tempoBars.get(bar));
+      if(tempoSources[0]>0&&!owner.masterBars[tempoSources[0]].tempoAutomations?.length)tempoSources[0]=0;
       noteGuard(score);applySolfa(score);graceStyle(score);
-      return {owner,score,extra,group:selection?.group,sourceTracks:sc.tracks.map(t=>origins.get(t))};
+      return {owner,score,extra,tempoSources,group:selection?.group,sourceTracks:sc.tracks.map(t=>origins.get(t))};
     }
     // 한 곡의 같은 판만 메모리에 둔다. 음원·원본 PDF·공유 수정은 요청하지 않는다.
     let partJob=null, partFiles=new Map();

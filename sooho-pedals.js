@@ -552,7 +552,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         detail.oncancel=e=>{e.preventDefault();returnPedal()};back.onclick=returnPedal;
         detail.onclick=e=>{if(e.target===detail)returnPedal()};
-        for(const index of [0,4]){
+        for(const index of [0,3,4]){
           const zoom=document.createElement('button');zoom.className='logoZoom';zoom.type='button';
           zoom.title=index===0?'ATOM 본체 확대':'LUNAFIN 본체 확대';zoom.setAttribute('aria-label',zoom.title);
           quads[index].append(zoom);
@@ -560,7 +560,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             if(showing){returnPedal();return}
             const solid=quads[index].parentElement;showing={solid,index};
             holder.dataset.pedal=cases[index].dataset.pedal;holder.append(solid);
-            detailRead.textContent=index===0?'ATOM AXIS C7':'VYLMORA LUNAFIN';detail.showModal();
+            detailRead.textContent=index===0?'ATOM AXIS C7':index===3?'SIX RIFT D6':'VYLMORA LUNAFIN';detail.showModal();
           };
         }
         const lunaLed=document.createElement('span');lunaLed.className='lunaLed';quads[4].append(lunaLed);
@@ -589,8 +589,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             face.style.backgroundPosition=(x-d/2)/(700-d)*100+'% '+(y-d/2)/(467-d)*100+'%';
           }
           if(index===3){
-            el.style.left=(x-24)/327*100+'%';el.style.top=(y-11)/446*100+'%';el.style.width=44/327*100+'%';
-            face.style.backgroundPosition=(x-22)/656*100+'% '+(y-22)/423*100+'%';
+            el.style.left=x/480*100+'%';el.style.top=y/620*100+'%';el.style.width=84/480*100+'%';
           }
           const k=knobs[id]={el,face,name,num,index,x,y:y+d/3.2+2.4,min:0,max:100};
           if(index===0){
@@ -634,8 +633,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['cpKnee',0,100,351,46],['cpGain',0,186,351,46],['cpMix',0,271,351,46],
           ['wahRate',1,26,12,29],['wahSense',1,74,12,29],['wahQ',1,26,39,30],['wahMix',1,74,39,30],
           ['drive',2,186,60,60],['tone',2,123,139,43],['blend',2,251,139,43],
-          ['gain',3,119,89,44],['dTone',3,192,89,44],['dLevel',3,264,89,44],
-          ['dBass',3,117,173,44],['dMid',3,192,173,44],['dTreble',3,267,173,44],
+          ['gain',3,100,136,84],['dTone',3,240,136,84],['dLevel',3,380,136,84],
+          ['dBass',3,100,260,84],['dMid',3,240,260,84],['dTreble',3,380,260,84],
           ['depth',4,230,158,120],['speed',4,469,158,120],['chDelay',4,229,373,120],['chMix',4,473,373,120],
           ['mix',5,26,23,38],['decay',5,74,23,38],
           ['gateFloor2',6,26,23,38],['gateRelease2',6,74,23,38],
@@ -656,7 +655,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         const skinSheet=document.createElement('link');skinSheet.rel='stylesheet';skinSheet.href=new URL('pedal-cases.css?v=1',document.baseURI).href;if(!phone)document.head.append(skinSheet);
         const atomSheet=document.createElement('link');atomSheet.rel='stylesheet';atomSheet.href=new URL('axis-c7.css?v=1',document.baseURI).href;
-        const sixSheet=document.createElement('link');sixSheet.rel='stylesheet';sixSheet.href=new URL('six-d6.css?v=1',document.baseURI).href;
+        const sixSheet=document.createElement('link');sixSheet.rel='stylesheet';sixSheet.href=new URL('six-flat.css?v=1',document.baseURI).href;
         const tidalSheet=document.createElement('link');tidalSheet.rel='stylesheet';tidalSheet.href=new URL('velune-tidal.css?v=1',document.baseURI).href;
         const nightSheet=document.createElement('link');nightSheet.rel='stylesheet';nightSheet.href=new URL('aurell-nightjar.css?v=1',document.baseURI).href;
         const odSkin=document.createElement('select');odSkin.className='camAngle';odSkin.setAttribute('aria-label','오버드라이브 외관');
@@ -1750,7 +1749,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
-          $('pedalTitle').textContent='20 · 수호의 페달보드 · LUNAFIN';
+          $('pedalTitle').textContent='20 · 수호의 페달보드 · SIX';
           if(!mobileFX)info.textContent='꺼짐 · PC 도우미와 FLOW 8을 연결하세요.';
           head.lastElementChild.textContent='접기';
         }

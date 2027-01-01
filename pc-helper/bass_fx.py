@@ -97,6 +97,38 @@ class Processor:
         self.last=params
         return y
 
+class TouchCompressor:
+    """Block detector and continuous sample gain ramp, before the drive chain."""
+    def __init__(self):
+        self.gr=0.
+        self.buffer=np.empty((8192,1),dtype=np.float32)
+        self.ramp=np.arange(1,8193,dtype=np.float32)
+        self.in_db=self.out_db=-120.
+        self.rms=0.
+
+    def apply(self,source,c):
+        n=len(source)
+        x=source[:,0]
+        peak=float(np.max(np.abs(x)))
+        self.in_db=20*math.log10(max(1e-6,peak))
+        self.rms+=(float(np.dot(x,x))/n-self.rms)*(1-math.exp(-n/(.01*RATE)))
+        det=10*math.log10(max(1e-12,self.rms)) if c[7] else self.in_db
+        threshold,ratio,attack,release,knee,makeup,wet,_=c
+        over=det-threshold
+        reduction=(over+knee*.5)**2/(2*knee) if knee and abs(over)<knee*.5 else max(0,over)
+        target=reduction*(1-1/ratio)
+        ms=attack if target>self.gr else release
+        prev=self.gr
+        self.gr+=(target-self.gr)*(1-math.exp(-1000*n/(RATE*ms)))
+        g0=1+wet*(10**((makeup-prev)/20)-1)
+        g1=1+wet*(10**((makeup-self.gr)/20)-1)
+        y=self.buffer[:n,0]
+        np.multiply(self.ramp[:n],(g1-g0)/n,out=y)
+        y+=g0
+        y*=x
+        self.out_db=20*math.log10(max(1e-6,float(np.max(np.abs(y)))))
+        return self.buffer[:n]
+
 class Board:
     def __init__(self):
         self.state = ct.create_string_buffer(lib.fx_size())
@@ -112,6 +144,7 @@ class Board:
         self.error=None
         self.pre=np.empty(8192,'f')
         self.transition=None
+        self.touch=TouchCompressor()
         self.output_gate=None
         self.pitch_fx=self.eq_fx=None
         self.eq_filters=[]
@@ -183,6 +216,15 @@ class Board:
         self.key_shift=max(-12,min(12,int(values.get('pitch',0))))
         vals=values.get('bands') or []
         self.band_levels=tuple(max(-12,min(12,float(vals[i]))) if i<len(vals) else 0 for i in range(10))
+        def bound(name,init,lo,hi):
+            return max(lo,min(hi,float(values.get(name,init))))
+        self.tc=None
+        if values.get('comp') and values.get('touchPro'):
+            self.tc=(-48+.48*bound('threshold',50,0,100), 1+.11*bound('ratio',27,0,100),
+                     bound('cpAttack',10,1,100),bound('cpRelease',150,20,1000),
+                     bound('cpKnee',6,0,24),bound('cpGain',0,-12,12),
+                     bound('cpMix',100,0,100)/100,bool(values.get('cpRms')))
+            values=dict(values,comp=0)
         self.amp_params=controls(values)
         if not values.get('linearOutput'):
             # An older viewer uses a squared master fader.
@@ -196,7 +238,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(touchPro=True,gr=self.touch.gr if self.tc else 0,compIn=self.touch.in_db if self.tc else -120,compOut=self.touch.out_db if self.tc else -120,engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -213,6 +255,9 @@ class Board:
     def render(self,indata,out,frames):
         params=self.settings
         pre=self.pre[:frames]
+        tc=self.tc
+        if tc: indata=self.touch.apply(indata,tc)
+        else: self.touch.gr=0.
         lib.fx_pre(self.state,indata.ctypes.data,pre.ctypes.data,frames,params,self.meter)
         if self.pitch_fx is not None:
             pitched=self.pitch_fx(pre,RATE,reset=False).reshape(-1)
@@ -271,7 +316,7 @@ class Board:
                 target.pos=end
                 if end==len(target.fade):
                     out[n:]=buf[n:]
-                    for key in ('processor','state','meter','pre','settings','amp_params','output_gate','gate_params','eq_fx','eq_filters','band_levels','pitch_fx','key_shift'):
+                    for key in ('processor','state','meter','pre','settings','amp_params','output_gate','gate_params','eq_fx','eq_filters','band_levels','pitch_fx','key_shift','tc','touch'):
                         old=getattr(self,key)
                         setattr(self,key,getattr(target,key))
                         setattr(target,key,old)

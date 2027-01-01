@@ -16,6 +16,7 @@ typedef struct {
  int valid[11];
  float buf[11][R],loop[CAP];
 } State;
+API int rig_three(void){return 1;}
 API int rig_size(void){return sizeof(State);}
 static double db(double x){return exp(.11512925464970229*x);}
 static double low(double *m,double x,double a){return *m+=a*(x-*m);}
@@ -74,6 +75,18 @@ static double limit(double *m,double x,double cap,double rel){
 API void rig_process(State *s,const float *in,float *out,int count,const double *v,float *meter){
  const double (*f)[8]=(const double (*)[8])v,*curve=v+184,*eq=v+249,*z=v+259,*p;
  double *m=s->m;
+ const double *bands=v+268;
+ double rel[3],atk[3],aLo=0,aHi=0;
+ if(v[267]&&f[0][0]){
+  double l=tan(TAU*.5*v[478]/SR),h=tan(TAU*.5*v[479]/SR);
+  aLo=l/(1+l);aHi=h/(1+h);
+  for(int i=0;i<3;i++){
+   const double *b=bands+70*i;
+   rel[i]=decay(b[1]);
+   atk[i]=1-exp(-1/(SR*(.0001+.05*b[0])));
+  }
+  if(!m[78]){for(int i=0;i<8;i++)m[66+i]=0;m[69]=m[71]=m[73]=1;m[78]=1;}
+ }else m[78]=0;
  if(s->period==0)s->period=2496;
  for(int k=0;k<2;k++){
   if(f[6][0]&&f[6][1+k])cut(s->coef[11+k],f[6][1+k],!k);
@@ -95,7 +108,27 @@ API void rig_process(State *s,const float *in,float *out,int count,const double 
   if((p=f[22])[0]){if(z[4])x=bi(m+20,s->coef[10],x);x=gate(m+22,x,p);}
   double dry=x;
   meter[4]=fmax(meter[4],fabs(x));
-  if((p=f[0])[0]){
+  if(f[0][0]&&v[267]){
+   // Complementary bands sum to the input at unity without a delay line.
+   double lo=m[66]+aLo*(x-m[66]),lm=m[67]+aHi*(x-m[67]);
+   m[66]=2*lo-m[66];m[67]=2*lm-m[67];
+   double part[3]={lo,lm-lo,x-lm};
+   x=0;
+   for(int k=0;k<3;k++){
+    const double *b=bands+70*k,*curve3=b+5;
+    double *u=m+68+2*k,sample=part[k];
+    u[0]=fmax(fabs(sample),u[0]*rel[k]);
+    double q=fmax(0,fmin(64,(1+log10(u[0]+1e-10)/3)*64));
+    int i=q>=64?63:(int)q;
+    double t=curve3[i]+(curve3[i+1]-curve3[i])*(q-i);
+    double g=t<=0?0:db(fmin(24,60*(t-q/64)+24*b[2]-12));
+    double mix=1+(low(u+1,g,atk[k])-1)*b[3];
+    meter[6]=fmax(meter[6],-20*log10(mix+1e-9));
+    sample*=mix;
+    if(b[4]<0){double cap=db(b[4]);sample=fmax(-cap,fmin(cap,sample));}
+    x+=sample;
+   }
+  }else if((p=f[0])[0]){
    a=m[23]=fmax(fabs(x),m[23]*decay(p[4]));
    b=fmax(0,fmin(64,(1+log10(a+1e-10)/3)*64));
    int i=b>=64?63:(int)b;
@@ -111,15 +144,18 @@ API void rig_process(State *s,const float *in,float *out,int count,const double 
    if(x<-.002)s->neg=1;
    if(s->neg&&x>=0){
     int n=s->since;
-    if(n>32&&n<1920&&fabs(n-s->last)<n*.03){
-     double period=n*fmax(1,round(2496./n));
-     if(fabs(period-s->period)>3)s->period=period;
+    if(n>32&&n<1920&&fabs((double)n-s->last)<n*.03){
+     // Half a window must span whole cycles so the two taps reinforce.
+     double cycle=n+s->m[65]-(s->m[64]<0?x/(x-s->m[64]):0);
+     double period=2*cycle*fmax(1,round(1248./cycle));
+     s->period=period;
     }
+    s->m[65]=s->m[64]<0?x/(x-s->m[64]):0;
     s->last=n;s->since=s->neg=0;
    }
-   s->buf[0][s->pos]=x;if(s->valid[0]<R)s->valid[0]++;
+   s->m[64]=x;s->buf[0][s->pos]=x;if(s->valid[0]<R)s->valid[0]++;
    x=p[1]*shift(s,5,x,z[1])+p[2]*shift(s,6,x,-12)+p[3]*shift(s,7,x,12);
-  }else s->valid[0]=0;
+  }else {s->valid[0]=0;s->since=s->neg=s->last=0;}
   if((p=f[18])[0]){
    a=fmax(-1,fmin(1,15*x));y=(1-p[1])*a+p[1]*fmax(-1,fmin(1,10*a));
    x+=(.32*reson(m+25,y,80*pow(80,p[2]),1.5-1.38*p[3])-x)*p[4];

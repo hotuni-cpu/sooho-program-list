@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 21:08">
+  <meta name="sooho-upgrade" content="2027-01-01 21:18">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -359,22 +359,34 @@ button { cursor: pointer; }
 #btnRec.rec-on { animation: recBlink 1s steps(2, start) infinite; }
 @keyframes recBlink { to { background: #8e0000; } }
 #btnPedal.fxOn,#fxPower:not(:disabled){background:#17684c;color:white}
-#pedalBoard{width:min(900px,95vw);max-height:90dvh;border:1px solid #c7d1c9;border-radius:14px;background:#f6f8f5;color:#183229;padding:0;overflow:auto;font:14px/1.5 system-ui}
+#pedalBoard{width:min(610px,95vw);max-height:90dvh;border:1px solid #c7d1c9;border-radius:14px;background:#f6f8f5;color:#183229;padding:0;overflow:auto;font:14px/1.5 system-ui}
 #pedalBoard::backdrop{background:#12241e66}
 #pedalBoard header,#pedalBoard .fxLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #pedalBoard header{position:sticky;top:0;background:white;padding:6px 14px;border-bottom:1px solid #d7e0db;z-index:1}
 #pedalBoard section{padding:14px}
 #pedalBoard select{padding:6px;border:1px solid #b5c6bc;border-radius:7px}
-#pedalBoard .fxRack,#pedalBoard .fxMix{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0}
-#pedalBoard article{background:white;border-radius:10px;border:1px solid #ccd8d2;overflow:hidden}
-#pedalBoard article button{display:block;width:100%;border:none;border-top:4px solid var(--fx);background:#e9eeeb;color:#253a30;font:bold 14px system-ui;padding:9px 2px;cursor:pointer}
-#pedalBoard article button:after{content:' · OFF';font-size:11px}
-#pedalBoard article button[aria-pressed=true]{color:white;background:var(--fx)}
-#pedalBoard article button[aria-pressed=true]:after{content:' · ON'}
-#pedalBoard :is(article,.fxMix) label{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:13px;padding:8px}
-#pedalBoard input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--fx,#17684c)}
-#pedalBoard details{margin-top:12px;border-top:1px solid #ccd8d2;padding-top:8px}
+#pedalBoard .fxRack{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:12px 0}
+#pedalBoard article,#pedalBoard .fxMix{background:white;border:1px solid #d8e0db;border-left:4px solid var(--fx,#17684c);border-radius:10px;padding:6px 12px 8px;min-width:0}
+#pedalBoard article>button,#pedalBoard .fxMix strong{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:32px;border:none;background:transparent;color:#213c32;font:700 15px system-ui;padding:0}
+#pedalBoard article>button{cursor:pointer}
+#pedalBoard article>button:after{content:'OFF';font:700 12px system-ui;border-radius:16px;padding:4px 14px;background:#edf0ef;color:#58645d}
+#pedalBoard article>button[aria-pressed=true]{color:var(--fx)}
+#pedalBoard article>button[aria-pressed=true]:after{content:'ON';color:white;background:var(--fx)}
+#pedalBoard :is(article,.fxMix) label{display:grid;grid-template-columns:80px minmax(0,1fr) 64px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+#pedalBoard output{grid-column:3;grid-row:1;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+#pedalBoard .pm-wrap{width:100%;gap:9px}
+#pedalBoard .pm-btn{flex:none;width:32px;height:32px}
+#pedalBoard input[type=range]{width:100%;margin:0;accent-color:var(--fx,#17684c)}
+#pedalBoard [role=status]{margin:8px 0;color:#465949}
+#pedalBoard small{display:block;margin-top:8px}
+#pedalBoard details{margin-bottom:8px}
 #pedalBoard summary{cursor:pointer;font-weight:bold}
+@media(max-width:520px){
+ #pedalBoard :is(article,.fxMix) label{grid-template-columns:1fr auto;gap:2px}
+ #pedalBoard output{grid-column:2}
+ #pedalBoard .pm-wrap,#pedalBoard label>input[type=range]{grid-column:1/-1}
+ #pedalBoard section{padding:9px}
+}
 #btnRecPlay.rec-playing { background: #1f9d55; color: #fff; border-color: transparent; }
 #recList { box-sizing: border-box; position: fixed; z-index: 90; background: var(--chrome); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; gap: 6px; }
 #recList[hidden] { display: none; }
@@ -39405,12 +39417,12 @@ const GPV_BOOST = (() => {
             <div class="fxLine"><label>FLOW 8 입력 <select><option value="3">3번</option><option value="6">6R · Hi-Z</option><option value="8">8R · Hi-Z</option></select></label>
             <button type="button" class="btn" id="fxPower">헤드폰 듣기 켜기</button></div>
             <p role="status">꺼짐 · 켜면 베이스 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
+<details><summary>연결 확인 · PC 도우미 필요</summary>
+            <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p></details>
+            <label><input type="checkbox"> 개별 입력과 출력 경로를 확인했습니다.</label>
             <div class="fxRack"></div>
-            <div class="fxMix"></div>
+            <div class="fxMix"><strong>원음 혼합 · 출력</strong></div>
             <small>원음 혼합과 톤은 오버드라이브와 디스토션에 적용됩니다. 반주는 그대로 재생됩니다.</small>
-            <details open><summary>연결 확인 · PC 도우미 필요</summary>
-            <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p>
-            <label><input type="checkbox"> 개별 입력과 출력 경로를 확인했습니다.</label></details>
           </section>`;
         document.body.append(panel);
         const power=$('fxPower'), ch=panel.querySelector('select'), ok=panel.querySelector('input'), info=panel.querySelector('[role=status]');

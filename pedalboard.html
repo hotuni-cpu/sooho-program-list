@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="sooho-upgrade" content="2027-01-02 00:21">
+<title>20 · 수호의 페달보드</title>
+<style>
+body{margin:0;background:#15191d;color:#eee;font:15px system-ui}
+main{margin:12vh auto;text-align:center}
+a{color:#a5e5c9}button{cursor:pointer}
+.btn{font:600 14px system-ui;border:1px solid #aeb9b3;border-radius:8px;padding:9px 12px;color:#15392d;background:white}
+#pedalBoard[open]{max-height:98dvh;margin:auto;border:none}
+#pbMessage{position:sticky;bottom:0;z-index:6;background:#173429;color:white;text-align:center;font-weight:600;padding:12px}
+#pbMessage:empty{display:none}
+</style></head><body>
+<main><h1>20 · 수호의 페달보드</h1><button class="btn" id="btnPedal">페달보드 열기</button>
+<p><a href="index.html" target="_top">프로그램 목록</a></p></main>
+<script src="sooho-pedals.js?v=270102a"></script>
+<script>
+const message=document.createElement('div');
+message.id='pbMessage';message.setAttribute('role','alert');
+let delay;
+function toast(t,ms=3200){clearTimeout(delay);message.textContent=t;delay=setTimeout(()=>message.textContent='',ms)}
+if(window.soohoPedals){
+ window.soohoPedals({toast,standalone:true});
+ document.getElementById('pedalBoard').append(message);
+ document.getElementById('btnPedal').click();
+}else document.querySelector('main').prepend('페달보드 연결 실패 · 새로고침해 주세요.');
+</script></body></html>

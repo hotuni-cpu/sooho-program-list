@@ -89,7 +89,7 @@ if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
 skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
 many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
-'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
+'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><circle class="gateGrip" cx="18" cy="139" r="3.3" fill="#ffbd61" stroke="#291906" stroke-width=".9"/><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
 box(12,37,120,107.65,'transparent',5,'class="screen"')+
 box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
 many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
@@ -280,16 +280,25 @@ function plot(view,st){
  view.transferTable=table;
  const gate=st.custom?.gate||0;
  view.muteUntil=gate/N;
+ view.querySelector('.gateGrip').setAttribute('cx',18+108*gate/N);
+ view.querySelector('.gateGrip').setAttribute('visibility',st.pen?'hidden':'visible');
  view.querySelector('.muteRange').setAttribute('d',gate?'M18 139h'+108*gate/N+'v-6':'');
  view.querySelector('.gateLabel').textContent=gate?'GATE '+Math.round(100*gate/N)+'%':'';
- let line='',last;
- for(let i=0;i<=N;i++){
- const x=18+108*i/N,y=139-97*table[i];
- if(!i)line='M'+x+' '+y;
- else line+=' Q'+(x-108/N)+' '+last+' '+(x-54/N)+' '+(last+y)/2;
- last=y
+ // 단조 3차 보간으로 무음 끝까지는 수평, 연결점 양쪽은 같은 접선으로 그린다.
+ const step=108/N,ys=table.map(v=>139-97*v);
+ const slopes=ys.map((y,i)=>{
+  if(i<=gate&&gate)return 0;
+  if(!i)return ys[1]-y;
+  if(i===N)return y-ys[i-1];
+  const l=y-ys[i-1],r=ys[i+1]-y;
+  return l*r>0?2*l*r/(l+r):0
+ });
+ let line='M18 '+ys[0];
+ for(let i=1;i<=N;i++){
+  const x=18+step*i;
+  line+=' C'+(x-2*step/3)+' '+(ys[i-1]+slopes[i-1]/3)+' '+(x-step/3)+' '+(ys[i]-slopes[i]/3)+' '+x+' '+ys[i]
  }
- view.querySelector('.transfer').setAttribute('d',line+' L126 '+last)
+ view.querySelector('.transfer').setAttribute('d',line)
 }
 function draw(id){
 const st=state[id]??={};
@@ -331,6 +340,26 @@ return best
 // 액정은 독립 입력 영역이다. 세로 동작을 보드 스크롤이나 본체 이동으로 보내지 않는다.
 // 고정된 첫 접점에서 변위가 최대다. 출력이 역전될 수 있는 쪽은 출력 차이로
 // 감쇠해 기울기를 양수로 유지한다. 매번 원래 표에서 계산해 누적 변형을 막는다.
+// 하단 무음선을 좌우로 당길 때 원래 곡선의 가로축만 바꾼다.
+// 매번 최초 표에서 보간해 왕복할 때 굴곡이 소실되지 않게 한다.
+function stretchGate(d,dx){
+ const st=state[0],old=d.original.custom?.gate||0;
+ const gate=clamp(old+Math.round(dx*N*120/(108*d.bounds.width)),0,N-1);
+ if(gate===old){Object.assign(st,d.original);draw(0);return}
+ const src=d.original.custom?.gateSource||{values:d.initial,from:old};
+ const v=src.values.map((_,i)=>{
+  if(i<=gate)return 0;
+  // 무음 직후 기울기는 0에서 시작하고 뒤로 갈수록 원래 기울기에 접근한다.
+  const u=(i-gate)/(N-gate);
+  const eased=gate&&src.from===0?u*(1-(1-u)**6):u;
+  const x=src.from+eased*(N-src.from);
+  const k=Math.floor(x),t=x-k;
+  return src.values[k]*(1-t)+src.values[Math.min(N,k+1)]*t
+ });
+ applyTable(st,v,fitShape(d.original,v.map((y,i)=>y-base(d.original,i/N)),5),gate);
+ st.custom.gateSource=src;
+ draw(0)
+}
 function trace(d,e){
  const st=state[0],r=d.bounds,v=d.initial;
  const p=Math.round(N*clamp(((d.x-r.left)/r.width*120-6)/108,0,1));
@@ -364,6 +393,12 @@ const d=drag;if(!d||d.p!==e.pointerId)return;
 const dx=e.clientX-d.x,dy=e.clientY-d.y;
 if(!d.moved&&Math.hypot(dx,dy)<4)return;
 if(d.mode==='curve'){
+ if(!d.moved&&!d.samples){
+  const r=d.bounds,px=(d.x-r.left)*120/r.width,py=(d.y-r.top)*107.65/r.height;
+  const tip=6+108*(d.original.custom?.gate||0)/N;
+  d.gateDrag=py>=91&&px<=tip+11&&Math.abs(dx)>Math.abs(dy)
+ }
+ if(d.gateDrag){d.moved=true;stretchGate(d,dx);return}
 
  if(d.samples){
  if(!d.moved)sketch(d,{clientX:d.x,clientY:d.y});
@@ -376,7 +411,7 @@ d.moved=true;
 if(d.mode==='dial'){
 let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy/4),-12,12):clamp(Math.round(d.start-dy*.75),0,100);
 if(d.id===0&&d.key==='RATIO'&&Math.abs(v)<=1)v=0;
-if(state[d.id][d.key]!==v){state[d.id][d.key]=v;draw(d.id)}
+if(state[d.id][d.key]!==v){state[d.id][d.key]=v;if(d.id===0&&state[0].custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete state[0].custom.gateSource;draw(d.id)}
 return
 }
 if(d.mode!=='move'){

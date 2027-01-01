@@ -1,4 +1,4 @@
-window.createRigAudio=function({settings,list,legacy,host,status}){
+window.createRigAudio=function({settings,list,keys,names,host,status}){
  const ui=document.createElement('dialog')
  ui.id='rigIO'
  ui.innerHTML=`<style>
@@ -9,35 +9,155 @@ window.createRigAudio=function({settings,list,legacy,host,status}){
  #rigIO summary{cursor:pointer;padding:12px 0}#rigIO details{border-top:1px solid #ffffff30}
  #rigIO small{color:#bbc9d3}#rigIO output{color:#81ffd3}#rigIO meter{width:34%}
  #rigIO .go{background:#107452}#rigIO .stop{background:#993932}
- </style><div class="bar"><strong>FLOW 8 · USB</strong><button id="done">돌아가기</button></div>
+ </style><div class="bar"><strong>FLOW 8 · 페달보드</strong><button id="done">돌아가기</button></div>
  <small>헤드폰 음량을 낮추고 직접 모니터와 USB 재입력을 꺼 주세요. 반주가 섞이지 않는 악기 전용 입력을 선택하세요.</small>
- <label>입력 장치<select id="device"><option value="">FLOW 8 자동 선택</option></select></label>
- <label>입력 채널<select id="channel"></select></label>
- <label>듣기 음량<input type="range" id="volume" value="15"><output>15%</output></label>
+ <div id="pc"><div class="bar"><b>ASIO</b><select id="physical"><option value="3">3번</option><option value="6">6R · Hi-Z</option><option value="8">8R · Hi-Z</option></select><button class="go" id="asio">ASIO 시작</button></div></div>
+ <label>USB 장치<select id="device"><option value="">FLOW 8 자동 선택</option></select></label>
+ <label>USB 채널<select id="channel"></select></label>
+ <label>듣기 음량<input type="range" id="volume" max="200" value="15"><output>15%</output></label>
  <div class="bar"><button id="choose">장치 찾기</button><button id="start" class="go">USB 시작</button><button id="noise">잡음 측정</button></div>
  <div class="bar">IN <meter max="1"></meter> OUT <meter max="1"></meter></div>
  <p role="status">입력 권한은 장치 검색 또는 시작할 때 요청합니다.</p>
- <div id="controls"></div><button id="old">기존 PC 도우미 · 구형 페달 전용 ASIO</button>`
+ <output id="measured"></output><div id="controls"></div>`
  document.body.append(ui)
  const get=s=>ui.querySelector(s),msg=get('p'),start=get('#start'),ch=get('#channel'),dev=get('#device'),vol=get('#volume'),meters=ui.querySelectorAll('meter')
  const show=t=>msg.textContent=t,fail=e=>show(e.message||String(e))
  let ctx,node,stream,release,busy=false,parts=[],finish,mode='idle',queued=false
- if(/Android|iPhone|iPad/i.test(navigator.userAgent))get('#old').hidden=true
+ const asio=get('#asio'),input=get('#physical')
+ const windows=/Windows|Win32/i.test(navigator.userAgent+' '+navigator.platform)
+ get('#pc').hidden=!windows
+ input.value=localStorage.getItem('rig20-asio-input')||'6'
+ let owner='',session='',online=false,timer,updating=false,dirty=false,chain=Promise.resolve(),ms='',measuring=false,full=false,cmds=[],seq=0
+ const quick=document.createElement('button')
+ quick.id='quickASIO';quick.textContent='ASIO 시작';quick.hidden=!windows
+ document.getElementById('list').before(quick)
+ quick.onclick=()=>asio.click()
+ const extra=[11,12,13,14,15,16,17,18,19]
+ const db=x=>10**((x??-120)/20)
+ function packet(){
+  const {fx:f,bands}=settings(),on=i=>f[i].on?100:0
+  const [c,o,d,h,w,p,,g,l,b,v]=f,m=f[20],a=f[21],n=f[22]
+  const gain=(on(20)?2*m.OUTPUT*(m.DRY+m.WET)*10**(.6*m.BOOST):1)*(on(21)?2*a.LEVEL*10**(.6*a.BOOST):1)*(on(9)?10**(.6*b.LEVEL):1)*(on(8)?10**(1.2*l.INPUT-.6+.9*(1-l.LIMIT)):1)*vol.value/100
+  // Complete snapshot for older helpers. Explicit zeros suppress all legacy defaults.
+  const cfg={linearOutput:1,amp:0,comp:on(0),touchPro:1,cpCurve:Array.from({length:49},(_,i)=>{
+   const q=(12+i)*64/60,j=Math.min(63,q|0)
+   return +((c.table[j]+(c.table[j+1]-c.table[j])*(q-j)-1)*60).toFixed(2)
+  }),cpAttack:1+49*c.ATTACK,cpRelease:10+990*c.RELEASE,cpMix:100*c.MIX,cpGain:24*c.MAKEUP-12,cpKnee:c.KNEE*24,
+  od:on(1),drive:100*o.DRIVE,tone:100*(on(1)?o.TONE:on(2)?d.TONE:.5),blend:on(1)?100*o.MIX:100,
+  dist:on(2),gain:100*d.GAIN,dLevel:100*d.LEVEL,dTone:100*d.TONE,dBass:100*d.BASS,dMid:100*d.MID,dTreble:100*d.TREBLE,
+  chorus:on(3),depth:100*h.DEPTH,speed:100*h.RATE,chDelay:100*h.DELAY,chMix:100*h.MIX,
+  wah:on(4),wahAuto:w.repeat?0:100,wahRate:100*w.RATE,wahSense:100*w.SENS,wahQ:100*w.Q,wahMix:100*w.MIX,
+  pitch:on(5)?p.pitch:0,eqOn:on(6),bands,gate2:on(7),gateFloor2:100*g.THRESH,gateRelease2:100*g.RELEASE,
+  verb:on(10),mix:100*v.MIX,decay:100*v.DECAY,gate:on(22),floor:100*n.THRESH,release:100*n.RELEASE,hum:on(22)?(n.hum===60?100:n.hum===50?50:0):0,
+  level:Math.min(100,gain*100),boost:gain>1?Math.min(100,Math.log10(gain)*100/.6):0,
+  limiter:on(8)||on(20)&&m.auto?100:0,ceiling:100*(on(8)?l.CEILING:m.CEILING),recovery:100*(on(8)?l.RECOVERY:m.RECOVERY)}
+  // 23 rows in the catalog's knob order, then graph, EQ, special switches and monitor.
+  cfg.rig20=[f.map((x,i)=>[+x.on,...keys[i].filter(()=>i!==6).map(k=>Math.round(x[k]*100))]),c.table.map(y=>Math.round(y*10000)),bands,c.limitDb,p.pitch,+w.repeat,+m.auto,n.hum,+vol.value]
+  return cfg
+ }
+ function call(op,settings={},ending=false){
+  const body=JSON.stringify({op,owner,channel:+input.value,settings}),key=op==='connect'?'connect':session
+  const run=async()=>{
+   const res=await fetch('http://127.0.0.1:47863/bass-fx',{method:'POST',credentials:'omit',redirect:'error',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},body,keepalive:op==='stop',signal:AbortSignal.timeout(op==='finish'?60000:16000)})
+   if(res.ok&&op==='finish'&&res.headers.get('content-type')?.includes('audio/wav'))return res.blob()
+   const j=await res.json()
+   if(!res.ok||j.changeError)throw Error(j.changeError||j.error||'도우미 응답 오류')
+   return j
+  }
+  if(ending)return run()
+  const result=chain.then(run);chain=result.catch(()=>{});return result
+ }
+ function report(j){
+  if(!online)return
+  full=!!j.rig20
+  ms=Number.isFinite(j.ms)?j.ms+' ms':''
+  const label='ASIO '+input.value+' · '+ms+(!settings().fx.some(p=>p.on)?' · 생톤':'')
+  button.textContent='● '+label
+  const note=full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  let noise=''
+  if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
+  show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))
+  receive({data:{input:db(j.inputDb),output:db(j.outputDb),ci:db(j.compIn),co:db(j.compOut),gr:j.gr,mode:j.mode||'idle',len:j.len||0}})
+  if(j.full&&host?.REC?.fxTake)host.recStop()
+ }
+ async function disconnect(){
+  clearTimeout(timer);online=false;dirty=false;cmds=[];measuring=false
+  try{await call('stop')}finally{full=false;stop()}
+ }
+ async function issue(e){
+  if(!online)return
+  busy=true;refresh()
+  try{await disconnect()}catch{}
+  busy=false;refresh();show('ASIO 중지 · '+e.message)
+  if(!ui.open)open()
+ }
+ function checkCompat(){
+  const f=settings().fx
+  const ids=extra.filter(i=>f[i].on)
+  if(ids.length&&!full)throw Error('PC 확장이 필요한 페달 · '+ids.map(i=>names[i]).join(', ')+' — USB 모드에서 사용하거나 해당 발판을 꺼 주세요.')
+ }
+ async function pump(){
+  if(!online||updating)return
+  clearTimeout(timer);updating=true
+  try{
+   if(dirty||cmds.length){
+    checkCompat();dirty=false
+    const cfg=packet(),cmd=cmds.shift()
+    if(cmd)cfg.loopCmd=[++seq,cmd]
+    report(await call('set',cfg))
+   }else report(await call('check'))
+  }catch(e){await issue(e)}
+  finally{updating=false;if(online)timer=setTimeout(pump,dirty||cmds.length?16:160)}
+ }
+ async function lockAudio(){
+  if(navigator.locks)await new Promise((ok,no)=>navigator.locks.request('sooho-rig20',{ifAvailable:true},lock=>{
+   if(!lock)return no(Error('다른 창의 20번이 연주 중입니다. 그 창에서 계속 사용하세요.'))
+   return new Promise(done=>{release=done;ok()})
+  }).catch(no))
+ }
+ asio.onclick=async()=>{
+  if(busy||node)return
+  const r=host?.REC
+  if(r&&(r.on||r.arming||r.armed||r.closing||r.fxStarting))return show('녹음을 먼저 종료하세요.')
+  if(online&&mode!=='idle'&&!confirm('루프가 삭제됩니다. ASIO를 종료할까요?'))return
+  busy=true;refresh()
+  try{
+   if(online){await disconnect();show('ASIO 중지됨');return}
+   await lockAudio()
+   owner=crypto.randomUUID()
+   session=(await call('connect')).session
+   if(!session)throw Error('PC 도우미 세션을 확인하세요.')
+   const cfg=packet()
+   // Start silent until the helper confirms support. Then submit the latest board.
+   cfg.level=0;cfg.rig20[8]=0
+   const j=await call('start',cfg)
+   online=true;full=!!j.rig20
+   if(!j.outputSupport||!j.liveSwitch||!j.touchPro)throw Error('PC 도우미 업데이트가 필요합니다.')
+   checkCompat()
+   localStorage.setItem('rig20-asio-input',input.value)
+   dirty=true;report(j);await pump();if(online)button.textContent='● ASIO '+input.value+' · '+ms
+  }catch(e){
+   if(online)await disconnect().catch(()=>{})
+   else {if(session)await call('stop').catch(()=>{});stop()}
+   if(!ui.open)open();show(e instanceof TypeError?'PC 도우미 연결과 로컬 네트워크 권한을 확인하세요.':e.message)
+  }finally{busy=false;refresh()}
+ }
+
  const button=document.querySelector('#list')
  const saved=localStorage.getItem('rig20-channel')||'6'
  for(let i=1;i<=10;i++)ch.add(new Option(i+'번',i,false,i==saved))
  function refresh(){
-  for(const el of [ch,dev,get('#choose'),get('#old')])el.disabled=busy||!!node
-  start.disabled=busy;start.textContent=busy?'처리 중':node?'USB 중지':'USB 시작';start.className=node?'stop':'go'
-  button.textContent=node?'● USB '+ch.value+' · 목록':'목록 · 음향'
-  host?.status(!!node||legacy.active)
+  for(const el of [input,ch,dev,get('#choose')])el.disabled=busy||!!node||online
+  quick.disabled=busy;quick.hidden=!windows||!!node;quick.textContent=online?'ASIO 중지':'ASIO 시작'
+  asio.disabled=busy||!!node;asio.textContent=busy?'처리 중':online?'ASIO 중지':'ASIO 시작';asio.className=online?'stop':'go'
+  start.disabled=busy||online;start.textContent=busy?'처리 중':node?'USB 중지':'USB 시작';start.className=node?'stop':'go'
+  button.textContent=online?'● ASIO '+input.value+' · '+ms:node?'● USB '+ch.value+' · 목록':'목록 · 음향'
+  host?.status(!!node||online)
  }
  function open(){
-  if(legacy.active||legacy.pending){document.getElementById('btnPedal').click();return}
   list(get('#controls'));ui.showModal();refresh()
  }
  get('#done').onclick=()=>ui.close()
- get('#old').onclick=()=>{ui.close();document.querySelector('.pbModes button:nth-child(2)').click();document.getElementById('btnPedal').click()}
  const flow=d=>/flow[ _-]*8/i.test(d.label)
  async function find(){
   const md=navigator.mediaDevices
@@ -53,26 +173,40 @@ window.createRigAudio=function({settings,list,legacy,host,status}){
  }
  get('#choose').onclick=async()=>{busy=true;refresh();try{await find()}catch(e){fail(e)}finally{busy=false;refresh()}}
  function sync(){
+  if(online){if(!dirty&&!updating){clearTimeout(timer);timer=setTimeout(pump,16)}dirty=true;return}
   if(!node||queued)return
   queued=true;queueMicrotask(()=>{queued=false;node?.port.postMessage({...settings(),level:vol.value/100})})
  }
- vol.oninput=()=>{get('output').textContent=vol.value+'%';sync()}
+ const knob=document.getElementById('monitorKnob'),signal=document.getElementById('signal20')
+ signal.textContent='연결 전'
+ signal.title='모든 발판을 끄면 원음이 통과합니다. 듣기 음량은 독립적으로 작동합니다.'
+ function adjust(value){
+  vol.value=knob.value=value
+  get('output').textContent=document.getElementById('monitorValue').textContent=vol.value+'%'
+  sync()
+ }
+ vol.oninput=()=>adjust(vol.value)
+ knob.oninput=()=>adjust(knob.value)
+ const read=x=>x>.00001?Math.round(20*Math.log10(x)):'—'
+ 
  function stop(){
   if(finish&&ctx){finish(wav(parts,ctx.sampleRate));finish=null}
   parts=[];if(node){node.port.onmessage=null;node.onprocessorerror=null;node.disconnect()}node=null
   stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null
   ctx?.close().catch(()=>{});ctx=null;release?.();release=null
-  mode='idle';status({input:0,output:0,mode,len:0});meters.forEach(m=>m.value=0)
+  signal.textContent='연결 전';mode='idle';status({input:0,output:0,mode,len:0});meters.forEach(m=>m.value=0)
   refresh()
  }
  function receive({data:d}){
   if(d.pcm)parts.push(d.pcm)
   else if(d.last){parts.push(d.last);finish?.(wav(parts,ctx.sampleRate));parts=[];finish=null}
   else if(d.noise!=null)show('잡음 '+d.noise.toFixed(1)+' dBFS · 권장 열림 기준 '+Math.max(-90,Math.min(-15,Math.round(d.noise+8)))+' dBFS')
-  else{meters[0].value=d.input;meters[1].value=d.output;mode=d.mode;status(d)}
+  else{meters[0].value=d.input;meters[1].value=d.output;mode=d.mode;status(d)
+  signal.title=!d.input||d.input<.00001?'입력 신호 없음 · FLOW 8 채널과 게인을 확인하세요':!d.output?'출력 없음 · 듣기 음량과 페달 설정을 확인하세요':'입력과 출력 신호 감지';signal.textContent='IN '+read(d.input)+' OUT '+read(d.output)+' dB'
+  signal.style.color=d.output>.92?'#ff956e':'#8de3cc'}
  }
  start.onclick=async()=>{
-  if(busy)return
+  if(busy||online)return
   const r=host?.REC
   if(r&&(r.armed||r.on||r.arming||r.closing||r.fxStarting))return show('녹음을 먼저 종료하세요.')
   if(node){if(mode!=='idle'&&!confirm('루프가 삭제됩니다. USB를 종료할까요?'))return;stop();show('USB 중지됨');return}
@@ -80,10 +214,7 @@ window.createRigAudio=function({settings,list,legacy,host,status}){
   try{
    ctx=new AudioContext({latencyHint:'interactive'})
    await ctx.resume()
-   if(navigator.locks)await new Promise((ok,no)=>navigator.locks.request('sooho-rig20',{ifAvailable:true},lock=>{
-    if(!lock)return no(Error('다른 창에서 사용 중입니다. 그 창의 USB를 먼저 중지하세요.'))
-    return new Promise(done=>{release=done;ok()})
-   }).catch(no))
+   await lockAudio()
    const devices=await find(),channel=Number(ch.value)
    stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:dev.value},channelCount:{ideal:10},echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
    const track=stream.getAudioTracks()[0],count=track.getSettings().channelCount||0
@@ -103,6 +234,11 @@ window.createRigAudio=function({settings,list,legacy,host,status}){
   }catch(e){stop();fail(e)}finally{busy=false;refresh()}
  }
  function command(cmd){
+  if(online){
+   if(cmd==='measure'){measuring=true;get('#measured').textContent='현을 막아 주세요 · 2초';call('measure').catch(issue);return true}
+   if(!full){alert('루퍼는 PC 확장 또는 USB 모드에서 사용하세요.');return false}
+   cmds.push(cmd);sync();return true
+  }
   if(!node){if(!ui.open)open();show('먼저 USB를 시작하세요.');return false}
   if(cmd==='measure')show('2초 동안 현을 손으로 막아 주세요.')
   sync();queueMicrotask(()=>node?.port.postMessage({cmd}));return true
@@ -117,10 +253,11 @@ window.createRigAudio=function({settings,list,legacy,host,status}){
   let i=44;for(const part of parts)for(const x of part){v.setInt16(i,x*32767,true);i+=2}
   return new Blob([v.buffer],{type:'audio/wav'})
  }
- window.addEventListener('pagehide',stop)
- return {sync,open,command,fail:e=>legacy.active?legacy.fail(e):fail(e),get active(){return !!node||legacy.active},get pending(){return busy||legacy.pending},
+ window.addEventListener('pagehide',()=>{if(online||busy&&session)call('stop',{},true).catch(()=>{});online=false;stop()})
+ return {sync,open,command,fail:e=>{fail(e);host?.toast?.(e.message)},get active(){return !!node||online},get pending(){return busy},
  async send(op){
-  if(!node)return legacy.send(op)
+  if(online)return call(op)
+  if(!node)throw Error('페달보드를 다시 연결하세요.')
   if(op==='record')parts=[]
   if(op==='finish')return new Promise(resolve=>{finish=resolve;command(op)})
   command(op)

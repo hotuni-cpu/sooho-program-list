@@ -39,7 +39,7 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
   const [c,o,d,h,w,p,,g,l,b,v]=f,m=f[20],a=f[21],n=f[22]
   const gain=(on(20)?2*m.OUTPUT*(m.DRY+m.WET)*10**(.6*m.BOOST):1)*(on(21)?2*a.LEVEL*10**(.6*a.BOOST):1)*(on(9)?10**(.6*b.LEVEL):1)*(on(8)?10**(1.2*l.INPUT-.6+.9*(1-l.LIMIT)):1)*vol.value/100
   // Complete snapshot for older helpers. Explicit zeros suppress all legacy defaults.
-  const cfg={linearOutput:1,amp:0,comp:on(0),touchPro:1,cpCurve:Array.from({length:49},(_,i)=>{
+  const cfg={linearOutput:1,amp:0,comp:on(0),touchPro:1,threshold:100*c.THRESH,ratio:100*c.RATIO,cpCurve:Array.from({length:49},(_,i)=>{
    const q=(12+i)*64/60,j=Math.min(63,q|0)
    return +((c.table[j]+(c.table[j+1]-c.table[j])*(q-j)-1)*60).toFixed(2)
   }),cpAttack:1+49*c.ATTACK,cpRelease:10+990*c.RELEASE,cpMix:100*c.MIX,cpGain:24*c.MAKEUP-12,cpKnee:c.KNEE*24,
@@ -130,9 +130,11 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
    const cfg=packet()
    // Start silent until the helper confirms support. Then submit the latest board.
    cfg.level=0;cfg.rig20[8]=0
-   const j=await call('start',cfg)
+   let j=await call('start',cfg)
+   if(!j.outputSupport||!j.liveSwitch)j={...j,...await call('check')}
    online=true;full=!!j.rig20
-   if(!j.outputSupport||!j.liveSwitch||!j.touchPro)throw Error('PC 도우미 업데이트가 필요합니다.')
+   if(!full&&!j.outputSupport)throw Error('PC 확장 설치 필요 · 출력 제어 미지원')
+   if(!full&&!j.liveSwitch)throw Error('PC 확장 설치 필요 · 실시간 전환 미지원')
    checkCompat()
    localStorage.setItem('rig20-asio-input',input.value)
    dirty=true;report(j);await pump();if(online)button.textContent='● ASIO '+input.value+' · '+ms

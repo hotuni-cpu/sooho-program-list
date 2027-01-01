@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 20:34">
+  <meta name="sooho-upgrade" content="2027-01-01 21:08">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -358,6 +358,23 @@ button { cursor: pointer; }
 #btnRec.rec-armed .rec-dot { color: #fff; }
 #btnRec.rec-on { animation: recBlink 1s steps(2, start) infinite; }
 @keyframes recBlink { to { background: #8e0000; } }
+#btnPedal.fxOn,#fxPower:not(:disabled){background:#17684c;color:white}
+#pedalBoard{width:min(900px,95vw);max-height:90dvh;border:1px solid #c7d1c9;border-radius:14px;background:#f6f8f5;color:#183229;padding:0;overflow:auto;font:14px/1.5 system-ui}
+#pedalBoard::backdrop{background:#12241e66}
+#pedalBoard header,#pedalBoard .fxLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#pedalBoard header{position:sticky;top:0;background:white;padding:6px 14px;border-bottom:1px solid #d7e0db;z-index:1}
+#pedalBoard section{padding:14px}
+#pedalBoard select{padding:6px;border:1px solid #b5c6bc;border-radius:7px}
+#pedalBoard .fxRack,#pedalBoard .fxMix{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0}
+#pedalBoard article{background:white;border-radius:10px;border:1px solid #ccd8d2;overflow:hidden}
+#pedalBoard article button{display:block;width:100%;border:none;border-top:4px solid var(--fx);background:#e9eeeb;color:#253a30;font:bold 14px system-ui;padding:9px 2px;cursor:pointer}
+#pedalBoard article button:after{content:' · OFF';font-size:11px}
+#pedalBoard article button[aria-pressed=true]{color:white;background:var(--fx)}
+#pedalBoard article button[aria-pressed=true]:after{content:' · ON'}
+#pedalBoard :is(article,.fxMix) label{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:13px;padding:8px}
+#pedalBoard input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--fx,#17684c)}
+#pedalBoard details{margin-top:12px;border-top:1px solid #ccd8d2;padding-top:8px}
+#pedalBoard summary{cursor:pointer;font-weight:bold}
 #btnRecPlay.rec-playing { background: #1f9d55; color: #fff; border-color: transparent; }
 #recList { box-sizing: border-box; position: fixed; z-index: 90; background: var(--chrome); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; gap: 6px; }
 #recList[hidden] { display: none; }
@@ -1581,6 +1598,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only ne-only" id="btnNeStep" type="button" title="순서대로 복구 — 마지막 고친 마디부터 한 마디씩 통째로 되돌리기">↶ 순서대로 복구</button>
       <style>#btnLyrics[aria-busy=true]::after,#openScore4[aria-busy=true]::after{content:'●';color:#1e853e;margin-left:5px;font-size:12px}</style>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
+      <button class="btn" type="button" id="btnPedal" aria-haspopup="dialog" aria-pressed="false">페달보드</button>
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
         <span aria-hidden="true">🎯</span><span class="btn-text">튜너</span>
       </button>
@@ -39377,6 +39395,129 @@ const GPV_BOOST = (() => {
        저장: 수호가 고른 폴더(이 기기만, showDirectoryPicker — 폴더 손잡이는 기기 저장소 gpv-last 'recDir'). 폴더를 못 쓰는 곳은 이 기기 저장소에(rec:<이름>).
        「녹음 재생」 한 번 = 녹음 듣기·일시정지·이어서 재생, 길게 누르면 현재 파일 처음부터, 빠르게 두 번 = 목록(고르면 재생, 맨 아래 모두 삭제, 마이크 고르기). Claude 안에서는 마이크가 막힐 수 있어 깃허브 버전을 권한다. */
     { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
+      const pedal = (() => {
+        const btn=$('btnPedal'), panel=document.createElement('dialog');
+        panel.id='pedalBoard';
+        panel.setAttribute('aria-labelledby','pedalTitle');
+        panel.innerHTML=`
+          <header><strong id="pedalTitle">베이스 페달보드</strong><button type="button" class="btn">닫기 ×</button></header>
+          <section>
+            <div class="fxLine"><label>FLOW 8 입력 <select><option value="3">3번</option><option value="6">6R · Hi-Z</option><option value="8">8R · Hi-Z</option></select></label>
+            <button type="button" class="btn" id="fxPower">헤드폰 듣기 켜기</button></div>
+            <p role="status">꺼짐 · 켜면 베이스 녹음에도 적용됩니다. 녹음은 한 번에 최대 60분입니다.</p>
+            <div class="fxRack"></div>
+            <div class="fxMix"></div>
+            <small>원음 혼합과 톤은 오버드라이브와 디스토션에 적용됩니다. 반주는 그대로 재생됩니다.</small>
+            <details open><summary>연결 확인 · PC 도우미 필요</summary>
+            <p>FLOW 8에서 USB Recording 모드와 USB 1/2 리턴을 사용하세요. 베이스 채널의 직접 소리는 줄이고 헤드폰 볼륨을 낮춰 시작하세요. 8R은 7/8을 LINE IN으로 설정하세요. USB 리턴은 메인 출력에도 들릴 수 있습니다.</p>
+            <label><input type="checkbox"> 개별 입력과 출력 경로를 확인했습니다.</label></details>
+          </section>`;
+        document.body.append(panel);
+        const power=$('fxPower'), ch=panel.querySelector('select'), ok=panel.querySelector('input'), info=panel.querySelector('[role=status]');
+        const cfg={},key='gpv.flowBoard1';
+        let saved={};
+        try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
+        if([3,6,8].includes(saved.channel))ch.value=saved.channel;
+        let active=false,pending=false,session='',owner='',timer,chain=Promise.resolve(),editing=false;
+        function render(){
+          btn.setAttribute('aria-pressed',String(active));
+          btn.classList.toggle('fxOn',active);
+          power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':'헤드폰 듣기 켜기';
+          power.disabled=pending||(!active&&!ok.checked);
+          ok.disabled=ch.disabled=pending||active;
+        }
+        function send(op){
+          const body=JSON.stringify({op,owner,channel:Number(ch.value),settings:cfg});
+          const exec=async()=>{
+            let res;
+            try{
+              res=await fetch('http://127.0.0.1:47863/bass-fx',{method:'POST',credentials:'omit',redirect:'error',
+                headers:{'Content-Type':'application/json','X-Sooho-Drum':op==='connect'?'connect':session},
+                body,keepalive:op==='stop',signal:AbortSignal.timeout(op==='finish'?60000:16000)});
+            }catch{throw Error('이 PC의 도우미와 연결할 수 없습니다. 도우미 버전과 실행 상태를 확인하세요.');}
+            if(res.ok&&op==='finish'&&res.headers.get('content-type')==='audio/wav')return res.blob();
+            const j=await res.json();
+            if(!res.ok||op==='finish')throw Error(j.error||'페달보드를 지원하는 PC 도우미가 필요합니다.');
+            return j;
+          };
+          const task=chain.then(exec);
+          chain=task.catch(()=>{});
+          return task;
+        }
+        function report(j){
+          info.textContent='사용 중 · 입력 '+ch.value+' → USB 1/2 · 드라이버 지연 추정 '+j.ms+' ms'+(j.drops?' · 끊김 '+j.drops+'회':'');
+          if(j.full){toast('1시간 녹음 한도에 도달해 저장합니다.');recStop();}
+        }
+        function fail(e){
+          info.textContent=e.message;toast(e.message,6000);
+          if(!active)return;
+          if(REC.fxTake&&REC.on)recStop();
+          if(REC.fxArmed){REC.fxArmed=false;REC.armed=false;recUI();}
+          active=false;clearInterval(timer);send('stop').catch(()=>{});render();
+        }
+        async function update(){
+          try{localStorage.setItem(key,JSON.stringify({...cfg,channel:Number(ch.value)}));}catch{}
+          if(!active)return;
+          if(editing){editing='again';return;}
+          do{
+            editing=true;
+            try{await send('set');}catch(e){fail(e);break;}
+          }while(active&&editing==='again');
+          editing=false;
+        }
+        function knob(box,id,title,value,format=n=>n+'%'){
+          const row=document.createElement('label');
+          row.innerHTML='<span>'+title+'</span><output></output><input type="range" min="0" max="100" aria-label="'+title+'">';
+          const input=row.querySelector('input');
+          input.value=Number.isFinite(saved[id])?(id==='level'?Math.min(value,saved[id]):saved[id]):value;
+          const read=()=>{cfg[id]=Number(input.value);row.querySelector('output').textContent=format(cfg[id]);};
+          input.oninput=()=>{read();update();};read();box.append(row);
+        }
+        for(const [id,title,color,params] of [
+          ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
+          ['od','오버드라이브','#995809',[['drive','드라이브',28]]],
+          ['dist','디스토션','#b43d2c',[['gain','게인',32]]],
+          ['chorus','코러스','#245eb5',[['depth','깊이',42],['speed','속도',30]]],
+          ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]]
+        ]){
+          const box=document.createElement('article'),sw=document.createElement('button');
+          box.style.setProperty('--fx',color);sw.type='button';sw.textContent=title;
+          cfg[id]=saved[id]===100?100:0;
+          const draw=()=>{sw.setAttribute('aria-pressed',String(!!cfg[id]));};
+          sw.onclick=()=>{cfg[id]=100-cfg[id];draw();update();};draw();
+          box.append(sw);panel.querySelector('.fxRack').append(box);
+          for(const p of params)knob(box,...p);
+        }
+        const mix=panel.querySelector('.fxMix');
+        knob(mix,'blend','효과음 비율',60);knob(mix,'tone','톤',50);knob(mix,'level','출력',28);
+        ch.onchange=update;ok.onchange=render;
+        btn.onclick=()=>panel.showModal();
+        panel.querySelector('header button').onclick=()=>panel.close();
+        power.onclick=async()=>{
+          if(pending)return;
+          if(REC.armed||REC.arming||REC.on||REC.closing||REC.fxStarting){
+            info.textContent='녹음 또는 녹음 준비를 먼저 종료하세요. 출력은 0으로 줄일 수 있습니다.';return;
+          }
+          pending=true;render();
+          try{
+            if(active){
+              clearInterval(timer);await send('stop');active=false;
+              info.textContent='꺼짐 · 다음 녹음은 기존 입력을 사용합니다.';
+            }else{
+              owner=crypto.randomUUID();
+              session=(await send('connect')).session;
+              if(!session)throw Error('PC 도우미 업데이트가 필요합니다.');
+              const result=await send('start');
+              active=true;report(result);
+              timer=setInterval(()=>send('check').then(report,fail),6000);
+              await update();
+            }
+          }catch(e){fail(e);}finally{pending=false;render();}
+        };
+        window.addEventListener('pagehide',()=>{if(active){clearInterval(timer);active=false;send('stop').catch(()=>{});render();}});
+        render();
+        return {send,fail,get active(){return active;},get pending(){return pending;}};
+      })();
       const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
       const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
       const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : (REC.armed || REC.arming) ? '녹음 준비중' : '녹음'; REC.uiS = 0;   /* 빨간불만 켜지고 아직 녹음 안 할 때는 「녹음 준비중」 (2026-12-09 21:56 수호) */
@@ -39560,17 +39701,20 @@ const GPV_BOOST = (() => {
         finally { REC.arming = false; recUI(); try { S.tmForceSync(); } catch (e) { /* 무시 */ } const g = S.recAfterArm; S.recAfterArm = null; if(g?.countRequest&&!REC.armed){ciCancel();toast('녹음 준비가 되지 않아 카운트를 취소했어요.');}else if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
       }
       async function arm0() {
+        if(pedal.pending||REC.fxStarting){toast('페달보드 연결을 처리하고 있습니다.');return;}
         if (REC.armed || REC.on) {
           if (REC.on) {   // 「녹음 중」을 누르면 곡도 멈춘다 (2026-12-09 수호)
             try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
             try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
             recStop(); }
-          REC.armed = false; wrStop(); if (!REC.on) micOff(); recUI(); return; }
+          REC.fxArmed=false; REC.armed = false; wrStop(); if (!REC.on) micOff(); recUI(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
         RLOG.add('desk?'); const dk0 = await desk(); RLOG.add('desk', !!dk0); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
         let d = (dk0 && dk0.fs && !usingRecPicker()) ? null : await recDir(true);   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
         /* 폴더 창을 닫아도(또는 못 열어도) 녹음 준비는 한다 — 이 기기 저장소에 (2026-12-10 02:43 수호: 「녹음 누르면 녹음 준비중이 안 떠, 깃허브 버전」) */
         if (d === 'cancel') { d = null; toast('폴더를 안 골라서 이 기기 저장소에 녹음해요. 폴더는 녹음 목록의 「📁 폴더 바꾸기」로 정할 수 있어요.', 5000); }
+        REC.fxArmed=pedal.active;
+        if(REC.fxArmed){REC.armed=true;recUI();return;}
         RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
         try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile() && !window.SoohoNative) micOff(); }   /* 앱은 빨간불 동안 마이크를 열어 둔다 — 앱 마이크는 통화 모드가 아니고, 카운트 순간에 마이크를 열면 소리 길이 흔들려 첫 카운트 소리가 작아졌다 (2026-12-09 22:03 수호) */
         catch (e) { RLOG.add('mic-err', (e && (e.name + ' ' + e.message)) || e);
@@ -39716,10 +39860,10 @@ const GPV_BOOST = (() => {
           try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
           try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
           recTailStop(); REC.paused = true; REC.pauseAt = performance.now();
-          try { if (REC.cp && REC.ff && REC.ff.kind === 'win') REC.cp.stdin.write('p\n').catch(() => {}); else if (REC.mr && REC.mr.state === 'recording') REC.mr.pause(); } catch (e) { /* 무시 */ }
+          try { if(REC.fxTake)pedal.send('pause').catch(pedal.fail); else if (REC.cp && REC.ff && REC.ff.kind === 'win') REC.cp.stdin.write('p\n').catch(() => {}); else if (REC.mr && REC.mr.state === 'recording') REC.mr.pause(); } catch (e) { /* 무시 */ }
         } else {
           REC.pausedMs = (REC.pausedMs || 0) + (performance.now() - (REC.pauseAt || performance.now())); REC.paused = false;
-          try { if (REC.cp && REC.ff && REC.ff.kind === 'win') REC.cp.stdin.write('r\n').catch(() => {}); else if (REC.mr && REC.mr.state === 'paused') REC.mr.resume(); } catch (e) { /* 무시 */ }
+          try { if(REC.fxTake)pedal.send('resume').catch(pedal.fail); else if (REC.cp && REC.ff && REC.ff.kind === 'win') REC.cp.stdin.write('r\n').catch(() => {}); else if (REC.mr && REC.mr.state === 'paused') REC.mr.resume(); } catch (e) { /* 무시 */ }
           try { seekTick(S.lastTick || 0, true); } catch (e) { /* 무시 */ }
         }
         recUI(); return true;
@@ -39728,6 +39872,19 @@ const GPV_BOOST = (() => {
         if (REC.on || !REC.armed) return;
         
         REC.paused = false; REC.pausedMs = 0; REC.endPrevT = null; REC.endPrevTk = null; REC.tailing = false;
+        if(REC.fxArmed){
+          if(REC.fxStarting)return;
+          REC.fxStarting=true;
+          try{
+            if(!pedal.active)throw Error('페달보드를 다시 연결해 주세요.');
+            await pedal.send('record');
+            REC.fxTake=true;REC.on=true;REC.t0=Date.now();REC.m0=performance.now();
+            REC.lat=latMode()==='custom'?recBtLat()/1000:0;
+            recUI();recMarks();
+          }catch(e){REC.armed=false;if(REC.fxTake)recStop();pedal.fail(e);recUI();}
+          finally{REC.fxStarting=false;}
+          return;
+        }
         if (REC.ff) { try { if (REC.ff.kind === 'win') await wrStart(); else await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
             recMarks(); REC.m0 = REC.p0;
           } catch (e) { console.warn('녹음 시작(ffmpeg)', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); } return; }
@@ -39774,11 +39931,16 @@ const GPV_BOOST = (() => {
       function recStop() {
         if (!REC.on) return; REC.on = false; REC.endCtl?.abort(); REC.endCtl=null; REC.endAudio=null; REC.paused = false; REC.closing = true; clearTimeout(REC.stopT); recTailStop(); try { S.tmForceSync(); } catch (e) { /* 무시 */ }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } recUI();
+        if(REC.fxTake){
+          REC.fxTake=false;
+          finishSave(pedal.send('finish').then(blob=>{REC.chunks=[blob];return recSave('audio/wav');}));
+          return;
+        }
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
         setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctxOwn !== false && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
       }
       async function recSave(type) {
-        const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
+        const ext = /wav/.test(type) ? 'wav' : /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
         if (!blob.size) { toast('녹음된 소리가 없어요.', 4000); return; }
         try { if (window.__gpvPracRec) window.__gpvPracRec(blob, { lat: REC.lat || 0, pts: (REC.tl || []).slice() }); } catch (e) { /* 무시 */ }   /* 🎯 연습: 끝난 뒤 분석에 녹음을 넘김 */
         let saved = false; const dk = usingRecPicker()?null:await deskFs(false);

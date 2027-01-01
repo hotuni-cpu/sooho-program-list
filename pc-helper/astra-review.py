@@ -1087,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         return (self.headers.get('Origin')==ORIGIN and self.headers.get('Host')==f'{HOST}:{PORT}'
-                and self.path in ['/score4-open','/score4-run','/score4-result','/cover-video','/guitar-stems','/keep','/ready','/status','/review','/sync','/score-review','/song-review'])
+                and self.path in ['/bass-fx','/score4-open','/score4-run','/score4-result','/cover-video','/guitar-stems','/keep','/ready','/status','/review','/sync','/score-review','/song-review'])
 
     def reply(self,status,data):
         raw=json.dumps(data).encode()
@@ -1126,6 +1126,29 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200 if self.allowed() else 403,{})
 
     def do_POST(self):
+        if self.path=='/bass-fx' and self.allowed():
+            key=self.headers.get('X-Sooho-Drum','')
+            if key=='connect':
+                return self.reply(200,dict(session=TOKEN))
+            if not secrets.compare_digest(key,TOKEN):
+                return self.reply(403,{})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=4096: return self.reply(400,{})
+                import bass_fx
+                result=bass_fx.service.request(json.loads(self.rfile.read(length)))
+            except Exception as e:
+                return self.reply(409,dict(error=str(e)[:220] or '장치 응답 없음'))
+            if isinstance(result,bytes):
+                self.send_response(200)
+                self.send_header('Access-Control-Allow-Origin',ORIGIN)
+                self.send_header('Content-Type','audio/wav')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Content-Length',str(len(result)))
+                self.end_headers()
+                self.wfile.write(result)
+                return
+            return self.reply(200,result)
         if self.path.startswith('/score4-') and self.allowed():
             import score4
             return score4.handle(self,run_score4,score4.BASE)

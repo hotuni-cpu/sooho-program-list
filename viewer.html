@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 20:14">
+  <meta name="sooho-upgrade" content="2027-01-01 20:34">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -1597,7 +1597,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only" id="btnRec" type="button" aria-pressed="false" title="녹음: 누르면 빨간불 — 그다음 「카운트」를 누르면 음원 + 마이크를 같이 녹음해요. 다시 누르면 꺼져요">
         <span aria-hidden="true" class="rec-dot">●</span><span class="btn-text">녹음</span>
       </button>
-      <button class="btn score-only" id="btnRecPlay" type="button" aria-pressed="false" title="녹음 재생: 방금 녹음한 것을 들려줘요 · 빠르게 두 번 누르면 녹음 목록">
+      <button class="btn score-only" id="btnRecPlay" type="button" aria-pressed="false" title="한 번 누르면 재생·일시정지 · 길게 누르면 현재 녹음 처음부터 · 두 번 누르면 목록">
         <span class="btn-text">녹음 재생</span>
       </button>
       <!-- 함께 보기 (2026-12-08 수호: 「합주모드일 때 한 명이 공유 파일 중 곡을 고르고 함께 보기를 누르면 다 같이 같은 악보」) — 합주를 켜면 보임 -->
@@ -39375,7 +39375,7 @@ const GPV_BOOST = (() => {
        들리는 소리는 디지털로 그대로 받고(소리 다듬기 길 GPV_BOOST 의 끝 · 오디오 요소 captureStream), 마이크(수호 PC: BEHRINGER FLOW 8 「MAIN L/R」)는 그대로(잡음 줄이기·자동 크기 끔).
        스피커로 나가는 시간 + 마이크로 들어오는 시간만큼 들리는 소리를 늦춰 연주와 맞춘다.
        저장: 수호가 고른 폴더(이 기기만, showDirectoryPicker — 폴더 손잡이는 기기 저장소 gpv-last 'recDir'). 폴더를 못 쓰는 곳은 이 기기 저장소에(rec:<이름>).
-       「녹음 재생」 한 번 = 가장 최근 녹음 듣기(다시 누르면 멈춤), 빠르게 두 번 = 목록(고르면 재생, 맨 아래 모두 삭제, 마이크 고르기). Claude 안에서는 마이크가 막힐 수 있어 깃허브 버전을 권한다. */
+       「녹음 재생」 한 번 = 녹음 듣기·일시정지·이어서 재생, 길게 누르면 현재 파일 처음부터, 빠르게 두 번 = 목록(고르면 재생, 맨 아래 모두 삭제, 마이크 고르기). Claude 안에서는 마이크가 막힐 수 있어 깃허브 버전을 권한다. */
     { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
       const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
       const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
@@ -40239,7 +40239,16 @@ const GPV_BOOST = (() => {
           a.play().catch(()=>{if(REC.audio===a)toast('녹음 재생을 다시 눌러 주세요.');});
         },Math.round(-w*1000));
       }
-      function stopPlay(keepStem) { REC.rangeOff?.(); REC.rangeOff=null; REC.afterSong=null; REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
+      function listenState(paused){
+        REC.pbPaused=paused;
+        const label=paused?'이어 재생':'일시정지';
+        pb.querySelector('.btn-text').textContent=label;
+        pb.setAttribute('aria-label','녹음 '+label);
+        pb.setAttribute('aria-pressed',String(!paused));
+        pb.classList.toggle('rec-playing',!paused);
+        drawList();
+      }
+      function stopPlay(keepStem) { REC.restart=null; REC.pbPaused=false; REC.pbStarted=false; REC.rangeOff?.(); REC.rangeOff=null; REC.afterSong=null; REC.want=null; S.recReplayEnd=null; REC.delayLeft=0; cancelRecDelay(); S.recFollow = null; clearTimeout(REC.pbLimit); if (REC.pbOff) { REC.pbOff(); REC.pbOff = null; }   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.onended=null; REC.audio.pause(); releaseRecAmp(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { setRecBackingScale(1); } catch (e) { console.warn(e); } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
@@ -40283,7 +40292,7 @@ const GPV_BOOST = (() => {
         see();
       });
       async function playItem(it) {
-        REC.want = null; stopPlay(!!it); if (!it) return;
+        clearTimeout(pb.__t);pT=0;stopPlay(!!it); if (!it) return;
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         const mine = REC.want = {}; let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
         if (REC.want !== mine) return;
@@ -40294,7 +40303,8 @@ const GPV_BOOST = (() => {
         try { const lv = recBtLat(); if (tl && Math.abs((tl.lat || 0) - 0.5) < 0.002 && lv > 500 && localStorage.getItem('sooho.recLatLoop') === '1') tl.lat = lv / 1000; } catch (e) { /* 무시 */ }   // 0.5초에서 잘려 녹음된 것(12-10 전)은 잰 값으로
         if (REC.cp && it.name === REC.ffName) { busy('녹음 파일을 마무리하는 중…'); await recClosed(); busy(''); if (REC.want !== mine) return; }   // 쓰는 중인 파일은 틀 수 없다
 
-        const b = await it.get(); if(REC.want!==mine)return;
+        let b;try{b=await it.get();}catch(e){if(REC.want===mine){stopPlay();toast('녹음 파일을 열지 못했습니다.');}return;}
+        if(REC.want!==mine)return;
         const a = new Audio(URL.createObjectURL(b)); REC.curBlob = b; REC.audio = a; REC.cur = it.name; recVolSet(); try { a.preservesPitch = false; } catch (e) { /* 무시 */ }
         // 녹음만 재생하면 파일 시작, 악보와 같이 재생하면 녹음한 첫 위치로 돌아간다.
         let restartScore=null,restarting=false,selection=null,clipStart=0;
@@ -40317,8 +40327,15 @@ const GPV_BOOST = (() => {
           return true;
         }
         a.onended=()=>{if(a.ended)finishListen();}; pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '준비 중';
-        pb.setAttribute('aria-label','녹음 재생 멈추기');
-        a.addEventListener('playing',()=>{if(REC.audio===a)pb.querySelector('.btn-text').textContent='▶ 재생중/■';},{once:true}); drawList();
+        pb.setAttribute('aria-label','녹음 준비 중');
+        a.addEventListener('playing',()=>{if(REC.audio===a&&!a.paused)listenState(false);}); drawList();
+        REC.restart=async()=>{
+          if(REC.audio!==a||restarting)return;
+          if(S.loop?.active){S.loop.active=false;applyLoop();loopChipText();}
+          selection=null;REC.rangeOff?.();REC.rangeOff=null;
+          if(restartScore)await restartScore();
+          else await positionRecording(a,0);
+        };
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
         const grid=recMeter(tl,S.score);
@@ -40433,7 +40450,7 @@ const GPV_BOOST = (() => {
             if(waitingForScore){
               if(!S.playing)return;
               waitingForScore=false;
-              REC.pbStarted=true; clearTimeout(REC.pbLimit);
+              REC.pbStarted=true; listenState(false); clearTimeout(REC.pbLimit);
               REC.tSeek=t0=performance.now();
               songVolApply();
               const w=startOffset();
@@ -40443,7 +40460,7 @@ const GPV_BOOST = (() => {
             }
             if(restarting)return;
             songVolApply();
-            if (!S.playing) { if (REC.pbStarted) { if(REC.delayTimer!=null)REC.delayLeft=Math.max(0,REC.delayUntil-performance.now()); cancelRecDelay(); if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } REC.pbPaused = true; } return; }
+            if (!S.playing) { if (REC.pbStarted&&!REC.pbPaused) { if(REC.delayTimer!=null)REC.delayLeft=Math.max(0,REC.delayUntil-performance.now()); cancelRecDelay(); if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } listenState(true); } return; }
             REC.pbStarted = true; clearTimeout(REC.pbLimit);
             if (REC.pbPaused) { REC.pbPaused = false; REC.forceSync = true; REC.tSeek = performance.now(); try { if(REC.delayLeft>0){positionRecording(a,-REC.delayLeft/1000);REC.delayLeft=0;}else a.play().catch(() => {}); } catch (e) { /* 무시 */ } }
             let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
@@ -40495,7 +40512,7 @@ const GPV_BOOST = (() => {
       let items = [];
       async function drawList() { if (box.hidden) return; const L = box.querySelector('.rl-items'); L.replaceChildren();
         if (!items.length) { const m = document.createElement('div'); m.className = 'rl-row'; m.textContent = '아직 녹음이 없어요. 「녹음」 → 「카운트」로 녹음해요.'; L.appendChild(m); }
-        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + recordingLabel(it.name); const sm = document.createElement('small'); sm.textContent = (it.dur ? mmss(it.dur) + ' · ' : '') + (it.size > 1048576 ? (it.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(it.size / 1024)) + 'KB'); b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); });
+        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? (REC.pbPaused?'▶ 이어 재생 · ':'Ⅱ 일시정지 · ') : '▶ ') + recordingLabel(it.name); const sm = document.createElement('small'); sm.textContent = (it.dur ? mmss(it.dur) + ' · ' : '') + (it.size > 1048576 ? (it.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(it.size / 1024)) + 'KB'); b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) S.recPause(); else playItem(it); });
           /* ⬇ 파일로 저장 (12-15 02:35 수호 「어 만들어줘'」): 핸드폰은 녹음이 앱 안 저장소에만 있어 밖으로 꺼낼 길이 없었다 → 줄마다 오른쪽 고정 자리 단추. 앱은 음악/수호 녹음 폴더로, 브라우저는 내려받기로 */
           const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:4px;align-items:stretch'; b.style.flex = '1 1 auto'; b.style.minWidth = '0';
           const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'btn rl-dl'; dl.textContent = '⬇'; dl.title = '파일로 저장'; dl.setAttribute('aria-label', '이 녹음을 파일로 저장'); dl.style.cssText = 'flex:0 0 44px;min-height:44px;padding:0';
@@ -40624,11 +40641,31 @@ const GPV_BOOST = (() => {
         stopPlay(); for (const it of items) { try { await it.del(); } catch (e) { console.warn('녹음 지우기', it.name, e); } try { await LAST.delKey('recTl:' + it.name); } catch (e) { /* 무시 */ } } items = await recItems(); drawList(); });
       document.addEventListener('pointerdown', e => { if (box.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#recList') || t.closest('#btnRecPlay') || t.closest('#viewAsk'))) return; box.hidden = true; swallowTap(e); }, true);   // 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-09 08:24 수호: 「모든 메뉴에서 메뉴 밖을 클릭하면 창만 닫히고 아무 클릭이 안 돼야 해」)
       rb.addEventListener('click', () => { arm(); });
-      let pT = 0;
-      pb.addEventListener('click', () => { const now = Date.now();
-        if (now - pT < 450) { clearTimeout(pb.__t); pT = 0; openList(); return; }   // 빠르게 두 번 = 목록
-        pT = now; clearTimeout(pb.__t);
-        pb.__t = setTimeout(async () => { if (REC.audio) { stopPlay(); return; }
+      let pT=0,holdTimer=0,held=false;
+      const cancelHold=()=>{clearTimeout(holdTimer);holdTimer=0;};
+      pb.addEventListener('pointerdown',e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        cancelHold();held=false;
+        const current=REC.audio;
+        if(!current||REC.on)return;
+        pb.setPointerCapture(e.pointerId);
+        holdTimer=setTimeout(()=>{
+          held=true;pT=0;clearTimeout(pb.__t);
+          if(REC.audio===current)REC.restart?.().catch(e=>toast('녹음 다시 재생 실패 · '+e.message));
+        },650);
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])pb.addEventListener(type,cancelHold);
+      pb.addEventListener('contextmenu',e=>{if(holdTimer||held)e.preventDefault();});
+      pb.addEventListener('click',e=>{
+        if(held&&e.detail){held=false;return;}
+        const now=Date.now();clearTimeout(pb.__t);
+        if(now-pT<450){pT=0;openList();return;}
+        pT=now;
+        const active=REC.audio;
+        if(active&&!REC.pbPaused){S.recPause();return;}
+        pb.__t=setTimeout(async()=>{
+          if(active){if(REC.audio===active&&REC.pbPaused)S.recPause();return;}
+          if(REC.audio||REC.want)return;
           /* 녹음하는 중에 누르면: 곡과 녹음을 멈추고, 파일이 다 닫힌 뒤 방금 녹음한 것을 튼다 (2026-12-09 06:30 수호: 「녹음 중에서 바로 재생을 눌렀을 때 안 되네」 —
              전에는 아직 쓰고 있는 파일을 골라 끝나기만 기다리다 멈췄다) */
           if (REC.on) { const was = REC.last;
@@ -40662,12 +40699,24 @@ const GPV_BOOST = (() => {
         try { REC.pbPaused=false; positionRecording(a,w)?.catch(()=>{}); } catch (e) { /* 무시 */ }
         return true;
       };
-      S.stopRecListen = () => { if (REC.audio) stopPlay(); };
+      S.stopRecListen = () => { cancelHold();clearTimeout(pb.__t);pT=0;if(REC.audio||REC.want)stopPlay(); };
       S.recPause = () => {
         if (REC.on) return recPauseToggle();
-        if (REC.audio && REC.withScore) {   // 녹음 듣는 중: 두 번 누름 = 그 자리에서 멈춤·다시(듣기 모드는 그대로)
-          try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } else { REC.tSeek = performance.now(); seekTick(S.lastTick || 0, true); } } catch (e) { /* 무시 */ }
-          return true; }
+        const a=REC.audio;
+        if(a){
+          if(!REC.withScore){
+            if(!a.paused){a.pause();listenState(true);}
+            else a.play().catch(e=>{if(REC.audio===a){listenState(true);toast('녹음 재생 실패 · '+e.message);}});
+          }else if(REC.pbStarted){
+            if(S.playing){if(CLK.silent)silentStop();else S.api.pause();}
+            else if(REC.pbPaused){
+              REC.tSeek=performance.now();
+              if(isMuted())silentStart(S.lastTick);
+              else startAtPreparedPosition(()=>{if(REC.audio===a&&REC.pbPaused&&!S.playing)S.api.play();});
+            }
+          }
+          return true;
+        }
         return false; };   // 악보를 두 번 누르면(setupDoubleTap) 녹음 중이면 잠깐 멈춤·다시
       window.addEventListener('sooho-stopped',recHalted);
       window.addEventListener('sooho-count-cancel',recHalted);

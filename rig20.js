@@ -179,15 +179,18 @@ try{state=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
 // 기준 곡선과 손으로 그린 보정량을 분리해 노브를 바꿔도 손그림이 사라지지 않는다.
 const N=64;
 // 단조 보정만으로는 압축 후 다시 가팔라졌다. 하나의 소프트 니로 근사해
-// dB 축 기울기를 1에서 1/ratio로만 줄인다. 메이크업 전의 정적 전달 특성이다.
+// dB 축 기울기를 1에서 압축 또는 확장 기울기로 바꾼다. 메이크업 전의 정적 전달 특성이다.
 function excess(x,t,k){
  const d=x-t;
  return d>k?d:d< -k?0:(d+k)**2/(4*k)
 }
 function width(t,k){return Math.min(t,1-t,.005+k*.002)}
+// 대각선 위까지 잡아당길 수 있도록 RATIO 중앙은 1:1, 왼쪽은 최대 1:4 확장.
+// 기존 0~100 압축 저장값을 유지한다. 음수는 반전이 아니라 양의 기울기 증가다.
+function reduction(v){return v===-33?-1:v===-67?-2:v<0?v*.03:v/(10+v)}
 function base(st,x){
- const t=.08+.0084*(st.THRESH??50),ratio=1+(st.RATIO??50)*.1;
- return x-excess(x,t,width(t,st.KNEE??50))*(1-1/ratio)
+ const t=.08+.0084*(st.THRESH??50),gain=reduction(st.RATIO??50);
+ return x-excess(x,t,width(t,st.KNEE??50))*gain
 }
 function shape(st){
  return {THRESH:st.THRESH??50,RATIO:st.RATIO??50,KNEE:st.KNEE??50}
@@ -238,11 +241,15 @@ const st=state[id]??={};
 for(let view of [nodes[id],...(info.open&&selected===id?[$('#closeup')]:[])]){
 for(let g of view.querySelectorAll('[data-param]')){
 const v=st[g.dataset.param]??(id===6?0:50);
-g.querySelector('.value').textContent=v;
+const bipolar=id===0&&g.dataset.param==='RATIO';
+const label=g.querySelector('.value');
+label.textContent=bipolar?(v<0?'1:'+Number((1-reduction(v)).toFixed(2)):Number((1+v*.1).toFixed(1))+':1'):v;
+if(bipolar)label.setAttribute('font-size',label.textContent.length>5?5.7:6.7);
 if(id===6)g.querySelector('.cap').setAttribute('transform','translate(0 '+(-v*2.75)+')');
-else g.querySelector('.needle').setAttribute('transform','rotate('+(v*2.7-135)+' '+g.dataset.x+' '+g.dataset.y+')')
+else g.querySelector('.needle').setAttribute('transform','rotate('+(bipolar?v*1.35:v*2.7-135)+' '+g.dataset.x+' '+g.dataset.y+')')
 }
 if(id===0){
+view.querySelector(".sub").textContent=(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
 plot(view,st)
 }
 if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
@@ -272,18 +279,18 @@ function trace(d,e){
  // 한 점을 잡으면 그 점의 새 위치만으로 전체 함수를 다시 푼다.
  // 이동 경로를 그림으로 누적하지 않는다. 처음 잡은 오차를 빼고 니 폭은 보존한다.
  const start=d.original,x0=clamp(((d.x-r.left)/r.width*120-6)/108,0,1);
- const target=clamp(base(start,x0)+(d.y-e.clientY)*107.65/(97*r.height),0,x);
+ const target=clamp(Math.min(1,base(start,x0))+(d.y-e.clientY)*107.65/(97*r.height),0,1);
  let best=Infinity,a=start.THRESH,b=start.RATIO;
  for(let t=0;t<=100;t++){
   const threshold=.08+.0084*t,z=excess(x,threshold,width(threshold,start.KNEE));
-  const g0=start.RATIO/(10+start.RATIO);
-  const gain=clamp((z*(x-target)+.00006*g0)/(z*z+.00006),0,10/11);
-  const ratio=Math.round(10*gain/(1-gain)),g=ratio/(10+ratio);
+  const g0=reduction(start.RATIO);
+  const gain=clamp((z*(x-target)+.00006*g0)/(z*z+.00006),-3,10/11);
+  const ratio=Math.round(gain<0?gain/.03:10*gain/(1-gain)),g=reduction(ratio);
   const cost=(x-z*g-target)**2+.00006*(g-g0)**2+1e-8*(t-start.THRESH)**2;
   if(cost<best){best=cost;a=t;b=ratio}
  }
  st.THRESH=a;st.RATIO=b;draw(0);
- const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*base(st,x));cursor.setAttribute('visibility','visible')
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*Math.min(1,base(st,x)));cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
@@ -306,7 +313,8 @@ if(d.mode==='curve'){
 }
 d.moved=true;
 if(d.mode==='dial'){
-let v=d.id===6?clamp(Math.round(d.start-dy/4),-12,12):clamp(Math.round(d.start-dy*.75),0,100);
+let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy/4),-12,12):clamp(Math.round(d.start-dy*.75),0,100);
+if(d.id===0&&d.key==='RATIO'&&Math.abs(v)<=1)v=0;
 if(state[d.id][d.key]!==v){state[d.id][d.key]=v;draw(d.id)}
 return
 }

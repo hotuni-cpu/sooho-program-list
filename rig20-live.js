@@ -45,7 +45,7 @@ window.createRigAudio=function({settings,list,bassTrim,timingMode,keys,names,hos
   const cfg={linearOutput:1,amp:0,comp:on(0),touchPro:1,threshold:100*c.THRESH,ratio:100*c.RATIO,cpCurve:Array.from({length:49},(_,i)=>{
    const q=(12+i)*64/60,j=Math.min(63,q|0)
    return +((c.table[j]+(c.table[j+1]-c.table[j])*(q-j)-1)*60).toFixed(2)
-  }),cpAttack:1+49*c.ATTACK,cpRelease:10+990*c.RELEASE,cpMix:100*c.MIX,cpGain:24*c.MAKEUP-12,cpKnee:c.KNEE*24,
+  }),cpAttack:Math.min(50,Math.max(1,.1+50*c.ATTACK)),cpRelease:10+990*c.RELEASE,cpMix:100*c.MIX,cpGain:24*c.MAKEUP-12,cpKnee:c.KNEE*24,
   od:on(1),drive:100*o.DRIVE,tone:100*(on(1)?o.TONE:on(2)?d.TONE:.5),blend:on(1)?100*o.MIX:100,
   dist:on(2),gain:100*d.GAIN,dLevel:100*d.LEVEL,dTone:100*d.TONE,dBass:100*d.BASS,dMid:100*d.MID,dTreble:100*d.TREBLE,
   chorus:on(3),depth:100*h.DEPTH,speed:100*h.RATE,chDelay:100*h.DELAY,chMix:100*h.MIX,
@@ -55,7 +55,12 @@ window.createRigAudio=function({settings,list,bassTrim,timingMode,keys,names,hos
   level:Math.min(100,gain*100),boost:gain>1?Math.min(100,Math.log10(gain)*100/.6):0,
   limiter:on(8)||on(20)&&m.auto?100:0,ceiling:100*(on(8)?l.CEILING:m.CEILING),recovery:100*(on(8)?l.RECOVERY:m.RECOVERY)}
   // 23 rows in the catalog's knob order, then graph, EQ, special switches and monitor.
-  cfg.rig20=[f.map((x,i)=>[+x.on,...keys[i].filter(()=>i!==6).map(k=>Math.round(x[k]*100))]),c.table.map(y=>Math.round(y*10000)),bands,c.limitDb,p.pitch,+w.repeat,+m.auto,n.hum,+vol.value]
+  cfg.rig20=[f.map((x,i)=>[+x.on,...keys[i].filter(()=>i!==6).map(k=>i===0?x[k]*100:Math.round(x[k]*100))]),c.table.map(y=>Math.round(y*10000)),bands,c.limitDb,p.pitch,+w.repeat,+m.auto,n.hum,+vol.value]
+  if(c.bands&&c.on){
+   cfg.comp3=c.bands.map(b=>[b.a,b.r,b.g,b.mix,b.cap,...b.table.map(y=>Math.round(y*10000))])
+   cfg.crossHz=c.cross
+   cfg.comp=0;cfg.rig20[0][0][0]=0
+  }
   return cfg
  }
  function call(op,settings={},ending=false){
@@ -86,7 +91,9 @@ window.createRigAudio=function({settings,list,bassTrim,timingMode,keys,names,hos
   if(mixMissing)button.textContent+=' · 옥타브 믹스 미지원'
   const capped=full&&+vol.value>200&&j.monitorMax!==300
   if(capped)button.textContent+=' · 듣기 200% 제한'
-  const note=capped?'PC 도우미 300% 업데이트 필요 · 현재 200% 제한':mixMissing?'기본 모드 · ±12 버튼 사용 가능 · SUB/UP 믹스는 PC 확장 필요':missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  const unsupported=snap.fx[0].on&&snap.fx[0].bands&&!j.comp3
+  if(unsupported)button.textContent+=' · 3밴드 미적용 · 도우미 업데이트'
+  const note=unsupported?'3밴드 미적용 · PC 도우미 3밴드 버전 필요':capped?'PC 도우미 300% 업데이트 필요 · 현재 200% 제한':mixMissing?'기본 모드 · ±12 버튼 사용 가능 · SUB/UP 믹스는 PC 확장 필요':missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
   let noise=''
   if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
   show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))
@@ -260,7 +267,7 @@ window.createRigAudio=function({settings,list,bassTrim,timingMode,keys,names,hos
    const sink=devices.find(d=>d.kind==='audiooutput'&&flow(d)&&!['default','communications'].includes(d.deviceId))
    if(sink&&ctx.setSinkId)await ctx.setSinkId(sink.deviceId)
    else if(!confirm('시스템 출력을 FLOW 8 헤드폰으로 지정하셨나요?'))throw Error('출력 취소')
-   await ctx.audioWorklet.addModule('rig20-worklet.js?v=270102eqauto')
+   await ctx.audioWorklet.addModule('rig20-worklet.js?v=270102bands')
    if(track.readyState!=='live'||ctx.state!=='running')throw Error('USB 연결을 다시 확인하세요.')
    const split=ctx.createChannelSplitter(count)
    node=new AudioWorkletNode(ctx,'rig20',{outputChannelCount:[1]})

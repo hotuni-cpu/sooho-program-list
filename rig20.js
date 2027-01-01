@@ -232,11 +232,34 @@ function monotone(values){
  }
  return blocks.flatMap(b=>Array(b.n).fill(b.mean))
 }
+// 무음 뒤의 기울기를 한 방향으로만 정리한다. 중간에 눕고 끝에서 다시 서는 이중 굴곡 방지.
+function singleArc(v,gate=0){
+ if(gate>=N-1)return v;
+ const slopes=v.slice(gate+1).map((y,i)=>y-v[i+gate]);
+ let best=v,min=Infinity;
+ for(const sign of [1,-1]){
+  const blocks=[];
+  for(const slope of slopes){
+   let sum=slope,n=1;
+   while(blocks.length&&sign*(blocks.at(-1).avg-sum/n)>1e-12){
+    const prev=blocks.pop();sum+=prev.sum;n+=prev.n
+   }
+   blocks.push({sum,n,avg:sum/n})
+  }
+  if(blocks.length===slopes.length)return v;
+  const out=v.slice(0,gate+1);
+  for(const b of blocks)for(let k=0;k<b.n;k++)out.push(out.at(-1)+b.avg);
+  out[N]=v[N];
+  const err=out.reduce((s,y,i)=>s+(y-v[i])**2,0);
+  if(err<min){min=err;best=out}
+ }
+ return best
+}
 function transferTable(st){
  const c=st.custom;
  const samples=Array.from({length:N+1},(_,i)=>base(st,i/N)+(c?c.delta[i]:0));
  if(c?.gate) samples.fill(0,0,c.gate+1);
- return c?monotone(samples):samples.map(y=>Math.min(1,Math.max(0,y)))
+ return c?singleArc(monotone(samples),c.gate):samples.map(y=>Math.min(1,Math.max(0,y)))
 }
 function sketch(d,e){
  const r=d.bounds;
@@ -271,7 +294,7 @@ function finishSketch(st,d){
  for(let i=d.lastX+1;i<=N;i++)samples[i]=Math.max(samples[i],samples[d.lastX]);
  const gate=d.gate??(st.custom?.gate||0);
  if(d.gate!==undefined||gate)samples.fill(0,0,gate+1);
- const smooth=soften(monotone(samples),gate);
+ const smooth=singleArc(soften(monotone(samples),gate),gate);
  applyTable(st,smooth,fitShape(st,smooth.map((y,i)=>y-base(st,i/N))),gate)
 }
 function plot(view,st){
@@ -284,20 +307,14 @@ function plot(view,st){
  view.querySelector('.gateGrip').setAttribute('visibility',st.pen?'hidden':'visible');
  view.querySelector('.muteRange').setAttribute('d',gate?'M18 139h'+108*gate/N+'v-6':'');
  view.querySelector('.gateLabel').textContent=gate?'GATE '+Math.round(100*gate/N)+'%':'';
- // 단조 3차 보간으로 무음 끝까지는 수평, 연결점 양쪽은 같은 접선으로 그린다.
+ // 인접 선분의 중점을 이어 기울기 역전 없이 둥글게 그린다.
  const step=108/N,ys=table.map(v=>139-97*v);
- const slopes=ys.map((y,i)=>{
-  if(i<=gate&&gate)return 0;
-  if(!i)return ys[1]-y;
-  if(i===N)return y-ys[i-1];
-  const l=y-ys[i-1],r=ys[i+1]-y;
-  return l*r>0?2*l*r/(l+r):0
- });
- let line='M18 '+ys[0];
- for(let i=1;i<=N;i++){
+ let line='M18 '+ys[0]+' L'+(18+step*gate)+' '+ys[gate];
+ for(let i=gate;i<N;i++){
   const x=18+step*i;
-  line+=' C'+(x-2*step/3)+' '+(ys[i-1]+slopes[i-1]/3)+' '+(x-step/3)+' '+(ys[i]-slopes[i]/3)+' '+x+' '+ys[i]
+  line+=' Q'+x+' '+ys[i]+' '+(x+step/2)+' '+(ys[i]+ys[i+1])/2
  }
+ line+=' L126 '+ys[N];
  view.querySelector('.transfer').setAttribute('d',line)
 }
 function draw(id){
@@ -338,10 +355,8 @@ for(const a of xs)for(const b of ys){let d=Math.hypot(x-a,y-b);if(d<=max&&fits(i
 return best
 }
 // 액정은 독립 입력 영역이다. 세로 동작을 보드 스크롤이나 본체 이동으로 보내지 않는다.
-// 고정된 첫 접점에서 변위가 최대다. 출력이 역전될 수 있는 쪽은 출력 차이로
-// 감쇠해 기울기를 양수로 유지한다. 매번 원래 표에서 계산해 누적 변형을 막는다.
-// 하단 무음선을 좌우로 당길 때 원래 곡선의 가로축만 바꾼다.
-// 매번 최초 표에서 보간해 왕복할 때 굴곡이 소실되지 않게 한다.
+// 손가락의 가로 이동은 입력, 세로 이동은 출력으로 반영한다.
+ // 노란 게이트의 길이는 별도 손잡이에서만 변경한다.
 function stretchGate(d,dx){
  const st=state[0],old=d.original.custom?.gate||0;
  const gate=clamp(old+Math.round(dx*N*120/(108*d.bounds.width)),0,N-1);
@@ -349,9 +364,8 @@ function stretchGate(d,dx){
  const src=d.original.custom?.gateSource||{values:d.initial,from:old};
  const v=src.values.map((_,i)=>{
   if(i<=gate)return 0;
-  // 무음 직후 기울기는 0에서 시작하고 뒤로 갈수록 원래 기울기에 접근한다.
   const u=(i-gate)/(N-gate);
-  const eased=gate&&src.from===0?u*(1-(1-u)**6):u;
+  const eased=u;
   const x=src.from+eased*(N-src.from);
   const k=Math.floor(x),t=x-k;
   return src.values[k]*(1-t)+src.values[Math.min(N,k+1)]*t
@@ -361,21 +375,25 @@ function stretchGate(d,dx){
  draw(0)
 }
 function trace(d,e){
- const st=state[0],r=d.bounds,v=d.initial;
- const p=Math.round(N*clamp(((d.x-r.left)/r.width*120-6)/108,0,1));
- const gate=d.original.custom?.gate||0;
- if(gate&&p<=gate)return;
- const dy=clamp((d.y-e.clientY)*107.65/(97*r.height),-v[p],1-v[p]);
- const span=Math.max(.19,.83*Math.abs(dy));
- const table=v.map((y,i)=>{
-  const distance=(i-p)*dy>0?(y-v[p])/span:(i-p)/(N*.29);
-  const ramp=gate&&i<p?Math.sin(Math.PI*.5*Math.max(0,i-gate)/(p-gate))**2:1;
-  return y+dy*Math.exp(-.5*distance*distance)*(dy>0?ramp:1)
+ const st=state[0],r=d.bounds,v=d.initial,gate=d.original.custom?.gate||0;
+ if(gate>=N)return;
+ const p=clamp(Math.round(((d.x-r.left)/r.width*120-6)*N/108),gate+1,N);
+ const q=clamp(p+Math.round((e.clientX-d.x)*120*N/(108*r.width)),gate+1,N);
+ const y=clamp(v[p]+(d.y-e.clientY)*107.65/(97*r.height),v[gate],1);
+ const end=q===N?y:Math.max(y,v[N]),low=v[gate],u=(q-gate)/(N-gate);
+ const chord=low+(end-low)*u;
+ // 양 끝과 잡은 한 점을 지나는 유리함수. 직선에서 위로 볼록한 활까지만 허용한다.
+ const target=clamp(y,chord,end);
+ const bend=q===N?d.bend:clamp(u*(end-target)/Math.max(1e-9,(1-u)*(target-low)),.012,1);
+ const table=v.map((a,i)=>{
+  if(i<=gate)return a;
+  const t=(i-gate)/(N-gate);
+  return low+(end-low)*t/(bend+(1-bend)*t)
  });
- // 노브는 근사치만 표시하고 실제 곡선은 당긴 모양 그대로 유지한다.
- const fitted=fitShape(d.original,table.map((y,i)=>y-base(d.original,i/N)),5);
- applyTable(st,table,fitted);draw(0);
- const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*p/N);cursor.setAttribute('cy',139-97*table[p]);cursor.setAttribute('visibility','visible')
+ table[N]=end;
+ applyTable(st,table,fitShape(d.original,table.map((a,i)=>a-base(d.original,i/N)),5),gate);
+ draw(0);
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*q/N);cursor.setAttribute('cy',139-97*table[q]);cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
@@ -385,7 +403,9 @@ const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.
 const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
 drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,left:tray.scrollLeft};
-if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);drag.initial=transferTable(state[0]);if(state[0].pen)drag.samples=drag.initial.slice();e.preventDefault()}
+if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);drag.initial=transferTable(state[0]);
+ const g=drag.original.custom?.gate||0,mid=drag.initial[Math.round((g+N)/2)];
+ drag.bend=clamp((drag.initial[N]-mid)/Math.max(1e-9,mid-drag.initial[g]),.012,1);if(state[0].pen)drag.samples=drag.initial.slice();e.preventDefault()}
 el.setPointerCapture(e.pointerId)
 });
 root.addEventListener('pointermove',e=>{

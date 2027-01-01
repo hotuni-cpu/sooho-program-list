@@ -136,15 +136,38 @@ if(j===id||!layout[j])return true;
 const [a,b]=layout[j];return x+w<=a||x>=a+catalog[j][3]||y+h<=b||y>=b+catalog[j][4]})
 }
 // 수동 배치의 빈 공간도 저장한다. 기기 회전 시에는 좌표를 재정렬하지 않고 보기 배율만 변경한다.
+const zoomKey='sooho:20:zoom',zoomBar=$('#zoom20')
+let zoom=100
+try{const n=Number(localStorage.getItem(zoomKey));if(n>=100&&n<=300&&n%25===0)zoom=n}catch{}
 function resize(){
-// 편집은 5줄까지 스크롤하고 완료 화면에서는 저장된 마지막 줄까지 보인다. 좌표는 변경하지 않는다.
-const bottom=Math.max(1,...Object.entries(layout).map(([id,p])=>p[1]+catalog[id][4]+5));
-box.style.overflowY=editing?'auto':'hidden';
-S=Math.min(box.clientWidth/W,editing?Infinity:box.clientHeight/bottom);
-deck.style.left=Math.max(0,(box.clientWidth-W*S)/2)+'px';
-deck.style.height=H+'px';
-deck.style.transform='scale('+S+')';
-$('#space').style.height=Math.ceil((editing?H:bottom)*S)+'px';if(!editing)box.scrollTop=0;
+ const bottom=Math.max(1,...Object.entries(layout).map(([id,p])=>p[1]+catalog[id][4]+5))
+ if(!box.clientWidth||!box.clientHeight)return
+ box.style.overflowX=zoom>100?'auto':'hidden'
+ box.style.overflowY=editing||zoom>100?'auto':'hidden'
+ S=Math.min(box.clientWidth/W,editing?Infinity:box.clientHeight/bottom)*zoom/100
+ const space=$('#space')
+ space.style.width=Math.max(box.clientWidth,Math.ceil(W*S))+'px'
+ space.style.height=Math.ceil((editing?H:bottom)*S)+'px'
+ deck.style.left=Math.max(0,(box.clientWidth-W*S)/2)+'px'
+ deck.style.height=H+'px'
+ deck.style.transform='scale('+S+')'
+ if(zoom===100){box.scrollLeft=0;if(!editing)box.scrollTop=0}
+ if(zoomBar){
+  $('#zoomFit').textContent=zoom+'%'
+  $('#zoomOut').disabled=zoom===100
+  $('#zoomIn').disabled=zoom===300
+ }
+}
+if(zoomBar)zoomBar.onclick=e=>{
+ const step=e.target.closest('button')?.dataset.zoom
+ if(step==null||drag||!S)return
+ const x=(box.scrollLeft+box.clientWidth/2-deck.offsetLeft)/S
+ const y=(box.scrollTop+box.clientHeight/2)/S
+ zoom=+step?Math.min(300,Math.max(100,zoom+Number(step))):100
+ resize()
+ box.scrollLeft=zoom===100?0:x*S+deck.offsetLeft-box.clientWidth/2
+ box.scrollTop=zoom===100?0:y*S-box.clientHeight/2
+ try{localStorage.setItem(zoomKey,String(zoom))}catch{}
 }
 function paint(){
 nodes.forEach((el,i)=>{
@@ -436,7 +459,7 @@ const enlarged=el.id==='closeup',id=enlarged?selected:+el.dataset.id;
 const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.dataset.action;
 const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
-drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,left:tray.scrollLeft};
+drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,panX:box.scrollLeft,left:tray.scrollLeft};
 if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);drag.initial=transferTable(state[0]);
  const g=drag.original.custom?.gate||0,mid=drag.initial[Math.round((g+N)/2)];
  drag.bend=clamp((drag.initial[N]-mid)/Math.max(1e-9,mid-drag.initial[g]),.012,1);if(state[0].pen)drag.samples=drag.initial.slice();e.preventDefault()}
@@ -478,7 +501,7 @@ return
 }
 if(d.mode!=='move'){
 if(d.el.parentNode===tray)tray.scrollLeft=d.left-dx;
-else if(d.el.parentNode===deck)box.scrollTop=d.scroll-dy;
+else if(d.el.parentNode===deck){box.scrollTop=d.scroll-dy;box.scrollLeft=d.panX-dx}
 return
 }
 if(!d.ghost){

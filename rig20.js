@@ -92,7 +92,7 @@ box(12,37,120,107.65,'transparent',5,'class="screen"')+
 box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,'#1b373b',1,'data-meter="'+i+'" data-min="'+(i===2?k*2:10**((-60+60*k/13)/20))+'"')))+
 many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
 }
-if(id===5)skin+=keycap(54,145,25,'−','down')+keycap(95,145,52,'0 ST','resetPitch')+keycap(136,145,25,'+','up');
+if(id===5)skin+=keycap(22,145,30,'−12','octDown')+keycap(168,145,30,'+12','octUp')+keycap(54,145,25,'−','down')+keycap(95,145,52,'0 ST','resetPitch')+keycap(136,145,25,'+','up');
 if(id===4)skin+=keycap(92,141,65,'AUTO','repeat');
 if(id===19)skin+=keycap(111,139,76,'READY','clear');
 if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+24','0','−24'][i],7));
@@ -182,6 +182,14 @@ else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;heigh
 function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
 edit.onclick=()=>{if(editing)saveAndSync();else setEdit(true)};
 $('#list').onclick=openList;
+$('#refresh20').onclick=async()=>{
+ const audio=window.rigEngine,r=host?.REC
+ if(working||audio?.pending||r?.on||r?.arming||r?.armed||r?.closing||r?.fxStarting){alert('녹음·저장·연결 작업을 마친 뒤 새로고침하세요.');return}
+ if(audio?.active&&!confirm('연주 연결을 중지하고 페달보드를 새로고침할까요?'))return
+ if(audio?.active){await audio.togglePower();if(audio.active||audio.pending)return}
+ if(dirty){if(!commitBoard())return;try{localStorage.setItem(pendingKey,'1')}catch{}}
+ const url=new URL(location.href);url.searchParams.set('v',Date.now());location.replace(url.href)
+}
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
 const info=$('#inspect');
 function inspect(id){
@@ -359,7 +367,7 @@ function plot(view,st){
 function resetEQ(){for(const k of [...catalog[6][7].split(' '),'lowCut','highCut'])state[6][k]=0}
 function adjust(id,key,value){
  state[id][key]=value
- if(id===6&&layout[id])state[id].on=true
+ if(layout[id]&&(id===6||id===5&&['pitch','SUB','UP'].includes(key)))state[id].on=true
 }
 function draw(id){window.rigEngine?.sync();
 const st=state[id]??={};
@@ -552,7 +560,7 @@ save();paint();return
 if(moved)return;
 if(mode==='switch'){
 if(!layout[id]&&['bypass','rec'].includes(act)){hint.textContent='보드에 올린 뒤 켜세요';return}
-if(['rec','stop','clear','repeat','up','down','resetPitch'].includes(act)){action(id,act);return}
+if(['rec','stop','clear','repeat','up','down','resetPitch','octDown','octUp'].includes(act)){action(id,act);return}
 if(act==='tool')state[0].pen=!state[0].pen;
 else if(act==='auto')state[id].auto=!state[id].auto;
 else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
@@ -730,8 +738,10 @@ function action(id,act){
   if(!window.rigEngine.command(act))return
   s.on=act==='rec'
  }else if(act==='repeat')s.repeat=!s.repeat
+ else if(act==='octDown'||act==='octUp'){s.pitch=act==='octDown'?-12:12;s.DRY=100;s.SUB=s.UP=0}
  else if(act==='resetPitch')s.pitch=0
  else s.pitch=clamp((s.pitch||0)+(act==='up'?1:-1),-12,12)
+ if(id===5&&layout[id]&&act!=='resetPitch')s.on=true
  draw(id);persist()
 }
 function bassTrim(step){

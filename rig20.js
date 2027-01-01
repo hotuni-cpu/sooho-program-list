@@ -138,7 +138,7 @@ const [a,b]=layout[j];return x+w<=a||x>=a+catalog[j][3]||y+h<=b||y>=b+catalog[j]
 // 수동 배치의 빈 공간도 저장한다. 기기 회전 시에는 좌표를 재정렬하지 않고 보기 배율만 변경한다.
 const zoomKey='sooho:20:zoom',zoomBar=$('#zoom20')
 let zoom=100
-try{const n=Number(localStorage.getItem(zoomKey));if(n>=100&&n<=300&&n%25===0)zoom=n}catch{}
+try{const n=Number(localStorage.getItem(zoomKey));if(n>=100&&n<=300)zoom=Math.round(n/10)*10}catch{}
 function resize(){
  const bottom=Math.max(1,...Object.entries(layout).map(([id,p])=>p[1]+catalog[id][4]+5))
  if(!box.clientWidth||!box.clientHeight)return
@@ -148,7 +148,7 @@ function resize(){
  const space=$('#space')
  space.style.width=Math.max(box.clientWidth,Math.ceil(W*S))+'px'
  space.style.height=Math.ceil((editing?H:bottom)*S)+'px'
- deck.style.left=Math.max(0,(box.clientWidth-W*S)/2)+'px'
+ deck.style.left=zoom>100?"0px":Math.max(0,(box.clientWidth-W*S)/2)+'px'
  deck.style.height=H+'px'
  deck.style.transform='scale('+S+')'
  if(zoom===100){box.scrollLeft=0;if(!editing)box.scrollTop=0}
@@ -161,11 +161,10 @@ function resize(){
 if(zoomBar)zoomBar.onclick=e=>{
  const step=e.target.closest('button')?.dataset.zoom
  if(step==null||drag||!S)return
- const x=(box.scrollLeft+box.clientWidth/2-deck.offsetLeft)/S
  const y=(box.scrollTop+box.clientHeight/2)/S
  zoom=+step?Math.min(300,Math.max(100,zoom+Number(step))):100
  resize()
- box.scrollLeft=zoom===100?0:x*S+deck.offsetLeft-box.clientWidth/2
+ box.scrollLeft=0
  box.scrollTop=zoom===100?0:y*S-box.clientHeight/2
  try{localStorage.setItem(zoomKey,String(zoom))}catch{}
 }

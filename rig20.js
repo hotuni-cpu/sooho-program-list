@@ -2,7 +2,7 @@
 (()=>{
 const $=s=>document.querySelector(s),panel=$('#pedalBoard');
 if(!panel)return;
-const openList=()=>{panel.querySelector('.pbModes button:nth-child(2)').click();$('#btnPedal').click()};
+const openList=()=>window.rigEngine?window.rigEngine.open():document.getElementById('btnPedal').click();
 panel.querySelector('.pbModes select').hidden=true;
 // 작은 화면에서도 저장한 보드를 먼저 표시하고 기존 목록은 목록 버튼으로 연다.
 const catalog=[
@@ -83,7 +83,7 @@ if(id===11)skin+=box(46,38,126,56,'#090909',5)+many(2,i=>many(6,k=>box(i?148:51,
 if(id===19)skin+=many(22,i=>box(m-1.8,51,3.6,7,i<14?'#ff6342':'#36191e',.8,'transform="rotate('+(-140+i*13)+' '+m+' 88)"'))+txt(49,125,'REC / PLAY',9)+txt(198,125,'STOP',9);
 const keycap=(x,y,width,name,act)=>box(x-width/2,y-10,width,20,'#111b22',4)+txt(x,y+3,name,8,'#fff','key-'+act)+box(x-width/2,y-10,width,20,'transparent',4,'class="press" data-action="'+act+'"');
 if(id===20)skin+=keycap(116,144,74,'AUTO LIMIT','auto');
-if(id===22)skin+=box(12,42,w-24,35,'#101716',5)+many(2,i=>txt(30,55+14*i,['IN','OUT'][i],7)+many(22,k=>box(47+6*k,49+14*i,5,6,k<14-i*4?'#5ffbbf':'#354440')))+keycap(48,155,68,'HUM OFF','hum')+keycap(151,155,66,'측정 열기','measure');
+if(id===22)skin+=box(12,42,w-24,35,'#101716',5)+many(2,i=>txt(30,55+14*i,['IN','OUT'][i],7)+many(22,k=>box(47+6*k,49+14*i,5,6,'#354440',1,'data-meter="'+i+'" data-min="'+10**((-60+60*k/22)/20)+'"')))+keycap(48,155,68,'HUM OFF','hum')+keycap(151,155,66,'측정 열기','measure');
 
 if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
@@ -91,10 +91,12 @@ skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
 many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
 '<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><circle class="gateGrip" cx="18" cy="139" r="3.3" fill="#ffbd61" stroke="#291906" stroke-width=".9"/><path class="ceiling" stroke="#ff9174" stroke-dasharray="2 2" stroke-width=".7" fill="none"/><path class="limitGrip" fill="#ff9174" stroke="#391812" stroke-width=".6" d="M119 0l10 -4v8Z"/><text class="limitText" x="123" y="134" text-anchor="end" fill="#ffae98" font-size="7"></text><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
 box(12,37,120,107.65,'transparent',5,'class="screen"')+
-box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
+box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,'#1b373b',1,'data-meter="'+i+'" data-min="'+(i===2?k*2:10**((-60+60*k/13)/20))+'"')))+
 many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
 }
-if(id===5)skin+=box(58,133,74,25,'#070c13',4)+txt(m,149,'−   0 ST   +',11);
+if(id===5)skin+=keycap(54,145,25,'−','down')+keycap(95,145,52,'0 ST','resetPitch')+keycap(136,145,25,'+','up');
+if(id===4)skin+=keycap(92,141,65,'AUTO','repeat');
+if(id===19)skin+=keycap(111,139,76,'READY','clear');
 if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+12','0','−12'][i],7));
 if(id===3)skin+=box(9,38,174,1,'#dacdf77f')+box(10,93,172,.7,'#dacdf77f');
 if(id===13)skin+=box(13,51,237,75,'url(#mesh)',4);
@@ -131,7 +133,7 @@ const restored=layout;layout={};
 const nodes=catalog.map(([title,,brand,w,h],id)=>{
 const el=document.createElement('button');el.className='unit';el.dataset.id=id;el.setAttribute("aria-label",title);el.title=title;el.innerHTML=device(id);el.style.width=w+'px';el.style.height=h+'px';return el});
 nodes.forEach((_,i)=>{const p=restored[i];if(Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&fits(i,...p))layout[i]=p});
-function save(){changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
+function save(){window.rigEngine?.sync();changed();try{localStorage.setItem(key,JSON.stringify(layout))}catch{hint.textContent='이 기기에서 저장할 수 없습니다'}}
 function fits(id,x,y){
 const [,,,w,h]=catalog[id];
 return x>=0&&y>=0&&x+w<=W&&y+h<=H&&nodes.every((el,j)=>{
@@ -333,8 +335,11 @@ function plot(view,st){
  line+=' L126 '+ys[N];
  view.querySelector('.transfer').setAttribute('d',line)
 }
-function draw(id){
+function draw(id){window.rigEngine?.sync();
 const st=state[id]??={};
+if(id===5){st.DRY??=100;st.SUB??=0;st.UP??=0}
+if(id===20||id===21)st.BOOST??=0;
+if(id===20){st.DRY??=0;st.WET??=100}
 for(let view of [nodes[id],...(info.open&&selected===id?[$('#closeup')]:[])]){
 for(let g of view.querySelectorAll('[data-param]')){
 const v=st[g.dataset.param]??(id===6?0:50);
@@ -350,6 +355,9 @@ view.querySelector('.toolName').textContent=st.pen?'그리기':'당기기';
 view.querySelector(".sub").textContent=st.custom?'FREE • RATIO ≈':(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
 plot(view,st)
 }
+if(id===19)view.querySelector('.key-clear').textContent='READY';
+if(id===5)view.querySelector('.key-resetPitch').textContent=(st.pitch||0)+' ST';
+if(id===4)view.querySelector('.key-repeat').textContent=st.repeat?'REPEAT':'AUTO';
 if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
 if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz':'OFF');
 view.classList.toggle('lit',!!st.on);
@@ -515,10 +523,11 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
+if(['rec','stop','clear','repeat','up','down','resetPitch'].includes(act)){action(id,act);return}
 if(act==='tool')state[0].pen=!state[0].pen;
 else if(act==='auto')state[id].auto=!state[id].auto;
 else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
-else if(act==='measure'){if(info.open)info.close();openList();panel.querySelector('#fxMeasure')?.scrollIntoView({block:'center'});return}
+else if(act==='measure'){if(info.open)info.close();openList();window.rigEngine.command('measure');return}
 else if(act==='reset'){state[0].previousShape=snapshot(state[0]);Object.assign(state[0],snapshot({}))}
 else if(act==='undo'){const st=state[0];if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
 else if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
@@ -560,11 +569,11 @@ function validBoard(b){
  }finally{layout=prior}
 }
 function restoreBoard(b){
- if(info.open)info.close();layout=b.layout;state=b.state;
+ if(info.open)info.close();layout=b.layout;state=b.state;state[19]={...state[19],on:false};
  nodes.forEach((_,id)=>draw(id));setEdit(false);box.scrollTop=0
 }
 window.addEventListener('storage',e=>{
- if(e.key!==doneKey||!e.newValue||drag||editing||info.open||dirty)return;
+ if(window.rigEngine?.active||e.key!==doneKey||!e.newValue||drag||editing||info.open||dirty)return;
  try{const next=JSON.parse(e.newValue);if(validBoard(next))restoreBoard(next)}catch{}
 });
 // 다른 앱의 저장소로는 사용자가 고른 보드 한 개만 전달한다.
@@ -614,7 +623,7 @@ function failed(e){
 async function syncBoard(upload=false,manual=false,token=credential()){
  if(!token){status('기기 연결');if(manual)syncDialog.showModal();return}
  if(working)return;
- if(!upload&&!manual&&(editing||drag||info.open||dirty)){if(dirty)status('새 저장본 확인');return}
+ if(!upload&&!manual&&(window.rigEngine?.active||editing||drag||info.open||dirty)){if(dirty)status('새 저장본 확인');return}
  const serial=changes,prior=credential(),linking=token!==prior;
  working=true;serverButton.disabled=true;status('연결 중');
  try{
@@ -626,6 +635,7 @@ async function syncBoard(upload=false,manual=false,token=credential()){
    if(linking)localStorage.setItem(authKey,token);
    if(syncDialog.open)syncDialog.close();
    if(serial!==changes||drag||info.open||(!manual&&!upload&&editing)){status('새 저장본 확인');return}
+   if(window.rigEngine?.active&&!manual&&!upload)return;
    if(remote.board&&(remote.revision!==revision||manual&&dirty)){
     if(upload){status('새 저장본 확인');return}
     if((dirty||editing)&&!confirm('현재 기기의 변경 대신 서버에 저장된 보드를 불러올까요?')){status('새 저장본 확인');return}
@@ -661,5 +671,82 @@ $('#boardConnect').onsubmit=e=>{
 $('#boardCancel').onclick=()=>{authField.value='';syncDialog.close()};
 window.addEventListener('pageshow',e=>{if(e.persisted)syncBoard()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncBoard()});
+const host=window.frameElement?.rigHost
+if(host){
+ const back=$('#rig header a');back.textContent='‹ 악보로';back.onclick=e=>{e.preventDefault();host.close()}
+}
+function settings(){
+ const fx=catalog.map((def,i)=>{
+  const s=state[i],p={on:!!(layout[i]&&s.on)}
+  if(i!==6)for(const k of def[7].split(' '))p[k]=clamp((s[k]??50)/100,0,1)
+  return p
+ })
+ fx[0].table=transferTable(state[0]);fx[0].limitDb=state[0].limitDb
+ fx[5].pitch=clamp(+state[5].pitch||0,-12,12)
+ fx[4].repeat=!!state[4].repeat;fx[20].auto=!!state[20].auto
+ fx[22].hum=[50,60].includes(state[22].hum)?state[22].hum:0
+ return {fx,bands:catalog[6][7].split(' ').map(k=>clamp(state[6][k]||0,-12,12))}
+}
+function action(id,act){
+ const s=state[id]
+ if(act==='rec'||act==='stop'||act==='clear'){
+  if(!layout[id])return
+  if(act==='clear'&&!confirm('루프를 지울까요?'))return
+  if(!window.rigEngine.command(act))return
+  s.on=act==='rec'
+ }else if(act==='repeat')s.repeat=!s.repeat
+ else if(act==='resetPitch')s.pitch=0
+ else s.pitch=clamp((s.pitch||0)+(act==='up'?1:-1),-12,12)
+ draw(id);persist()
+}
+function list(el){
+ el.replaceChildren()
+ catalog.forEach(([name,,,,,,,params],i)=>{
+  const row=document.createElement('details'),title=document.createElement('summary'),s=state[i]
+  row.append(title);el.append(row)
+  const refresh=()=>title.textContent=(layout[i]?(s.on?'🟢 ':'○ '):'보관함 · ')+name+(i===4?(s.repeat?' · 반복':' · 감도'):i===20?(s.auto?' · 자동 제한':' · 수동'):i===22?' · HUM '+(s.hum||0):'')
+  refresh()
+  const key=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{fn();refresh()};row.append(b)}
+  if(!layout[i]){
+   key('보드에 올리기',()=>{const p=nearest(i,0,0,Infinity);if(!p)return alert('빈 공간이 부족합니다.');layout[i]=p;save();paint();list(el)})
+   return
+  }
+  if(i===19)for(const a of ['rec','stop','clear'])key(a==='rec'?'녹음 · 재생 · 겹치기':a==='stop'?'정지':'삭제',()=>action(i,a))
+  else key('발판',()=>{s.on=!s.on;draw(i);persist()})
+  if(i===19)row.append(' 최대 60초 · 본체 시간 표시를 누르면 삭제')
+  if(i===5)row.append(' 피치 단독 사용은 DRY 100, SUB 0, UP 0')
+  if(i===4||i===20||i===22)key(i===4?'반복 / 감도':i===20?'자동 리미터':'험 필터',()=>{
+   if(i===4)s.repeat=!s.repeat
+   if(i===20)s.auto=!s.auto
+   if(i===22)s.hum=s.hum===50?60:s.hum===60?0:50
+   draw(i);persist()
+  })
+  for(const k of params.split(' ').concat(i===5?['pitch']:[])){
+   const label=document.createElement('label'),slider=document.createElement('input'),val=document.createElement('output')
+   slider.type='range';slider.min=i===6||k==='pitch'?-12:k==='RATIO'?-100:0;slider.max=i===6||k==='pitch'?12:100
+   val.textContent=slider.value=s[k]??(i===6||k==='pitch'?0:50)
+   slider.oninput=()=>{val.textContent=s[k]=Number(slider.value);draw(i);persist()}
+   label.append(k,slider,val);row.append(label)
+  }
+ })
+}
+let loopText='READY'
+function meterStatus(d){
+ loopText=({idle:'READY',record:'REC',play:'PLAY',dub:'DUB',stop:'STOP'})[d.mode]+' '+Math.floor(d.len)+'s'
+ for(const el of [nodes[19],selected===19&&$('#closeup')])if(el){
+  el.querySelector('.key-clear').textContent=loopText
+  el.classList.toggle('lit',['record','play','dub'].includes(d.mode))
+ }
+ for(const id of [0,22])for(const el of [nodes[id],selected===id&&$('#closeup')])if(el){
+  for(const r of el.querySelectorAll('[data-meter]')){
+   const i=+r.dataset.meter,val=i===2?d.gr:i?(id?d.output:d.co):(id?d.input:d.ci)
+   r.setAttribute('fill',val>+r.dataset.min?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')
+  }
+ }
+}
+state[19].on=false
+window.rigEngine=window.createRigAudio?.({settings,list,status:meterStatus,legacy:window.legacyRig,host})
+meterStatus({mode:'idle',len:0})
+
 window.addEventListener('resize',resize);setEdit(false);syncBoard();
 })();

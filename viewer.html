@@ -14,7 +14,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2027-01-01 18:06">
+  <meta name="sooho-upgrade" content="2027-01-01 18:10">
 <script src="release-tone.js?v=16b4504680eb"></script>
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -21941,7 +21941,7 @@ const GPV_BOOST = (() => {
     }
     auxTempoFit(score,sync);
   }
-  function auxApply(score, sync) {
+  function auxApply(score, sync, restoring=false) {
     repairCountClock(score,sync);
     cleanCommonSync(sync);
     drumMapCache=null;
@@ -21960,6 +21960,8 @@ const GPV_BOOST = (() => {
       }
     }
     if (plan && !warped) auxWarpBuild(plan, src);
+    // Restore only the finished lead-in. The unpadded source has a different time origin.
+    if(restoring&&plan?.pad&&!warped)return null;
     if((plan?.skips?.length||plan?.pauses?.length)&&!warped){
       return 0;
     }
@@ -21979,6 +21981,15 @@ const GPV_BOOST = (() => {
     score.backingTrack.rawAudioFile = warped ? WARP.bytes : src;   // 악기별로 다시 섞은 소리가 있으면 그것으로
     score.__playClock=warped ? plan : null;
     score.applyFlatSyncPoints(pts);
+    // In-place sync updates retain both the backingTrack and tickCache objects.
+    // Discard the previous audio-to-score mapping and its running animation together.
+    if(MET.modelRef===score){
+      MET.model=undefined;
+      if(score===S.score&&S.hasAudio&&!CLK.silent&&!CLK.active){
+        hzFinish();
+        resetBackingCursor(S.lastTick);
+      }
+    }
     return pts.length;
   }
   /* 음원 빠르기로 맞추기 (2026-12-04 수호: 「악보는 120 인데 음원이 119.5 면 음원대로 맞춰줘」 → 악보 빠르기 자체를 바꾸고 소수점까지)
@@ -22684,8 +22695,8 @@ const GPV_BOOST = (() => {
     const id = plan.sig + '|' + src.length;
     const preview=plan.fillPreview?S.score:null;
     if(preview&&WARP.busy?.preview===preview&&WARP.busy.id===id&&WARP.busy.src===src)return;
-    if((plan.skips?.length||plan.pauses?.length)&&WARP.busy?.id===id&&WARP.busy.src===src&&WARP.busy.score===S.score)return;
-    const key=preview||plan.skips?.length||plan.pauses?.length?{preview,id,src,score:S.score}:id;
+    if((plan.pad||plan.skips?.length||plan.pauses?.length)&&WARP.busy?.id===id&&WARP.busy.src===src&&WARP.busy.score===S.score)return;
+    const key=preview||plan.pad||plan.skips?.length||plan.pauses?.length?{preview,id,src,score:S.score}:id;
     if (WARP.busy === key) return; WARP.busy = key;
     prepStart('warp', '악보대로 음원');
     /* 「…맞추는 중」·「섞는 중」 안내는 없앰 (2026-12-07 수호: 「글자가 나와서 화살표가 뒤로 밀려, 안내 없애자」) — 잠깐 나왔다 사라지며 아래 싱크 칸의 단추를 밀어냈다. 실패했을 때의 안내만 남긴다 */
@@ -25182,8 +25193,8 @@ const GPV_BOOST = (() => {
         }
         if (!S.layoutReady) return;
         const moved=projectDrumBars(score,AUX.sync);
-        const applied=auxApply(score,AUX.sync);auxLabel();
-        if(applied||(!skipsOf(AUX.sync).length&&!AUX.sync?.pauses?.length))auxRerender(!moved);
+        const applied=auxApply(score,AUX.sync,true);auxLabel();
+        if(applied!==null&&(applied||(!skipsOf(AUX.sync).length&&!AUX.sync?.pauses?.length)))auxRerender(!moved);
         // 표시용 빠르기만 계산한다. 완료 기록을 뒤늦게 덮거나 음원 길이로 다시 맞추지 않는다.
         try { if (!AUX.sync.barBpm) { auxBarBpm(AUX.sync,auxBarTimes(score),true); barBpmDraw(); } } catch (_) {}
         const same=()=>AUX.restoreSeq===seq && S.fileName===fileName && AUX.sync===rec.sync;

@@ -24,14 +24,14 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
  const show=t=>msg.textContent=t,fail=e=>show(e.message||String(e))
  let ctx,node,stream,release,busy=false,parts=[],finish,mode='idle',queued=false
  const asio=get('#asio'),input=get('#physical')
- const windows=/Windows|Win32/i.test(navigator.userAgent+' '+navigator.platform)
+ const windows=true
  get('#pc').hidden=!windows
  input.value=localStorage.getItem('rig20-asio-input')||'6'
  let owner='',session='',online=false,timer,updating=false,dirty=false,chain=Promise.resolve(),ms='',measuring=false,full=false,cmds=[],seq=0
- const quick=document.createElement('button')
+ const quick=document.getElementById('quickASIO')||document.createElement('button')
  quick.id='quickASIO';quick.textContent='ASIO 시작';quick.hidden=!windows
- document.getElementById('list').before(quick)
- quick.onclick=()=>asio.click()
+ if(!quick.isConnected)document.getElementById('list').before(quick)
+ quick.disabled=false;quick.onclick=()=>asio.click()
  const extra=[11,12,13,14,15,16,17,18,19]
  const db=x=>10**((x??-120)/20)
  function packet(){
@@ -148,7 +148,7 @@ window.createRigAudio=function({settings,list,keys,names,host,status}){
  for(let i=1;i<=10;i++)ch.add(new Option(i+'번',i,false,i==saved))
  function refresh(){
   for(const el of [input,ch,dev,get('#choose')])el.disabled=busy||!!node||online
-  quick.disabled=busy;quick.hidden=!windows||!!node;quick.textContent=online?'ASIO 중지':'ASIO 시작'
+  quick.disabled=busy||!!node;quick.hidden=false;quick.textContent=online?'ASIO 중지':node?'USB 사용 중':'ASIO 시작'
   asio.disabled=busy||!!node;asio.textContent=busy?'처리 중':online?'ASIO 중지':'ASIO 시작';asio.className=online?'stop':'go'
   start.disabled=busy||online;start.textContent=busy?'처리 중':node?'USB 중지':'USB 시작';start.className=node?'stop':'go'
   button.textContent=online?'● ASIO '+input.value+' · '+ms:node?'● USB '+ch.value+' · 목록':'목록 · 음향'

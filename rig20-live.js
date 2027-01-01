@@ -50,7 +50,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   dist:on(2),gain:100*d.GAIN,dLevel:100*d.LEVEL,dTone:100*d.TONE,dBass:100*d.BASS,dMid:100*d.MID,dTreble:100*d.TREBLE,
   chorus:on(3),depth:100*h.DEPTH,speed:100*h.RATE,chDelay:100*h.DELAY,chMix:100*h.MIX,
   wah:on(4),wahAuto:w.repeat?0:100,wahRate:100*w.RATE,wahSense:100*w.SENS,wahQ:100*w.Q,wahMix:100*w.MIX,
-  pitch:on(5)?p.pitch:0,eqOn:on(6),bands,gate2:on(7),gateFloor2:100*g.THRESH,gateRelease2:100*g.RELEASE,
+  pitch:on(5)?p.pitch:0,eqOn:on(6),eqCuts:f[6].cuts,bands,gate2:on(7),gateFloor2:100*g.THRESH,gateRelease2:100*g.RELEASE,
   verb:on(10),mix:100*v.MIX,decay:100*v.DECAY,gate:on(22),floor:100*n.THRESH,release:100*n.RELEASE,hum:on(22)?(n.hum===60?100:n.hum===50?50:0):0,
   level:Math.min(100,gain*100),boost:gain>1?Math.min(100,Math.log10(gain)*100/.6):0,
   limiter:on(8)||on(20)&&m.auto?100:0,ceiling:100*(on(8)?l.CEILING:m.CEILING),recovery:100*(on(8)?l.RECOVERY:m.RECOVERY)}
@@ -79,7 +79,9 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   const snap=settings()
   const limited=snap.fx[6].on&&snap.bands.some(x=>Math.abs(x)>12)&&j.eqMax!==24
   if(limited)button.textContent+=' · EQ ±12 제한'
-  const note=limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  const missing=snap.fx[6].on&&snap.fx[6].cuts.some(Boolean)&&!j.eqCuts
+  if(missing)button.textContent+=' · 컷 미지원'
+  const note=missing?'로우컷·하이컷 미적용 · PC 도우미 EQ Cut 설치 필요':limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
   let noise=''
   if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
   show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))
@@ -251,7 +253,7 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
    const sink=devices.find(d=>d.kind==='audiooutput'&&flow(d)&&!['default','communications'].includes(d.deviceId))
    if(sink&&ctx.setSinkId)await ctx.setSinkId(sink.deviceId)
    else if(!confirm('시스템 출력을 FLOW 8 헤드폰으로 지정하셨나요?'))throw Error('출력 취소')
-   await ctx.audioWorklet.addModule('rig20-worklet.js?v=270102audio1')
+   await ctx.audioWorklet.addModule('rig20-worklet.js?v=270102eqauto')
    if(track.readyState!=='live'||ctx.state!=='running')throw Error('USB 연결을 다시 확인하세요.')
    const split=ctx.createChannelSplitter(count)
    node=new AudioWorkletNode(ctx,'rig20',{outputChannelCount:[1]})

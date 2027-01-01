@@ -375,6 +375,14 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard[data-view=table] :is(.fxMix,.fxNoise) input[type=range]{appearance:auto;background:none;accent-color:#99f5cf}
 #pedalBoard[data-view=table] :is(.fxMix,.fxNoise) input[type=range]::-webkit-slider-thumb{appearance:auto;box-shadow:none}
 `;
+        styles.textContent+=`
+#pedalBoard .pbLive .pbSurface,#pedalBoard .pbSurface .enclosure,#pedalBoard .pbSurface .solid,#pedalBoard .pbSurface .pbQuad,#pedalBoard .pbSurface :is(.eq10,.transHead,.fxMix,.fxNoise){perspective:none!important;transform:none!important;transform-style:flat!important}
+#pedalBoard .pbSurface :is(.frontWall,.sideWall,.barrel,.cylinder,.patchJack){display:none!important}
+#pedalBoard .pbSurface .pbQuad :is(.pbRotary,.legend,.metalSwitch){transform:translate(-50%,-50%)!important}
+#pedalBoard .pbSurface .pbQuad :is(.pbMini,.atomMeter,.pbRotary b){transform:none!important}
+#pedalBoard .pbSurface .pbQuad .pbRotary{box-shadow:0 2px 4px #0009}
+#pedalBoard .pbSurface .solid{box-shadow:0 2px 5px #0009}
+`;
         document.head.append(styles);
 
         const btn=$('btnPedal'), panel=document.createElement('dialog');
@@ -444,7 +452,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const cfg={linearOutput:1},defaults={amp:0,model:2,wahAuto:0,linearOutput:1},repaint=[],key='gpv.flowBoard1';
         const bar=document.createElement('div');
         bar.className='pbModes';
-        bar.innerHTML='<button type="button" aria-pressed="true">3D 보드</button><button type="button" aria-pressed="false">목록</button><select aria-label="페달 외형"><option value="studio">빈티지 투어</option><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
+        bar.innerHTML='<button type="button" aria-pressed="true">페달보드</button><button type="button" aria-pressed="false">목록</button><select aria-label="페달 외형"><option value="studio">빈티지 투어</option><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
         const [faces,rows,skin]=bar.children;
         const shortSide=Math.min(window.screen?.width||window.innerWidth||999,window.screen?.height||window.innerHeight||999);
         const phone=/iPhone|iPod/i.test(navigator.userAgent)||(/Android/i.test(navigator.userAgent)&&shortSide<600)||shortSide<540&&!!window.matchMedia?.('(pointer:coarse)').matches;
@@ -520,14 +528,6 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const tag=document.createElement('span'),name=document.createElement('span'),num=document.createElement('b');
           tag.className='legend';tag.append(name);el.append(num);
           el.style.setProperty('--size',d+'cqw');
-          const cylinder=document.createElement('span');cylinder.className='cylinder';el.append(cylinder);
-          for(let n=0;n<28;n++){
-            const facet=document.createElement('i');facet.style.transform='rotateY('+n*360/28+'deg) translateZ(.493em)';
-            cylinder.append(facet);
-          }
-          for(let z=0;z<1;z++){
-            const ring=document.createElement('span');ring.className='barrel';ring.style.transform='translateZ('+(-1-z*1.4)+'cqw)';el.append(ring);
-          }
           place(tag,index,x,y+d/3.2+2.4,48);
           if(index===2){
             el.style.left=(x-56)/250*100+'%';el.style.top=(y-5)/452*100+'%';el.style.width=d/250*100+'%';
@@ -538,7 +538,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             el.style.left=(x-24)/327*100+'%';el.style.top=(y-11)/446*100+'%';el.style.width=44/327*100+'%';
             face.style.backgroundPosition=(x-22)/656*100+'% '+(y-22)/423*100+'%';
           }
-          const k=knobs[id]={el,face,name,num,cylinder,index,x,y:y+d/3.2+2.4,min:0,max:100};
+          const k=knobs[id]={el,face,name,num,index,x,y:y+d/3.2+2.4,min:0,max:100};
           if(index===0){
             el.style.left=(x-8)/346*100+'%';el.style.top=(y-40)/557*100+'%';el.style.width=46/346*100+'%';
             face.style.backgroundPosition=(x-23)/574*100+'% '+(y-23)/574*100+'%';
@@ -590,6 +590,30 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const atomSheet=document.createElement('link');atomSheet.rel='stylesheet';atomSheet.href=new URL('axis-c7.css?v=1',document.baseURI).href;
         const sixSheet=document.createElement('link');sixSheet.rel='stylesheet';sixSheet.href=new URL('six-d6.css?v=1',document.baseURI).href;
         const tidalSheet=document.createElement('link');tidalSheet.rel='stylesheet';tidalSheet.href=new URL('velune-tidal.css?v=1',document.baseURI).href;
+        const nightSheet=document.createElement('link');nightSheet.rel='stylesheet';nightSheet.href=new URL('aurell-nightjar.css?v=1',document.baseURI).href;
+        const odSkin=document.createElement('select');odSkin.className='camAngle';odSkin.setAttribute('aria-label','오버드라이브 외관');
+        odSkin.add(new Option('OD · NIGHTJAR','night'));odSkin.add(new Option('OD · TIDAL','tidal'));
+        odSkin.value='night';
+        try{if(localStorage.getItem(key+'.odSkin')==='tidal')odSkin.value='tidal'}catch{}
+        function changeOD(){
+          const night=odSkin.value==='night';surface.dataset.od=odSkin.value;
+          const points=night?[[126,74,57],[217,74,57],[306,74,57]]:[[186,60,60],[123,139,43],[251,139,43]];
+          ['drive','tone','blend'].forEach((id,i)=>{
+            const k=knobs[id],[x,y,d]=points[i];
+            k.el.style.left=(x-(night?31:56))/(night?364:250)*100+'%';
+            k.el.style.top=(y-(night?16:5))/(night?430:452)*100+'%';
+            k.el.style.width=d/(night?364:250)*100+'%';
+            k.face.style.backgroundSize=70000/d+'% '+46667/d+'%';
+            k.face.style.backgroundPosition=(x-d/2)/(700-d)*100+'% '+(y-d/2)/(466.67-d)*100+'%';
+            k.zero=night?0:id==='tone'?-34:36;
+            if(k.input)k.face.style.transform='rotate('+(Number(k.input.value)*2.7-135-k.zero)+'deg)';
+          });
+          const label=night?'AURELL NIGHTJAR':'VELUNE TIDAL';
+          switches.od.title=label+' · 오버드라이브';switches.od.setAttribute('aria-label',switches.od.title);
+          if(switches.od.source?.firstChild)switches.od.source.firstChild.nodeValue=switches.od.title;
+        }
+        odSkin.onchange=()=>{changeOD();try{localStorage.setItem(key+'.odSkin',odSkin.value)}catch{}};
+        photo.insertBefore(odSkin,statusLine);changeOD();
         const orvenSheet=document.createElement('link');orvenSheet.rel='stylesheet';orvenSheet.href=new URL('orven-g10.css?v=1',document.baseURI).href;
         const scene=document.createElement('link');
         scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
@@ -615,7 +639,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           metal.src=url[0];
         };
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
-        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,sixSheet,tidalSheet,orvenSheet,scene);}
+        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,sixSheet,tidalSheet,nightSheet,orvenSheet,scene);}
         const pref=key+(phone?'.phoneList':'.studio12');
 
         let appearance={};
@@ -1130,8 +1154,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               k.el.title=hint?title+' · '+hint:title;
               k.el.setAttribute('aria-valuenow',String(cfg[id]));
               k.el.setAttribute('aria-valuetext',format(cfg[id]));
-              k.face.style.transform='rotate('+(cfg[id]*2.7-135-(k.index===2?(id==='tone'?-34:36):0))+'deg)';
-              k.cylinder.style.setProperty('--spin',(cfg[id]*2.7-135)+'deg');
+              k.face.style.transform='rotate('+(cfg[id]*2.7-135-(k.zero||0))+'deg)';
+
             }
             row.style.setProperty('--angle',(cfg[id]*2.7-135)+'deg');row.querySelector('output').textContent=format(cfg[id]);row.style.setProperty('--digits',format(cfg[id]).length>7?'10px':'12px');};
           defaults[id]=value;repaint.push(()=>{input.value=cfg[id];read();});input.oninput=()=>{if((id==='threshold'||id==='ratio')&&cfg.cpCurve){undo=capture();cfg.cpCurve=null;}read();update();};read();box.append(row);
@@ -1139,7 +1163,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         for(const [id,title,color,params] of [
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
           ['wah','와우','#875121',[['wahRate','반복 속도',20,n=>(.25+.0475*n).toFixed(2)+' Hz'],['wahSense','연주 감도',45],['wahQ','공명',50],['wahMix','와우 비율',65]]],
-          ['od','VELUNE TIDAL · 오버드라이브','#995809',[['drive','드라이브',28]]],
+          ['od',switches.od.title,'#995809',[['drive','드라이브',28]]],
           ['dist','SIX RIFT D6 · 디스토션','#b43d2c',[['gain','게인',32],['dTone','톤',50],['dLevel','레벨',50,n=>((n-50)*(n<50 ? .48 : .12)).toFixed(1)+' dB'],...['저음','중음','고음'].map((n,i)=>[['dBass','dMid','dTreble'][i],n,50,v=>((v-50)*.24).toFixed(1)+' dB'])]],
           ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
           ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]],
@@ -1359,12 +1383,6 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const noise=panel.querySelector('.fxNoise'),noiseHome=document.createElement('div');
         noise.before(noiseHome);
         const modules=[...cases,eqBox,pitchPedal,mix,noise];
-        const angle=document.createElement('select');angle.className='camAngle';angle.setAttribute('aria-label','보드 기울기');
-        for(const n of [10,15,20])angle.add(new Option(n+'°',String(n)));
-        angle.value='15';
-        angle.onchange=()=>{surface.style.setProperty('--tilt',angle.value+'deg');try{localStorage.setItem(key+'.angle',angle.value)}catch{}};
-        try{const n=localStorage.getItem(key+'.angle');if(['10','15','20'].includes(n))angle.value=n}catch{}
-        angle.onchange();photo.insertBefore(angle,statusLine);
         const fit=document.createElement('button');fit.type='button';fit.className='rigEdit';fit.textContent='한 판 보기';photo.insertBefore(fit,statusLine);
         let focused=false;
         const spaceBtn=document.createElement('button');spaceBtn.type='button';spaceBtn.className='rigEdit';spaceBtn.hidden=true;spaceBtn.textContent='빈칸 추가';photo.insertBefore(spaceBtn,statusLine);
@@ -1663,7 +1681,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
-          $('pedalTitle').textContent='20 · 수호의 페달보드 · G10';
+          $('pedalTitle').textContent='20 · 수호의 페달보드 · NIGHTJAR';
           if(!mobileFX)info.textContent='꺼짐 · PC 도우미와 FLOW 8을 연결하세요.';
           head.lastElementChild.textContent='접기';
         }

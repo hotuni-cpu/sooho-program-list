@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="sooho-upgrade" content="2027-01-02 05:33">
+<meta name="sooho-upgrade" content="2027-01-02 05:46">
 <title>20 · 수호의 페달보드</title>
 <style>
 #pedalBoard[data-view="table"] .compLCD{display:none!important}
@@ -15,21 +15,16 @@ a{color:#a5e5c9}button{cursor:pointer}
 #rig .model{letter-spacing:-.45px}#rig .sub{letter-spacing:1.2px;font-weight:600}#rig .legend{paint-order:stroke;stroke:#1114;stroke-width:.5px}@media(max-width:540px){#rig header strong{display:none}#rig header{flex-wrap:wrap}#shelf nav{gap:3px;flex-wrap:wrap}#shelf nav button{padding:5px;font-size:11px}#shelf #prev,#shelf #next{padding:3px 9px}#well{min-width:0}}</style></head><body>
 <main><h1>20 · 수호의 페달보드</h1><button class="btn" id="btnPedal">페달보드 열기</button>
 <p><a href="index.html" target="_top">프로그램 목록</a></p></main>
-<script src="sooho-pedals.js?v=270102s"></script>
-<script>
-const message=document.createElement('div');
-message.id='pbMessage';message.setAttribute('role','alert');
-let delay;
-function toast(t,ms=3200){clearTimeout(delay);message.textContent=t;delay=setTimeout(()=>message.textContent='',ms)}
-if(window.soohoPedals){
- window.legacyRig=window.soohoPedals({...window.frameElement?.rigHost,toast,standalone:true});
- document.getElementById('pedalBoard').append(message);
- 
-}else document.querySelector('main').prepend('페달보드 연결 실패 · 새로고침해 주세요.');
-</script><style>
+<style>
 #pedalBoard .pbModes select{display:none!important}#rig{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#111315;color:#f9f5ea;font:14px system-ui;user-select:none}
 #rig[hidden],#rig [hidden]{display:none}
 #rig header,#shelf nav,#inspect footer{display:flex;align-items:center;gap:8px;padding:8px 14px}
+#monitor20{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+#monitor20 output{width:38px;color:#82f4ca}#monitorKnob{width:105px;accent-color:#65dcac}
+#signal20{font-size:11px;min-width:112px;color:#bdd3da}
+#rig header{flex-wrap:wrap}#rig header strong{margin-right:auto}
+@media(max-width:1450px){#hint{display:none}}
+@media(max-width:950px){#monitor20{order:10;width:100%}#monitorKnob{flex:1}}
 #rig header{border-bottom:1px solid #474745;background:linear-gradient(#292c30,#17191b)}
 #rig header strong{font-size:17px;white-space:nowrap}
 #rig button:not(.unit),#rig a{font:600 13px system-ui;color:inherit;padding:8px 12px;border-radius:7px;background:#33373d;border:1px solid #ffffff20;text-decoration:none;white-space:nowrap}
@@ -66,7 +61,7 @@ if(window.soohoPedals){
 @media(max-width:780px){#hint{display:none}#rig header strong{margin-right:auto;font-size:13px}#rig header{padding:6px;gap:4px}#rig header button:not(.unit),#rig a{padding:6px;font-size:11px}}
 </style>
 <section id="rig" hidden>
-<header><a href="index.html" target="_top">‹ 홈</a><strong>20　수호의 페달보드</strong><span id="hint" role="status"></span><button id="list">목록 · 음향</button><button id="expand">전체화면</button><button id="boardSync" title="서버 보드 불러오기">기기 연결</button><button id="saveBoard">저장</button><button id="edit">Edit</button></header>
+<header><a href="index.html" target="_top">‹ 홈</a><strong>20　수호의 페달보드</strong><span id="hint" role="status"></span><label id="monitor20">듣기 <input aria-label="듣기 음량" type="range" max="200" value="15" id="monitorKnob"><output id="monitorValue">15%</output> <small id="signal20">IN — OUT —</small></label><button id="list">목록 · 음향</button><button id="expand">전체화면</button><button id="boardSync" title="서버 보드 불러오기">기기 연결</button><button id="saveBoard">저장</button><button id="edit">Edit</button></header>
 <div id="well" aria-label="배치한 페달"><div id="space"><div id="deck"></div></div></div>
 <section id="shelf"><nav><b>보관함　<span id="count"></span></b><button id="resetLayout20">12개 기본 배치</button><button id="exportBoard">파일 저장</button><button id="importBoard">불러오기</button><input hidden type="file" accept=".json,application/json" id="boardFile"><button id="prev" aria-label="이전 페달">‹</button><button id="next" aria-label="다음 페달">›</button></nav><div id="tray" aria-label="사용하지 않는 페달"></div></section>
 <dialog id="inspect"><div id="closeup"></div><footer><button id="place"></button><button id="dismiss">닫기</button></footer></dialog>
@@ -82,4 +77,5 @@ if(window.soohoPedals){
 <pattern id="wood" width="8" height="120" patternUnits="userSpaceOnUse"><rect width="8" height="120" fill="#75401f"/><path d="M3 0Q-2 31 3 60T3 120M7 0V120" stroke="#421d10" fill="none"/></pattern>
 <pattern id="mesh" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#542126"/><circle cx="2" cy="2" r="1" fill="#260b0d"/></pattern>
 </defs></svg></section>
-<dialog id="boardLink" style="background:#20252b;color:white;border:1px solid #888;border-radius:12px;max-width:min(340px,85vw)"><form id="boardConnect"><strong>페달보드 기기 연결</strong><p>1번 프로그램의 관리자 암호로 연결하세요. 등록 기기는 기존 인증을 사용합니다.</p><p id="linkError" role="alert"></p><input id="boardAuth" type="password" autocomplete="off" aria-label="관리자 암호" required style="width:90%;padding:9px"><p>처음에는 원하는 배치가 있는 기기에서 저장하세요. 다른 기기에서는 연결하면 해당 보드가 열립니다.</p><button class="btn">연결</button> <button class="btn" type="button" id="boardCancel">닫기</button></form></dialog><script src="rig20-live.js?v=270102audio1"></script><script src="rig20.js?v=270102audio1"></script></body></html>
+<dialog id="boardLink" style="background:#20252b;color:white;border:1px solid #888;border-radius:12px;max-width:min(340px,85vw)"><form id="boardConnect"><strong>페달보드 기기 연결</strong><p>1번 프로그램의 관리자 암호로 연결하세요. 등록 기기는 기존 인증을 사용합니다.</p><p id="linkError" role="alert"></p><input id="boardAuth" type="password" autocomplete="off" aria-label="관리자 암호" required style="width:90%;padding:9px"><p>처음에는 원하는 배치가 있는 기기에서 저장하세요. 다른 기기에서는 연결하면 해당 보드가 열립니다.</p><button class="btn">연결</button> <button class="btn" type="button" id="boardCancel">닫기</button></form></dialog><script src="rig20-live.js?v=270102asio2"></script><script src="rig20.js?v=270102asio2"></script></body></html>
+

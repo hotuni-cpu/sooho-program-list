@@ -17,7 +17,11 @@ assert.match(between(viewer,'function scheduleFillOption(','\n  }\n'),/partChang
 const fresh=between(viewer,'function audioFreshAfter(','\n  function songForget(');
 assert.match(fresh,/addEventListener\('sooho-score-ready'/);
 assert.doesNotMatch(fresh,/setTimeout/);
-assert.equal(viewer.split('.finally(recDone)').length-1,3,'녹음 저장 끝 신호');
+// 페달 녹음까지 4개 저장 경로가 공통 완료 처리기를 사용한다. 실패 때도 대기가 풀려야 한다.
+assert.match(viewer,/const finishSave = task => task\.then\(recDone, e => \{\s*recDone\(null\);/);
+for(const signal of ["cp.on('exit', code => finishSave(recFileDone(", "W.onExit = code => finishSave(recFileDone(", "mr.onstop = () => finishSave(recSave(", "finishSave(pedal.send('finish').then("])
+  assert.ok(viewer.includes(signal),'녹음 저장 끝 신호 '+signal);
+assert.match(viewer,/finishSave\(pedal\.send\('finish'\)\.then\(blob=>\{REC\.chunks=\[blob\];return recSave\('audio\/wav'\);\}\)\)/);
 assert.match(viewer,/busy\('녹음을 마무리하는 중…'\); await recClosed\(\);/);
 // 노란 앱: 음원 끝에서 0.02초마다 깨어나지 않는다.
 assert.doesNotMatch(read('android/app/src/main/java/kr/sooho/app/NativePlayer.java'),/Thread\.sleep/);

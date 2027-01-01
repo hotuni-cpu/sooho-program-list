@@ -146,3 +146,5 @@ export function continueSession(previous, transcript, task) {
 // 2026-12-30 12:54 KST | Claude Opus 5.6 | Lesson uploads go to Backblaze only; the R2 fallback for uploads is removed at the owner's request. A missing or full Backblaze bucket refuses the upload. Tests: film-move.mjs, solo9-video.mjs, guest-door.mjs. No transcript saved here.
 // 2026-12-30 13:18 KST | Claude Opus 5.6 | Moved the lesson-store connect form from music5 to the lesson pages (solo9, bass12) in film-store.js, loaded on click; music5.html is back to its earlier form. Test: tests/film-store.cjs. No transcript saved here.
 // 2026-12-30 13:47 KST | Claude Opus 5.6 | Real move done: 150 solo and 80 bass films now in Backblaze; each matched its R2 original by MD5 and played in the lesson page before the R2 copy was deleted. sooho-music keeps its 3 other files, sooho-videos is empty. Under heavy upload Backblaze answers 503, so upload two at a time. The move key is removed. No transcript saved here.
+
+// 2027-01-02 02:44 KST · Codex GPT-6 · 20번 정투영 SVG 보드 20종+마스터, 보관함/배치 저장. Chrome 마우스·모의 터치·폰 목록, stamp/bench/gpbench/이벤트 검사. 새 음향 연결 제외. 별도 비공개 원문 저장소 미확인, 이번 대화 전체 미저장.

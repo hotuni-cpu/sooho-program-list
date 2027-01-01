@@ -14,6 +14,11 @@ class Rig extends AudioWorkletProcessor{
     }
     this.fx=d.fx;this.level=d.level
     this.filters=d.bands.map((g,i)=>this.filter(31.25*2**i,g,1.4))
+    this.cuts=(d.fx[6].cuts||[0,0]).map((hz,i)=>{
+     if(!hz||!d.fx[6].on){this.mem.fill(0,60+i*2,62+i*2);return null}
+     const w=tau*Math.min(sr*.47,hz)/sr,a=Math.sin(w)*Math.SQRT1_2,c=Math.cos(w),z=1+a,b=(1+(i?-c:c))/(2*z)
+     return [b,(i?2:-2)*b,b,(1-a)/z,-2*c/z]
+    })
     this.hum=d.fx[22].hum?this.filter(d.fx[22].hum,0,18,true):null
     if(!d.fx[19].on)this.mode=this.len?'stop':'idle'
     for(const p of this.fx){
@@ -43,7 +48,7 @@ class Rig extends AudioWorkletProcessor{
  }
  bi(x,f,k){
   const m=this.mem,y=x*f[0]+m[k]
-  m[k]=f[1]*(x-y)+m[k+1];m[k+1]=x*f[2]-y*f[3];return y
+  m[k]=f[1]*x-(f[4]??f[1])*y+m[k+1];m[k+1]=x*f[2]-y*f[3];return y
  }
  low(x,k,a){return this.mem[k]+=a*(x-this.mem[k])}
  osc(k,hz){return Math.sin(tau*(this.phase[k]=(this.phase[k]+hz/sr)%1))}
@@ -116,6 +121,7 @@ class Rig extends AudioWorkletProcessor{
   if((p=f[12]).on)x=this.low(Math.tanh((x+.25*x*x)*(3+250*p.FUZZ)),36,p.tone)*p.LEVEL
   if((p=f[7]).on)x=this.gate(x,p,37)
   if(f[6].on)for(let i=0;i<10;i++)x=this.bi(x,this.filters[i],i*2)
+  if(f[6].on)for(let i=0;i<2;i++)if(this.cuts[i])x=this.bi(x,this.cuts[i],60+2*i)
   if((p=f[9]).on)x*=db(12*p.LEVEL)
   if((p=f[14]).on){
    a=Math.tan(Math.PI*(150*16**(.5+.5*this.osc(14,.05+5*p.SPEED)))/sr);a=(1-a)/(1+a);y=x

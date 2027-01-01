@@ -17,6 +17,7 @@ def extend(base):
             if 'rig20' not in values:
                 return super().prepare(values,root)
             self.dll=ct.CDLL(str(Path(__file__).with_name('rig20.dll')))
+            if self.dll.rig_three()!=1: raise RuntimeError("Update rig20.dll")
             self.dll.rig_process.restype=None
             self.dll.rig_process.argtypes=[ct.c_void_p]*3+[ct.c_int,ct.c_void_p,ct.c_void_p]
             self.rig=ct.create_string_buffer(self.dll.rig_size())
@@ -46,7 +47,20 @@ def extend(base):
                 self.loop_event=(bound(seq,1,100000000),{'rec':1,'stop':2,'clear':3}[cmd])
             data.extend([bound(limit or 0,-60,0),bound(pitch,-12,12),int(bool(repeat)),
                          int(bool(auto)),hum if hum in (50,60) else 0,bound(volume,0,300)/100,*self.loop_event])
-            self.controls=(ct.c_double*267)(*data)
+            bands=values.get('comp3') or []
+            if len(bands) not in (0,3): raise ValueError('Expected three bands')
+            data.append(int(bool(bands)))
+            for band in bands:
+                if len(band)!=70: raise ValueError('Invalid band')
+                data.extend(bound(x,0,1) for x in band[:4])
+                data.append(bound(band[4],-60,0))
+                data.extend(bound(x,0,10000)/10000 for x in band[5:])
+            if bands:
+                data[0]=1
+                a,b=values.get('crossHz',[150,2000])
+                a=bound(a,20,10000)
+                data.extend([a,bound(b,a+1,20000)])
+            self.controls=(ct.c_double*480)(*data)
 
         def render(self,indata,out,frames):
             if self.rig is None:
@@ -57,7 +71,7 @@ def extend(base):
             result=super().report()
             if self.rig is not None:
                 def db(x): return 20*math.log10(max(1e-6,x))
-                result.update(monitorMax=300,eqCuts=True,eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
+                result.update(comp3=True,monitorMax=300,eqCuts=True,eqMax=24,rig20=True,compIn=db(self.meter[4]),compOut=db(self.meter[5]),gr=self.meter[6],
                               mode=('idle','record','play','stop','dub')[int(self.meter[7])],len=self.meter[8]/48000)
             return result
     return Board

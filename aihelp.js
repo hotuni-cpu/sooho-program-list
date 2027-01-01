@@ -168,7 +168,7 @@
   /* 깃허브 버전(클로드 밖)에서 수호 기기(관리자 암호)는 R2 저장소(r2db.js)를 클로드 db 대신 (2026-12-16) */
   function use(name) { if (root.claude && typeof root.claude.use === 'function') return root.claude.use(name).catch(() => null);
     const R = root.SoohoR2; if (R && (name === 'db' || name === 'user')) return R[name]().catch(() => null); return Promise.resolve(null); }
-  let study=null,studyStatus='',boundKey='';
+  let study=null,studyStatus='',boundKey='',studyReadAfter='',studyPulling=false;
   const studyKey=()=>String(localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim();
   const idleBlock=()=>!!root.__soohoBusy?.();
   async function reviewCorrection(d){
@@ -194,7 +194,7 @@
         notify();
       }});
     if(!await client.start()||auth!==studyKey())return null;
-    study=client;boundKey=auth;
+    study=client;boundKey=auth;studyReadAfter='';
     studyStatus='뮤직런 · 전송 대기 '+client.state().pending+'건';notify();
     return client;
   }
@@ -202,25 +202,105 @@
     await init();const c=await openStudy();if(!c)return false;
     return c.enqueue('owner',data,at);
   }
-  async function pullStudy(){
-    const c=await openStudy();if(!c||idleBlock())return;
-    const index=await c.list('verdict'),fresh=[];
-    const cacheKey='sooho.study.received.'+await root.SoohoStudy.hash('verdict:'+boundKey);
-    const seen=new Set(JSON.parse(localStorage.getItem(cacheKey)||'[]'));
-    for(const row of index.slice(0,300)){
-      if(idleBlock()||c!==study||fresh.length>=16)break;
-      if(seen.has(row.id))continue;
-      const o=await c.read('verdict',row.id);
-      if(c!==study||!S.owner||studyKey()!==boundKey)return;
-      if(o.data?.kind==='owner-verdict')fresh.push({id:row.id,value:{...o.data,verdictId:row.id}});
+  // A content hash proves the stored envelope, not that a judgment is
+  // linked to the original candidate. The viewer import must make the same
+  // distinction as the administrator's research history.
+  const studyId=id=>typeof id==='string'&&/^[0-9a-f]{64}$/.test(id);
+  function verdictIndexRows(index){
+    const rows=new Map();
+    for(const row of index){
+      const parent=row.parent??null,parentKind=row.parentKind??null,prev=rows.get(row.id);
+      if(!prev)rows.set(row.id,{id:row.id,parent,parentKind,conflict:false});
+      else if(prev.parent!==parent||prev.parentKind!==parentKind)prev.conflict=true;
     }
+    return [...rows.values()];
+  }
+  function verdictBodyMatches(row,o){
+    const d=o?.data;
+    if(o?.v!==1||o.kind!=='verdict'||!Number.isSafeInteger(o.t)||o.t<=0||
+      !d||typeof d!=='object'||Array.isArray(d)||d.kind!=='owner-verdict'||
+      !['objective','preference','uncertain'].includes(d.category)||
+      (d.confirmed!=null&&typeof d.confirmed!=='boolean')||
+      typeof d.title!=='string'||!d.title.trim()||typeof d.type!=='string'||!d.type.trim())return false;
+    // An untyped legacy verdict has no index link; never fabricate one.
+    if(d.parentKind==null)return row.parent===null&&row.parentKind===null&&(!d.parent||studyId(d.parent));
+    return ['owner','candidate'].includes(d.parentKind)&&studyId(d.parent)&&
+      row.parent===d.parent&&row.parentKind===d.parentKind;
+  }
+  async function objectiveSourceMatches(c,d,parents,active){
+    if(d.origin!=='private-lab'||d.parentKind!=='candidate'||!studyId(d.parent)||
+      !['digit','lyric','measure','chord','tempo'].includes(d.type)||
+      !validFp(d.fp)||!validPosition(d.x)||!validPosition(d.y)||
+      !validProof(d.sourceHash)||!sourceImage(d.source)||
+      typeof d.value!=='string'||!d.value.trim()||(d.type==='digit'&&!validFret(d.value.trim())))return false;
+    if(!parents.has(d.parent)){
+      // Bound parent reads to this event and reuse one content-addressed
+      // candidate for multiple judgments. Failed reads remain retryable.
+      try{parents.set(d.parent,await c.read('candidate',d.parent));}catch(_){parents.set(d.parent,null);}
+    }
+    if(!active())return false;
+    const p=parents.get(d.parent),r=p?.data;
+    if(p?.v!==1||p.kind!=='candidate'||!Number.isSafeInteger(p.t)||p.t<=0||
+      !r||typeof r!=='object'||Array.isArray(r)||r.title!==d.title||
+      !['pending','gpt-proposal','measure-pending'].includes(r.kind))return false;
+    const fields=r.kind==='pending'?[['digits','digit'],['lyrics','lyric']]:[['answers',null],['unresolved',null]];
+    for(const [field,type] of fields){
+      if(r[field]==null)continue;
+      if(!Array.isArray(r[field])||r[field].slice(0,100).some(v=>!v||typeof v!=='object'||Array.isArray(v)))return false;
+    }
+    return fields.some(([field,type])=>Array.isArray(r[field])&&r[field].slice(0,100).some(v=>
+      (type||v.type||v.kind)===d.type&&sourceImage(v.source||v.png)===d.source&&v.sourceHash===d.sourceHash&&
+      ['fp','x','y','measure','originalMeasure','partKind','partIndex'].every(k=>(v[k]??null)===(d[k]??null))));
+  }
+  async function pullStudy(){
+    if(studyPulling)return;
+    studyPulling=true;
+    try{await pullStudyOnce();}finally{studyPulling=false;}
+  }
+  async function pullStudyOnce(){
+    const c=await openStudy();if(!c||idleBlock())return;
+    const auth=boundKey,active=()=>c===study&&S.owner&&studyKey()===auth&&boundKey===auth&&!idleBlock();
+    if(!active())return;
+    const index=verdictIndexRows(await c.list('verdict')).slice(0,300),fresh=[],parents=new Map();
+    if(!active())return;
+    const cacheKey='sooho.study.received.'+await root.SoohoStudy.hash('verdict:'+auth);
+    if(!active())return;
+    const seen=new Set(JSON.parse(localStorage.getItem(cacheKey)||'[]'));
+    // If the first 16 are held, do not starve the remaining history.
+    // Rotate only at an existing event; do not poll or mark holds received.
+    const start=index.findIndex(r=>r.id===studyReadAfter)+1,rows=index.slice(start).concat(index.slice(0,start));
+    let held=0,attempts=0,last='',exhausted=true;
+    for(const row of rows){
+      if(!active())return;
+      if(attempts>=16){exhausted=false;break;}
+      last=row.id;
+      if(seen.has(row.id))continue;
+      if(row.conflict){held++;continue;}
+      attempts++;
+      let o;
+      try{o=await c.read('verdict',row.id);}catch(_){if(!active())return;held++;continue;}
+      if(!active())return;
+      if(!verdictBodyMatches(row,o)){held++;continue;}
+      const d=o.data;
+      if(d.category==='objective'&&d.confirmed===true&&!await objectiveSourceMatches(c,d,parents,active)){
+        if(!active())return;
+        held++;continue;
+      }
+      if(!active())return;
+      fresh.push({id:row.id,value:{...d,verdictId:row.id}});
+    }
+    if(!active())return;
     if(fresh.length){
       const records=fresh.map(x=>x.value).sort((a,b)=>a.t-b.t);
-      await importFile({text:async()=>JSON.stringify({records})},true);
+      await importFile({text:async()=>JSON.stringify({records})},true,active);
+      if(!active())return;
       fresh.forEach(x=>seen.add(x.id));
       localStorage.setItem(cacheKey,JSON.stringify([...seen].slice(-500)));
-      if(fresh.length===16)setTimeout(()=>pullStudy().catch(()=>{}),15000);
     }
+    // A hold is a read-only R2 record, not a local correction or a receipt.
+    // No timer retry: the next existing focus/online event can recheck it.
+    studyReadAfter=exhausted?'':last;
+    if(held){studyStatus='뮤직런 · 이번 판단 원본·연결 대조 보류 '+held+'건 · 비공개 원기록 보존';notify();}
   }
   async function resumeReviews(){
     const c=await openStudy();if(!c||!gptLive()||idleBlock())return;
@@ -1258,14 +1338,16 @@
     const u = URL.createObjectURL(blob), el = document.createElement('a'); el.href = u; el.download = 'ai-기록.json'; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
     return Promise.resolve(a.length);
   }
-  async function importFile(file,fromStudy=false) {
+  async function importFile(file,fromStudy=false,active=()=>true) {
     await init();
+    if(fromStudy&&!active())return 0;
     if(!file||typeof file.text!=='function'||file.size>25000000)throw Error('기록 파일은 25MB 이하로');
-    const t=await file.text();if(t.length>25000000)throw Error('기록 파일이 너무 큽니다');
+    const t=await file.text();if(fromStudy&&!active())return 0;if(t.length>25000000)throw Error('기록 파일이 너무 큽니다');
     const parsed=JSON.parse(t),rs=parsed?.records;
     if(!Array.isArray(rs)||rs.length>1500)throw Error('기록 배열이 필요합니다');
     let n=0;
     for(const r of rs){
+      if(fromStudy&&!active())return n;
       if(!r||typeof r!=='object'||Array.isArray(r))continue;
       if(r.kind==='owner-verdict'){
         if(!S.owner||!['objective','preference','uncertain'].includes(r.category))continue;
@@ -1337,7 +1419,7 @@
     return box;
   }
 
-  function reset() { study=null;boundKey=studyStatus="";disconnectGpt(); S.ready = null; S.db = null; S.user = null; S.owner = false; S.id = null; S.flushed=false; }   // 깃허브 버전에서 수호 암호를 처음 넣었을 때 R2 저장소로 다시 시작 (2026-12-16)
+  function reset() { study=null;boundKey=studyStatus=studyReadAfter="";disconnectGpt(); S.ready = null; S.db = null; S.user = null; S.owner = false; S.id = null; S.flushed=false; }   // 깃허브 버전에서 수호 암호를 처음 넣었을 때 R2 저장소로 다시 시작 (2026-12-16)
   if(root.addEventListener && root.SoohoStudy){
     const sync=()=>{if(S.owner&&!idleBlock())pullStudy().catch(()=>{});};
     root.addEventListener('focus',sync);root.addEventListener('online',sync);

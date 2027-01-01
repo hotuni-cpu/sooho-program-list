@@ -12,6 +12,17 @@ class Rig extends AudioWorkletProcessor{
       for(let i=k;i<=(id===10?10:k);i++)this.buffers[i].fill(0)
      }
     }
+    const comp=d.fx[0]
+    if(comp.on&&comp.bands){
+     if(!this.fx[0]?.on||!this.fx[0].bands){
+      this.mem.fill(0,66,74);this.mem[69]=this.mem[71]=this.mem[73]=1
+     }
+     this.cross=comp.cross.map(hz=>{const g=Math.tan(Math.PI*Math.min(.47,hz/sr));return g/(1+g)})
+     for(const b of comp.bands){
+      b.rel=Math.exp(-1/(sr*(.01+.99*b.r)))
+      b.atk=1-Math.exp(-1/(sr*(.0001+.05*b.a)))
+     }
+    }
     this.fx=d.fx;this.level=d.level
     this.filters=d.bands.map((g,i)=>this.filter(31.25*2**i,g,1.4))
     this.cuts=(d.fx[6].cuts||[0,0]).map((hz,i)=>{
@@ -78,10 +89,25 @@ class Rig extends AudioWorkletProcessor{
   const m=this.mem,g=Math.tan(Math.PI*Math.min(.4,hz/sr)),v=(m[i]+g*(x-m[i+1]))/(1+g*(g+q)),l=m[i+1]+g*v
   m[i]=2*v-m[i];m[i+1]=2*l-m[i+1];return v
  }
+ band(x,b,k){
+  const m=this.mem
+  const a=m[k]=Math.max(Math.abs(x),m[k]*b.rel)
+  const q=Math.max(0,Math.min(64,(1+Math.log10(a+1e-10)/3)*64))
+  const i=Math.min(63,q|0),t=b.table[i]+(b.table[i+1]-b.table[i])*(q-i)
+  const g=t<=0?0:db(Math.min(24,60*(t-q/64)+24*b.g-12))
+  const mix=1+(this.low(g,k+1,b.atk)-1)*b.mix
+  this.gr=Math.max(this.gr,-20*Math.log10(mix+1e-9))
+  x*=mix
+  return b.cap<0?Math.max(-db(b.cap),Math.min(db(b.cap),x)):x
+ }
  sample(raw){
   let x=raw,p,y,a,b,m=this.mem,f=this.fx
   if((p=f[22]).on){if(this.hum)x=this.bi(x,this.hum,20);x=this.gate(x,p,22)}
-  const dry=x;this.ci=Math.max(this.ci,Math.abs(x));if((p=f[0]).on){
+  const dry=x;this.ci=Math.max(this.ci,Math.abs(x));if((p=f[0]).on&&p.bands){
+   const lo=m[66]+this.cross[0]*(x-m[66]),lm=m[67]+this.cross[1]*(x-m[67])
+   m[66]=2*lo-m[66];m[67]=2*lm-m[67]
+   x=this.band(lo,p.bands[0],68)+this.band(lm-lo,p.bands[1],70)+this.band(x-lm,p.bands[2],72)
+  }else if(p.on){
    a=m[23]=Math.max(Math.abs(x),m[23]*p.release)
    b=Math.max(0,Math.min(64,(1+Math.log10(a+1e-10)/3)*64))
    let i=Math.min(63,b|0),target=p.table[i]+(p.table[i+1]-p.table[i])*(b-i)
@@ -97,13 +123,14 @@ class Rig extends AudioWorkletProcessor{
    if(this.negative&&x>=0){
     const n=this.since
     if(n>sr/1500&&n<sr/25&&Math.abs(n-this.last)<n*.03){
-     const period=n/sr*Math.max(1,Math.round(.052*sr/n))
-     if(Math.abs(period-this.period)>.00006)this.period=period
+     const cycle=n+m[65]-(m[64]<0?x/(x-m[64]):0)
+     const period=2*cycle/sr*Math.max(1,Math.round(.026*sr/cycle))
+     this.period=period
     }
-    this.last=n;this.since=0;this.negative=false
+    m[65]=m[64]<0?x/(x-m[64]):0;this.last=n;this.since=0;this.negative=false
    }
    this.buffers[0][this.index]=x
-   x=p.DRY*this.pitch(x,p.pitch,5)+p.SUB*this.pitch(x,-12,6)+p.UP*this.pitch(x,12,7)
+   m[64]=x; x=p.DRY*this.pitch(x,p.pitch,5)+p.SUB*this.pitch(x,-12,6)+p.UP*this.pitch(x,12,7)
   }
   if((p=f[18]).on){
    a=Math.max(-1,Math.min(1,x*15))

@@ -31,7 +31,7 @@ const catalog=[
 const many=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 // 원본 카탈로그의 바디와 각 조작부를 분리한다. 좌표는 정투영 바디 기준, 음향 순서와 무관하다.
 const geometry=[
-[216,218,108,195,15,0,[[36,109],[84,109],[132,109],[180,109],[55,155],[108,155],[161,155]]],
+[216,218,168,184,13,0,[[151,54],[188,54],[151,96],[188,96],[151,138],[188,138],[110,169]]],
 [205,229,102,189,19,1,[[49,72],[102,72],[155,72]]],
 [221,232,110,132,16,0,[[58,52],[110,52],[162,52],[58,97],[110,97],[162,97]]],
 [192,220,96,180,17,5,[[30,59],[74,59],[118,59],[162,59]]],
@@ -62,7 +62,16 @@ const circle=(x,y,r,fill,extra='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="
 const round=(x,y)=>`transform="translate(${x} ${y}) scale(${w*H/h/W} 1) translate(${-x} ${-y})"`;
 const dial=(x,y,r,i)=>`<svg x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" viewBox="${i%4*256} ${Math.floor(i/4)*256} 256 256" overflow="hidden"><image href="rig-art/dials.webp" width="1024" height="768"/></svg>`;
 let skin=id<20?`<image href="rig-art/case${id}.webp" width="${w}" height="${h}" preserveAspectRatio="none"/>`:box(2,2,w-4,h-4,'#164442',9)+box(2,2,w-4,h-4,'url(#finish)',9)+txt(m,26,'MASTER',20)+txt(m,40,'DRY / WET    •    OUTPUT',9)+many(2,i=>many(15,j=>box(17+13*j,110+10*i,11,6,j>11?'#ffae43':'#44dcab')));
-if(id===0)skin+=box(16,37,184,50,'#071318',4)+many(9,i=>box(22+i*12,42,.6,42,'#215055'))+many(5,i=>box(22,43+10*i,97,.6,'#215055'))+'<path class="transfer" d="M22 84L77 53L119 45" stroke="#5bffda" fill="none" stroke-width="2"/>'+many(3,i=>txt(137+i*21,48,['IN','OUT','GR'][i],7)+many(8,j=>box(131+21*i,80-j*4,12,3,j<6-i?(i===2?'#ffbf52':'#42eece'):'#18363b')))+txt(33,185,'A / B',9);
+if(id===0){
+// 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
+skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
+many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
+'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
+box(12,37,120,107.65,'transparent',5,'class="screen"')+
+box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
+box(40,191,43,15,'#10161b',3)+txt(61,201,'UNDO',7)+box(40,191,43,15,'transparent',3,'data-action="undo" class="press"')+
+box(87,191,46,15,'#10161b',3)+txt(110,201,'RESET',7)+box(87,191,46,15,'transparent',3,'data-action="reset" class="press"');
+}
 if(id===5)skin+=box(58,133,74,25,'#070c13',4)+txt(m,149,'−   0 ST   +',11);
 if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+12','0','−12'][i],7));
 if(id===3)skin+=box(9,38,174,1,'#dacdf77f')+box(10,93,172,.7,'#dacdf77f');
@@ -157,6 +166,23 @@ function over(el,e){let r=el.getBoundingClientRect();return e.clientX>=r.left&&e
 const settingsKey='sooho:20:controls:v1';
 let state={};
 try{state=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
+// 기준 곡선과 손으로 그린 보정량을 분리해 노브를 바꿔도 손그림이 사라지지 않는다.
+const N=64;
+function base(st,x){
+ const threshold=.08+.84*(st.THRESH??50)/100,ratio=1+(st.RATIO??50)*.1,k=.005+(st.KNEE??50)*.002;
+ const d=x-threshold,over=d>k?d:d< -k?0:(d+k)**2/(4*k);
+ return x-over*(1-1/ratio)
+}
+function plot(view,st){
+ let line='',last;
+ for(let i=0;i<=N;i++){
+ const x=18+108*i/N,y=139-97*Math.min(1,Math.max(0,base(st,i/N)+(st.curve?.[i]||0)));
+ if(!i)line='M'+x+' '+y;
+ else line+=' Q'+(x-108/N)+' '+last+' '+(x-54/N)+' '+(last+y)/2;
+ last=y
+ }
+ view.querySelector('.transfer').setAttribute('d',line+' L126 '+last)
+}
 function draw(id){
 const st=state[id]??={};
 for(let view of [nodes[id],...(info.open&&selected===id?[$('#closeup')]:[])]){
@@ -167,8 +193,7 @@ if(id===6)g.querySelector('.cap').setAttribute('transform','translate(0 '+(-v*2.
 else g.querySelector('.needle').setAttribute('transform','rotate('+(v*2.7-135)+' '+g.dataset.x+' '+g.dataset.y+')')
 }
 if(id===0){
-const knee=24+(st.THRESH??50)*.92,ratio=1+(st.RATIO??50)*.09;
-view.querySelector('.transfer').setAttribute('d','M22 84 L'+knee+' '+(84-(knee-22)*.42)+' L119 '+(84-(knee-22)*.42-(119-knee)*.42/ratio))
+plot(view,st)
 }
 view.classList.toggle('lit',!!st.on);
 }
@@ -188,20 +213,44 @@ if(+j===id)continue;xs.push(a-w,a+catalog[j][3]);ys.push(b-h,b+catalog[j][4])
 for(const a of xs)for(const b of ys){let d=Math.hypot(x-a,y-b);if(d<=max&&fits(id,a,b)){max=d;best=[a,b]}}
 return best
 }
+// 액정은 독립 입력 영역이다. 세로 동작을 보드 스크롤이나 본체 이동으로 보내지 않는다.
+function trace(d,e){
+ const st=state[0],r=d.bounds;
+ const x=clamp(((e.clientX-r.left)/r.width*120-6)/108,0,1),y=clamp(1-((e.clientY-r.top)/r.height*107.65-5)/97,0,1);
+ const index=Math.round(x*N),prev=d.last??index;
+ const lo=Math.min(index,prev),hi=Math.max(index,prev);
+ st.curve??=Array(N+1).fill(0);
+ for(let i=Math.max(0,lo-5);i<=Math.min(N,hi+5);i++){
+ if(d.painted?.has(i)&&(i<lo||i>hi))continue;
+ if(d.last!==undefined&&((index>prev&&i<prev)||(index<prev&&i>prev)))continue;
+ if(i>=lo&&i<=hi)(d.painted??=new Set()).add(i);
+ const at=clamp(i,lo,hi),v=index===prev?y:d.level+(y-d.level)*(at-prev)/(index-prev);
+ const weight=(1+Math.cos(Math.PI*(i-at)/6))/2;
+ st.curve[i]=weight*(v-base(st,i/N))+(1-weight)*(d.original[i]||0);
+ }
+ d.last=index;d.level=y;
+ plot(nodes[0],st);if(info.open)plot(d.el,st);
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*y);cursor.setAttribute('visibility','visible')
+}
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
 const el=e.target.closest('.unit,#closeup');if(!el)return;
 const enlarged=el.id==='closeup',id=enlarged?selected:+el.dataset.id;
 const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.dataset.action;
-const mode=g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
+const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
 drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,left:tray.scrollLeft};
+if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=[...(state[0].curve||[])];e.preventDefault()}
 el.setPointerCapture(e.pointerId)
 });
 root.addEventListener('pointermove',e=>{
 const d=drag;if(!d||d.p!==e.pointerId)return;
 const dx=e.clientX-d.x,dy=e.clientY-d.y;
 if(!d.moved&&Math.hypot(dx,dy)<4)return;
+if(d.mode==='curve'){
+ if(!d.moved)trace(d,{clientX:d.x,clientY:d.y});
+ d.moved=true;trace(d,e);return
+}
 d.moved=true;
 if(d.mode==='dial'){
 let v=d.id===6?clamp(Math.round(d.start-dy/4),-12,12):clamp(Math.round(d.start-dy*.75),0,100);
@@ -225,6 +274,14 @@ d.ghost.classList.toggle('invalid',!over(shelf,e)&&!pos)
 function end(e){
 if(!drag||drag.p!==e.pointerId)return;
 const {mode,id,el,ghost,moved,act}=drag;
+if(mode==='curve'){
+ const st=state[0],d=drag;drag=null;
+ el.querySelector('.cursor').setAttribute('visibility','hidden');
+ if(moved){
+ if(e.type==='pointerup'){st.undo=d.original;persist()}else{st.curve=d.original;draw(0)}
+ }else if(e.type==='pointerup'&&!info.open)inspect(0);
+ return
+}
 const pt=point(e);drag=null;
 if(ghost){ghost.remove();el.style.opacity=''}
 if(mode==='dial'){persist();return}
@@ -238,7 +295,9 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
-if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
+if(act==='reset'){state[0].undo=state[0].curve||[];state[0].curve=[]}
+else if(act==='undo'){if(state[0].undo)[state[0].curve,state[0].undo]=[state[0].undo,state[0].curve||[]]}
+else if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
 else state[id].on=act==='stop'?false:!state[id].on;
 draw(id);persist()
 }else if(mode==='body'&&!info.open)inspect(id)

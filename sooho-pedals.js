@@ -383,6 +383,31 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard .pbSurface .pbQuad .pbRotary{box-shadow:0 2px 4px #0009}
 #pedalBoard .pbSurface .solid{box-shadow:0 2px 5px #0009}
 `;
+        styles.textContent+=`
+#pedalBoard .pbSurface[data-shape] :is([data-pedal=comp],[data-pedal=chorus]) .pbQuad .pbRotary b{display:none!important}
+#pedalBoard .pbSurface[data-shape] .pbQuad .pbRotary{touch-action:none;user-select:none}
+#pedalBoard .pbSurface[data-shape] .pbQuad .pbRotary>i{transition:transform 130ms ease-out}
+#pedalBoard .pbSurface[data-shape] .pbQuad .pbRotary.moving>i{transition:none}
+#pedalBoard .pbSurface[data-shape] :is([data-pedal=comp],[data-pedal=chorus]) .pbQuad .pbRotary{background:repeating-radial-gradient(circle,#ffffff09 0 .4px,#0001 .55px 1px),conic-gradient(from 12deg,#686464,#e6e1dc 12%,#514d4d 25%,#bbb7b4 42%,#efedec 49%,#777071 59%,#e4e1de 76%,#63605d 90%,#686464);box-shadow:inset 0 0 0 .5cqw #aba4a1,0 .6cqw .7cqw #0006}
+#pedalBoard .pbSurface[data-shape] [data-pedal=chorus] .pbQuad .pbRotary{background:repeating-radial-gradient(circle,#ffffff05 0 .5px,#01061b0a .6px 1px),conic-gradient(from 35deg,#10102b,#171d46,#525789,#171739,#090b25,#313666,#0b0d28,#10102b);box-shadow:inset 0 0 0 .4cqw #c5bdbb,0 .5cqw 1cqw #0006}
+#pedalBoard .pbSurface[data-shape] :is([data-pedal=comp],[data-pedal=chorus]) .pbQuad .pbRotary>i{background:transparent!important;box-shadow:none!important}
+#pedalBoard .pbSurface[data-shape] :is([data-pedal=comp],[data-pedal=chorus]) .pbQuad .pbRotary>i:before{display:block!important;content:"";left:47%;top:1%;width:6%;height:46%;border-radius:2px;background:#fffbe7;box-shadow:0 0 1px #261d16,1px 0 1px #0005}
+#pedalBoard .pbSurface[data-shape] [data-pedal=comp] .pbQuad .pbRotary>i:before{width:7%;background:#fff;box-shadow:0 0 1px 1px #251c18aa}
+#pedalBoard .pbSurface[data-shape] .pbQuad .pbRotary:after{inset:-19%;border-radius:50%}
+#pedalBoard .pbSurface[data-shape] [data-pedal=comp] .pbQuad .metalSwitch{box-shadow:inset 0 0 0 .95cqw var(--led),0 0 2cqw var(--led);background:transparent}
+#pedalBoard .pbSurface[data-shape] [data-pedal=comp] .pbQuad .metalSwitch:before{content:"";display:block;position:absolute;inset:-2% 21% 44%;background:var(--atom) 27.91% 73.83% /1377.78% 1377.78% no-repeat;box-shadow:0 2px 2px #0009;border:none;transition:transform 85ms}
+#pedalBoard .pbSurface[data-shape] [data-pedal=comp] .pbQuad .metalSwitch:active:before{transform:translateY(15%)}
+#pedalBoard .pbSurface[data-shape] [data-pedal=chorus] .pbQuad .metalSwitch:active{transform:translate(-50%,-36%)!important;box-shadow:none}
+#pedalBoard .pbSurface .pbQuad button.logoZoom{position:absolute;left:50%;top:5%;width:59%;height:9%;border-radius:3px;cursor:zoom-in;z-index:4;aspect-ratio:auto;background:none}
+#pedalBoard .pbSurface .pbQuad .lcdValue{position:absolute;inset:0;z-index:4;display:grid;place-content:center;white-space:pre;text-align:center;color:#99ffe0;background:#021114;font:bold 8cqw/1.25 monospace;pointer-events:none}
+#pedalBoard .pbSurface[data-shape=detail]{display:block;background:#131518;margin:auto;padding:0;width:min(92vw,53dvh,540px);height:auto;position:relative;overflow:visible;box-shadow:none}
+#pedalBoard .pbSurface[data-shape=detail] .enclosure{height:auto;aspect-ratio:190/300;width:100%;container-type:inline-size}
+#pedalBoard .detailPedal{background:#131518;border:1px solid #454b51;color:#ebfffa;border-radius:14px;padding:10px;max-height:98dvh;max-width:98vw;overflow:auto}
+#pedalBoard .detailPedal::backdrop{background:#000c}
+#pedalBoard .detailPedal footer{display:flex;justify-content:space-between;align-items:center;padding:6px}
+#pedalBoard .detailPedal footer output{font:700 16px system-ui;color:#a7ffdf}
+#pedalBoard .detailPedal .logoZoom{cursor:zoom-out!important}
+`;
         document.head.append(styles);
 
         const btn=$('btnPedal'), panel=document.createElement('dialog');
@@ -472,7 +497,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const statusLine=document.createElement('div');
         statusLine.className='pbRead';
         statusLine.setAttribute('aria-live','polite');
-        statusLine.textContent='노브를 위아래로 돌려 조절 · 금속 스위치로 전환';
+        statusLine.textContent='ATOM · VYLMORA 로고를 누르면 본체 확대';
         const surface=document.createElement('div');surface.className='pbSurface';
         photo.append(statusLine,surface);
         const cases=[],slots=[0,2,3,4,5,6,7,10],positionKey=key+'.positions';
@@ -491,7 +516,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         edit.onclick=()=>{
           const on=surface.dataset.edit!=='yes';surface.dataset.edit=on?'yes':'no';chosen=-1;positionPedals();
           resetLayout.hidden=freePlace.hidden=!on;surface.dataset.free=on?'yes':'no';freePlace.textContent='자리 교환';spaceBtn.hidden=!on;edit.textContent=on?'완료':'Edit';
-          statusLine.textContent=on?'기기를 끌어 빈칸에 놓으세요 · 공간이 부족하면 빈칸 추가':'노브를 위아래로 돌려 조절 · 금속 스위치로 전환';
+          statusLine.textContent=on?'기기를 끌어 빈칸에 놓으세요 · 공간이 부족하면 빈칸 추가':'ATOM · VYLMORA 로고를 누르면 본체 확대';
         };
         resetLayout.onclick=()=>{clearDrag();positions=slots.slice();chosen=-1;positionPedals();try{localStorage.setItem(positionKey,JSON.stringify(positions))}catch{}};
         const quads=['comp','wah','od','dist','chorus','verb','gate2','master'].map((unit,index)=>{
@@ -515,9 +540,35 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         function place(node,index,x,y,width){
           node.style.left=x+'%';node.style.top=y+'%';node.style.width=width+'%';quads[index].append(node);
         }
+        const detail=document.createElement('dialog'),stage=document.createElement('div'),holder=document.createElement('div'),detailFoot=document.createElement('footer'),detailRead=document.createElement('output'),back=document.createElement('button');
+        detail.className='detailPedal';stage.className='pbSurface';stage.dataset.shape='detail';holder.className='enclosure';stage.append(holder);
+        back.type='button';back.className='btn';back.textContent='보드로';detailFoot.append(detailRead,back);detail.append(stage,detailFoot);panel.append(detail);
+        const lcdValue=document.createElement('span');lcdValue.className='lcdValue';lcdValue.hidden=true;
+        let readTimer,showing=null;
+        function returnPedal(){
+          if(!showing)return;
+          const {index,solid}=showing;cases[index].insertBefore(solid,cases[index].firstChild);showing=null;
+          if(detail.open)detail.close();
+        }
+        detail.oncancel=e=>{e.preventDefault();returnPedal()};back.onclick=returnPedal;
+        detail.onclick=e=>{if(e.target===detail)returnPedal()};
+        for(const index of [0,4]){
+          const zoom=document.createElement('button');zoom.className='logoZoom';zoom.type='button';
+          zoom.title=index===0?'ATOM 본체 확대':'LUNAFIN 본체 확대';zoom.setAttribute('aria-label',zoom.title);
+          quads[index].append(zoom);
+          zoom.onclick=()=>{
+            if(showing){returnPedal();return}
+            const solid=quads[index].parentElement;showing={solid,index};
+            holder.dataset.pedal=cases[index].dataset.pedal;holder.append(solid);
+            detailRead.textContent=index===0?'ATOM AXIS C7':'VYLMORA LUNAFIN';detail.showModal();
+          };
+        }
+        const lunaLed=document.createElement('span');lunaLed.className='lunaLed';quads[4].append(lunaLed);
         function showValue(id){
           const k=knobs[id];if(!k||!k.input)return;
-          statusLine.textContent=k.title+'   '+k.format(Number(k.input.value));
+          const v=k.format(Number(k.input.value));
+          statusLine.textContent=k.title+'   '+v;detailRead.textContent=statusLine.textContent;
+          if(k.index===0){lcdValue.textContent=k.title+'\n'+v;lcdValue.hidden=false;clearTimeout(readTimer);readTimer=setTimeout(()=>lcdValue.hidden=true,950)}
         }
         function rotary(id,index,x,y,d){
           const el=document.createElement('button');el.type='button';el.className='pbRotary';
@@ -529,6 +580,9 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           tag.className='legend';tag.append(name);el.append(num);
           el.style.setProperty('--size',d+'cqw');
           place(tag,index,x,y+d/3.2+2.4,48);
+          if(index===4){
+            el.style.left=(x-56)/584*100+'%';el.style.top=(y-20)/1010*100+'%';el.style.width=120/584*100+'%';
+          }
           if(index===2){
             el.style.left=(x-56)/250*100+'%';el.style.top=(y-5)/452*100+'%';el.style.width=d/250*100+'%';
             face.style.backgroundSize=70000/d+'% '+46700/d+'%';
@@ -556,9 +610,23 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           el.onpointerdown=e=>{
             if(!e.isPrimary||e.button!==0||!k.input)return;
             e.preventDefault();el.setPointerCapture(e.pointerId);showValue(id);
-            const start=+k.input.value;
-            el.onpointermove=m=>{if(e.pointerId===m.pointerId&&el.hasPointerCapture(m.pointerId))set(start+(m.clientX-e.clientX+e.clientY-m.clientY)*(k.max-k.min)/(m.shiftKey?700:155))};
-            el.onlostpointercapture=()=>el.onpointermove=null;
+            const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+            const span=k.max-k.min,polar=m=>Math.atan2(m.clientX-cx,cy-m.clientY)*180/Math.PI;
+            const rim=Math.hypot(e.clientX-cx,e.clientY-cy)>r.width*.28;
+            let last=polar(e),prevX=e.clientX,prevY=e.clientY,value=+k.input.value;
+            el.classList.add('moving');
+            el.onpointermove=m=>{
+              if(e.pointerId!==m.pointerId||!el.hasPointerCapture(m.pointerId))return;
+              let delta;
+              if(rim){
+                if(Math.hypot(m.clientX-cx,m.clientY-cy)<r.width*.12)return;
+                const angle=polar(m);delta=((angle-last+540)%360-180)/270;last=angle;
+              }else delta=(prevY-m.clientY+m.clientX-prevX)/155;
+              prevX=m.clientX;prevY=m.clientY;
+              value=Math.max(k.min,Math.min(k.max,value+delta*span/(m.shiftKey?5:1)));
+              if(Math.round(value)!==+k.input.value)set(value);
+            };
+            el.onlostpointercapture=()=>{el.onpointermove=null;el.classList.toggle('moving',false)};
           };
         }
         for(const p of [
@@ -568,7 +636,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['drive',2,186,60,60],['tone',2,123,139,43],['blend',2,251,139,43],
           ['gain',3,119,89,44],['dTone',3,192,89,44],['dLevel',3,264,89,44],
           ['dBass',3,117,173,44],['dMid',3,192,173,44],['dTreble',3,267,173,44],
-          ['depth',4,26,12,29],['speed',4,74,12,29],['chDelay',4,26,39,30],['chMix',4,74,39,30],
+          ['depth',4,230,158,120],['speed',4,469,158,120],['chDelay',4,229,373,120],['chMix',4,473,373,120],
           ['mix',5,26,23,38],['decay',5,74,23,38],
           ['gateFloor2',6,26,23,38],['gateRelease2',6,74,23,38],
           ['level',7,26,23,38],['boost',7,74,23,38]
@@ -615,6 +683,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         odSkin.onchange=()=>{changeOD();try{localStorage.setItem(key+'.odSkin',odSkin.value)}catch{}};
         photo.insertBefore(odSkin,statusLine);changeOD();
         const orvenSheet=document.createElement('link');orvenSheet.rel='stylesheet';orvenSheet.href=new URL('orven-g10.css?v=1',document.baseURI).href;
+        const lunaSheet=document.createElement('link');lunaSheet.rel='stylesheet';lunaSheet.href=new URL('lunafin.css?v=1',document.baseURI).href;
         const scene=document.createElement('link');
         scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
         let arrangeBoard=()=>{};
@@ -624,7 +693,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           if(!url)return;
           const metal=new Image();
           metal.onload=()=>quads.forEach((plate,index)=>{
-            if(index===0||index===2||index===3)return;
+            if(index===0||index===2||index===3||index===4)return;
             const canvas=document.createElement('canvas');canvas.width=576;canvas.height=900;
             const ctx=canvas.getContext('2d'),w=metal.width/4,h=metal.height/2;
             ctx.drawImage(metal,index%4*w,Math.floor(index/4)*h,w,h,0,0,576,900);
@@ -1165,7 +1234,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['wah','와우','#875121',[['wahRate','반복 속도',20,n=>(.25+.0475*n).toFixed(2)+' Hz'],['wahSense','연주 감도',45],['wahQ','공명',50],['wahMix','와우 비율',65]]],
           ['od',switches.od.title,'#995809',[['drive','드라이브',28]]],
           ['dist','SIX RIFT D6 · 디스토션','#b43d2c',[['gain','게인',32],['dTone','톤',50],['dLevel','레벨',50,n=>((n-50)*(n<50 ? .48 : .12)).toFixed(1)+' dB'],...['저음','중음','고음'].map((n,i)=>[['dBass','dMid','dTreble'][i],n,50,v=>((v-50)*.24).toFixed(1)+' dB'])]],
-          ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
+          ['chorus','VYLMORA LUNAFIN · 코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
           ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]],
           ['gate2','출력 노이즈 게이트','#185465',[['gateFloor2','출력 열림 기준',50,floorText],['gateRelease2','닫히는 시간',20,n=>(50+5*n)+' ms']]]
         ]){
@@ -1173,7 +1242,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           box.style.setProperty('--fx',color);sw.type='button';sw.textContent=id==='gate2'?'출력 노이즈 게이트':title;
           cfg[id]=saved[id]===100?100:0;
           switches[id].source=sw;
-          const draw=()=>{for(const control of [sw,switches[id]])control.setAttribute('aria-pressed',String(!!cfg[id]));};
+          const draw=()=>{if(id==='chorus')lunaLed.dataset.lit=cfg.chorus?'yes':'no';for(const control of [sw,switches[id]])control.setAttribute('aria-pressed',String(!!cfg[id]));};
           defaults[id]=0;repaint.push(draw);
           sw.onclick=()=>{
             if(id==='wah'&&active&&!wahSupported){toast('와우를 사용하려면 PC 도우미를 업데이트하세요.');return;}
@@ -1304,7 +1373,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         liveComp({});
         let enlarged=false;
         function zoomGraph(on){
-          enlarged=on;panel.classList.toggle('pbZoom',on);
+          if(on)returnPedal();lcdValue.hidden=true;enlarged=on;panel.classList.toggle('pbZoom',on);
           if(on&&focused)fit.onclick();if(on)lcd.scrollIntoView({block:'center',behavior:'smooth'});
           else mini.scrollIntoView({block:'center',behavior:'smooth'});
         }
@@ -1332,7 +1401,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const curve='<svg preserveAspectRatio="none" viewBox="0 0 432 184" width="100%" height="100%"><path stroke="#467779" stroke-width=".9" d="M24 16H408 M24 52H408 M24 88H408 M24 124H408 M24 160H408 M24 16V160 M120 16V160 M216 16V160 M312 16V160 M408 16V160"/><path d="M24 160L408 16" stroke="#86bcc4" stroke-dasharray="4 5"/><path d="'+path+'V160H24Z" fill="'+color+'" opacity=".12"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4"/><circle cx="'+(a?-50:x)+'" cy="'+y+'" r="9" fill="#ffbc49" stroke="#fff"/><circle cx="'+(a?24+cursor*8:408)+'"  cy="'+ey+'" r="9" fill="#61dfff" stroke="#fff"/>';
           const labels='<g fill="#b8d4da" font-size="11" font-family="monospace"><text x="4" y="14">0</text><text x="0" y="91">-24</text><text x="16" y="178">-48</text><text x="204" y="178">-24</text><text x="399" y="178">0</text><text x="36" y="33">OUT dB</text><text x="308" y="178">IN dB</text></g>';
           graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'<text x="34" y="47" font-size="32" font-family="monospace" font-weight="bold" fill="#d0f8e0">'+(cfg.cpRms?'RMS':'PEAK')+'</text><text x="34" y="78" font-size="23" fill="#a9d7dc">'+(a?'DRAW':t.toFixed(1)+' dB')+'</text><text x="313" y="146" font-size="25" text-anchor="middle" fill="#84dfff">'+ratioText+'</text></svg>';
-          mini.append(miniMeter,miniGR);
+          mini.append(miniMeter,miniGR,lcdValue);
           caption.textContent=(a?'입력 '+(cursor-48)+' → 출력 '+a[cursor].toFixed(1)+' dB · 구간 압축비 ':'기준 '+t.toFixed(1)+' dB · 압축비 ')+ratioText+(free?' · 손으로 그리기 · 최대 +12 dB':' · 위아래로 비율 조절');
         }
         function editCurve(area){
@@ -1681,7 +1750,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
-          $('pedalTitle').textContent='20 · 수호의 페달보드 · NIGHTJAR';
+          $('pedalTitle').textContent='20 · 수호의 페달보드 · LUNAFIN';
           if(!mobileFX)info.textContent='꺼짐 · PC 도우미와 FLOW 8을 연결하세요.';
           head.lastElementChild.textContent='접기';
         }

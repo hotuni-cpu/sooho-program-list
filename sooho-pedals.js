@@ -32,9 +32,9 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard .fxNoise,#pedalBoard article,#pedalBoard .fxMix{background:white;border:1px solid #d8e0db;border-left:4px solid var(--fx,#17684c);border-radius:10px;padding:6px 12px 8px;min-width:0}
 #pedalBoard article>button,#pedalBoard .fxMix strong{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:32px;border:none;background:transparent;color:#213c32;font:700 15px system-ui;padding:0}
 #pedalBoard article>button{cursor:pointer}
-#pedalBoard article>button:after{content:'OFF';font:700 12px system-ui;border-radius:16px;padding:4px 14px;background:#edf0ef;color:#58645d}
+#pedalBoard article>button:after{content:'';font:700 12px system-ui;border-radius:16px;padding:4px 14px;background:#edf0ef;color:#58645d}
 #pedalBoard article>button[aria-pressed=true]{color:var(--fx)}
-#pedalBoard article>button[aria-pressed=true]:after{content:'ON';color:white;background:var(--fx)}
+#pedalBoard article>button[aria-pressed=true]:after{content:'';color:white;background:var(--fx)}
 #pedalBoard :is(article,.fxMix,#fxThreshold,#fxEngine) label{display:grid;grid-template-columns:80px minmax(0,1fr) 64px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
 #pedalBoard output{grid-column:3;grid-row:1;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
 #pedalBoard .pm-wrap{width:100%;gap:9px}
@@ -140,8 +140,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard .pbChrome{--led:#ff132b;--hot:#ffb8ad}
 #pedalBoard .pbChrome[aria-pressed=true]{--led:#55ff00;--hot:#d4ffaa}
 #pedalBoard .pbChrome:before{content:'';position:absolute;inset:29%;border-radius:50%;border:2px solid var(--hot);box-shadow:0 0 0 2px var(--led),0 0 9px 3px var(--led),inset 0 0 5px var(--led)}
-#pedalBoard .pbChrome:after{content:'OFF';position:absolute;right:93%;top:50%;transform:translateY(-50%);border-radius:4px;border:1px solid var(--led);background:#0b0908;color:var(--hot);padding:2px 4px;text-shadow:0 0 5px var(--led);font:900 clamp(9px,1vw,12px)/1.25 system-ui}
-#pedalBoard .pbChrome[aria-pressed=true]:after{content:'ON'}
+#pedalBoard .pbChrome:after{content:'';position:absolute;right:93%;top:50%;transform:translateY(-50%);border-radius:4px;border:1px solid var(--led);background:#0b0908;color:var(--hot);padding:2px 4px;text-shadow:0 0 5px var(--led);font:900 clamp(9px,1vw,12px)/1.25 system-ui}
+#pedalBoard .pbChrome[aria-pressed=true]:after{content:''}
 #pedalBoard .pbChrome:active:before{transform:scale(.92)}
 #pedalBoard .pbChrome:disabled{--led:#777;--hot:#ddd}
 #pedalBoard .pbChrome:disabled:after{content:'AMP'}
@@ -225,6 +225,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard .proMeters div:nth-child(2) i{background:#ffb139;box-shadow:0 0 4px #ffc436}
 #pedalBoard .proMeters b{font-weight:500}
 `;
+        styles.textContent+='#pedalBoard .pbChrome:not(:disabled):after{display:none}#pedalBoard .pbQuad{container-type:inline-size}#pedalBoard .pbQuad .pbRotary{z-index:3}#pedalBoard .pbQuad .legend{position:absolute;transform:translate(-50%,-50%);z-index:4;pointer-events:none;background:#080e12ed;color:white;font:700 2.05cqw/1.1 system-ui;text-align:center;white-space:pre-line;padding:.35cqw 0;border-radius:.65cqw;box-shadow:0 1px 3px #0009}#pedalBoard .legend b{display:block;color:#a5ffe5;font:700 2.25cqw/1.15 monospace}#pedalBoard .pbQuad select.wSelect{position:absolute;transform:translate(-50%,-50%);z-index:5;min-width:0;min-height:0!important;height:5.6cqw;font:bold 2.25cqw system-ui;padding:0;margin:0;background:#10191c;color:#a5ffe5;text-align:center;border:1px solid #789;border-radius:5px}#pedalBoard .pbQuad .pbRotary.wDial i{background:linear-gradient(white,white) center 9%/6% 32% no-repeat,radial-gradient(circle at 42% 35%,#57595a,#151719 58%,#000 66%,#999 70%,#111 72%);box-shadow:0 .4cqw 1cqw #000}';
         document.head.append(styles);
 
         const btn=$('btnPedal'), panel=document.createElement('dialog');
@@ -300,7 +301,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         head.insertBefore(bar,head.lastElementChild);
         faces.title='노브를 위아래로 드래그해 조절합니다';
         const tipLine=document.createElement('small');
-        tipLine.textContent='노브는 위아래로 · 컴프레서 액정은 드래그로 조절하고 탭으로 확대';
+        tipLine.textContent='노브는 위아래로 · 컴프레서 액정에 직접 그리기 · 탭하면 상세 조절';
         $('fxLibrary').append(tipLine);
         const rack=panel.querySelector('.fxRack');
                 const photo=document.createElement('div');
@@ -310,7 +311,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const statusLine=document.createElement('div');
         statusLine.className='pbRead';
         statusLine.setAttribute('aria-live','polite');
-        statusLine.textContent='발판 또는 금속 버튼으로 ON / OFF · DRIVE와 DIST의 톤과 혼합은 공통 · OUTPUT은 전체 연결';
+        statusLine.textContent='발판 또는 금속 버튼으로 전환 · DRIVE와 DIST의 톤과 혼합은 공통 · OUTPUT은 전체 연결';
         const surface=document.createElement('div');surface.className='pbSurface';
         photo.append(statusLine,surface);
         const quads=Array.from({length:4},(_,i)=>{
@@ -335,7 +336,13 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           face.style.backgroundSize=153600/d+'% '+102400/d+'%';
           face.style.backgroundPosition=(x-d/2)/(1536-d)*100+'% '+(y-d/2)/(1024-d)*100+'%';
           place(el,x,y,d);
-          const k=knobs[id]={el,face};
+          const tag=document.createElement('span'),name=document.createElement('span'),num=document.createElement('b');
+          tag.className='legend';tag.append(name,num);
+          const wah=id.startsWith('wah');
+          if(wah){el.classList.add('wDial');face.style.backgroundSize='';face.style.backgroundPosition=''}
+          const [tx,ty,w]=({drive:[863,166,89],tone:[953,166,86],blend:[1043,166,90],toneB:[1232,129,98],gain:[1323,190,100],blendB:[1414,129,104]})[id]||[x,y+(wah?54:d/2+22),wah?84:115];
+          place(tag,tx,ty,w);
+          const k=knobs[id]={el,face,name,num};
           function set(v){
             if(!k.input||el.disabled)return;
             k.input.value=Math.max(0,Math.min(100,Math.round(v)));
@@ -355,7 +362,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           };
         }
         for(const p of [
-          ['threshold',158,90,90],['ratio',287,90,90],
+          ['wahRate',540,111,62],['wahSense',628,111,62],['wahQ',540,229,62],['wahMix',628,229,62],['threshold',158,90,90],['ratio',287,90,90],
           ['drive',871,110,58],['tone',953,110,58],['blend',1035,110,58],
           ['toneB',1251,70,66],['gain',1323,129,62],['blendB',1395,70,66],
           ['depth',163,562,70],['speed',284,562,70],['chDelay',163,657,70],['chMix',284,657,70],
@@ -375,7 +382,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           switches[id]=sw;
           sw.onclick=async()=>{
             if(id==='master')await togglePower();else sw.source.onclick();
-            statusLine.textContent=(!active&&id==='master')?info.textContent:title+(sw.getAttribute('aria-pressed')==='true'?'   ON':'   OFF');
+            statusLine.textContent=(!active&&id==='master')?info.textContent:title;
           };
         }
         const scene=document.createElement('link');
@@ -455,7 +462,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         extras.innerHTML='<div class="transHead"><strong>OCTAVE · 피치</strong><button data-p="-12">−12</button><button data-p="-1">−</button><b aria-live="polite"></b><button data-p="1">＋</button><button data-p="12">＋12</button><button data-p="0">원키</button></div><div class="eq10"><div class="eqHead"><strong>10 BAND EQ · ±12 dB</strong><button class="eqSwitch">OFF</button><button class="flatEq">평탄화</button></div><div class="eqTracks"></div></div><div class="eqNotice" role="alert"></div>';
         rack.after(extras);
         const pitchRead=extras.querySelector('b'),eqOn=extras.querySelector('.eqSwitch'),eqBox=extras.querySelector('.eq10');
-        let fxExtra=false,proActive=false;
+        let fxExtra=false,curveSupport=false,proActive=false;
         function cleanExtra(v){
           const num=n=>Math.min(12,Math.max(-12,Math.round(+n||0)));
           return {pitch:num(v.pitch),eqOn:v.eqOn?1:0,bands:hz.map((_,i)=>num(v.bands?.[i]))};
@@ -474,10 +481,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         function refreshExtra(){
           pitchRead.textContent=signed(cfg.pitch);
           pitchRead.dataset.shift=cfg.pitch?'yes':'no';
-          eqOn.textContent=cfg.eqOn?'ON':'OFF';eqOn.setAttribute('aria-pressed',String(!!cfg.eqOn));
+          eqOn.textContent='EQ';eqOn.setAttribute('aria-pressed',String(!!cfg.eqOn));
           eqBox.dataset.on=cfg.eqOn?'yes':'no';
           bands.forEach(({el,db},i)=>{el.value=cfg.bands[i];db.textContent=signed(cfg.bands[i]);el.setAttribute('aria-valuetext',db.textContent+' dB')});
-          extras.querySelector('.eqNotice').textContent=active&&!fxExtra?'현재 PC 도우미는 EQ와 피치를 지원하지 않습니다. 최신 버전이 필요합니다.':active&&!proActive?'터치 컴프레서의 추가 조절에는 새 PC 도우미가 필요합니다.':'';
+          extras.querySelector('.eqNotice').textContent=active&&cfg.cpCurve&&!curveSupport?'자유 곡선 적용에는 최신 PC 도우미가 필요합니다.':active&&!fxExtra?'현재 PC 도우미는 EQ와 피치를 지원하지 않습니다. 최신 버전이 필요합니다.':active&&!proActive?'터치 컴프레서의 추가 조절에는 새 PC 도우미가 필요합니다.':'';
         }
         extras.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
           const d=Number(b.dataset.p);
@@ -594,7 +601,11 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                   this.square+=(x*x-this.square)*100/sampleRate;
                   const db=c.cpRms?10*Math.log10(this.square+1e-12):20*Math.log10(Math.abs(x)+1e-8);
                   const over=db+48-.48*c.threshold,knee=c.cpKnee||0;
-                  const target=(knee&&Math.abs(over)<knee/2?(over+knee/2)**2/(2*knee):Math.max(0,over))*(1-1/(1+.11*c.ratio));
+                  let target=(knee&&Math.abs(over)<knee/2?(over+knee/2)**2/(2*knee):Math.max(0,over))*(1-1/(1+.11*c.ratio));
+                  if(c.cpCurve?.length===49){
+                    const u=Math.max(0,Math.min(48,db+48)),i=Math.min(47,Math.floor(u)),a=c.cpCurve;
+                    target=u-48-a[i]-(u-i)*(a[i+1]-a[i]);
+                  }
                   this.gr+=(target-this.gr)*(target>this.gr?this.attack:this.release);
                   this.peakGr=Math.max(this.peakGr,this.gr);
                   x*=1+(10**(((c.cpGain||0)-this.gr)/20)-1)*(c.cpMix??100)/100;
@@ -856,13 +867,15 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const read=()=>{cfg[id]=Number(input.value);
             for(const k of [knobs[id],knobs[id+'B']])if(k){
               Object.assign(k,{input,format,title});
+              k.name.textContent=({gateFloor2:'열림 기준',gateRelease2:'닫힘 시간',blend:'효과 비율',wahRate:'속도',wahSense:'감도',level:'출력',boost:'부스트'})[id]||title;
+              k.num.textContent=format(cfg[id]);
               k.el.setAttribute('aria-label',title);k.el.title=title;
               k.el.setAttribute('aria-valuenow',String(cfg[id]));
               k.el.setAttribute('aria-valuetext',format(cfg[id]));
               k.face.style.transform='rotate('+(cfg[id]*2.7-135)+'deg)';
             }
             row.style.setProperty('--angle',(cfg[id]*2.7-135)+'deg');row.querySelector('output').textContent=format(cfg[id]);};
-          defaults[id]=value;repaint.push(()=>{input.value=cfg[id];read();});input.oninput=()=>{read();update();};read();box.append(row);
+          defaults[id]=value;repaint.push(()=>{input.value=cfg[id];read();});input.oninput=()=>{if((id==='threshold'||id==='ratio')&&cfg.cpCurve){undo=capture();cfg.cpCurve=null;}read();update();};read();box.append(row);
         }
         for(const [id,title,color,params] of [
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
@@ -894,7 +907,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             cfg.wahAuto=saved.wahAuto===100?100:0;mode.value=cfg.wahAuto;
             mode.onchange=()=>{cfg.wahAuto=Number(mode.value);update();};
             box.append(mode);const wahSelect=mode.cloneNode(true);
-            wahSelect.removeAttribute('id');wahSelect.value=mode.value;photo.append(wahSelect);
+            wahSelect.removeAttribute('id');wahSelect.value=mode.value;wahSelect.className='wSelect';wahSelect.innerHTML='<option value="0">반복 ↻</option><option value="100">터치 와우</option>';wahSelect.value=mode.value;place(wahSelect,584,51,158);
             wahSelect.onchange=()=>{mode.value=wahSelect.value;mode.onchange()};
             mode.addEventListener('change',()=>wahSelect.value=mode.value);
           }
@@ -973,7 +986,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['cpMix','압축음 비율',0,100,100,'%'],['cpRms','감지 방식',0,1,0,'']
         ];
         function proValues(v){
-          return Object.fromEntries(paramsPro.map(([k,label,min,max,init])=>[k,Math.min(max,Math.max(min,Math.round(Number.isFinite(v[k])?v[k]:init)))]));
+          return {cpCurve:Array.isArray(v.cpCurve)&&v.cpCurve.length===49&&v.cpCurve.every(Number.isFinite)?v.cpCurve.map(limitPoint):null,...Object.fromEntries(paramsPro.map(([k,label,min,max,init])=>[k,Math.min(max,Math.max(min,Math.round(Number.isFinite(v[k])?v[k]:init)))]))};
         }
         Object.assign(cfg,proValues(saved),{touchPro:1});
         const barPro=document.createElement('div');
@@ -989,14 +1002,30 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const row=document.createElement('label'),val=document.createElement('b'),range=document.createElement('input');
           range.type='range';range.min=min;range.max=max;range.step=1;range.dataset.pm='1';range.setAttribute('aria-label',name);
           row.textContent=name+' ';row.append(val,range);controls.append(row);
-          range.oninput=()=>{cfg[key]=+range.value;update()};
+          range.oninput=()=>{if(key==='cpKnee'&&cfg.cpCurve){undo=capture();cfg.cpCurve=null;}cfg[key]=+range.value;update()};
           return ()=>{range.value=cfg[key];val.textContent=key==='cpRms'?(cfg[key]?'RMS':'PEAK'):cfg[key]+unit};
         });
+        for(const id of ['threshold','ratio']){
+          const k=knobs[id],row=document.createElement('label'),v=document.createElement('b'),slider=document.createElement('input');
+          slider.type='range';slider.min=0;slider.max=100;slider.dataset.pm='1';slider.setAttribute('aria-label',k.title);
+          row.textContent=k.title+' ';row.append(v,slider);controls.append(row);
+          slider.oninput=()=>{k.input.value=slider.value;k.input.oninput()};
+          fields.push(()=>{slider.value=cfg[id];v.textContent=k.num.textContent});
+        }
         function proButton(name,fn){
           const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=fn;barPro.append(b);return b;
         }
         const bypass=proButton('COMP',()=>switches.comp.source.onclick());
-        let compare=null;
+        let free=true,cursor=36,undo=null,compare=null;
+        function limitPoint(v,i){return Math.max(-48,Math.min(0,i-36,v))}
+        function basePoint(i){
+          const db=i-48,o=db+48-.48*cfg.threshold,k=cfg.cpKnee;
+          return db-(k&&Math.abs(o)<k/2?(o+k/2)**2/(2*k):Math.max(0,o))*(1-1/(1+.11*cfg.ratio));
+        }
+        const drawBtn=proButton('자유 그리기',()=>{free=true;paintCurve()});
+        const ratioBtn=proButton('압축비 조절',()=>{free=false;undo=capture();setComp({cpCurve:null})});
+        proButton('되돌리기',()=>{if(undo){const prev=capture();setComp(undo);undo=prev;free=true;paintCurve()}});
+
         const capture=()=>({...proValues(cfg),threshold:cfg.threshold,ratio:cfg.ratio,comp:cfg.comp});
         function setComp(settings){
           Object.assign(cfg,settings);
@@ -1009,7 +1038,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           compare=current;ab.textContent=ab.textContent==='B 듣기'?'A 듣기':ab.textContent==='A 듣기'?'B 듣기':'A 듣기';
         });
         for(const [label,t,r,a,l,k,m] of [['베이스',55,27,25,150,6,90],['슬랩',61,45,5,90,3,75],['클린',46,18,15,210,10,85]]){
-          proButton(label,()=>setComp({comp:100,threshold:t,ratio:r,cpAttack:a,cpRelease:l,cpKnee:k,cpGain:0,cpMix:m,cpRms:0}));
+          proButton(label,()=>setComp({cpCurve:null,comp:100,threshold:t,ratio:r,cpAttack:a,cpRelease:l,cpKnee:k,cpGain:0,cpMix:m,cpRms:0}));
         }
         proButton('초기화',()=>setComp({...proValues({}),threshold:50,ratio:27}));
         lcd.append(metersPro,barPro,controls);
@@ -1036,45 +1065,64 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         function paintCurve(){
           const t=-48+.48*cfg.threshold,r=1+.11*cfg.ratio;
           const x=24+cfg.threshold*3.84,y=16+(100-cfg.threshold)*1.44;
-          const ey=16-3*t*(1-1/r);
+          const a=cfg.cpCurve;
+          const ey=a?16-3*a[cursor]:16-3*t*(1-1/r);
+          const j=Math.max(0,cursor-1),slope=a?a[j+1]-a[j]:1/r;
+          const ratioText=Math.abs(slope)<.0001?'∞:1':(1/slope).toFixed(1)+':1';
+          knobs.ratio.num.textContent=ratioText;
+          drawBtn.setAttribute('aria-pressed',String(free));ratioBtn.setAttribute('aria-pressed',String(!free));
           fields.forEach(f=>f());
-          bypass.textContent=cfg.comp?'COMP ON':'COMP OFF';
+          bypass.textContent='COMP';
           bypass.setAttribute('aria-pressed',String(!!cfg.comp));
           const knee=cfg.cpKnee;
           let path='';
           for(let n=0;n<=96;n++){
             const db=n/2-48,over=db-t;
             const cut=(knee&&Math.abs(over)<knee/2?(over+knee/2)**2/(2*knee):Math.max(0,over))*(1-1/r);
-            path+=(n?'L':'M')+(24+n*4)+' '+(16-3*(db-cut)).toFixed(2);
+            path+=(n?'L':'M')+(24+n*4)+' '+(16-3*(a?(a[n>>1]+a[Math.ceil(n/2)])/2:db-cut)).toFixed(2);
           }
           const color=cfg.comp?'#91ff91':'#ffb379';
-          const curve='<svg viewBox="0 0 432 184" width="100%" height="100%"><path stroke="#467779" stroke-width=".9" d="M24 16H408 M24 52H408 M24 88H408 M24 124H408 M24 160H408 M24 16V160 M120 16V160 M216 16V160 M312 16V160 M408 16V160"/><path d="M24 160L408 16" stroke="#86bcc4" stroke-dasharray="4 5"/><path d="'+path+'V160Z" fill="'+color+'" opacity=".12"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4"/><circle cx="'+x+'" cy="'+y+'" r="9" fill="#ffbc49" stroke="#fff"/><circle cx="408" cy="'+ey+'" r="9" fill="#61dfff" stroke="#fff"/>';
+          const curve='<svg preserveAspectRatio="none" viewBox="0 0 432 184" width="100%" height="100%"><path stroke="#467779" stroke-width=".9" d="M24 16H408 M24 52H408 M24 88H408 M24 124H408 M24 160H408 M24 16V160 M120 16V160 M216 16V160 M312 16V160 M408 16V160"/><path d="M24 160L408 16" stroke="#86bcc4" stroke-dasharray="4 5"/><path d="'+path+'V160H24Z" fill="'+color+'" opacity=".12"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="4"/><circle cx="'+(a?-50:x)+'" cy="'+y+'" r="9" fill="#ffbc49" stroke="#fff"/><circle cx="'+(a?24+cursor*8:408)+'"  cy="'+ey+'" r="9" fill="#61dfff" stroke="#fff"/>';
           const labels='<g fill="#b8d4da" font-size="11" font-family="monospace"><text x="4" y="14">0</text><text x="0" y="91">-24</text><text x="16" y="178">-48</text><text x="204" y="178">-24</text><text x="399" y="178">0</text><text x="36" y="33">OUT dB</text><text x="308" y="178">IN dB</text></g>';
-          graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'<text x="34" y="47" font-size="32" font-family="monospace" font-weight="bold" fill="#d0f8e0">COMP</text><text x="34" y="78" font-size="23" fill="#a9d7dc">'+t.toFixed(1)+' dB</text><text x="313" y="146" font-size="25" text-anchor="middle" fill="#84dfff">'+r.toFixed(1)+' : 1</text></svg>';
+          graph.innerHTML=curve+labels+'</svg>';mini.innerHTML=curve+'<text x="34" y="47" font-size="32" font-family="monospace" font-weight="bold" fill="#d0f8e0">COMP</text><text x="34" y="78" font-size="23" fill="#a9d7dc">'+(a?'DRAW':t.toFixed(1)+' dB')+'</text><text x="313" y="146" font-size="25" text-anchor="middle" fill="#84dfff">'+ratioText+'</text></svg>';
           mini.append(miniMeter);
-          caption.textContent='COMP '+(cfg.comp?'ON':'OFF')+'   🟠 기준 '+t.toFixed(1)+' dB   🔵 압축비 '+r.toFixed(1)+' : 1';
+          caption.textContent=(a?'입력 '+(cursor-48)+' → 출력 '+a[cursor].toFixed(1)+' dB · 구간 압축비 ':'기준 '+t.toFixed(1)+' dB · 압축비 ')+ratioText+(free?' · 손으로 그리기 · 최대 +12 dB':' · 위아래로 비율 조절');
         }
         function editCurve(area){
           area.onpointerdown=e=>{
             if(!e.isPrimary||e.button!==0)return;
             e.preventDefault();area.setPointerCapture(e.pointerId);
             const rect=area.querySelector('svg').getBoundingClientRect();
-            const ratio=e.target===area.querySelector('circle:last-child')||
-              (e.target!==area.querySelector('circle')&&(e.clientX-rect.left)/rect.width>.89);
             let moved=false;
+            const index=m=>Math.max(0,Math.min(48,Math.round(((m.clientX-rect.left)*432/rect.width-24)/8)));
+            const output=m=>Math.max(-48,Math.min(0,(16-(m.clientY-rect.top)*184/rect.height)/3));
+            const start=capture(),origin=start.cpCurve||Array.from({length:49},(_,i)=>basePoint(i));
+            const stroke=new Map();
             area.onpointerup=()=>{if(!moved&&area===mini)zoomGraph(true)};
-            const id=ratio?'ratio':'threshold',input=knobs[id].input;
-            const start=Number(input.value);
-
+            function mark(m){
+              cursor=index(m);stroke.set(cursor,limitPoint(output(m),cursor));
+              const a=origin.slice(),points=[...stroke.keys()].sort((x,y)=>x-y);
+              const lo=Math.max(0,points[0]-5),hi=Math.min(48,points[points.length-1]+5);
+              if(lo<points[0])points.unshift(lo);
+              if(hi>points[points.length-1])points.push(hi);
+              for(const i of points)a[i]=stroke.get(i)??origin[i];
+              for(let n=1;n<points.length;n++){
+                const l=points[n-1],h=points[n];
+                for(let i=l+1;i<h;i++)a[i]=a[l]+(a[h]-a[l])*(i-l)/(h-l);
+              }
+              cfg.cpCurve=a;
+            }
             area.onpointermove=m=>{
               if(m.pointerId!==e.pointerId||!area.hasPointerCapture(m.pointerId))return;
               if(!moved&&Math.hypot(m.clientX-e.clientX,m.clientY-e.clientY)<2)return;
+              if(!moved){undo=start;if(free)mark(e);if(!cfg.comp)switches.comp.source.onclick()}
               moved=true;
-              if(!cfg.comp)switches.comp.source.onclick();
-              const t=-48+.48*cfg.threshold;
-              const dy=(m.clientY-rect.top)*184/rect.height-16;
-              const v=ratio?(t<-1?(1/Math.max(1/12,1-dy/(-3*t))-1)/.11:start+100*(m.clientY-e.clientY)/rect.height):((m.clientX-rect.left)*432/rect.width-24)/3.84;
-              input.value=Math.round(Math.max(0,Math.min(100,v)));input.oninput();
+              if(free){mark(m);update()}
+              else{
+                const input=knobs.ratio.input;
+                input.value=Math.round(Math.max(0,Math.min(100,start.ratio+125*(m.clientY-e.clientY)/rect.height)));
+                input.oninput();
+              }
             };
             area.onlostpointercapture=()=>area.onpointermove=null;
           };
@@ -1299,7 +1347,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               if(!result.outputSupport){await send('stop');throw Error('출력과 리미터를 지원하는 PC 도우미로 업데이트하세요.');}
               wahSupported=!!result.wahSupport;
               if(!wahSupported&&cfg.wah){await send('stop');throw Error('와우를 사용하려면 PC 도우미를 다시 실행하세요.');}
-              fxExtra=mobileFX||!!result.extraSupport;proActive=mobileFX||!!result.touchPro;
+              fxExtra=mobileFX||!!result.extraSupport;curveSupport=mobileFX||!!result.curveSupport;proActive=mobileFX||!!result.touchPro;
               gateSupported=!!result.gate2Support;
               if(!gateSupported&&cfg.gate2){await send('stop');throw Error('출력 게이트를 사용하려면 PC 도우미를 다시 실행하세요.');}
               liveSwitch=!!result.liveSwitch;applied={...cfg};

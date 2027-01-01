@@ -529,6 +529,11 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             const ring=document.createElement('span');ring.className='barrel';ring.style.transform='translateZ('+(-1-z*1.4)+'cqw)';el.append(ring);
           }
           place(tag,index,x,y+d/3.2+2.4,48);
+          if(index===2){
+            el.style.left=(x-56)/250*100+'%';el.style.top=(y-5)/452*100+'%';el.style.width=d/250*100+'%';
+            face.style.backgroundSize=70000/d+'% '+46700/d+'%';
+            face.style.backgroundPosition=(x-d/2)/(700-d)*100+'% '+(y-d/2)/(467-d)*100+'%';
+          }
           if(index===3){
             el.style.left=(x-24)/327*100+'%';el.style.top=(y-11)/446*100+'%';el.style.width=44/327*100+'%';
             face.style.backgroundPosition=(x-22)/656*100+'% '+(y-22)/423*100+'%';
@@ -560,7 +565,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['threshold',0,69,261,46],['ratio',0,145,261,46],['cpAttack',0,222,261,46],['cpRelease',0,299,261,46],
           ['cpKnee',0,100,351,46],['cpGain',0,186,351,46],['cpMix',0,271,351,46],
           ['wahRate',1,26,12,29],['wahSense',1,74,12,29],['wahQ',1,26,39,30],['wahMix',1,74,39,30],
-          ['drive',2,50,15,36],['tone',2,25,39,31],['blend',2,75,39,31],
+          ['drive',2,186,60,60],['tone',2,123,139,43],['blend',2,251,139,43],
           ['gain',3,119,89,44],['dTone',3,192,89,44],['dLevel',3,264,89,44],
           ['dBass',3,117,173,44],['dMid',3,192,173,44],['dTreble',3,267,173,44],
           ['depth',4,26,12,29],['speed',4,74,12,29],['chDelay',4,26,39,30],['chMix',4,74,39,30],
@@ -584,6 +589,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const skinSheet=document.createElement('link');skinSheet.rel='stylesheet';skinSheet.href=new URL('pedal-cases.css?v=1',document.baseURI).href;if(!phone)document.head.append(skinSheet);
         const atomSheet=document.createElement('link');atomSheet.rel='stylesheet';atomSheet.href=new URL('axis-c7.css?v=1',document.baseURI).href;
         const sixSheet=document.createElement('link');sixSheet.rel='stylesheet';sixSheet.href=new URL('six-d6.css?v=1',document.baseURI).href;
+        const tidalSheet=document.createElement('link');tidalSheet.rel='stylesheet';tidalSheet.href=new URL('velune-tidal.css?v=1',document.baseURI).href;
+        const orvenSheet=document.createElement('link');orvenSheet.rel='stylesheet';orvenSheet.href=new URL('orven-g10.css?v=1',document.baseURI).href;
         const scene=document.createElement('link');
         scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
         let arrangeBoard=()=>{};
@@ -593,7 +600,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           if(!url)return;
           const metal=new Image();
           metal.onload=()=>quads.forEach((plate,index)=>{
-            if(index===0||index===3)return;
+            if(index===0||index===2||index===3)return;
             const canvas=document.createElement('canvas');canvas.width=576;canvas.height=900;
             const ctx=canvas.getContext('2d'),w=metal.width/4,h=metal.height/2;
             ctx.drawImage(metal,index%4*w,Math.floor(index/4)*h,w,h,0,0,576,900);
@@ -608,7 +615,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           metal.src=url[0];
         };
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
-        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,sixSheet,scene);}
+        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,sixSheet,tidalSheet,orvenSheet,scene);}
         const pref=key+(phone?'.phoneList':'.studio12');
 
         let appearance={};
@@ -680,7 +687,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const hz=[31.25,62.5,125,250,500,1000,2000,4000,8000,16000];
         const extras=document.createElement('div');
         extras.className='pbExtra';
-        extras.innerHTML='<div class="transHead"><strong>OCTAVE</strong><button data-p="-12">−12</button><button data-p="-1">−</button><b aria-live="polite"></b><button data-p="1">＋</button><button data-p="12">＋12</button><button data-p="0">원키</button></div><div class="eq10"><div class="eqHead"><strong>GRAPHIC EQ · ±12 dB</strong><button class="eqSwitch" aria-label="이퀄라이저 전환">EQ</button><button class="flatEq">평탄화</button></div><div class="eqTracks"></div></div><div class="eqNotice" role="alert"></div>';
+        extras.innerHTML='<div class="transHead"><strong>OCTAVE</strong><button data-p="-12">−12</button><button data-p="-1">−</button><b aria-live="polite"></b><button data-p="1">＋</button><button data-p="12">＋12</button><button data-p="0">원키</button></div><div class="eq10"><div class="eqHead"><strong>ORVEN G10 · ±12 dB</strong><button class="eqSwitch" aria-label="이퀄라이저 전환">EQ</button><button class="flatEq">평탄화</button></div><div class="eqTracks"></div></div><div class="eqNotice" role="alert"></div>';
         rack.after(extras);
         const pitchRead=extras.querySelector('b'),eqOn=extras.querySelector('.eqSwitch'),eqBox=extras.querySelector('.eq10');
         const wheel=document.createElement('button'),wrap=document.createElement('div');
@@ -1123,7 +1130,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               k.el.title=hint?title+' · '+hint:title;
               k.el.setAttribute('aria-valuenow',String(cfg[id]));
               k.el.setAttribute('aria-valuetext',format(cfg[id]));
-              k.face.style.transform='rotate('+(cfg[id]*2.7-135)+'deg)';
+              k.face.style.transform='rotate('+(cfg[id]*2.7-135-(k.index===2?(id==='tone'?-34:36):0))+'deg)';
               k.cylinder.style.setProperty('--spin',(cfg[id]*2.7-135)+'deg');
             }
             row.style.setProperty('--angle',(cfg[id]*2.7-135)+'deg');row.querySelector('output').textContent=format(cfg[id]);row.style.setProperty('--digits',format(cfg[id]).length>7?'10px':'12px');};
@@ -1132,7 +1139,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         for(const [id,title,color,params] of [
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
           ['wah','와우','#875121',[['wahRate','반복 속도',20,n=>(.25+.0475*n).toFixed(2)+' Hz'],['wahSense','연주 감도',45],['wahQ','공명',50],['wahMix','와우 비율',65]]],
-          ['od','오버드라이브','#995809',[['drive','드라이브',28]]],
+          ['od','VELUNE TIDAL · 오버드라이브','#995809',[['drive','드라이브',28]]],
           ['dist','SIX RIFT D6 · 디스토션','#b43d2c',[['gain','게인',32],['dTone','톤',50],['dLevel','레벨',50,n=>((n-50)*(n<50 ? .48 : .12)).toFixed(1)+' dB'],...['저음','중음','고음'].map((n,i)=>[['dBass','dMid','dTreble'][i],n,50,v=>((v-50)*.24).toFixed(1)+' dB'])]],
           ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
           ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]],
@@ -1656,7 +1663,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
-          $('pedalTitle').textContent='20 · 수호의 페달보드 · C7';
+          $('pedalTitle').textContent='20 · 수호의 페달보드 · G10';
           if(!mobileFX)info.textContent='꺼짐 · PC 도우미와 FLOW 8을 연결하세요.';
           head.lastElementChild.textContent='접기';
         }

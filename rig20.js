@@ -183,10 +183,31 @@ function base(st,x){
  const d=x-threshold,over=d>k?d:d< -k?0:(d+k)**2/(4*k);
  return x-over*(1-1/ratio)
 }
-function plot(view,st){
+// 손떨림으로 생긴 역경사는 인접 구간의 평균으로 보정한다.
+// 원본 보정값은 유지하고 매번 같은 65점 입출력 표를 만든다. 재실행 시 중복 평활 금지.
+function transferTable(st,preview=false){
+ const samples=Array.from({length:N+1},(_,i)=>Math.min(1,Math.max(0,base(st,i/N)+(st.curve?.[i]||0))));
+ if(preview||!st.curve?.length)return samples;
+ const blocks=[];
+ for(const y of samples){
+  let sum=y,n=1;
+  while(blocks.length && blocks.at(-1).mean>sum/n){
+   const prev=blocks.pop();sum+=prev.sum;n+=prev.n
+  }
+  blocks.push({sum,n,mean:sum/n})
+ }
+ const fit=blocks.flatMap(b=>Array(b.n).fill(b.mean));
+ // 9점 이항 커널로 계단을 둥글게 잇는다. 양 끝은 선형 연장해 끝값을 보존한다.
+ const at=i=>i<0?2*fit[0]-fit[-i]:i>N?2*fit[N]-fit[2*N-i]:fit[i];
+ return fit.map((v,i)=>i===0||i===N?v:[1,8,28,56,70,56,28,8,1].reduce((a,w,k)=>a+w*at(i+k-4),0)/256)
+}
+function plot(view,st,preview=false){
+ const table=transferTable(st,preview);
+ // 추후 음향 처리용. 입력 i/64에 대한 정규화 출력이며 미리보기는 확정값을 바꾸지 않는다.
+ if(!preview)view.transferTable=table;
  let line='',last;
  for(let i=0;i<=N;i++){
- const x=18+108*i/N,y=139-97*Math.min(1,Math.max(0,base(st,i/N)+(st.curve?.[i]||0)));
+ const x=18+108*i/N,y=139-97*table[i];
  if(!i)line='M'+x+' '+y;
  else line+=' Q'+(x-108/N)+' '+last+' '+(x-54/N)+' '+(last+y)/2;
  last=y
@@ -241,7 +262,7 @@ function trace(d,e){
  st.curve[i]=weight*(v-base(st,i/N))+(1-weight)*(d.original[i]||0);
  }
  d.last=index;d.level=y;
- plot(nodes[0],st);if(info.open)plot(d.el,st);
+ plot(nodes[0],st,true);if(info.open)plot(d.el,st,true);
  const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*y);cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
@@ -290,7 +311,7 @@ if(mode==='curve'){
  const st=state[0],d=drag;drag=null;
  el.querySelector('.cursor').setAttribute('visibility','hidden');
  if(moved){
- if(e.type==='pointerup'){st.undo=d.original;persist()}else{st.curve=d.original;draw(0)}
+ if(e.type==='pointerup'){st.undo=d.original;draw(0);persist()}else{st.curve=d.original;draw(0)}
  }else if(e.type==='pointerup'&&!info.open)inspect(0);
  return
 }

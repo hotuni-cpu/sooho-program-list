@@ -124,6 +124,29 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 #pedalBoard[data-view=pedals] article .pbParam{font-size:11px;min-width:0}
 }
 @media(max-width:370px){#pedalBoard[data-view=pedals] .fxRack{grid-template-columns:1fr}}
+#pedalBoard .pbLive{display:none}
+#pedalBoard.pbReady[data-skin=studio][data-view=pedals] .pbLive{display:block;margin:12px 0;background:#0a0b0e;color:white;border-radius:14px;overflow:hidden;box-shadow:0 6px 13px #0005}
+#pedalBoard.pbReady[data-skin=studio][data-view=pedals] .fxRack{display:none}
+#pedalBoard .pbLive select{margin:8px 12px;color:#222;background:white}
+#pedalBoard .pbRead{text-align:center;font:600 14px/1.5 system-ui;padding:8px 4px;color:#bfefdb;background:#14181c}
+#pedalBoard .pbSurface{display:grid;grid-template-columns:1fr 1fr}
+#pedalBoard .pbQuad{position:relative;aspect-ratio:768/480;background-image:var(--pbImage);background-size:200% 213.333333%;background-repeat:no-repeat}
+#pedalBoard .pbQuad:nth-child(n+3){aspect-ratio:768/544;background-size:200% 188.235294%}
+#pedalBoard .pbQuad button{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;border:0;padding:0;background:none;box-shadow:none;min-height:0!important;margin:0;cursor:pointer;border-radius:50%;touch-action:manipulation;color:white;-webkit-tap-highlight-color:transparent}
+#pedalBoard .pbQuad button:focus-visible{outline:2px solid white;outline-offset:3px}
+#pedalBoard .pbQuad .pbRotary{touch-action:none;cursor:ns-resize}
+#pedalBoard .pbRotary i{position:absolute;inset:0;border-radius:50%;background-image:var(--pbImage);background-repeat:no-repeat;pointer-events:none}
+#pedalBoard .pbRotary:after{content:'';position:absolute;inset:-14%;border-radius:50%}
+#pedalBoard .pbChrome{--led:#ff132b;--hot:#ffb8ad}
+#pedalBoard .pbChrome[aria-pressed=true]{--led:#55ff00;--hot:#d4ffaa}
+#pedalBoard .pbChrome:before{content:'';position:absolute;inset:29%;border-radius:50%;border:2px solid var(--hot);box-shadow:0 0 0 2px var(--led),0 0 9px 3px var(--led),inset 0 0 5px var(--led)}
+#pedalBoard .pbChrome:after{content:'OFF';position:absolute;right:93%;top:50%;transform:translateY(-50%);border-radius:4px;border:1px solid var(--led);background:#0b0908;color:var(--hot);padding:2px 4px;text-shadow:0 0 5px var(--led);font:900 clamp(9px,1vw,12px)/1.25 system-ui}
+#pedalBoard .pbChrome[aria-pressed=true]:after{content:'ON'}
+#pedalBoard .pbChrome:active:before{transform:scale(.92)}
+#pedalBoard .pbChrome:disabled{--led:#777;--hot:#ddd}
+#pedalBoard .pbChrome:disabled:after{content:'AMP'}
+#pedalBoard .pbRotary:disabled{cursor:default;opacity:.6}
+@media(max-width:790px){#pedalBoard .pbSurface{grid-template-columns:1fr}#pedalBoard .pbRead{font-size:12px}}
 `;
         document.head.append(styles);
 
@@ -194,7 +217,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         const cfg={linearOutput:1},defaults={amp:0,model:2,wahAuto:0,linearOutput:1},repaint=[],key='gpv.flowBoard1';
         const bar=document.createElement('div');
         bar.className='pbModes';
-        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
+        bar.innerHTML='<button type="button" aria-pressed="true">페달</button><button type="button" aria-pressed="false">표</button><select aria-label="페달 외형"><option value="studio">실사 스튜디오</option><option value="classic">클래식 페달</option><option value="paint">컬러 합금</option><option value="black">블랙 스튜디오</option><option value="ivory">빈티지 크림</option></select>';
         const [faces,rows,skin]=bar.children;
         const head=panel.querySelector('header');
         head.insertBefore(bar,head.lastElementChild);
@@ -203,18 +226,96 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         tipLine.textContent='노브를 위아래로 밀어 조절하고, 은색 스위치를 눌러 효과를 켜거나 끄세요.';
         $('fxLibrary').append(tipLine);
         const rack=panel.querySelector('.fxRack');
-        const pref=key+'.appearance';
+                const photo=document.createElement('div');
+        photo.className='pbLive';
+        rack.before(photo);
+        const knobs={},switches={};
+        const statusLine=document.createElement('div');
+        statusLine.className='pbRead';
+        statusLine.setAttribute('aria-live','polite');
+        statusLine.textContent='노브를 밀어 조절 · 은색 스위치로 ON / OFF · OUTPUT은 전체 연결';
+        const surface=document.createElement('div');surface.className='pbSurface';
+        photo.append(statusLine,surface);
+        const quads=Array.from({length:4},(_,i)=>{
+          const tile=document.createElement('div');tile.className='pbQuad';
+          tile.style.backgroundPosition=(i%2?'100%':'0%')+' '+(i>1?'100%':'0%');surface.append(tile);
+          return tile;
+        });
+        function place(node,x,y,d){
+          const i=(y>=480?2:0)+(x>=768?1:0);
+          node.style.left=x%768/768*100+'%';node.style.top=(y-(i>1?480:0))/(i>1?544:480)*100+'%';
+          node.style.width=d/768*100+'%';quads[i].append(node);
+        }
+        function showValue(id){
+          const k=knobs[id];if(!k||!k.input)return;
+          statusLine.textContent=k.title+'   '+k.format(Number(k.input.value));
+        }
+        function rotary(id,x,y,d){
+          const el=document.createElement('button');el.type='button';el.className='pbRotary';
+          el.setAttribute('role','slider');
+          el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
+          const face=document.createElement('i');el.append(face);
+          face.style.backgroundSize=153600/d+'% '+102400/d+'%';
+          face.style.backgroundPosition=(x-d/2)/(1536-d)*100+'% '+(y-d/2)/(1024-d)*100+'%';
+          place(el,x,y,d);
+          const k=knobs[id]={el,face};
+          function set(v){
+            if(!k.input||el.disabled)return;
+            k.input.value=Math.max(0,Math.min(100,Math.round(v)));
+            k.input.oninput();showValue(id);
+          }
+          el.onfocus=el.onpointerenter=()=>showValue(id);
+          el.onkeydown=e=>{
+            if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+            e.preventDefault();set(+k.input.value+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey?5:1));
+          };
+          el.onpointerdown=e=>{
+            if(!e.isPrimary||e.button!==0||!k.input)return;
+            e.preventDefault();el.setPointerCapture(e.pointerId);showValue(id);
+            const start=+k.input.value;
+            el.onpointermove=m=>{if(e.pointerId===m.pointerId&&el.hasPointerCapture(m.pointerId))set(start+(m.clientX-e.clientX+e.clientY-m.clientY)/1.55)};
+            el.onlostpointercapture=()=>el.onpointermove=null;
+          };
+        }
+        for(const p of [
+          ['threshold',162,110,91],['ratio',290,109,91],
+          ['wahRate',533,68,69],['wahSense',652,68,69],['wahQ',534,167,69],['wahMix',652,167,69],
+          ['drive',959,116,99],['gain',1331,113,100],
+          ['depth',156,551,76],['speed',283,550,76],['chDelay',156,651,76],['chMix',282,651,76],
+          ['mix',524,595,92],['decay',656,596,92],
+          ['gateFloor2',897,594,92],['gateRelease2',1024,595,92],
+          ['level',1268,594,92],['boost',1399,594,92]
+        ])rotary(...p);
+        for(const [id,title,x,y] of [
+          ['comp','컴프레서',222,382],['wah','와우',591,382],['od','오버드라이브',958,382],['dist','디스토션',1329,382],
+          ['chorus','코러스',219,893],['verb','리버브',588,893],['gate2','출력 게이트',958,893],['master','전체 연결',1323,893]
+        ]){
+          const sw=document.createElement('button');sw.type='button';sw.className='pbChrome';
+          sw.setAttribute('aria-label',title+' 스위치');sw.title=title;
+          place(sw,x,y,134);switches[id]=sw;
+          sw.onclick=async()=>{
+            if(id==='master')await togglePower();else sw.source.onclick();
+            statusLine.textContent=(!active&&id==='master')?info.textContent:title+(sw.getAttribute('aria-pressed')==='true'?'   ON':'   OFF');
+          };
+        }
+        const scene=document.createElement('link');
+        scene.rel='stylesheet';scene.href=new URL('pedal-studio.css?v=1',document.baseURI).href;
+        scene.onload=()=>{panel.classList.add('pbReady')};
+        scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
+        function loadPhoto(){if(panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(scene);}
+        const pref=key+'.appearance2';
+
         let appearance={};
         try{appearance=JSON.parse(localStorage.getItem(pref))||{}}catch{}
-        skin.value=['black','ivory','paint'].includes(appearance.skin)?appearance.skin:'classic';
+        skin.value=['classic','black','ivory','paint'].includes(appearance.skin)?appearance.skin:'studio';
         function layout(table){
           panel.dataset.view=table?'table':'pedals';
-          panel.dataset.skin=skin.value;
+          panel.dataset.skin=skin.value;loadPhoto();
           rows.setAttribute('aria-pressed',String(table));
           faces.setAttribute('aria-pressed',String(!table));
           skin.disabled=table;tipLine.hidden=table;
           if(table)panel.querySelector('section > small[data-drive]').before(rack);
-          else $('fxLibrary').after(rack);
+          else $('fxLibrary').after(photo,rack);
           try{localStorage.setItem(pref,JSON.stringify({skin:skin.value,table}))}catch{}
         }
         faces.onclick=()=>layout(false);
@@ -272,6 +373,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           btn.setAttribute('aria-pressed',String(active));
           btn.classList.toggle('fxOn',active);
           power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':mobileFX?'USB 효과 켜기':'헤드폰 듣기 켜기';
+          switches.master.setAttribute('aria-pressed',String(active));switches.master.disabled=pending;
           power.disabled=pending;power.setAttribute('aria-pressed',String(active));
           ch.disabled=pending||active;
           amp.disabled=model.disabled=pending||(active&&!liveSwitch);
@@ -563,7 +665,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const input=row.querySelector('input');
           input.value=Number.isFinite(saved[id])?(id==='level'?Math.min(value,saved[id]):saved[id]):value;
           if(box.tagName==='ARTICLE')dial(row,input);
-          const read=()=>{cfg[id]=Number(input.value);row.style.setProperty('--angle',(cfg[id]*2.7-135)+'deg');row.querySelector('output').textContent=format(cfg[id]);};
+          const read=()=>{cfg[id]=Number(input.value);
+            const k=knobs[id];
+            if(k){
+              Object.assign(k,{input,format,title});
+              k.el.setAttribute('aria-label',title);k.el.title=title;
+              k.el.setAttribute('aria-valuenow',String(cfg[id]));
+              k.el.setAttribute('aria-valuetext',format(cfg[id]));
+              k.face.style.transform='rotate('+(cfg[id]*2.7-135)+'deg)';
+            }
+            row.style.setProperty('--angle',(cfg[id]*2.7-135)+'deg');row.querySelector('output').textContent=format(cfg[id]);};
           defaults[id]=value;repaint.push(()=>{input.value=cfg[id];read();});input.oninput=()=>{read();update();};read();box.append(row);
         }
         for(const [id,title,color,params] of [
@@ -578,7 +689,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           const box=document.createElement('article'),sw=document.createElement('button');
           box.style.setProperty('--fx',color);sw.type='button';sw.textContent=id==='gate2'?'출력 노이즈 게이트':title;
           cfg[id]=saved[id]===100?100:0;
-          const draw=()=>{sw.setAttribute('aria-pressed',String(!!cfg[id]));};
+          switches[id].source=sw;
+          const draw=()=>{for(const control of [sw,switches[id]])control.setAttribute('aria-pressed',String(!!cfg[id]));};
           defaults[id]=0;repaint.push(draw);
           sw.onclick=()=>{
             if(id==='wah'&&active&&!wahSupported){toast('와우를 사용하려면 PC 도우미를 업데이트하세요.');return;}
@@ -594,7 +706,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             mode.add(new Option('반복 · 일정한 속도','0'));mode.add(new Option('연주 반응 · 터치 와우','100'));
             cfg.wahAuto=saved.wahAuto===100?100:0;mode.value=cfg.wahAuto;
             mode.onchange=()=>{cfg.wahAuto=Number(mode.value);update();};
-            box.append(mode);
+            box.append(mode);const wahSelect=mode.cloneNode(true);
+            wahSelect.removeAttribute('id');wahSelect.value=mode.value;photo.append(wahSelect);
+            wahSelect.onchange=()=>{mode.value=wahSelect.value;mode.onchange()};
+            mode.addEventListener('change',()=>wahSelect.value=mode.value);
           }
           for(const p of params)knob(box,...p);
           if(id==='verb'){
@@ -673,6 +788,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           cab.hidden=cfg.amp!==1||cfg.model===6;
           $('fxCredit').textContent=cfg.model===6?'NAM 공식 예제 · Steve · 베이스 앰프 모델':'Sean Snaider · CC BY 4.0 · 앰프 시뮬레이션 학습 모델 / Vintage 4×12 · Bastian Karschewski';
           panel.querySelectorAll('[data-drive]').forEach(node=>node.hidden=!!cfg.amp);
+          for(const control of [switches.od,switches.dist,knobs.drive.el,knobs.gain.el])control.disabled=!!cfg.amp;
           mix.querySelector('strong').textContent=cfg.amp?'최종 출력':'원음 혼합 · 출력';
         }
         selectEngine();
@@ -737,7 +853,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           for(const fn of repaint)fn();
           gate.checked=!!cfg.gate;hum.value=cfg.hum;
           amp.value=cfg.amp;model.value=cfg.model;selectEngine();
-          $('fxWahMode').value=cfg.wahAuto;
+          $('fxWahMode').value=cfg.wahAuto;photo.querySelector('select').value=cfg.wahAuto;
         }
         const quick=document.createElement('div');
         {
@@ -828,7 +944,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           },800);
         };
         btn.onpointerup=btn.onpointercancel=btn.onlostpointercapture=e=>{if(e.isPrimary)clearTimeout(holdTimer);};
-        btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();monitor();};
+        btn.onclick=e=>{if(held&&e.detail){held=false;return;}if(!panel.open)panel.showModal();loadPhoto();monitor();};
         head.lastElementChild.onclick=()=>panel.close();
         if(standalone){
           $('pedalTitle').textContent='20 · 수호의 페달보드';

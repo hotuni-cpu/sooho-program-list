@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- 수정 전 history-minus-one.js 대화 원문과 AGENTS.md, CLAUDE.md 필독 -->
-<html lang="ko"><head><meta charset="utf-8">
+<html lang="ko"><head><meta charset="utf-8"><script src="program-tabs.js?v=64"></script>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
 <link rel="icon" type="image/png" sizes="192x192" href="app-icon-192.png?v=1">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
@@ -94,12 +94,12 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2027-01-01 03:26', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2027-01-01 09:58', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-30 09:09', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
-  { name: 'AI 영상 악보', num: 4, color: '#366740', url: 'score4.html', upgraded: '2027-01-01 03:26', emoji: '🎸', desc: '영상 원본을 AI에 보내 파트별 PDF·GP 받기 · 1번 악보에 적용' },
+  { name: 'AI 영상 악보', num: 4, color: '#366740', url: 'score4.html', upgraded: '2027-01-01 09:58', emoji: '🎸', desc: '영상 원본을 AI에 보내 파트별 PDF·GP 받기 · 1번 악보에 적용' },
   { name: '수호 뮤직', num: 5, color: '#0f7f86', url: 'music5.html', upgraded: '2026-12-30 13:19', gh: true, ghAlways: true, emoji: '🎧', desc: '노래를 악기별로 나눠 연습 · 코드와 가사 · 빠르기와 키 · 메트로놈 · 세트리스트' },
-  { name: '유튜브 악보 캡처 7', num: 7, color: '#d9622b', url: 'capture7.html', upgraded: '2027-01-01 00:19', emoji: '🎼', desc: '유튜브·영상 파일에서 기타 1 또는 기타 2 타브 선택 · PDF와 기타프로로 저장' },
+  { name: '유튜브 악보 캡처 7', num: 7, color: '#d9622b', url: 'capture7.html', upgraded: '2027-01-01 09:55', emoji: '🎼', desc: '유튜브·영상 파일에서 기타 1 또는 기타 2 타브 선택 · PDF와 기타프로로 저장' },
   /* 튜너 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘 · 클로드 버전에서도 실행하면 깃허브 버전으로, pc에서도」)
      튜너만 나오는 화면(tuner.html). gh: true = Claude 안 화면은 마이크가 막혀 있어서, 어느 기기든 Claude 버전에서는 깃허브 주소를 새 창으로 연다 */
   { name: '튜너', num: 8, color: '#7a9a2e', url: 'tuner.html', upgraded: '2026-12-30 11:18', gh: true, emoji: '🎚️', desc: '기타·베이스 줄 맞추기 · 줄을 고르지 않아도 음 이름이 나와요 · 마이크 사용' },
@@ -163,6 +163,21 @@ function programRow(link,name) {
     child.opener = null;
     child.location.replace(url);
   });
+  const program={'score4.html':4,'capture7.html':7}[new URL(link.href,location.href).pathname.split('/').pop()];
+  if(program&&window.ProgramTabs&&!ON_CLAUDE){
+    const reuse=async e=>{
+      if(!e.isTrusted||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      const popup=e.currentTarget===button;
+      e.preventDefault();e.stopImmediatePropagation();
+      const used=await ProgramTabs.reuse(program);
+      if(used==='old')return alert('열린 '+program+'번을 새로고침해 주세요.');
+      if(used)return;
+      if(popup)button.click();
+      else if(ON_PC&&!inYellowApp()&&!DESK_APP)window.open(link.href,'_blank','noopener');
+      else location.assign(link.href);
+    };
+    for(const el of [button,link])el.addEventListener('click',reuse,true);
+  }
   row.append(link,button);
   return row;
 }

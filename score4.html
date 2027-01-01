@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2027-01-01 03:26">
+<meta name="sooho-upgrade" content="2027-01-01 09:58">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>4 · AI 영상 악보</title>
 <style>
@@ -290,11 +290,12 @@
 
   <p class="foot">받는 엔진: yt-dlp · <span id="ver"></span></p>
 
+<script src="program-tabs.js?v=64"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="cover-files.js?v=8"></script>
 <script src="score4-state.js?v=1"></script>
 <script src="score4-ai.js?v=movie-59"></script>
-<script src="score4.js?v=nav-62"></script>
+<script src="score4.js?v=single64"></script>
 <script src="pchelper.js?v=c0b9e4a3c959"></script>
 <script>
 (function(){
@@ -821,11 +822,14 @@
     let imported;const id=videoId(url);
     if(!id&&!file)return show('err','유튜브 링크 또는 영상 파일을 놓아 주세요.');
 
-    if(id){$('url').value='https://youtu.be/'+id;preview();}
+    if(id){$('url').value='https://youtu.be/'+id;preview();
+      if(bridge4)Object.assign(bridge4,{videoURL:$('url').value,requestedPart:part,localVideo:null});
+    }
     if(file&&/\.mp4$/i.test(file.name)){
       part='';
       if(!file.size)return show('err','빈 MP4 파일입니다.');
       imported=registerMp4(file);
+      if(bridge4)Object.assign(bridge4,{localVideo:file,videoURL:'',requestedPart:part});
       $('url').value='';
       $('preview').replaceChildren(node('strong',file.name));
       $('drop4').textContent='영상의 모든 파트를 인식합니다. 결과를 확인하고 최종 적용을 눌러 주세요.';
@@ -839,6 +843,11 @@
     return videoJob4('https://youtu.be/'+id,providers,null,part);
   }
   Score4.addVideo=addVideo4;
+  ProgramTabs.listen(({url,file,part})=>{
+    bridge4?.reveal?.();
+    if(url||file)addVideo4(url||'',file,part||'');
+    else Score4.target();
+  });
   if(bridge4?.localVideo)addVideo4('',bridge4.localVideo,bridge4.requestedPart);
   $('local4').addEventListener('change',e=>{
     const f=e.target.files[0];

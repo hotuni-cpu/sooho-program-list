@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2027-01-01 00:19">
+<meta name="sooho-upgrade" content="2027-01-01 09:55">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -318,6 +318,7 @@
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=2ac0b4e5c0f4"></script>
 <script src="upload-proof.js?v=cea07e959a90"></script>
+<script src="program-tabs.js?v=64"></script>
 <script src="tabgp.js?v=e698160b46f4"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=f7118bb193d5"></script>
@@ -3513,6 +3514,15 @@ async function restoreLast(){
 }
 // 1번에서 새로 시작한 작업으로 독립 캡처의 미완성 영상이나 작업 기록을 덮어쓰지 않는다.
 var initialRestore = restoreLast();
+ProgramTabs.listen(async({file,url})=>{
+  cover?.reveal?.();
+  if(!file&&!url)return;
+  await initialRestore;
+  if(S.busy||urlJob||watchSession||cover?.working?.())return setSt('진행 중인 캡처가 끝난 뒤 다시 선택하세요.',0);
+  if((S.systems.length||S.url)&&!confirm('열려 있는 7번에서 새 영상을 열까요?'))return;
+  if(file)loadFile(file);
+  else{urlInput.value=url;await openVideoUrl();}
+});
 if(standaloneAstra && pc11){
   urlHelp.textContent=urlHint='유튜브 링크를 붙여넣고 [악보 캡처하기]를 누르세요. 11번이 저장된 영상을 찾거나 새로 받습니다.';
 }
@@ -3641,8 +3651,8 @@ if(cover){
   });
   $('btnHome').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')cover.close()});
   setSt('영상 파일을 고르거나 주소를 입력하세요.',0);
-  document.title='악보가 있는 커버 동영상';
-  document.querySelector('h1').textContent=label+' · '+document.title;
+
+
   document.querySelector('.sub').textContent='악보를 캡처한 뒤 5단계에서 완성하세요. 6단계에서 확인한 악보를 바로 적용할 수 있어요.';
   $('coverActions').hidden=false;
   apply.textContent=cover.newSong?'새 악보로 열기':(part?part+' 파트에 적용':'현재 악보에 적용');

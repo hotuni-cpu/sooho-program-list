@@ -4,3 +4,23 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => { if (e.request.mode === 'navigate') e.respondWith(fetch(e.request)); });
+
+// Route to one existing program. Never read, cache or broadcast a video.
+self.addEventListener('message',event=>{
+  const {kind,number}=event.data||{},reply=event.ports[0];
+  const page=number===4?'score4.html':number===7?'capture7.html':null;
+  if(kind!=='sooho-find-program'||!page||!reply||!event.source)return;
+  const url=name=>new URL(name,self.registration.scope).href;
+  const path=s=>s.split(/[?#]/)[0];
+  if(!['viewer.html','index.html',''].some(name=>url(name)===path(event.source.url)))return;
+  event.waitUntil((async()=>{
+    const list=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const apps=list.filter(c=>path(c.url)===url(page));
+    const target=apps.find(c=>c.frameType==='top-level')||apps[0];
+    if(!target){reply.postMessage(false);return;}
+    const link=new MessageChannel();
+    target.postMessage({kind:'sooho-program-connect'},[link.port1]);
+    reply.postMessage(true,[link.port2]);
+    try{await target.focus();}catch{}
+  })());
+});

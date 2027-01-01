@@ -60,7 +60,7 @@ window.soohoPedals=options=>{
    frame.rigHost={...options,close:()=>dialog.close(),status:on=>{
     button.setAttribute('aria-pressed',String(on));button.textContent=on?'● 페달보드':'페달보드'
    }}
-   frame.src='pedalboard.html?v=270102keep&embedded=1'
+   frame.src='pedalboard.html?v=270102history&embedded=1'
    ready=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}))
    dialog.append(frame)
   }

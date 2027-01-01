@@ -39505,14 +39505,175 @@ const GPV_BOOST = (() => {
         function render(){
           btn.setAttribute('aria-pressed',String(active));
           btn.classList.toggle('fxOn',active);
-          power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':'헤드폰 듣기 켜기';
+          power.textContent=pending?'연결 처리 중…':active?'효과 듣기 끄기':mobileFX?'USB 효과 켜기':'헤드폰 듣기 켜기';
           power.disabled=pending;power.setAttribute('aria-pressed',String(active));
           ch.disabled=pending||active;
           amp.disabled=model.disabled=pending||(active&&!liveSwitch);
           if(active&&!liveSwitch)$('fxChange').textContent='실시간 전환은 PC 도우미를 업데이트한 뒤 사용할 수 있습니다.';
           if(!active){monitoring=false;clearMeasurement();meters({});}
         }
+        const mobileFX=/Android/i.test(navigator.userAgent);
+        let audio,usbStream,processor,readings={},usbCount=0;
+        function stopUSB(){
+          const old=audio;
+          audio=null;
+          navigator.mediaDevices?.removeEventListener('devicechange',usbLost);
+          if(usbStream)for(const t of usbStream.getTracks())t.stop();
+          usbStream=null;
+          processor?.disconnect();processor=null;
+          old?.close().catch(()=>{});
+        }
+        function usbLost(){
+          if(!audio)return;
+          stopUSB();
+          if(active)fail(Error('오디오 연결 변경 · 출력을 멈췄습니다. FLOW 8을 다시 확인하세요.'));
+        }
+        function pedalDSP(){
+          class LiveFX extends AudioWorkletProcessor {
+            constructor(){
+              super();
+              this.a=new Float32Array(Math.ceil(sampleRate*.06));
+              this.b=[.031,.043,.059,.071].map(t=>new Float32Array(Math.floor(t*sampleRate)));
+              this.n=this.env=this.low=this.mid=this.high=this.w1=this.w2=this.i=this.o=this.out=this.x1=this.x2=this.y1=this.y2=this.cut=this.phase=this.time=this.room=this.g1=this.g2=0;
+              this.limit=1;
+              this.port.onmessage=({data})=>{
+                if(data.measure){this.until=this.n+2*sampleRate;this.noise=0;return}
+                this.c=data;this.until=0;
+                this.cos=2*Math.cos(2*Math.PI*(data.hum===100?60:50)/sampleRate);
+                this.max=data.limiter?10**((-18+.17*data.ceiling)/20):.96;
+                this.trim=10**((data.ampInput-50)*.018);
+                this.volume=data.level/100*10**(.006*data.boost);
+              };
+            }
+            process(inputs,outputs){
+              const src=inputs[0][0],dst=outputs[0][0],c=this.c,s=sampleRate;
+              if(!src||!c)return true;
+              const tau=2*Math.PI/s;
+              for(let k=0;k<dst.length;k++){
+                let x=src[k],n=this.n++;
+                this.i=Math.max(this.i,Math.abs(x));
+                if(this.until>n)this.noise=Math.max(this.noise,Math.abs(x));
+                if(c.hum){
+                  let y=x-this.cos*this.x1+this.x2+.999*this.cos*this.y1-.998001*this.y2;
+                  this.x2=this.x1;this.x1=x;this.y2=this.y1;this.y1=y;x=y;
+                }
+                this.env=Math.max(Math.abs(x),this.env*(1-20/s));
+                this.g1=this.env>10**((-90+c.floor*.6)/20)?1:this.g1*(1-1000/(s*(60+c.release*5.4)));
+                if(c.gate)x*=this.g1;
+                if(c.comp)x*=Math.min(1,(10**((-48+.48*c.threshold)/20)/(this.env+1e-8))**(1-1/(1+.11*c.ratio)));
+                if(c.wah){
+                  this.phase+=tau*(.25+.0475*c.wahRate);
+                  const t=c.wahAuto?Math.min(1,this.env*(1+c.wahSense*.2)):.5+.5*Math.sin(this.phase);
+                  const f=Math.min(.42,tau*(250+2400*t));
+                  this.w1+=f*this.w2;this.w2+=f*(x-this.w1-(1.2-c.wahQ*.01)*this.w2);
+                  x+=(this.w2*.6-x)*c.wahMix/100;
+                }
+                const raw=x;
+                if(c.amp)x*=this.trim;
+                if(c.amp===1){
+                  const gain=[1.2,3,6,10,18,32,1.6][c.model];
+                  x=Math.tanh(x*gain)/Math.sqrt(gain);
+                  this.cut+=Math.min(.95,tau*(c.model===4?3200:4400))*(x-this.cut);
+                  if(c.model!==6)x+=(this.cut-x)*c.cabinet/100;
+                }else if(c.amp===2){
+                  x+=(Math.tanh(x*(1+c.bDrive*.22))*.55-x)*c.bBlend/100;
+                  this.low+=tau*120*(x-this.low);this.mid+=tau*550*(x-this.mid);this.high+=Math.min(.85,tau*2300)*(x-this.high);
+                  x=this.low*10**((c.bass-50)*.012)+(this.mid-this.low)*10**((c.loMid-50)*.012)+(this.high-this.mid)*10**((c.hiMid-50)*.012)+(x-this.high)*10**((c.treble-50)*.012);
+                }else{
+                  if(c.od)x=Math.tanh(x*(1+c.drive*.16));
+                  if(c.dist)x=Math.max(-.65,Math.min(.65,x*(1+c.gain*.4)));
+                }
+                if(c.amp)x*=10**((c.ampOutput-50)*.012);
+                else x=raw+(x-raw)*c.blend/100;
+                this.room+=Math.min(.95,tau*1100)*(x-this.room);
+                x+=(x-this.room)*(c.tone-50)*.018;
+                if(c.chorus){
+                  const a=this.a;
+                  a[n%a.length]=x;
+                  this.time+=tau*(.15+c.speed*.0285);
+                  let pos=(n+a.length-(6+c.chDelay*.3+.04*c.depth*Math.sin(this.time))*s/1000)%a.length;
+                  let j=Math.floor(pos);
+                  x+=(a[j]+(a[(j+1)%a.length]-a[j])*(pos-j)-x)*c.chMix/100;
+                }
+                if(c.verb){
+                  let wet=0;
+                  for(let r=0;r<4;r++){let b=this.b[r],j=n%b.length;wet+=b[j];b[j]=x+b[j]*(.18+.007*c.decay)}
+                  x+=(wet*.25-x)*c.mix/100;
+                }
+                if(c.gate2){
+                  this.g2=Math.abs(x)>10**((-90+c.gateFloor2*.6)/20)?1:this.g2*(1-1000/(s*(50+5*c.gateRelease2)));
+                  x*=this.g2;
+                }
+                this.out+=(this.volume-this.out)*Math.min(1,450/s);
+                x*=this.out;
+                this.limit=Math.min(1,this.max/(Math.abs(x)+1e-9),this.limit+1000/(s*(30+c.recovery*4.7)));
+                x*=this.limit;
+                dst[k]=Number.isFinite(x)?x:0;this.o=Math.max(this.o,Math.abs(dst[k]));
+              }
+              if(this.n-(this.last||0)>=s/4){
+                this.last=this.n;
+                const db=v=>Math.max(-120,20*Math.log10(v));
+                const j={inputDb:db(this.i),outputDb:db(this.o),closed:this.g1<.01,measuring:this.until>this.n};
+                if(this.until&&!j.measuring){j.noise=Math.round(db(this.noise));if(j.noise>-110&&j.noise<-38)j.recommended=Math.max(0,Math.min(100,Math.round((j.noise+96)/.6)));this.until=0}
+                this.port.postMessage(j);this.i=this.o=0;
+              }
+              return true;
+            }
+          }
+          registerProcessor('live-fx',LiveFX);
+        }
+        async function phoneFX(op){
+          if(op==='connect')return {session:'local'};
+          if(op==='stop'){stopUSB();return {}}
+          if(op==='start'){
+            stopUSB();readings={};
+            const md=navigator.mediaDevices;
+            if(!md?.getUserMedia)throw Error('USB 오디오 입력 권한이 필요합니다.');
+            const ctx=audio=new AudioContext({latencyHint:'interactive'});
+            try{
+              await ctx.resume();
+              const request=async constraints=>{
+                const stream=await md.getUserMedia({audio:constraints});
+                if(ctx!==audio){stream.getTracks().forEach(t=>t.stop());throw Error('연결 취소')}
+                return stream;
+              };
+              const initial=await request(true);
+              initial.getTracks().forEach(t=>t.stop());
+              const devices=await md.enumerateDevices();
+              const input=devices.find(d=>d.kind==='audioinput'&&/flow[ _-]*8/i.test(d.label));
+              if(!input)throw Error('FLOW 8 USB 입력을 찾지 못했습니다. Recording 모드와 앱 권한을 확인하세요. 내장 마이크는 사용하지 않습니다.');
+              const channel=Number(ch.value);
+              const stream=usbStream=await request({deviceId:{exact:input.deviceId},channelCount:{ideal:10},echoCancellation:false,noiseSuppression:false,autoGainControl:false});
+              const track=stream.getAudioTracks()[0];
+              usbCount=track.getSettings().channelCount||0;
+              if(!/flow[ _-]*8/i.test(track.label)||usbCount<channel)throw Error('FLOW 8 입력 '+usbCount+'채널 확인 · '+channel+'번을 분리할 수 없어 출력을 중지했습니다.');
+              const sink=devices.find(d=>d.kind==='audiooutput'&&/flow[ _-]*8/i.test(d.label));
+              if(sink&&ctx.setSinkId&&sink.deviceId)await ctx.setSinkId(sink.deviceId);
+              else if(!confirm('FLOW 8 USB 출력이 선택됐는지 확인하세요. MON과 MAIN을 낮추고 직접음 및 USB 재입력을 끈 뒤 시작하세요.'))throw Error('출력 취소');
+              const url=URL.createObjectURL(new Blob(['('+pedalDSP.toString()+')()'],{type:'text/javascript'}));
+              try{await ctx.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
+              if(audio!==ctx||track.readyState!=='live'||ctx.state!=='running')throw Error('USB 오디오 시작 실패');
+              const split=ctx.createChannelSplitter(usbCount);
+              processor=new AudioWorkletNode(ctx,'live-fx',{outputChannelCount:[1]});
+              processor.port.onmessage=e=>{if(ctx===audio)readings=e.data};
+              processor.onprocessorerror=()=>{if(ctx===audio)usbLost()};
+              processor.port.postMessage(cfg);
+              ctx.createMediaStreamSource(stream).connect(split);
+              split.connect(processor,channel-1,0);
+              processor.connect(ctx.destination);
+              track.onended=()=>{if(ctx===audio)usbLost()};
+              md.addEventListener('devicechange',usbLost);
+              return {engine:2,liveSwitch:true,outputSupport:true,ampSupport:true,gate2Support:true,wahSupport:true};
+            }catch(e){if(audio===ctx)stopUSB();throw e}
+          }
+          if(!processor)throw Error('USB 페달보드 연결이 끊겼습니다.');
+          if(op==='set')processor.port.postMessage(cfg);
+          else if(op==='measure'){processor.port.postMessage({measure:true});return {measuring:true}}
+          else if(op!=='check')throw Error('모바일 효과음 녹음은 지원하지 않습니다.');
+          return readings;
+        }
         function send(op){
+          if(mobileFX)return phoneFX(op);
           const body=JSON.stringify({op,owner,channel:Number(ch.value),settings:cfg});
           const exec=async()=>{
             let res;
@@ -39590,7 +39751,7 @@ const GPV_BOOST = (() => {
         knob($('fxThreshold'),'release','닫힘 시간',30,n=>Math.round(60+n*5.4)+' ms');
         function report(j){
           if(monitoring)meters(j);
-          info.textContent='사용 중 · 입력 '+ch.value+' → USB 1/2 · 드라이버 지연 추정 '+j.ms+' ms'+(j.drops?' · 끊김 '+j.drops+'회':'');
+          info.textContent=mobileFX?'USB '+usbCount+'채널 · '+ch.value+'번 사용 중 · 모바일 간이 음색': '사용 중 · 입력 '+ch.value+' → USB 1/2 · 드라이버 지연 추정 '+j.ms+' ms'+(j.drops?' · 끊김 '+j.drops+'회':'');
           if(j.full){toast('1시간 녹음 한도에 도달해 저장합니다.');recStop();}
         }
         function fail(e){
@@ -39754,7 +39915,7 @@ const GPV_BOOST = (() => {
         let bank=[];
         try{const items=JSON.parse(localStorage.getItem(bankKey));if(Array.isArray(items))bank=items;}catch{}
         function listTones(value=''){
-          picker.replaceChildren(new Option('장르별 추천 · 내 즐겨찾기',''));
+          drawQuick();picker.replaceChildren(new Option('장르별 추천 · 내 즐겨찾기',''));
           for(const [label,items,offset] of [['기타',tones.slice(0,20),0],['베이스',tones.slice(20),20],['내 즐겨찾기',bank,40]]){
             const group=document.createElement('optgroup');group.label=label;
             items.forEach(([name],i)=>group.append(new Option(label+' · '+name,String(i+offset))));
@@ -39769,6 +39930,34 @@ const GPV_BOOST = (() => {
           gate.checked=!!cfg.gate;hum.value=cfg.hum;
           amp.value=cfg.amp;model.value=cfg.model;selectEngine();
           $('fxWahMode').value=cfg.wahAuto;
+        }
+        const quick=document.createElement('div');
+        if(mobileFX){
+          quick.style.cssText='display:flex;gap:6px;overflow-x:auto;width:100%;padding:4px 0';
+          picker.before(quick);
+          if(!saved.channel)ch.value='6';
+          info.textContent='FLOW 8 USB · 출력 음량을 낮추고 시작하세요.';
+          panel.querySelector('summary').textContent='모바일 USB 연결 방법';
+          panel.querySelector('details p').textContent='Recording 모드에서 6R은 5/6, 8R은 7/8을 LINE IN으로 설정하세요. 직접음은 MAIN과 MON에서 줄이고 USB 반환음만 올리세요. 내장 마이크와 스테레오 합산 입력은 사용하지 않습니다.';
+          amp.options[1].textContent='모바일 기타 · 베이스';
+          amp.options[2].textContent='모바일 베이스 드라이브';
+          $('fxCredit').hidden=true;
+          $('fxChange').textContent='모바일 간이 모델 · PC와 음색이 다릅니다. 효과음 녹음은 지원하지 않습니다.';
+          panel.querySelectorAll('select,button').forEach(el=>el.style.minHeight='44px');
+          panel.querySelectorAll('strong').forEach(el=>{if(el.textContent.includes('Spotify'))el.textContent='출력 노이즈 게이트'});
+        }
+        function drawQuick(){
+          if(!mobileFX)return;
+          quick.replaceChildren();
+          bank.forEach(([name],i)=>{
+            const b=document.createElement('button');
+            b.type='button';b.className='btn';b.textContent='★ '+name;
+            b.style.cssText='min-height:48px;flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation';
+            b.onclick=()=>{picker.value=String(40+i);picker.onchange()};
+            quick.append(b);
+          });
+          quick.hidden=!bank.length;
+          quick.style.display=bank.length?'flex':'none';
         }
         listTones();
         picker.onchange=()=>{
@@ -39842,7 +40031,7 @@ const GPV_BOOST = (() => {
           try{
             if(active){
               clearInterval(timer);await send('stop');active=false;
-              info.textContent='꺼짐 · 다음 녹음은 기존 입력을 사용합니다.';
+              info.textContent=mobileFX?'USB 효과 꺼짐':'꺼짐 · 다음 녹음은 기존 입력을 사용합니다.';
             }else{
               owner=crypto.randomUUID();
               session=(await send('connect')).session;
@@ -39861,7 +40050,7 @@ const GPV_BOOST = (() => {
             }
           }catch(e){fail(e);}finally{pending=false;render();monitor();}
         };
-        window.addEventListener('pagehide',()=>{if(active){clearInterval(timer);active=false;send('stop').catch(()=>{});render();}});
+        window.addEventListener('pagehide',()=>{if(mobileFX)stopUSB();if(active){clearInterval(timer);active=false;send('stop').catch(()=>{});render();}});
         render();
         return {send,fail,get active(){return active;},get pending(){return pending;}};
       })();
@@ -40060,7 +40249,7 @@ const GPV_BOOST = (() => {
         let d = (dk0 && dk0.fs && !usingRecPicker()) ? null : await recDir(true);   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
         /* 폴더 창을 닫아도(또는 못 열어도) 녹음 준비는 한다 — 이 기기 저장소에 (2026-12-10 02:43 수호: 「녹음 누르면 녹음 준비중이 안 떠, 깃허브 버전」) */
         if (d === 'cancel') { d = null; toast('폴더를 안 골라서 이 기기 저장소에 녹음해요. 폴더는 녹음 목록의 「📁 폴더 바꾸기」로 정할 수 있어요.', 5000); }
-        REC.fxArmed=pedal.active;
+        if(pedal.active&&/Android/i.test(navigator.userAgent)){toast('모바일 페달보드를 끈 뒤 녹음하세요.');return;} REC.fxArmed=pedal.active;
         if(REC.fxArmed){REC.armed=true;recUI();return;}
         RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
         try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile() && !window.SoohoNative) micOff(); }   /* 앱은 빨간불 동안 마이크를 열어 둔다 — 앱 마이크는 통화 모드가 아니고, 카운트 순간에 마이크를 열면 소리 길이 흔들려 첫 카운트 소리가 작아졌다 (2026-12-09 22:03 수호) */

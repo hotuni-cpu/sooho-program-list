@@ -224,7 +224,7 @@ class Board:
                           50+5*max(0,min(100,int(values.get('gateRelease2',20)))))
         self.key_shift=max(-12,min(12,int(values.get('pitch',0))))
         vals=(values.get('bands') or []) if values.get('eqOn') else []
-        self.band_levels=tuple(max(-12,min(12,float(vals[i]))) if i<len(vals) else 0 for i in range(10))
+        self.band_levels=tuple(max(-24,min(24,float(vals[i]))) if i<len(vals) else 0 for i in range(10))
         def bound(name,init,lo,hi):
             return max(lo,min(hi,float(values.get(name,init))))
         d6=bool(values.get('dist')) and not values.get('amp')
@@ -253,7 +253,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(d6Support=True,curveSupport=True,touchPro=True,gr=self.touch.gr if self.tc else 0,compIn=self.touch.in_db if self.tc else -120,compOut=self.touch.out_db if self.tc else -120,engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(eqMax=24,d6Support=True,curveSupport=True,touchPro=True,gr=self.touch.gr if self.tc else 0,compIn=self.touch.in_db if self.tc else -120,compOut=self.touch.out_db if self.tc else -120,engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring

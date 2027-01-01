@@ -106,6 +106,10 @@ let label=txt(x,y+r+(id===4?8:9),keys[i],id===8?6.2:id===0||id===4?7.2:8.5,ink,'
 return `<g data-param="${keys[i]}" data-x="${x}" data-y="${y}">`+label+'<g '+round(x,y)+'>'+many(13,j=>box(x-.52,y-r-3,1,j%3?1.5:2.8,ink,.2,'transform="rotate('+(-132+22*j)+' '+x+' '+y+')"'))+circle(x,y+1.5,r+.6,'#0008')+dial(x,y,r,k)+box(x-1,y-r,2,r*.35,[2,3,4,8,11].includes(k)?'#15191b':'white',.7,'class="needle"')+txt(x,y+r*.19,'',Math.min(16,r*.61),[2,3,4,8,11].includes(k)?'#161412':'white','value')+circle(x,y,r+3,'transparent','class="handle"')+'</g></g>'
 }).join('');
 if(id===6)knobs=many(10,i=>{let x=36+i*22.8;return '<g data-param="'+keys[i]+'">'+box(x-2,54,4,75,'black')+many(7,j=>box(x-10,56+j*11,5,1,'#aaa'))+'<g class="cap">'+box(x-9,82,18,16,'url(#steel)',2)+box(x-9,84,18,12,'#202529')+box(x-8,94,16,2,'#93ff26')+txt(x,92,'0',8,'white','value')+'</g>'+box(x-11,47,22,87,'transparent',0,'class="handle"')+txt(x,142,keys[i],7)+'</g>'});
+if(id===6)for(const [i,k] of ['lowCut','highCut'].entries()){
+ const x=83+i*111
+ knobs+='<g class="press" data-action="'+k+'">'+box(x-26,161,52,32,'#151c21',5)+txt(x,173,i?'HIGH CUT':'LOW CUT',8,'white')+txt(x,186,'OFF',9,'#94ff86',k)+'</g>'
+}
 const foot=(x,y,action)=>'<g data-action="'+action+'" '+round(x,y)+'>'+circle(x,y+1,18,'#0008')+circle(x,y,17,'url(#steel)')+circle(x,y,15.9,'#151619')+circle(x,y,14.7,'none','class="ring"')+circle(x,y,13,'#111')+circle(x,y,12.6,'url(#steel)')+circle(x,y,11.4,'#393638')+circle(x,y,10.8,'url(#steel)')+circle(x,y,9.5,'url(#switchTop)')+circle(x,y,20,'transparent','class="press"')+'</g>';
 const buttons=id===2?circle(sx,sy,4.6,'#111','class="lamp"')+box(20,141,181,71,'transparent',5,'data-action="bypass" class="press"'):id===19?foot(49,94,'rec')+foot(198,94,'stop'):foot(sx,sy,'bypass');
 // 본체 이동은 모서리 나사에서만 시작한다.
@@ -175,7 +179,7 @@ if(p){deck.append(el);el.style.cssText='left:'+p[0]+'px;top:'+p[1]+'px;width:'+c
 else{let r=127/catalog[i][4];el.style.cssText='width:'+catalog[i][3]*r+'px;height:127px';tray.append(el)}
 });$('#count').textContent=tray.childElementCount;resize()
 }
-function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'Edit · 편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
+function setEdit(v){editing=v;root.classList.toggle('editing',v);edit.textContent=v?'완료':'편집';shelf.hidden=!v;hint.textContent=v?'나사로 이동 · 노브 ↕ · 본체 탭 확대':'노브 ↕ · 발판 ON/OFF';selected=null;paint()}
 edit.onclick=()=>{if(editing)saveAndSync();else setEdit(true)};
 $('#list').onclick=openList;
 $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
@@ -352,6 +356,11 @@ function plot(view,st){
  line+=' L126 '+ys[N];
  view.querySelector('.transfer').setAttribute('d',line)
 }
+function resetEQ(){for(const k of [...catalog[6][7].split(' '),'lowCut','highCut'])state[6][k]=0}
+function adjust(id,key,value){
+ state[id][key]=value
+ if(id===6&&layout[id])state[id].on=true
+}
 function draw(id){window.rigEngine?.sync();
 const st=state[id]??={};
 if(id===5){st.DRY??=100;st.SUB??=0;st.UP??=0}
@@ -372,6 +381,8 @@ view.querySelector('.toolName').textContent=st.pen?'그리기':'당기기';
 view.querySelector(".sub").textContent=st.custom?'FREE • RATIO ≈':(st.RATIO??50)<0?"DIGITAL • EXPAND":st.RATIO===0?"DIGITAL • 1:1":"DIGITAL • COMPRESS";
 plot(view,st)
 }
+if(id===6)for(const k of ['lowCut','highCut'])view.querySelector('.'+k).textContent=st[k]?st[k]+' Hz':'OFF'
+if(id===6)view.querySelector('.sub').textContent='10 BAND ±24 dB · '+(layout[id]&&st.on?'ON':'OFF');
 if(id===19)view.querySelector('.key-clear').textContent='READY';
 if(id===5)view.querySelector('.key-resetPitch').textContent=(st.pitch||0)+' ST';
 if(id===4)view.querySelector('.key-repeat').textContent=st.repeat?'REPEAT':'AUTO';
@@ -495,7 +506,7 @@ d.moved=true;
 if(d.mode==='dial'){
 let v=d.id===0&&d.key==='RATIO'?clamp(Math.round(d.start-dy*1.5),-100,100):d.id===6?clamp(Math.round(d.start-dy*48*211/(66*d.el.getBoundingClientRect().height)),-24,24):clamp(Math.round(d.start-dy*.75),0,100);
 if(d.id===0&&d.key==='RATIO'&&Math.abs(v)<=1)v=0;
-if(state[d.id][d.key]!==v){state[d.id][d.key]=v;if(d.id===0&&state[0].custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete state[0].custom.gateSource;draw(d.id)}
+if(state[d.id][d.key]!==v){adjust(d.id,d.key,v);if(d.id===0&&state[0].custom&&["THRESH","RATIO","KNEE"].includes(d.key))delete state[0].custom.gateSource;draw(d.id)}
 return
 }
 if(d.mode!=='move'){
@@ -548,7 +559,12 @@ else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
 else if(act==='measure'){if(info.open)info.close();openList();window.rigEngine.command('measure');return}
 else if(act==='reset'){state[0].previousShape=snapshot(state[0]);Object.assign(state[0],snapshot({}))}
 else if(act==='undo'){const st=state[0];if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
-else if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
+else if(id===6&&['lowCut','highCut'].includes(act)){
+ const steps=act==='lowCut'?[30,40,50,60,80,100,150,200,300,500]:[1000,2000,3000,4000,5000,6000,8000,10000,12000,16000,20000]
+ const hz=steps.find(x=>x>(state[6][act]||0))||0
+ if(hz)adjust(6,act,hz);else state[6][act]=0
+}
+else if(act==='flat')resetEQ();
 else state[id].on=act==='stop'?false:!state[id].on;
 draw(id);persist()
 }else if(mode==='body'&&!info.open)inspect(id)
@@ -703,6 +719,7 @@ function settings(){
  fx[5].pitch=clamp(+state[5].pitch||0,-12,12)
  fx[4].repeat=!!state[4].repeat;fx[20].auto=!!state[20].auto
  fx[22].hum=[50,60].includes(state[22].hum)?state[22].hum:0
+ fx[6].cuts=[state[6].lowCut||0,state[6].highCut||0]
  return {fx,bands:catalog[6][7].split(' ').map(k=>clamp(state[6][k]||0,-24,24))}
 }
 function action(id,act){
@@ -747,8 +764,8 @@ function list(el){
   if(i===19)for(const a of ['rec','stop','clear'])key(a==='rec'?'녹음 · 재생 · 겹치기':a==='stop'?'정지':'삭제',()=>action(i,a))
   else key('발판',()=>{s.on=!s.on;draw(i);persist()})
   if(i===6){
-   row.append(' ±24 dB · 초록색 발판일 때 적용')
-   key('FLAT',()=>{for(const k of params.split(' '))s[k]=0;draw(i);persist();row.querySelectorAll('input').forEach(x=>{x.value=0;x.nextElementSibling.textContent='0 dB'})})
+   row.append(' ±24 dB · 조절하면 자동 ON · 발판으로 끄기')
+   key('FLAT',()=>{resetEQ();draw(i);persist();row.querySelectorAll('input').forEach(x=>{x.value=x.min;x.nextElementSibling.textContent=x.dataset.cut?'OFF':'0 dB';if(!x.dataset.cut)x.value=0})})
   }
   if(i===19)row.append(' 최대 60초 · 본체 시간 표시를 누르면 삭제')
   if(i===5)row.append(' 피치 단독 사용은 DRY 100, SUB 0, UP 0')
@@ -762,12 +779,20 @@ function list(el){
    const label=document.createElement('label'),slider=document.createElement('input'),val=document.createElement('output')
    slider.type='range';slider.min=i===6?-24:k==='pitch'?-12:k==='RATIO'?-100:0;slider.max=i===6?24:k==='pitch'?12:100
    val.textContent=slider.value=s[k]??(i===6||k==='pitch'?0:50)
-   slider.oninput=()=>{val.textContent=s[k]=Number(slider.value);draw(i);persist()}
+   slider.oninput=()=>{adjust(i,k,Number(slider.value));val.textContent=s[k];draw(i);refresh();persist()}
    if(i===6){
     const db=()=>{val.textContent=(+slider.value>0?'+':'')+slider.value+' dB'}
     db();slider.addEventListener('input',db)
    }
    label.append(k,slider,val);row.append(label)
+  }
+  if(i===6)for(const [k,name,min,max,step] of [['lowCut','로우컷',20,500,1],['highCut','하이컷',1000,20000,100]]){
+   const label=document.createElement('label'),x=document.createElement('input'),out=document.createElement('output')
+   Object.assign(x,{type:'range',min:min-step,max,step,value:s[k]||min-step})
+   x.dataset.cut=k
+   const display=()=>out.textContent=s[k]?s[k]+' Hz':'OFF'
+   x.oninput=()=>{if(+x.value<min)s[k]=0;else adjust(i,k,+x.value);display();draw(i);refresh();persist()}
+   display();label.append(name,x,out);row.append(label)
   }
  })
 }

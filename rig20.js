@@ -695,6 +695,21 @@ function action(id,act){
  else s.pitch=clamp((s.pitch||0)+(act==='up'?1:-1),-12,12)
  draw(id);persist()
 }
+function bassTrim(step){
+ const s=state[21]
+ if(!layout[21])return 'OUTPUT 페달을 보드에 올려 주세요.'
+ if(!step){s.on=false}
+ else if(!s.on){
+  if(step<0)return 'OUTPUT 발판이 꺼져 있습니다.'
+  s.LEVEL=50;s.BOOST=8;s.on=true
+ }else{
+  if(s.LEVEL===0)return 'OUTPUT의 LEVEL이 0입니다.'
+  if(step>0&&s.BOOST>=100)return '부스트 최대 · 반주 볼륨을 낮춰 주세요.'
+  s.BOOST=clamp((s.BOOST??0)+8*step,0,100)
+ }
+ draw(21);persist()
+ return ''
+}
 function list(el){
  el.replaceChildren()
  catalog.forEach(([name,,,,,,,params],i)=>{
@@ -741,7 +756,7 @@ function meterStatus(d){
  }
 }
 for(const [i,st] of Object.entries(state))if(!layout[i])st.on=false;state[19].on=false
-window.rigEngine=window.createRigAudio?.({settings,list,status:meterStatus,keys:catalog.map(d=>d[7].split(" ")),names:catalog.map(d=>d[0]),host})
+window.rigEngine=window.createRigAudio?.({settings,list,bassTrim,status:meterStatus,keys:catalog.map(d=>d[7].split(" ")),names:catalog.map(d=>d[0]),host})
 meterStatus({mode:'idle',len:0})
 
 window.addEventListener('resize',resize);setEdit(false);syncBoard();

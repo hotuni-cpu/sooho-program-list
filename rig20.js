@@ -89,7 +89,7 @@ if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
 skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
 many(9,i=>box(18+i*13.5,42,.6,97,'#14424a')+box(18,42+i*12.125,108,.55,'#14424a'))+
-'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
+'<path d="M18 139L126 42" stroke="#668388" stroke-dasharray="2 3" stroke-width=".6"/><path class="transfer" stroke="#54ffd8" stroke-width="2" fill="none" stroke-linecap="round"/><path class="muteRange" stroke="#ffb85d" stroke-width="2" fill="none"/><text class="gateLabel" x="21" y="51" font-size="7" fill="#ffca82" text-anchor="start"></text><path class="strokePreview" stroke="#ffd278" stroke-width="1.7" fill="none" stroke-linejoin="round"/><circle class="cursor" r="3" fill="white" visibility="hidden"/>'+
 box(12,37,120,107.65,'transparent',5,'class="screen"')+
 box(13,150,76,38,'#08171c',4)+many(3,i=>txt(23,160+i*11,['IN','OUT','GR'][i],6.4)+many(13,k=>box(33+k*4,155+11*i,3,5,k<9-i?(i===2?'#ffbd41':'#4ae2cd'):'#1b373b')))+
 many(3,i=>{const x=[23,70,102][i],w=[45,30,35][i];return box(x,191,w,18,i?'#10161b':'#095953',3)+txt(x+w/2,203,['당기기','UNDO','RESET'][i],i?7:9,'#fff',i?'':'toolName')+box(x,191,w,18,'transparent',3,'data-action="'+['tool','undo','reset'][i]+'" class="press"')});
@@ -195,12 +195,12 @@ function shape(st){
  return {THRESH:st.THRESH??50,RATIO:st.RATIO??50,KNEE:st.KNEE??50}
 }
 // 자유선 확정 및 이전 저장본 변환 때 최소제곱으로 노브 세 개를 결정한다.
-function fitShape(st,offset){
+function fitShape(st,offset,step=1){
  const target=Array.from({length:N+1},(_,i)=>i/N-base(st,i/N)-(offset[i]||0));
  let best=Infinity,result=shape(st);
- for(let a=0;a<=100;a++){
+ for(let a=0;a<=100;a+=step){
   const t=.08+.0084*a;
-  for(let b=0;b<=100;b+=2){
+  for(let b=0;b<=100;b+=2*step){
    const k=width(t,b);
    let dot=0,norm=0;
    for(let i=0;i<=N;i++){
@@ -235,28 +235,53 @@ function monotone(values){
 function transferTable(st){
  const c=st.custom;
  const samples=Array.from({length:N+1},(_,i)=>base(st,i/N)+(c?c.delta[i]:0));
+ if(c?.gate) samples.fill(0,0,c.gate+1);
  return c?monotone(samples):samples.map(y=>Math.min(1,Math.max(0,y)))
 }
 function sketch(d,e){
  const r=d.bounds;
  const x=clamp(((e.clientX-r.left)/r.width*120-6)/108,0,1),y=clamp(1-((e.clientY-r.top)/r.height*107.65-5)/97,0,1);
  const i=Math.round(x*N),p=d.last??i;
+ // 하단에서 시작하면 그 이전은 최저 dB와 구분되는 명시적 무음 영역이다.
+ if(d.last===undefined&&y<=.055)d.gate=i;
  for(let k=Math.min(i,p);k<=Math.max(i,p);k++)d.samples[k]=p===i?y:d.level+(y-d.level)*(k-p)/(i-p);
+ d.firstX=Math.min(d.firstX??i,i);d.lastX=Math.max(d.lastX??i,i);
  d.last=i;d.level=y;
  d.path=(d.path?d.path+' L':'M')+(18+108*x)+' '+(139-97*y);
  d.el.querySelector('.strokePreview').setAttribute('d',d.path)
 }
+// 단조인 제어점을 베지어 곡선으로 이어 손떨림과 급격한 꺾임을 없앤다.
+function soften(v,gate=0){
+ const controls=Array.from({length:17},(_,i)=>v[gate+Math.round((N-gate)*i/16)]);
+ return v.map((_,i)=>{
+  if(i<=gate)return gate?0:v[0];
+  const p=controls.slice(),t=(i-gate)/(N-gate);
+  for(let n=16;n>0;n--)for(let k=0;k<n;k++)p[k]+=t*(p[k+1]-p[k]);
+  return p[0]
+ })
+}
+function applyTable(st,v,params,gate=st.custom?.gate||0){
+ Object.assign(st,params);
+ st.custom={gate,delta:v.map((y,i)=>y-base(st,i/N))}
+}
 function finishSketch(st,d){
- const v=monotone(d.samples);
- const smooth=v.map((y,i)=>i===0||i===N?y:(v[Math.max(0,i-2)]+4*v[i-1]+6*y+4*v[i+1]+v[Math.min(N,i+2)])/16);
- const fitted=fitShape(st,smooth.map((y,i)=>y-base(st,i/N)));
- Object.assign(st,fitted);
- st.custom={delta:smooth.map((y,i)=>y-base(st,i/N))}
+ const samples=d.samples;
+ // 아래에서 시작한 획의 양 끝이 이전 곡선에 눌리지 않도록 빈 구간을 연장한다.
+ for(let i=0;i<d.firstX;i++)samples[i]=Math.min(samples[i],samples[d.firstX]*i/d.firstX);
+ for(let i=d.lastX+1;i<=N;i++)samples[i]=Math.max(samples[i],samples[d.lastX]);
+ const gate=d.gate??(st.custom?.gate||0);
+ if(d.gate!==undefined||gate)samples.fill(0,0,gate+1);
+ const smooth=soften(monotone(samples),gate);
+ applyTable(st,smooth,fitShape(st,smooth.map((y,i)=>y-base(st,i/N))),gate)
 }
 function plot(view,st){
  const table=transferTable(st);
  // 추후 음향 처리용. 입력 i/64에 대한 정규화 출력이며 조작 중에도 화면과 같은 함수를 쓴다.
  view.transferTable=table;
+ const gate=st.custom?.gate||0;
+ view.muteUntil=gate/N;
+ view.querySelector('.muteRange').setAttribute('d',gate?'M18 139h'+108*gate/N+'v-6':'');
+ view.querySelector('.gateLabel').textContent=gate?'GATE '+Math.round(100*gate/N)+'%':'';
  let line='',last;
  for(let i=0;i<=N;i++){
  const x=18+108*i/N,y=139-97*table[i];
@@ -304,24 +329,24 @@ for(const a of xs)for(const b of ys){let d=Math.hypot(x-a,y-b);if(d<=max&&fits(i
 return best
 }
 // 액정은 독립 입력 영역이다. 세로 동작을 보드 스크롤이나 본체 이동으로 보내지 않는다.
+// 고정된 첫 접점에서 변위가 최대다. 출력이 역전될 수 있는 쪽은 출력 차이로
+// 감쇠해 기울기를 양수로 유지한다. 매번 원래 표에서 계산해 누적 변형을 막는다.
 function trace(d,e){
- const st=state[0],r=d.bounds;
- const x=clamp(((e.clientX-r.left)/r.width*120-6)/108,0,1);
- // 한 점을 잡으면 그 점의 새 위치만으로 전체 함수를 다시 푼다.
- // 이동 경로를 그림으로 누적하지 않는다. 처음 잡은 오차를 빼고 니 폭은 보존한다.
- const start=d.original,x0=clamp(((d.x-r.left)/r.width*120-6)/108,0,1);
- const target=clamp(Math.min(1,base(start,x0)+(start.custom?.delta[Math.round(x0*N)]||0))+(d.y-e.clientY)*107.65/(97*r.height),0,1);
- let best=Infinity,a=start.THRESH,b=start.RATIO;
- for(let t=0;t<=100;t++){
-  const threshold=.08+.0084*t,z=excess(x,threshold,width(threshold,start.KNEE));
-  const g0=reduction(start.RATIO);
-  const gain=clamp((z*(x+(start.custom?.delta[Math.round(x*N)]||0)-target)+.00006*g0)/(z*z+.00006),-3,10/11);
-  const ratio=Math.round(gain<0?gain/.03:10*gain/(1-gain)),g=reduction(ratio);
-  const cost=(x+(start.custom?.delta[Math.round(x*N)]||0)-z*g-target)**2+.00006*(g-g0)**2+1e-8*(t-start.THRESH)**2;
-  if(cost<best){best=cost;a=t;b=ratio}
- }
- st.THRESH=a;st.RATIO=b;draw(0);
- const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*x);cursor.setAttribute('cy',139-97*d.el.transferTable[Math.round(x*N)]);cursor.setAttribute('visibility','visible')
+ const st=state[0],r=d.bounds,v=d.initial;
+ const p=Math.round(N*clamp(((d.x-r.left)/r.width*120-6)/108,0,1));
+ const gate=d.original.custom?.gate||0;
+ if(gate&&p<=gate)return;
+ const dy=clamp((d.y-e.clientY)*107.65/(97*r.height),-v[p],1-v[p]);
+ const span=Math.max(.19,.83*Math.abs(dy));
+ const table=v.map((y,i)=>{
+  const distance=(i-p)*dy>0?(y-v[p])/span:(i-p)/(N*.29);
+  const ramp=gate&&i<p?Math.sin(Math.PI*.5*Math.max(0,i-gate)/(p-gate))**2:1;
+  return y+dy*Math.exp(-.5*distance*distance)*(dy>0?ramp:1)
+ });
+ // 노브는 근사치만 표시하고 실제 곡선은 당긴 모양 그대로 유지한다.
+ const fitted=fitShape(d.original,table.map((y,i)=>y-base(d.original,i/N)),5);
+ applyTable(st,table,fitted);draw(0);
+ const cursor=d.el.querySelector('.cursor');cursor.setAttribute('cx',18+108*p/N);cursor.setAttribute('cy',139-97*table[p]);cursor.setAttribute('visibility','visible')
 }
 root.addEventListener('pointerdown',e=>{
 if(drag||e.button!==0)return;
@@ -331,7 +356,7 @@ const g=e.target.closest('[data-param]'),act=e.target.closest('[data-action]')?.
 const mode=e.target.closest('.screen')?'curve':g?'dial':act?'switch':editing&&!enlarged&&e.target.closest('.bolt')?'move':'body';
 const r=el.getBoundingClientRect(),key=g?.dataset.param;
 drag={mode,act,id,el,key,x:e.clientX,y:e.clientY,p:e.pointerId,start:key?(state[id][key]??(id===6?0:50)):0,fx:(e.clientX-r.left)/r.width,fy:(e.clientY-r.top)/r.height,scroll:box.scrollTop,left:tray.scrollLeft};
-if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);if(state[0].pen)drag.samples=transferTable(state[0]);e.preventDefault()}
+if(mode==='curve'){drag.bounds=e.target.getBoundingClientRect();drag.original=snapshot(state[0]);drag.initial=transferTable(state[0]);if(state[0].pen)drag.samples=drag.initial.slice();e.preventDefault()}
 el.setPointerCapture(e.pointerId)
 });
 root.addEventListener('pointermove',e=>{
@@ -342,6 +367,7 @@ if(d.mode==='curve'){
 
  if(d.samples){
  if(!d.moved)sketch(d,{clientX:d.x,clientY:d.y});
+ for(const sample of e.getCoalescedEvents?.()||[])sketch(d,sample);
  sketch(d,e)
 }else trace(d,e);
  d.moved=true;return
@@ -372,8 +398,12 @@ if(!drag||drag.p!==e.pointerId)return;
 const {mode,id,el,ghost,moved,act}=drag;
 if(mode==='curve'){
  const st=state[0],d=drag;drag=null;
+ if(d.samples&&e.type==='pointerup'&&(moved||Math.hypot(e.clientX-d.x,e.clientY-d.y)>4)){
+ if(!moved)sketch(d,{clientX:d.x,clientY:d.y});
+ sketch(d,e)
+ }
  el.querySelector('.cursor').setAttribute('visibility','hidden');el.querySelector('.strokePreview').removeAttribute('d');
- if(moved){
+ if(moved||d.path){
  if(e.type==='pointerup'){st.previousShape=d.original;if(d.samples){finishSketch(st,d);draw(0)}persist()}else{Object.assign(st,d.original);draw(0)}
  }else if(e.type==='pointerup'&&!info.open)inspect(0);
  return

@@ -113,10 +113,15 @@ class TouchCompressor:
         self.in_db=20*math.log10(max(1e-6,peak))
         self.rms+=(float(np.dot(x,x))/n-self.rms)*(1-math.exp(-n/(.01*RATE)))
         det=10*math.log10(max(1e-12,self.rms)) if c[7] else self.in_db
-        threshold,ratio,attack,release,knee,makeup,wet,_=c
+        threshold,ratio,attack,release,knee,makeup,wet,_=c[:8]
         over=det-threshold
         reduction=(over+knee*.5)**2/(2*knee) if knee and abs(over)<knee*.5 else max(0,over)
         target=reduction*(1-1/ratio)
+        if len(c)>8 and c[8]:
+            u=min(48,max(0,det+48))
+            i=min(47,int(u))
+            a=c[8]
+            target=u-48-a[i]-(u-i)*(a[i+1]-a[i])
         ms=attack if target>self.gr else release
         prev=self.gr
         self.gr+=(target-self.gr)*(1-math.exp(-1000*n/(RATE*ms)))
@@ -220,10 +225,12 @@ class Board:
             return max(lo,min(hi,float(values.get(name,init))))
         self.tc=None
         if values.get('comp') and values.get('touchPro'):
+            a=values.get('cpCurve')
+            curve=tuple(max(-48,min(0,i-36,v)) for i,v in enumerate(a)) if isinstance(a,list) and len(a)==49 and all(isinstance(v,(float,int)) and math.isfinite(v) for v in a) else None
             self.tc=(-48+.48*bound('threshold',50,0,100), 1+.11*bound('ratio',27,0,100),
                      bound('cpAttack',10,1,100),bound('cpRelease',150,20,1000),
                      bound('cpKnee',6,0,24),bound('cpGain',0,-12,12),
-                     bound('cpMix',100,0,100)/100,bool(values.get('cpRms')))
+                     bound('cpMix',100,0,100)/100,bool(values.get('cpRms')),curve)
             values=dict(values,comp=0)
         self.amp_params=controls(values)
         if not values.get('linearOutput'):
@@ -238,7 +245,7 @@ class Board:
     def report(self):
         now = self.samples
         recent = [v for v in self.recent.copy() if v[0]>now-RATE//2]
-        result = dict(touchPro=True,gr=self.touch.gr if self.tc else 0,compIn=self.touch.in_db if self.tc else -120,compOut=self.touch.out_db if self.tc else -120,engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
+        result = dict(curveSupport=True,touchPro=True,gr=self.touch.gr if self.tc else 0,compIn=self.touch.in_db if self.tc else -120,compOut=self.touch.out_db if self.tc else -120,engine=2,extraSupport=True,ampSupport=1,liveSwitch=True,gate2Support=True,wahSupport=True,outputSupport=True, inputDb=db(max((v[1] for v in recent),default=0)),
                       outputDb=db(max((v[2] for v in recent),default=0)),
                       closed=bool(self.settings[PARAMS.index('gate')] and self.meter[2]==0))
         m = self.measuring
@@ -439,3 +446,4 @@ class Service:
         return answer
 
 service = Service()
+

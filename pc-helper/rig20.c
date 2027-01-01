@@ -11,7 +11,7 @@
 #define R 96000
 #define CAP (SR*60)
 typedef struct {
- double m[80],phase[24],volume,period,coef[11][5];
+ double m[80],phase[24],volume,period,coef[13][5];
  int pos,since,last,neg,len,head,mode,serial;
  int valid[11];
  float buf[11][R],loop[CAP];
@@ -45,10 +45,15 @@ static double shift(State *s,int k,double x,double semi){
 }
 static void coeff(double *c,double hz,double g,double q,int notch){
  double a=db(g/2),w=TAU*hz/SR,t=sin(w)/(2*q),z=1+t/a;
- c[0]=(notch?1:1+t*a)/z;c[1]=-2*cos(w)/z;c[2]=(notch?1:1-t*a)/z;c[3]=(1-t/a)/z;
+ c[0]=(notch?1:1+t*a)/z;c[4]=c[1]=-2*cos(w)/z;c[2]=(notch?1:1-t*a)/z;c[3]=(1-t/a)/z;
+}
+// Second-order Butterworth. Low cut is high-pass.
+static void cut(double *c,double hz,int hp){
+ double w=TAU*hz/SR,a=sin(w)*.7071067811865476,k=cos(w),z=1+a;
+ c[0]=(1+(hp?k:-k))/(2*z);c[1]=(hp?-2:2)*c[0];c[2]=c[0];c[3]=(1-a)/z;c[4]=-2*k/z;
 }
 static double bi(double *m,double *c,double x){
- double y=c[0]*x+m[0];m[0]=c[1]*(x-y)+m[1];m[1]=c[2]*x-c[3]*y;return y;
+ double y=c[0]*x+m[0];m[0]=c[1]*x-c[4]*y+m[1];m[1]=c[2]*x-c[3]*y;return y;
 }
 static double shape(double *m,double x,const double *p){
  double b=low(m,x,.02584),t=x-low(m+1,x,.2696);
@@ -70,6 +75,10 @@ API void rig_process(State *s,const float *in,float *out,int count,const double 
  const double (*f)[8]=(const double (*)[8])v,*curve=v+184,*eq=v+249,*z=v+259,*p;
  double *m=s->m;
  if(s->period==0)s->period=2496;
+ for(int k=0;k<2;k++){
+  if(f[6][0]&&f[6][1+k])cut(s->coef[11+k],f[6][1+k],!k);
+  else m[60+2*k]=m[61+2*k]=0;
+ }
  if(f[6][0])for(int i=0;i<10;i++)coeff(s->coef[i],31.25*(1<<i),eq[i],1.4,0);
  if(f[22][0]&&z[4])coeff(s->coef[10],z[4],0,18,1);
  if(!f[19][0])s->mode=s->len?3:0;
@@ -126,6 +135,7 @@ API void rig_process(State *s,const float *in,float *out,int count,const double 
   if((p=f[12])[0])x=tone(m+36,tanh((x+.25*x*x)*(3+250*p[1])),p[3])*p[2];
   if((p=f[7])[0])x=gate(m+37,x,p);
   if(f[6][0])for(int i=0;i<10;i++)x=bi(m+2*i,s->coef[i],x);
+  if(f[6][0])for(int k=0;k<2;k++)if(f[6][1+k])x=bi(m+60+2*k,s->coef[11+k],x);
   if(f[9][0])x*=db(12*f[9][1]);
   if((p=f[14])[0]){
    a=tan(3.14159265*150*pow(16,.5+.5*osc(s,14,.05+5*p[1]))/SR);

@@ -529,6 +529,10 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
             const ring=document.createElement('span');ring.className='barrel';ring.style.transform='translateZ('+(-1-z*1.4)+'cqw)';el.append(ring);
           }
           place(tag,index,x,y+d/3.2+2.4,48);
+          if(index===3){
+            el.style.left=(x-24)/327*100+'%';el.style.top=(y-11)/446*100+'%';el.style.width=44/327*100+'%';
+            face.style.backgroundPosition=(x-22)/656*100+'% '+(y-22)/423*100+'%';
+          }
           const k=knobs[id]={el,face,name,num,cylinder,index,x,y:y+d/3.2+2.4,min:0,max:100};
           if(index===0){
             el.style.left=(x-8)/346*100+'%';el.style.top=(y-40)/557*100+'%';el.style.width=46/346*100+'%';
@@ -557,7 +561,8 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['cpKnee',0,100,351,46],['cpGain',0,186,351,46],['cpMix',0,271,351,46],
           ['wahRate',1,26,12,29],['wahSense',1,74,12,29],['wahQ',1,26,39,30],['wahMix',1,74,39,30],
           ['drive',2,50,15,36],['tone',2,25,39,31],['blend',2,75,39,31],
-          ['toneB',3,25,15,33],['gain',3,50,39,35],['blendB',3,75,15,33],
+          ['gain',3,119,89,44],['dTone',3,192,89,44],['dLevel',3,264,89,44],
+          ['dBass',3,117,173,44],['dMid',3,192,173,44],['dTreble',3,267,173,44],
           ['depth',4,26,12,29],['speed',4,74,12,29],['chDelay',4,26,39,30],['chMix',4,74,39,30],
           ['mix',5,26,23,38],['decay',5,74,23,38],
           ['gateFloor2',6,26,23,38],['gateRelease2',6,74,23,38],
@@ -578,6 +583,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         }
         const skinSheet=document.createElement('link');skinSheet.rel='stylesheet';skinSheet.href=new URL('pedal-cases.css?v=1',document.baseURI).href;if(!phone)document.head.append(skinSheet);
         const atomSheet=document.createElement('link');atomSheet.rel='stylesheet';atomSheet.href=new URL('axis-c7.css?v=1',document.baseURI).href;
+        const sixSheet=document.createElement('link');sixSheet.rel='stylesheet';sixSheet.href=new URL('six-d6.css?v=1',document.baseURI).href;
         const scene=document.createElement('link');
         scene.rel='stylesheet';scene.href=new URL('pedal-studio-3d.css?v=1',document.baseURI).href;
         let arrangeBoard=()=>{};
@@ -587,7 +593,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           if(!url)return;
           const metal=new Image();
           metal.onload=()=>quads.forEach((plate,index)=>{
-            if(index===0)return;
+            if(index===0||index===3)return;
             const canvas=document.createElement('canvas');canvas.width=576;canvas.height=900;
             const ctx=canvas.getContext('2d'),w=metal.width/4,h=metal.height/2;
             ctx.drawImage(metal,index%4*w,Math.floor(index/4)*h,w,h,0,0,576,900);
@@ -602,7 +608,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           metal.src=url[0];
         };
         scene.onerror=()=>{tipLine.textContent='사진 로딩 실패 · 기본 페달로 표시 중'};
-        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,scene);}
+        function loadPhoto(){if(!phone&&panel.dataset.view==='pedals'&&panel.open&&skin.value==='studio'&&!scene.isConnected)document.head.append(atomSheet,sixSheet,scene);}
         const pref=key+(phone?'.phoneList':'.studio12');
 
         let appearance={};
@@ -691,7 +697,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           wheel.onlostpointercapture=()=>wheel.onpointermove=null;
         };
         wheel.onkeydown=e=>{if(/^Arrow/.test(e.key)){e.preventDefault();pitchTo(cfg.pitch+(/Up|Right/.test(e.key)?1:-1))}};
-        let fxExtra=false,curveSupport=false,proActive=false;
+        let d6Support=false,fxExtra=false,curveSupport=false,proActive=false;
         function cleanExtra(v){
           const num=n=>Math.min(12,Math.max(-12,Math.round(+n||0)));
           return {pitch:num(v.pitch),eqOn:v.eqOn?1:0,bands:hz.map((_,i)=>num(v.bands?.[i]))};
@@ -716,7 +722,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           eqOn.textContent='';eqOn.setAttribute('aria-pressed',String(!!cfg.eqOn));
           eqBox.dataset.on=cfg.eqOn?'yes':'no';
           bands.forEach(({el,db},i)=>{el.value=cfg.bands[i];db.textContent=signed(cfg.bands[i]);el.setAttribute('aria-valuetext',db.textContent+' dB')});
-          extras.querySelector('.eqNotice').textContent=active&&cfg.cpCurve&&!curveSupport?'자유 곡선 적용에는 최신 PC 도우미가 필요합니다.':active&&!fxExtra?'현재 PC 도우미는 EQ와 피치를 지원하지 않습니다. 최신 버전이 필요합니다.':active&&!proActive?'터치 컴프레서의 추가 조절에는 새 PC 도우미가 필요합니다.':'';
+          extras.querySelector('.eqNotice').textContent=active&&cfg.dist&&!cfg.amp&&!d6Support?'SIX D6 추가 조절에는 최신 PC 도우미가 필요합니다.':active&&cfg.cpCurve&&!curveSupport?'자유 곡선 적용에는 최신 PC 도우미가 필요합니다.':active&&!fxExtra?'현재 PC 도우미는 EQ와 피치를 지원하지 않습니다. 최신 버전이 필요합니다.':active&&!proActive?'터치 컴프레서의 추가 조절에는 새 PC 도우미가 필요합니다.':'';
         }
         extras.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
           const d=Number(b.dataset.p);
@@ -765,7 +771,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               this.gr=this.peakGr=this.cin=this.cout=this.square=0;
               this.pitchBuf=new Float32Array(Math.ceil(sampleRate*.095));
               this.span=sampleRate*.04;this.period=0;this.prevScan=-1;
-              this.pos=0;this.mem=Array.from({length:10},()=>new Float64Array(2));
+              this.pos=0;this.mem=Array.from({length:14},()=>new Float64Array(2));
               this.limit=1;
               this.port.onmessage=({data})=>{
                 if(data.measure){this.until=this.n+2*sampleRate;this.noise=0;return}
@@ -780,7 +786,16 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                   const b=-2*Math.cos(w)/d;
                   this.eq.push({b0:(1+a*A)/d,b1:b,b2:(1-a*A)/d,a2:(1-a/A)/d,z:this.mem[i]});
                 });
-                const signature=JSON.stringify([data.eqOn,data.bands]);
+                const d6=data.dist&&!data.amp;
+                const shape=d6?['dBass','dMid','dTreble','dTone'].map((k,i)=>((data[k]??50)-50)*(i===3 ? .18 : .24)):[];
+                if(d6)[100,800,4800,2400].forEach((f,i)=>{
+                  if(!shape[i]||f>=sampleRate/2)return;
+                  const w=2*Math.PI*f/sampleRate,a=Math.sin(w)/(i===3?1:1.6),A=10**(shape[i]/40),d=1+a/A;
+                  this.eq.push({b0:(1+a*A)/d,b1:-2*Math.cos(w)/d,b2:(1-a*A)/d,a2:(1-a/A)/d,z:this.mem[10+i]});
+                });
+                const dl=d6?(data.dLevel??50)-50:0;
+                this.d6Level=10**(dl*(dl<0 ? .48 : .12)/20);
+                const signature=JSON.stringify([data.eqOn,data.bands,shape]);
                 if(signature!==this.signature){this.mem.forEach(z=>z.fill(0));this.signature=signature}
                 this.c=data;this.until=0;
                 this.cos=2*Math.cos(2*Math.PI*(data.hum===100?60:50)/sampleRate);
@@ -892,6 +907,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
                   for(let r=0;r<4;r++){let b=this.b[r],j=n%b.length;wet+=b[j];b[j]=x+b[j]*(.18+.007*c.decay)}
                   x+=(wet*.25-x)*c.mix/100;
                 }
+                x*=this.d6Level;
                 for(let j=0;j<this.eq.length;j++){
                   const e=this.eq[j],y=e.b0*x+e.z[0];
                   e.z[0]=e.b1*(x-y)+e.z[1];e.z[1]=e.b2*x-e.a2*y;x=y;
@@ -1063,7 +1079,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
         let liveSwitch=false,applied;
         function savePedal(){try{localStorage.setItem(key,JSON.stringify({...cfg,channel:Number(ch.value)}));}catch{}}
         async function update(){
-          paintCurve();
+          paintCurve();refreshExtra();
           if(!active)savePedal();
           clearMeasurement();
           if(!active)return;
@@ -1117,7 +1133,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           ['comp','디지털 컴프레서','#117268',[['threshold','기준 레벨',50,n=>Math.round(-48+.48*n)+' dB'],['ratio','압축비',27,n=>(1+.11*n).toFixed(1)+':1']]],
           ['wah','와우','#875121',[['wahRate','반복 속도',20,n=>(.25+.0475*n).toFixed(2)+' Hz'],['wahSense','연주 감도',45],['wahQ','공명',50],['wahMix','와우 비율',65]]],
           ['od','오버드라이브','#995809',[['drive','드라이브',28]]],
-          ['dist','디스토션','#b43d2c',[['gain','게인',32]]],
+          ['dist','SIX RIFT D6 · 디스토션','#b43d2c',[['gain','게인',32],['dTone','톤',50],['dLevel','레벨',50,n=>((n-50)*(n<50 ? .48 : .12)).toFixed(1)+' dB'],...['저음','중음','고음'].map((n,i)=>[['dBass','dMid','dTreble'][i],n,50,v=>((v-50)*.24).toFixed(1)+' dB'])]],
           ['chorus','코러스','#245eb5',[['depth','변조 깊이',42],['speed','속도',30,n=>(.15+.0285*n).toFixed(2)+' Hz'],['chDelay','지연 시간',30,n=>(6+.3*n).toFixed(1)+' ms'],['chMix','효과음 비율',30]]],
           ['verb','리버브','#7248a7',[['mix','잔향량',20],['decay','잔향 길이',50]]],
           ['gate2','출력 노이즈 게이트','#185465',[['gateFloor2','출력 열림 기준',50,floorText],['gateRelease2','닫히는 시간',20,n=>(50+5*n)+' ms']]]
@@ -1480,7 +1496,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           cab.hidden=cfg.amp!==1||cfg.model===6;
           $('fxCredit').textContent=cfg.model===6?'NAM 공식 예제 · Steve · 베이스 앰프 모델':'Sean Snaider · CC BY 4.0 · 앰프 시뮬레이션 학습 모델 / Vintage 4×12 · Bastian Karschewski';
           panel.querySelectorAll('[data-drive]').forEach(node=>node.hidden=!!cfg.amp);
-          for(const control of [switches.od,switches.dist,...['drive','gain','tone','blend','toneB','blendB'].map(k=>knobs[k].el)])control.disabled=!!cfg.amp;
+          for(const control of [switches.od,switches.dist,...['drive','gain','tone','blend','dTone','dLevel','dBass','dMid','dTreble'].map(k=>knobs[k].el)])control.disabled=!!cfg.amp;
           mix.querySelector('strong').textContent='원음 혼합 · 출력';
           mix.querySelector('.routeHint').textContent=cfg.amp?'앰프 사용 중 · 혼합과 톤은 페달 모드용으로 저장됩니다.':'효과음 비율과 톤은 드라이브와 디스토션이 공유합니다.';
         }
@@ -1542,7 +1558,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
           $('fxRemove').disabled=Number(value)<40;
         }
         function showTone(values){
-          Object.assign(cfg,values,cleanExtra(values),proValues(values),{touchPro:1});paintCurve();
+          Object.assign(cfg,{dTone:50,dLevel:50,dBass:50,dMid:50,dTreble:50},values,cleanExtra(values),proValues(values),{touchPro:1});paintCurve();
           for(const fn of repaint)fn();
           gate.checked=!!cfg.gate;hum.value=cfg.hum;
           amp.value=cfg.amp;model.value=cfg.model;selectEngine();
@@ -1667,7 +1683,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
               if(!result.outputSupport){await send('stop');throw Error('출력과 리미터를 지원하는 PC 도우미로 업데이트하세요.');}
               wahSupported=!!result.wahSupport;
               if(!wahSupported&&cfg.wah){await send('stop');throw Error('와우를 사용하려면 PC 도우미를 다시 실행하세요.');}
-              fxExtra=mobileFX||!!result.extraSupport;curveSupport=mobileFX||!!result.curveSupport;proActive=mobileFX||!!result.touchPro;
+              fxExtra=mobileFX||!!result.extraSupport;d6Support=mobileFX||!!result.d6Support;curveSupport=mobileFX||!!result.curveSupport;proActive=mobileFX||!!result.touchPro;
               gateSupported=!!result.gate2Support;
               if(!gateSupported&&cfg.gate2){await send('stop');throw Error('출력 게이트를 사용하려면 PC 도우미를 다시 실행하세요.');}
               liveSwitch=!!result.liveSwitch;applied={...cfg};

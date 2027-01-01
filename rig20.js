@@ -775,7 +775,10 @@ const authKey='sooho:20:owner',pendingKey=doneKey+':pending';
 function credential(){try{return (localStorage.getItem(authKey)||localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim()}catch{return ''}}
 let revision=null,dirty=false,working=false,session='',changes=0;
 try{dirty=!!localStorage.getItem(pendingKey)}catch{}
-function changed(){changes++;dirty=true;saveButton.textContent='저장'}
+function changed(){
+ changes++;dirty=true;saveButton.textContent='저장'
+ try{if(credential())localStorage.setItem(pendingKey,'1')}catch{}
+}
 function status(s){serverButton.textContent=s}
 async function exchange(token,body){
  const res=await fetch(endpoint,{method:body?'PUT':'GET',redirect:'error',cache:'no-store',credentials:'omit',
@@ -808,11 +811,14 @@ async function syncBoard(upload=false,manual=false,token=credential()){
    if(serial!==changes||drag||info.open||(!manual&&!upload&&editing)){status('새 저장본 확인');return}
    if(window.rigEngine?.active&&!manual&&!upload)return;
    if(remote.board&&(remote.revision!==revision||manual&&dirty)){
-    if(upload){status('새 저장본 확인');return}
+    if(upload){
+     if(!confirm('서버에 저장된 페달보드가 있습니다. 지금 이 기기의 설정으로 서버 저장본을 바꿀까요?')){status('새 저장본 확인');return}
+    }else{
     if((dirty||editing)&&!confirm('현재 기기의 변경 대신 서버에 저장된 보드를 불러올까요?')){status('새 저장본 확인');return}
     restoreBoard(remote.board);
     if(!commitBoard())throw Error('storage');
     dirty=false;localStorage.removeItem(pendingKey)
+    }
    }
    revision=remote.revision;
    if(!upload){status(revision?'연결됨':'첫 저장 필요');return}

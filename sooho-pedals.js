@@ -71,7 +71,7 @@ window.soohoPedals=function({toast,REC={},recUI=()=>{},recStop=()=>{},standalone
 .pbFoot:before{content:"";width:66%;height:66%;border-radius:50%;background:linear-gradient(120deg,#ddd,#fff 33%,#81868b);box-shadow:0 3px 0 #555,0 4px 6px #000b,inset 0 0 3px white}
 #pedalBoard button:active .pbFoot:before{transform:translateY(3px)}
 #pedalBoard[data-view=pedals] article small,#pedalBoard[data-view=pedals] article select{grid-column:1/-1;max-width:100%;margin:0}
-#pedalBoard[data-view=pedals] article .pbParam{position:relative;display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:600;text-align:center;user-select:none}
+#pedalBoard[data-view=pedals] article .pbParam{display:flex!important;min-width:0;position:relative;flex-direction:column;gap:2px;font-size:12px;font-weight:600;text-align:center;user-select:none}
 #pedalBoard[data-view=pedals] article .pbDial{order:-1;position:relative;display:block;cursor:ns-resize;touch-action:none;width:56px;height:56px;margin:5px auto;border-radius:50%;background:radial-gradient(circle at 40% 26%,#545861,#16191d 70%);border:3px solid #171819;box-shadow:0 4px 5px #0009,inset 0 1px #aaa,0 0 0 2px #fff7}
 .pbDial:before{content:"";position:absolute;inset:0;transform:rotate(var(--angle));background:linear-gradient(white,white) center 2px/3px 17px no-repeat}
 #pedalBoard[data-view=pedals] article .pbParam :is(.pm-wrap,input){position:absolute!important;opacity:0;pointer-events:none;width:1px;height:1px}

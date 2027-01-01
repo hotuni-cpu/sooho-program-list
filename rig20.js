@@ -26,16 +26,18 @@ const catalog=[
 ['VIBRATO','PITCH WAVES','WAVORA',140,221,'53246d','f6e9fa','RATE DEPTH'],
 ['BASS SYNTH','ANALOG VOICES','SYNORIQ',231,212,'252453','8c5ada','WAVE FILTER RES MIX'],
 ['LOOPER','RECORD & PLAY','DUBRIN',222,180,'722631','fbe5b6','LEVEL'],
-['MASTER','DRY / WET • OUTPUT','MIXVA',226,185,'1b3838','bbc2c2','DRY WET TONE OUTPUT BOOST']
+['MASTER','BLEND • AUTO LIMIT','',226,185,'1b3838','bbc2c2','DRY WET TONE OUTPUT BOOST CEILING RECOVERY'],
+['OUTPUT','LEVEL • BOOST','',145,202,'bd9557','333','LEVEL BOOST'],
+['NOISE CONTROL','GATE • HUM FILTER','',200,214,'1d5454','555','THRESH RELEASE']
 ];
 const many=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
 // 원본 카탈로그의 바디와 각 조작부를 분리한다. 좌표는 정투영 바디 기준, 음향 순서와 무관하다.
 const geometry=[
 [216,218,168,184,13,0,[[151,54],[188,54],[151,96],[188,96],[151,138],[188,138],[110,169]]],
 [205,229,102,189,19,1,[[49,72],[102,72],[155,72]]],
-[221,232,110,132,16,0,[[58,52],[110,52],[162,52],[58,97],[110,97],[162,97]]],
+[221,232,110,132,15,0,[[58,52],[110,52],[162,52],[58,97],[110,97],[162,97]]],
 [192,220,96,180,17,5,[[30,59],[74,59],[118,59],[162,59]]],
-[184,220,91,178,13,6,[[40,87],[92,87],[144,87],[62,117],[120,117]]],
+[184,220,91,178,13,6,[[40,55],[92,55],[144,55],[62,98],[120,98]]],
 [190,225,95,186,16,8,[[47,95],[95,95],[143,95]]],
 [263,211,131,177,0,0,[]],
 [237,211,119,176,18,7,[[64,87],[177,87]]],
@@ -51,17 +53,38 @@ const geometry=[
 [140,220,71,173,20,11,[[36,73],[104,106]]],
 [211,189,106,167,16,5,[[36,66],[83,66],[131,66],[178,66]]],
 [247,168,49,94,20,8,[[123,88]]],
-[226,185,113,153,16,4,[[29,74],[71,74],[113,74],[155,74],[197,74]]]
+[226,185,182,152,14,4,[[32,57],[86,57],[140,57],[194,57],[38,105],[107,105],[180,105]]],
+[145,202,72,162,22,0,[[40,77],[105,77]]],
+[200,214,100,187,18,0,[[54,104],[146,104]]]
 ];
 function device(id){
-const [title,,,W,H,,,params]=catalog[id],[w,h,sx,sy,r,type,points]=geometry[id],m=w/2,keys=params.split(' ');
-const ink=[1,4,8,10,12,14,15,16].includes(id)?'#211812':'#fff5dd';
+const [title,sub,,W,H,,,params]=catalog[id],[w,h,sx,sy,r,type,points]=geometry[id],m=w/2,keys=params.split(' ');
+const ink=[1,4,8,10,12,14,15,16,21].includes(id)?'#211812':'#fff5dd';
 const txt=(x,y,t,z=9,f=ink,cl='')=>`<text x="${x}" y="${y}" class="${cl}" font-size="${z}" fill="${f}">${t}</text>`;
 const box=(x,y,a,b,fill,rx=1,extra='')=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" rx="${rx}" fill="${fill}" ${extra}/>`;
 const circle=(x,y,r,fill,extra='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
 const round=(x,y)=>`transform="translate(${x} ${y}) scale(${w*H/h/W} 1) translate(${-x} ${-y})"`;
 const dial=(x,y,r,i)=>`<svg x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" viewBox="${i%4*256} ${Math.floor(i/4)*256} 256 256" overflow="hidden"><image href="rig-art/dials.webp" width="1024" height="768"/></svg>`;
-let skin=id<20?`<image href="rig-art/case${id}.webp" width="${w}" height="${h}" preserveAspectRatio="none"/>`:box(2,2,w-4,h-4,'#164442',9)+box(2,2,w-4,h-4,'url(#finish)',9)+txt(m,26,'MASTER',20)+txt(m,40,'DRY / WET    •    OUTPUT',9)+many(2,i=>many(15,j=>box(17+13*j,110+10*i,11,6,j>11?'#ffae43':'#44dcab')));
+// 직사각형의 정투영 외곽을 코드에서 고정한다. 소재는 인쇄 면 안에만 매핑해 촬영 배경이나 옆면이 끼지 않는다.
+const edge=[0,7,8,18,19].includes(id)?5:9;
+
+const letters=[1,5,9,12,13,14,21].includes(id)?'Georgia':id===16?'Georgia':'Arial';
+const size=Math.min(id===12?24:21,(w-36)/(title.length*.74));
+let skin=box(1,1,w-2,h-2,'#111',edge)+box(2,2,w-4,h-4,'url(#steel)',edge)+box(3,3,w-6,h-6,'#'+catalog[id][5],edge-1)+
+`<image href="rig-art/plate${id}.webp" x="3" y="3" width="${w-6}" height="${h-6}" preserveAspectRatio="none" style="clip-path:inset(0 round ${edge-1}px)"/>`+
+box(3,3,w-6,h-6,'url(#lacquer)',edge-1)+box(5,5,w-10,h-10,'none',edge-2,'stroke="#ffffff60" stroke-width=".7"')+
+`<g font-family="${letters}" font-weight="${[1,9,14].includes(id)?600:900}" font-style="${[2,15,16,18].includes(id)?'italic':'normal'}">${txt(m,24,title,size,[6,13].includes(id)?"#222":ink,'model')}</g>`+
+txt(m,33,sub,Math.min(7.2,(w-26)/(sub.length*.84)),id===6?'#222':ink,'sub');
+if(id===1)skin+=many(2,i=>box(i?w-16:3,5,13,h-10,'url(#wood)',4)+box(i?w-16:3,5,13,h-10,'url(#lacquer)',4));
+if(id===2)skin+=box(20,141,w-40,76,'#550f0f',8)+box(22,143,w-44,71,'#17171b',6)+many(9,i=>'<path d="M30 '+(149+i*7)+'h42l12 4h53l12 -4h42" stroke="#424044" stroke-width="2" fill="none"/>');
+if(id===6)skin+=box(10,41,w-20,110,'#12151a',6);
+if(id===11)skin+=box(46,38,126,56,'#090909',5)+many(2,i=>many(6,k=>box(i?148:51,43+k*8,19,2,'#cdaf71')))+`<image href="rig-art/plate23.webp" x="73" y="39" width="72" height="54" preserveAspectRatio="none"/>`;
+
+if(id===19)skin+=many(22,i=>box(m-1.8,51,3.6,7,i<14?'#ff6342':'#36191e',.8,'transform="rotate('+(-140+i*13)+' '+m+' 88)"'))+txt(49,125,'REC / PLAY',9)+txt(198,125,'STOP',9);
+const keycap=(x,y,width,name,act)=>box(x-width/2,y-10,width,20,'#111b22',4)+txt(x,y+3,name,8,'#fff','key-'+act)+box(x-width/2,y-10,width,20,'transparent',4,'class="press" data-action="'+act+'"');
+if(id===20)skin+=keycap(116,144,74,'AUTO LIMIT','auto');
+if(id===22)skin+=box(12,42,w-24,35,'#101716',5)+many(2,i=>txt(30,55+14*i,['IN','OUT'][i],7)+many(22,k=>box(47+6*k,49+14*i,5,6,k<14-i*4?'#5ffbbf':'#354440')))+keycap(48,155,68,'HUM OFF','hum')+keycap(151,155,66,'측정 열기','measure');
+
 if(id===0){
 // 본체의 가로·세로 축척 차이를 상쇄해 LCD와 입력 격자 모두 정사각형으로 유지한다.
 skin+=box(10,35,124,112,'#13171c',6)+box(12,37,120,107.65,'#04151b',5)+
@@ -76,31 +99,18 @@ if(id===5)skin+=box(58,133,74,25,'#070c13',4)+txt(m,149,'−   0 ST   +',11);
 if(id===6)skin+=txt(31,181,'FLAT',11,'#222')+box(10,166,44,24,'transparent',3,'data-action="flat" class="press"')+many(3,i=>txt(20,60+i*34,['+12','0','−12'][i],7));
 if(id===3)skin+=box(9,38,174,1,'#dacdf77f')+box(10,93,172,.7,'#dacdf77f');
 if(id===13)skin+=box(13,51,237,75,'url(#mesh)',4);
-if(id===8)skin+=box(19,86,68,13,'#e67219',1);
-if(id===16)skin+=circle(45,88,25,'#fae0bb')+circle(145,88,25,'#fae0bb');
+
+
 let knobs=points.map(([x,y],i)=>{
 const k=id===18?[7,9,6,10][i]:type;
-let label=[10,14,15,16,17,18,19].includes(id)?'':txt(x,y+r+(id===4?6:9),keys[i],id===0||id===8||id===4?7.2:8.5,ink,'legend');
+let label=txt(x,y+r+(id===4?8:9),keys[i],id===8?6.2:id===0||id===4?7.2:8.5,ink,'legend');
 return `<g data-param="${keys[i]}" data-x="${x}" data-y="${y}">`+label+'<g '+round(x,y)+'>'+many(13,j=>box(x-.52,y-r-3,1,j%3?1.5:2.8,ink,.2,'transform="rotate('+(-132+22*j)+' '+x+' '+y+')"'))+circle(x,y+1.5,r+.6,'#0008')+dial(x,y,r,k)+box(x-1,y-r,2,r*.35,[2,3,4,8,11].includes(k)?'#15191b':'white',.7,'class="needle"')+txt(x,y+r*.19,'',Math.min(16,r*.61),[2,3,4,8,11].includes(k)?'#161412':'white','value')+circle(x,y,r+3,'transparent','class="handle"')+'</g></g>'
 }).join('');
 if(id===6)knobs=many(10,i=>{let x=36+i*22.8;return '<g data-param="'+keys[i]+'">'+box(x-2,54,4,75,'black')+many(7,j=>box(x-10,56+j*11,5,1,'#aaa'))+'<g class="cap">'+box(x-9,82,18,16,'url(#steel)',2)+box(x-9,84,18,12,'#202529')+box(x-8,94,16,2,'#93ff26')+txt(x,92,'0',8,'white','value')+'</g>'+box(x-11,47,22,87,'transparent',0,'class="handle"')+txt(x,142,keys[i],7)+'</g>'});
 const foot=(x,y,action)=>'<g data-action="'+action+'" '+round(x,y)+'>'+circle(x,y+1,18,'#0008')+circle(x,y,17,'url(#steel)')+circle(x,y,15.9,'#151619')+circle(x,y,14.7,'none','class="ring"')+circle(x,y,13,'#111')+circle(x,y,12.6,'url(#steel)')+circle(x,y,11.4,'#393638')+circle(x,y,10.8,'url(#steel)')+circle(x,y,9.5,'url(#switchTop)')+circle(x,y,20,'transparent','class="press"')+'</g>';
-const buttons=id===2?circle(sx,sy,4.6,'#111','class="lamp"')+box(48,141,125,71,'transparent',5,'data-action="bypass" class="press"'):id===19?foot(49,94,'rec')+foot(198,94,'stop'):foot(sx,sy,'bypass');
-const screws=[[21,18],[30,14],[32,13],[15,21],[25,19],[55,9],[14,12],[64,11],[12,11],[20,19],[10,10],[19,11],[46,39],[16,15],[32,41],[32,10],[17,18],[10,9],[16,10],[19,26],[12,12]][id];
-// 나사에만 이동 영역을 준다. 작은 나사도 손끝으로 잡을 수 있게 투명한 여유를 둔다.
-let bolts=many(4,i=>{let x=i%2?w-screws[0]:screws[0],y=i>1?h-screws[1]:screws[1];
-if([12,14].includes(id)&&i>1)y=h-36;
-if(id===2&&i>1)x=i%2?w-30:30;
-if(id===1){x=i%2?w-30:30;y=i>1?h-13:13;if(i>1)x=i%2?w-26:26}
-if(id===3){x=i%2?w-16:16;y=i>1?h-18:21;if(i>1)x=i%2?w-25:25}
-if(id===0){x=i%2?w-20:20;y=i>1?h-24:16}
-if(id===11){x=i%2?w-18:18;y=i>1?h-11:11;if(i>1)x=i%2?w-13:13}
-if(id===10){x=i%2?w-10:10;if(i>1)y=h-6}
-if(id===8)x=i%2?w-11:11;
-if(id===4){x=i%2?w-26:26;y=i>1?h-15:15}
-if(id===13)x=i%2?w-17:17;
-
-if([0,1,3,4,6,10,11,13,17,18,19].includes(id)&&!(id===10&&i<2))return circle(x,y,14,'transparent','class="bolt"');
+const buttons=id===2?circle(sx,sy,4.6,'#111','class="lamp"')+box(20,141,181,71,'transparent',5,'data-action="bypass" class="press"'):id===19?foot(49,94,'rec')+foot(198,94,'stop'):foot(sx,sy,'bypass');
+// 본체 이동은 모서리 나사에서만 시작한다.
+const bolts=many(4,i=>{let x=i%2?w-11:11,y=i>1?h-11:11;
 return '<g '+round(x,y)+'>'+circle(x,y,5,'#000a')+circle(x,y,4,'url(#steel)')+box(x-3,y-.7,6,1.4,'#312a20',.4,'transform="rotate(-36 '+x+' '+y+')"')+circle(x,y,12,'transparent','class="bolt"')+'</g>'});
 return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="${W}" height="${H}" font-family="Arial" text-anchor="middle" aria-label="${title}">${skin+knobs+buttons+bolts}</svg>`
 }
@@ -195,6 +205,8 @@ else g.querySelector('.needle').setAttribute('transform','rotate('+(v*2.7-135)+'
 if(id===0){
 plot(view,st)
 }
+if(id===20)view.querySelector('.key-auto').textContent=st.auto?'LIMIT • ON':'LIMIT • OFF';
+if(id===22)view.querySelector('.key-hum').textContent='HUM '+(st.hum?st.hum+' Hz':'OFF');
 view.classList.toggle('lit',!!st.on);
 }
 }
@@ -295,7 +307,10 @@ save();paint();return
 }
 if(moved)return;
 if(mode==='switch'){
-if(act==='reset'){state[0].undo=state[0].curve||[];state[0].curve=[]}
+if(act==='auto')state[id].auto=!state[id].auto;
+else if(act==='hum')state[id].hum=state[id].hum===50?60:state[id].hum===60?0:50;
+else if(act==='measure'){if(info.open)info.close();openList();panel.querySelector('#fxMeasure')?.scrollIntoView({block:'center'});return}
+else if(act==='reset'){state[0].undo=state[0].curve||[];state[0].curve=[]}
 else if(act==='undo'){if(state[0].undo)[state[0].curve,state[0].undo]=[state[0].undo,state[0].curve||[]]}
 else if(act==='flat')catalog[6][7].split(' ').forEach(k=>state[6][k]=0);
 else state[id].on=act==='stop'?false:!state[id].on;

@@ -568,7 +568,7 @@ else if(act==='measure'){if(info.open)info.close();openList();window.rigEngine.c
 else if(act==='reset'){state[0].previousShape=snapshot(state[0]);Object.assign(state[0],snapshot({}))}
 else if(act==='undo'){const st=state[0];if(st.previousShape){const current=snapshot(st);Object.assign(st,snapshot(st.previousShape));st.previousShape=current}}
 else if(id===6&&['lowCut','highCut'].includes(act)){
- const steps=act==='lowCut'?[30,40,50,60,80,100,150,200,300,500]:[1000,2000,3000,4000,5000,6000,8000,10000,12000,16000,20000]
+ const steps=act==='lowCut'?Array.from({length:49},(_,i)=>20+i*10):[1000,2000,3000,4000,5000,6000,8000,10000,12000,16000,20000]
  const hz=steps.find(x=>x>(state[6][act]||0))||0
  if(hz)adjust(6,act,hz);else state[6][act]=0
 }
@@ -796,7 +796,7 @@ function list(el){
    }
    label.append(k,slider,val);row.append(label)
   }
-  if(i===6)for(const [k,name,min,max,step] of [['lowCut','로우컷',20,500,1],['highCut','하이컷',1000,20000,100]]){
+  if(i===6)for(const [k,name,min,max,step] of [['lowCut','로우컷',20,500,10],['highCut','하이컷',1000,20000,100]]){
    const label=document.createElement('label'),x=document.createElement('input'),out=document.createElement('output')
    Object.assign(x,{type:'range',min:min-step,max,step,value:s[k]||min-step})
    x.dataset.cut=k

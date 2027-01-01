@@ -76,7 +76,10 @@ window.createRigAudio=function({settings,list,bassTrim,keys,names,host,status}){
   ms=Number.isFinite(j.ms)?j.ms+' ms':''
   const label='ASIO '+input.value+' · '+ms+(!settings().fx.some(p=>p.on)?' · 생톤':'')
   button.textContent='● '+label
-  const note=full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
+  const snap=settings()
+  const limited=snap.fx[6].on&&snap.bands.some(x=>Math.abs(x)>12)&&j.eqMax!==24
+  if(limited)button.textContent+=' · EQ ±12 제한'
+  const note=limited?'EQ ±12 dB 제한 · PC 도우미 EQ24 설치 필요':full?'23종':"기본 모드 · 전체 기능은 PC 확장 필요"
   let noise=''
   if(measuring&&j.noise!=null){measuring=false;noise=' · 잡음 '+j.noise.toFixed(1)+' dBFS';get('#measured').textContent=noise}
   show(label+' · '+note+(j.drops?' · 끊김 '+j.drops+'회':''))

@@ -102,8 +102,10 @@
         else if(z.target&&prev.at===z.at&&!sameVerdict(prev,z))by.set(id,{...prev,classification:'uncertain',conflict:true,example:{...prev.example,confirmed:false,category:'uncertain'}});
         else if(!z.target&&prev.at===z.at)by.set(id,z);
       }
-      localStorage.setItem(OWNER_EDITS,JSON.stringify([...by.values()].sort((a,b)=>a.at-b.at).slice(-300)));
-    }catch(e){}
+      const raw=JSON.stringify([...by.values()].sort((a,b)=>a.at-b.at).slice(-300));
+      localStorage.setItem(OWNER_EDITS,raw);
+      return localStorage.getItem(OWNER_EDITS)===raw;
+    }catch(e){return false;}
   }
   function currentOwnerEdits(){
     if(!S.owner)return [];
@@ -144,7 +146,7 @@
     }).sort((a,b)=>b.examples-a.examples).slice(0,50);
     return {counts,objectiveCandidates:summarize(objective,true),preferenceCandidates:summarize(preference,false),confirmedAccuracy:null,preferenceMatch:null};
   }
-  function rememberOwnerEdit(o) { const e=ownerEditEntry(o);if(e)storeOwnerEdits([e]); }
+  function rememberOwnerEdit(o) { const e=ownerEditEntry(o);return !!e&&storeOwnerEdits([e]); }
   function recoverOwnerEdits() {
     if(!S.owner)return;
     try{
@@ -269,7 +271,7 @@
     // If the first 16 are held, do not starve the remaining history.
     // Rotate only at an existing event; do not poll or mark holds received.
     const start=index.findIndex(r=>r.id===studyReadAfter)+1,rows=index.slice(start).concat(index.slice(0,start));
-    let held=0,attempts=0,last='',exhausted=true;
+    let held=0,deviceHeld=0,deviceChecked=0,attempts=0,last='',exhausted=true;
     for(const row of rows){
       if(!active())return;
       if(attempts>=16){exhausted=false;break;}
@@ -287,20 +289,30 @@
         held++;continue;
       }
       if(!active())return;
-      fresh.push({id:row.id,value:{...d,verdictId:row.id}});
+      fresh.push({id:row.id,value:{...d,t:Number.isFinite(d.t)&&d.t>0&&d.t<=now()+86400000?d.t:o.t,verdictId:row.id}});
     }
     if(!active())return;
     if(fresh.length){
       const records=fresh.map(x=>x.value).sort((a,b)=>a.t-b.t);
-      await importFile({text:async()=>JSON.stringify({records})},true,active);
+      const received=new Set();
+      await importFile({text:async()=>JSON.stringify({records})},true,active,received);
       if(!active())return;
-      fresh.forEach(x=>seen.add(x.id));
-      localStorage.setItem(cacheKey,JSON.stringify([...seen].slice(-500)));
+      const confirmed=fresh.filter(x=>received.has(x.id));
+      deviceHeld+=fresh.length-confirmed.length;
+      confirmed.forEach(x=>seen.add(x.id));
+      if(confirmed.length){
+        const raw=JSON.stringify([...seen].slice(-500));
+        try{localStorage.setItem(cacheKey,raw);if(localStorage.getItem(cacheKey)!==raw)throw Error('receipt');deviceChecked=confirmed.length;}
+        catch(_){deviceHeld+=confirmed.length;}
+      }
     }
     // A hold is a read-only R2 record, not a local correction or a receipt.
     // No timer retry: the next existing focus/online event can recheck it.
     studyReadAfter=exhausted?'':last;
-    if(held){studyStatus='뮤직런 · 이번 판단 원본·연결 대조 보류 '+held+'건 · 비공개 원기록 보존';notify();}
+    if(held||deviceHeld||fresh.length){
+      studyStatus='뮤직런 · 이번 판단 기기 수신 확인 '+deviceChecked+'건 · 원본·연결 대조 보류 '+held+'건 · 기기 저장·수신 확인 보류 '+deviceHeld+'건 · 비공개 원기록 보존';
+      notify();
+    }
   }
   async function resumeReviews(){
     const c=await openStudy();if(!c||!gptLive()||idleBlock())return;
@@ -348,6 +360,23 @@
       }
       S.privateWriteFailed=true;
     }catch(e){S.privateWriteFailed=true;}
+  }
+  // Remote envelope readback is not a receipt for device import. Keep the
+  // private log and its owner summary retryable independently of the receipt.
+  // Never evict older private records just to acknowledge a new R2 judgment.
+  function saveStudyVerdict(o){
+    if(!studyId(o.verdictId))return false;
+    try{
+      const a=JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]');
+      if(!Array.isArray(a))return false;
+      const same=(x,y)=>JSON.stringify({...x,importedAt:0})===JSON.stringify({...y,importedAt:0});
+      const matching=a.filter(x=>x?.verdictId===o.verdictId);
+      if(matching.length)return matching.every(x=>same(x,o));
+      const raw=JSON.stringify(a.concat(o));
+      if(a.length>=100||raw.length>1200000)return false;
+      localStorage.setItem(GPT_LOCAL,raw);
+      return localStorage.getItem(GPT_LOCAL)===raw;
+    }catch(_){return false;}
   }
   /** kind: 'ai-digits' | 'ai-lyrics' | 'pending' | 'owner-fix' | 'user-fix' | 'note' | 'review' | 'request' */
   function record(kind, data) {
@@ -1338,7 +1367,7 @@
     const u = URL.createObjectURL(blob), el = document.createElement('a'); el.href = u; el.download = 'ai-기록.json'; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
     return Promise.resolve(a.length);
   }
-  async function importFile(file,fromStudy=false,active=()=>true) {
+  async function importFile(file,fromStudy=false,active=()=>true,received=null) {
     await init();
     if(fromStudy&&!active())return 0;
     if(!file||typeof file.text!=='function'||file.size>25000000)throw Error('기록 파일은 25MB 이하로');
@@ -1365,8 +1394,17 @@
         }
         if(!v.title||!v.type)continue;
         const e=ownerEditEntry(v),prev=e?.target&&currentOwnerEdits().find(z=>z.target===e.target);
-        if(prev&&(prev.at>e.at||sameVerdict(prev,e)))continue;
-        rememberOwnerEdit(v);if(fromStudy)localGptPush(v);else await record('owner-verdict',v);n++;continue;
+        const superseded=prev&&(prev.at>e.at||sameVerdict(prev,e));
+        if(fromStudy){
+          // A previous partial write or failed receipt can be replayed without
+          // duplicating private content or overriding a newer active judgment.
+          if(!active()||!e||!v.verdictId||!saveStudyVerdict(v))continue;
+          if(!active()||(!superseded&&!rememberOwnerEdit(v)))continue;
+          if(!active())return n;
+          received?.add(v.verdictId);n++;continue;
+        }
+        if(superseded)continue;
+        rememberOwnerEdit(v);await record('owner-verdict',v);n++;continue;
       }
       const o=Object.assign({},r,{importedFrom:String(r.who||'이 기기').slice(0,80),importedAt:now()});
       if(r.kind==='pending'&&S.db&&S.owner){

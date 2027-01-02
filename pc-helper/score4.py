@@ -1,5 +1,6 @@
 """Program 4. Only original videos and finished score files. No media extraction."""
 import base64
+import hashlib
 import json
 import os
 import re
@@ -77,6 +78,7 @@ class Delivery:
         self.folder=folder
         self.mutex=threading.Lock()
         self.sent={}
+        self.study4_hashes={}  # only newly received files; never backfill legacy/edit hashes
         self.error=None
 
     def publish(self,work):
@@ -94,10 +96,38 @@ class Delivery:
                         shutil.copyfile(src,copy)
                         if src.suffix=='.gp': verify_gp(copy,src.stem)
                         else: verify_pdf(copy,src.stem)
+                        # Record the exact first delivered bytes, not later edits.
+                        digest=None
+                        try:
+                            with copy.open('rb') as inp: digest=hashlib.file_digest(inp,'sha256').hexdigest()
+                        except (OSError,AttributeError):pass
                         copy.rename(dst)
                     self.sent[src.name]=src.stat().st_mtime_ns
+                    if digest:
+                        self.study4_hashes[src.name]=digest
+                        self.study4_receipt(src.stem)
                 except (ValueError,zipfile.BadZipFile,KeyError,ElementTree.ParseError,OSError):
                     continue
+
+    def study4_receipt(self,part):
+        """Best effort, immutable private receipt; never changes normal delivery."""
+        gp=self.study4_hashes.get(part+'.gp')
+        pdf=self.study4_hashes.get(part+'.pdf')
+        if not gp or not pdf:return
+        try:
+            path=self.folder/(part+'.study4.json')
+            if path.exists():return
+            info=json.loads((self.folder.parent/'job.json').read_text(encoding='utf8'))
+            for ext,expected in (('.gp',gp),('.pdf',pdf)):
+                with safe_file(self.folder,part+ext).open('rb') as inp:
+                    check(hashlib.file_digest(inp,'sha256').hexdigest()==expected,'study receipt mismatch')
+            with path.open('x',encoding='utf8') as out:
+                json.dump(dict(schema=1,job=info['id'],model=self.folder.name,part=part,
+                               gp_sha=gp,pdf_sha=pdf,source='score4-first-delivery'),out,ensure_ascii=False)
+                out.flush();os.fsync(out.fileno())
+        except (OSError,ValueError,KeyError,TypeError):
+            # A missing/partial receipt is a study hold, not a failed normal delivery.
+            pass
 
     def snapshot(self):
         with self.mutex:

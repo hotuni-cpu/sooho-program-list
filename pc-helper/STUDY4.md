@@ -20,3 +20,10 @@
 
 ## 모의 시험
 `python tests/study4_test.py -v`, `node --check pc-helper/study4-engine.cjs`. 시험용 GPIF와 모의 변환으로 수신 기록/변조 방지/중복/점수 계산/교사 확인/슬롯/제한/고정 검증 분리 확인. 실제 자료의 인식률 개선 수치가 아니다.
+
+## 비공개 전송 준비 및 검증
+일반 music-learn 공개 경로로 파일을 보내지 않는다. 운영자 승인 후 공개 접근이 꺼진 별도 R2 버킷을 Worker STUDY4_PRIVATE에 연결해야 한다. MODELS와 같은 버킷을 연결하지 않는다. Worker의 전용 STUDY4_TOKEN과 클라이언트의 SOOHO_STUDY4_TOKEN은 동일한 전용 비밀로 관리하고 일반 관리자/회원 키를 재사용하지 않는다. SOOHO_STUDY4_ORIGIN은 승인된 HTTPS Worker 원점만 지정한다. 저장소·예약 프롬프트·로그에 키를 기록하지 않는다. 이 바인딩과 실행 환경은 아직 운영에서 검증되지 않았다.
+
+기존 정규 슬롯에서만 Windows PC의 프로그램·오류 수정 유휴가 확인된 뒤 begin, round, review 이후 각각 study4.py publish에 동일한 공통 인수와 슬롯 및 --pc-idle을 전달한다. 명령 시작 시 Windows 마지막 입력 5분 이내 또는 확인 불가면 변경 작업을 보류한다. 이 보조 조건은 앱 재생/오류 수정 상태의 독립 확인을 대신하지 않는다. 현재 날짜 포함 한국 시각 최근 7일의 같은 엔진 점수부터 비교한다.
+
+전송은 해당 세션의 승인된 쌍과 회차 결과만 대상으로 한다. 각 객체 PUT 후 다시 GET해 내용이 동일한 경우만 verified를 돌려준다. 전송 실패 시 비공개 상태 파일을 유지한다. 관리자 클라이언트는 python pc-helper/study4_exchange.py list result 및 list pair, get 종류/해시 --file 비공개새경로 로 목록과 파일을 확인한다. review result/해시 --file 검수JSON 명령은 회차와 출력 GP 해시가 맞을 때만 교사 의견을 등록한다. list review와 get으로 내려받은 JSON의 feedback을 검토하고 일반 코드 변경과 회귀를 확인한 뒤 기존 review 절차에 전달한다. 원격 코드 실행·타이머·자동 승인 없음. PC와 예약 환경 양측의 실제 연결 및 무인 전달은 미확인이다.

@@ -1,4 +1,4 @@
-"""Private scheduled #4 AI-pair study. No network, no AI API, no original writes."""
+"""Private scheduled #4 AI-pair study. Explicit private exchange only, no AI API, no original writes."""
 import argparse, collections, datetime as dt, hashlib, json, os, pathlib, re
 import subprocess, tempfile, time, zipfile
 from fractions import Fraction
@@ -192,7 +192,7 @@ def catalog(archive, original_map=None, legacy=None):
                         title=(root.findtext("./Score/Title") or "").strip()
                         require(title and title!="악보","title missing")
                         group=hashlib.sha256(re.sub(r"\W+","",title.casefold()).encode()).hexdigest()
-                        result.append(dict(id=pair,job=key,group=group,title=title,part=part,kind=kind,
+                        result.append(dict(id=pair,job=key,model=model,group=group,title=title,part=part,kind=kind,
                                            pdf=str(pdf),gp=str(gp),pdf_sha=ph,gp_sha=gh,source=source))
                     except (ValueError, OSError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile, ZeroDivisionError):skipped+=1
         except (ValueError, OSError, KeyError, TypeError):skipped+=1
@@ -204,7 +204,12 @@ def choose(pairs,state,fingerprint=None):
     pairs=[p for p in pairs if p["group"] not in groups and p["job"] not in jobs]
     old=state.get("sessions",[]); last=old[-1]["pair"] if old else None
     latest={}
+    today=dt.datetime.now(KST).date()
     for s in old:
+        if fingerprint is not None:
+            try: age=(today-dt.datetime.strptime(s["slot"],"%Y-%m-%dT%H").date()).days
+            except (ValueError,KeyError):continue
+            if not 0<=age<7:continue
         if s["rounds"]:
             r=s["rounds"][-1]
             latest[s["pair"]["id"]]=(r["result"]["percent"],s["slot"],r.get("engine_hash"))
@@ -221,6 +226,18 @@ def slot_check(slot,idle,now=None):
     now=now or dt.datetime.now(KST)
     expected=now.strftime("%Y-%m-%dT")+f"{now.hour//6*6:02d}"
     require(idle and slot==expected,"confirmed idle PC and current scheduled slot required")
+
+def pc_ready():
+    # Secondary Windows input guard. The scheduler must separately verify app/repair status.
+    if os.name!='nt':return False
+    import ctypes
+    from ctypes import wintypes
+    class LastInput(ctypes.Structure):
+        _fields_=[('cbSize',wintypes.UINT),('dwTime',wintypes.DWORD)]
+    info=LastInput();info.cbSize=ctypes.sizeof(info)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):return False
+    elapsed=(ctypes.windll.kernel32.GetTickCount()-info.dwTime)&0xffffffff
+    return elapsed>=300000
 
 def engine_hash(root):
     return hashlib.sha256("".join(sha(root/f) for f in FILES).encode()).hexdigest()
@@ -327,6 +344,9 @@ def run(args):
             require(sha(pathlib.Path(pair["pdf"]))==pair["pdf_sha"] and sha(pathlib.Path(pair["gp"]))==pair["gp_sha"],"source changed")
             rounds=s["rounds"]
             fingerprint=engine_hash(root)
+            if args.action=="publish":
+                from study4_exchange import Exchange
+                return Exchange().publish(s)
             if args.action=="review":
                 require(rounds and "review" not in rounds[-1] and args.feedback,"one teacher review per measured round")
                 review=read_json(args.feedback.absolute())
@@ -357,9 +377,12 @@ def run(args):
     finally: lock.unlink(missing_ok=True)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(__doc__);p.add_argument("action",choices=("catalog","begin","round","review","brief","holdout"))
+    p=argparse.ArgumentParser(__doc__);p.add_argument("action",choices=("catalog","begin","round","review","brief","holdout","publish"))
     for name in ("archive","state","root"):p.add_argument("--"+name,type=pathlib.Path,required=True)
     p.add_argument("--approved-legacy",type=pathlib.Path);p.add_argument("--originals",type=pathlib.Path);p.add_argument("--holdout",type=pathlib.Path);p.add_argument("--slot");p.add_argument("--pc-idle",action="store_true");p.add_argument("--feedback",type=pathlib.Path)
     args=p.parse_args()
-    try: print(json.dumps(run(args),ensure_ascii=False,indent=2))
+    try:
+        if args.action not in ("brief","catalog"):
+            require(pc_ready(),"Windows idle check unavailable or recent input")
+        print(json.dumps(run(args),ensure_ascii=False,indent=2))
     except Exception as e: raise SystemExit("study4 blocked: "+str(e))

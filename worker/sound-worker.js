@@ -1,3 +1,4 @@
+import {study4Private} from './study4-private.js';
 /* 공유 악보 서버 (Cloudflare Worker) — 2026-12-03 수호 결정
  *
  * 역할: 악보(.gp)·원본(PDF·이미지)·음원·악기별 줄기(mp3)·보기 옵션을 GitHub 릴리스 「sounds」의 첨부 파일로 저장하고,
@@ -845,6 +846,10 @@ export default {
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
+    if(new URL(request.url).pathname.startsWith('/study4/')){
+      if(!env.STUDY4_TOKEN||bearer(request)!==env.STUDY4_TOKEN||[env.ADMIN_KEY,env.VIEW_KEY].includes(env.STUDY4_TOKEN))return text(403,'자습 관리자 전용');
+      try{return await study4Private(request,env)}catch{return text(503,'비공개 전송 보류')}
+    }
     if(new URL(request.url).pathname.startsWith('/proof-learning/')){
       if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
       try{return await proofRoute(request,env,new URL(request.url).pathname);}catch(_){return text(503,'R2 학습 저장소 연결 실패');}
